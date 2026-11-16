@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>身份候选辅助复核</title>
+<style>
+body{font:15px system-ui,sans-serif;background:#10151d;color:#e5edf5;margin:24px}button,select,input{font:inherit;padding:7px;margin:4px;background:#233247;color:#fff;border:1px solid #66809e;border-radius:5px}button{cursor:pointer}header{position:sticky;top:0;background:#10151df5;padding:12px;z-index:2;border-bottom:1px solid #60758e}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(350px,1fr));gap:16px;margin-top:18px}.card{background:#1b2635;padding:14px;border:1px solid #52677e;border-radius:8px}.pending{border-color:#e7ad45}.pictures{display:flex;align-items:center;gap:15px}.native{width:120px;height:120px;image-rendering:pixelated;object-fit:contain}.context{width:180px;height:180px;image-rendering:pixelated}.status{color:#9dd8bb}label{display:inline-block;margin:5px 0}small{color:#bbcadb}p{line-height:1.5}.meta{overflow-wrap:anywhere}input[type=text]{width:85%}a{color:#91c6ff}
+</style>
+<header><h1>身份候选辅助复核</h1>
+<p>建议已预填。检查原图和上下文后，可一次确认当前筛选；只修改例外。已导入的确认记录、未知身份及几何未确认状态会保留。此页只复核，不训练模型。</p>
+<label>筛选 <select id="filter"><option value="all">全部</option><option value="pending">待确认</option><option value="veto">Veto</option><option value="exceptions">例外 / 未知</option></select></label>
+<button id="confirm">确认当前筛选中的候选</button>
+<label><input id="bulkGeometry" type="checkbox" checked>同时确认未标记例外的几何</label>
+<button id="export">导出已确认记录</button><button id="reset">恢复本次导入状态</button>
+<p id="counts" role="status"></p><small>批量确认将所选候选的身份和默认可读状态记为人工确认；已有“不可读 / 未知 / 几何待复核”例外保持。修改字段会清除相应确认。草稿仅存于本页专用 packet SHA 键。</small>
+</header><main id="cards" class="cards"></main>
+<script id="review-data" type="application/json">__REVIEW_DATA__</script>
+<script>
+'use strict';
+const data=JSON.parse(document.getElementById('review-data').textContent);
+const key='agent-identity-simple-review:'+data.packet_manifest_sha256+':'+data.import_state_sha256;
+const base=data.rows.map(r=>({...r,label:{...r.label,...(!r.reviewed?{agent:r.candidate_agent,is_player:true,agent_readable:true}:{})},geometry_problem:r.reviewed&&!r.label.geometry_confirmed,confirmation_provenance:r.confirmation_provenance||null}));
+let rows=structuredClone(base),notice='';
+const byId=new Map(base.map(r=>[r.sample_id,r]));
+function validDraft(d){return d&&d.packet_manifest_sha256===data.packet_manifest_sha256&&d.import_state_sha256===data.import_state_sha256&&Array.isArray(d.rows)&&d.rows.length===base.length&&new Set(d.rows.map(r=>r.sample_id)).size===base.length&&d.rows.every(r=>{const original=byId.get(r.sample_id);return original&&JSON.stringify(r.provenance)===JSON.stringify(original.provenance)&&r.label&&[r.label.identity_confirmed,r.label.geometry_confirmed,r.geometry_problem].every(v=>typeof v==='boolean')&&[r.label.is_player,r.label.agent_readable].every(v=>v===null||typeof v==='boolean')&&(r.label.agent===null||typeof r.label.agent==='string')&&typeof r.label.notes==='string';});}
+try{const saved=JSON.parse(localStorage.getItem(key)||'null');if(validDraft(saved)){rows=base.map(r=>{const s=saved.rows.find(x=>x.sample_id===r.sample_id);return {...r,label:s.label,geometry_problem:s.geometry_problem,confirmation_provenance:s.confirmation_provenance||null};});notice='已恢复此 packet 的草稿。';}else if(saved)notice='草稿绑定或格式不匹配，已忽略。';}catch(e){notice='未读取草稿，当前显示导入状态。';}
+const $=id=>document.getElementById(id);
+function visible(){const f=$('filter').value;return rows.filter(r=>f==='all'||(f==='pending'&&!r.label.identity_confirmed)||(f==='veto'&&(r.label.agent||(!r.reviewed&&r.candidate_agent))==='veto')||(f==='exceptions'&&(r.geometry_problem||r.label.agent_readable===false||(r.reviewed&&r.label.agent===null))));}
+function save(){try{localStorage.setItem(key,JSON.stringify({packet_manifest_sha256:data.packet_manifest_sha256,import_state_sha256:data.import_state_sha256,rows:rows.map(r=>({sample_id:r.sample_id,provenance:r.provenance,label:r.label,geometry_problem:r.geometry_problem,confirmation_provenance:r.confirmation_provenance}))}));}catch(e){notice='浏览器无法保存草稿，请及时导出。';}}
+function updateCounts(){const selected=visible();$('counts').textContent=`${notice} 共 ${rows.length} 条；身份已确认 ${rows.filter(r=>r.label.identity_confirmed).length} 条；当前筛选 ${selected.length} 条；几何待复核 ${rows.filter(r=>r.geometry_problem).length} 条。`;$('confirm').textContent=`确认当前筛选中的候选（${selected.length} 条）`;}
+function element(tag,text,parent){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(parent)parent.append(el);return el;}
+function select(parent,title,options,value,onchange){const label=element('label',title+' ',parent),s=element('select',undefined,label);for(const [v,t] of options){const o=element('option',t,s);o.value=v;}s.value=value;s.onchange=()=>onchange(s.value);return s;}
+function boolValue(v){return v===null?'null':String(v);}
+function edit(r,field,value){r.label[field]=value;if(field==='is_player'&&value!==true){r.label.agent=null;r.label.agent_readable=value===false?false:null;}if((field==='agent'&&value!==null)||(field==='agent_readable'&&value===true))r.label.is_player=true;r.label.identity_confirmed=false;r.confirmation_provenance={source:'ui_field_edit',field,at:new Date().toISOString(),identity_confirmed:false};save();render();}
+function render(){const container=$('cards');container.replaceChildren();for(const r of visible()){
+const card=element('article',undefined,container);card.className='card'+(r.label.identity_confirmed?'':' pending');
+element('strong',r.sample_id,card);element('p',`${r.split} · 建议 ${r.candidate_agent} · ${r.label.identity_confirmed?'身份已确认':'待确认'}`,card).className='status';
+const pictures=element('div',undefined,card);pictures.className='pictures';for(const [field,cls,alt] of [['native_path','native','原生裁剪，最近邻放大'],['context_path','context','源帧上下文']]){const im=element('img',undefined,pictures);im.src=r[field];im.className=cls;im.alt=alt;}
+const link=element('a','查看完整源帧',card);link.href=r.source_frame_path;link.target='_blank';link.rel='noopener';
+element('p',`视频 ${r.video_id} · ${r.provenance.source_video_time_s.toFixed(3)}s`,card).className='meta';
+const agents=data.agents;
+select(card,'身份',[['unknown','未知 / 暂不分配'],...agents.map(a=>[a,a])],r.label.agent||'unknown',v=>edit(r,'agent',v==='unknown'?null:v));
+select(card,'目标',[['true','玩家'],['false','非玩家'],['null','未确定']],boolValue(r.label.is_player),v=>edit(r,'is_player',v==='null'?null:v==='true'));
+select(card,'可读性',[['true','可读（默认）'],['false','不可读'],['null','未确定']],boolValue(r.label.agent_readable),v=>edit(r,'agent_readable',v==='null'?null:v==='true'));
+const gLabel=element('label','',card),flag=element('input',undefined,gLabel);flag.type='checkbox';flag.checked=r.geometry_problem;gLabel.append(document.createTextNode('几何待复核（保留为未确认）'));flag.onchange=()=>{r.geometry_problem=flag.checked;r.label.geometry_confirmed=false;save();render();};
+element('small',r.label.geometry_confirmed?'几何已确认':r.geometry_problem?'保留为未确认':'几何待确认',card);
+const notes=element('input',undefined,card);notes.type='text';notes.placeholder='例外备注';notes.value=r.label.notes;notes.onchange=()=>{r.label.notes=notes.value;save();};
+const accept=element('button','确认此条',card);accept.onclick=()=>confirmRows([r]);
+}updateCounts();}
+function confirmRows(selected){const at=new Date().toISOString();let count=0;for(const r of selected){if(typeof r.label.is_player!=='boolean')continue;r.label.identity_confirmed=true;if($('bulkGeometry').checked&&!r.geometry_problem)r.label.geometry_confirmed=true;r.confirmation_provenance={source:selected.length===1?'ui_single_confirmation':'ui_bulk_confirmation',at,selected_count:selected.length,identity_confirmed:true,readability:r.label.agent_readable,geometry_confirmed:r.label.geometry_confirmed};count++;}notice=`已明确确认 ${count} 条，已保留例外；目标未确定的条目仍待确认。`;save();render();}
+$('confirm').onclick=()=>confirmRows(visible());$('filter').onchange=render;
+$('reset').onclick=()=>{if(!window.confirm('恢复本次导入状态并清除此页草稿？'))return;rows=structuredClone(base);notice='已恢复本次导入状态。';save();render();};
+$('export').onclick=()=>{const samples=rows.filter(r=>r.label.identity_confirmed).map(r=>({sample_id:r.sample_id,provenance:r.provenance,candidate_agent:r.candidate_agent,...r.label,prediction_seen:true,confirmation_provenance:r.confirmation_provenance}));const out={schema_version:'agent-identity-assisted-review-1',packet_id:data.packet_id,packet_manifest_sha256:data.packet_manifest_sha256,prediction_seen:true,reviewed_at:new Date().toISOString(),samples};const blob=new Blob([JSON.stringify(out,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=data.packet_id+'-human-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notice=`已导出 ${samples.length} 条已确认记录。`;updateCounts();};
+render();
+</script></html>
