@@ -212,3 +212,26 @@ $py = '.\.venv-smoke\Scripts\python.exe'
 训练模型为 ResNet18 特工身份头和可读性头，目标为 28 名特工加 `non_player`，排除 Miks/Hush。从旧模型按类别名称复制权重，因此新增 Veto 不会造成 Viper、Vyse 等分类行错位。使用全量混合训练数据、类别平衡抽样和固定 20 epoch，选择最后一轮；开发集不选轮次、不拟合阈值。训练记录绑定数据、源代码、父模型及最终模型哈希，保存严格校验后的输入快照。
 
 评估分别报告旧人工训练、旧开发集、新 Veto 人工训练及开发集、公开弱标签拟合和助手弱标签拟合；父模型未支持 Veto，比较时记为不支持。训练拟合与少量开发观察不代表独立比赛准确率。输出 `report.md`、`comparison.json` 和 `gallery.html`，不会自动修改 active 模型；这次训练也不新增阵营分类头。
+
+## 完整片段接入与轨迹归属对照
+
+`trajectory_compact_video` 重读完整回合视频的原生帧，校验媒体与已有圆心检测/HUD 证据哈希及逐帧 PTS，用明确测量的头像直径生成原生紧凑方图，再调用共享 RGB128 模型。缓存复用范围为同一圆心模型的中心、布局检查、具名 HUD 队伍色证据及匿名几何短轨迹；不会重训检测器或读取 RIB 位置。配置明确列出模型哈希、`baseline_predictions`、`center_model_sha256`、`sources`（媒体、配准、阵容、头像直径/测量记录）、`clips`（键、证据路径/哈希）及 `identity_policy`。
+
+逐帧身份与轨迹汇总分别保存。同特工出现在双方时，必须有独立队伍证据；单一特工也不能违背明确的队伍证据。轨迹汇总要求不同时间窗及不同像素的清晰支持，可向同一连续轨迹的前段传播；强身份冲突、同时占用同一 UID 的轨迹和无效布局会阻止传播。所有结果仍是机器候选，不转成人工标注或已校准概率。
+
+```powershell
+& $py -m src.vod_enrichment.trajectory_compact_video --config $clipConfig --out $clipRun --device cuda
+& $py -m src.vod_enrichment.trajectory_compact_evaluate --run $clipRun `
+  --selection $selection --reference $frozenHumanReference --config $clipConfig --out $clipEvaluation
+& $py -m src.vod_enrichment.trajectory_compact_review --run $clipRun --config $clipConfig
+
+# 使用含 OR-Tools 的现有环境；复用原生点追踪几何，不重新跑 GPU 跟踪。
+& $trackingPython -m src.vod_enrichment.trajectory_compact_association `
+  --predictions "$clipRun/predictions.json" --key $roundKey `
+  --tracking $nativeTracking --validity $nativeValidity --config $clipConfig `
+  --direct-bindings $rawDirectBindings --out $associationOut
+```
+
+全局关联先去除旧追踪中的身份/种子提示，再以当前模型清晰的逐帧结果作为机器身份依据；已传播的结果不能重新成为身份锚点。没有当前身份依据的求解路径不作为已归属追踪结果发布。原生逐帧位置、未知生死条件、推测位置和实测观测保持区分；求解器得到可行解不等于身份正确或遮挡位置准确。当前桥接拒绝含旧 UID 成员的群组输入，不能声称已解决三人完全重叠。
+
+评估必须在 `frozen.json` 生成后执行，采用准确 PTS 下的一对一圆心匹配。分别报告特工分类、选手 UID 输出精度（含检测假阳性）、正确 UID 覆盖率及各来源结果；漏检保留在覆盖率分母，不可辨参考不当成负例。现有参考是已暴露的开发资料，部分来源也参与过训练。连续身份切换、真实不可见位置和全部 28 类的独立表现仍需另外核验；完整片段覆盖哪些特工由本场阵容决定。
