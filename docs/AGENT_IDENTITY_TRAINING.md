@@ -183,3 +183,32 @@ batch = next(iter(DataLoader(mixed_train, batch_size=32)))
 ```
 
 读取器验证相对路径、文件与像素哈希、共享缩放结果、标签掩码、分区和来源组。没有自动启动训练、选择模型或改动 active 检测器。该包使实验数据可直接读取；Veto 缺样、公开标签噪声、真实比赛来源的独立评估缺口仍需后续解决，不能据此宣称全特工识别达标。
+
+## Veto 补样与固定轮次更新训练
+
+`agent_identity_veto_refresh` 在新目录生成自包含数据包，复用旧原生方图及 RGB128 文件，不覆盖旧数据、人工复核记录或模型。新增人工记录按已确认身份、可读性和几何状态导入；人工纠正的 Sova、Omen、Viper 保持原标签，身份未知只监督可读性。几何未确认、待复核、冲突及重复样本保留在记录中，不自动放入训练。原开发比赛仍隔离，新增来源先按整场比赛分配用途。
+
+助手从新视频采集的头像单独标为 `assistant_weak`，只有显式 `--allow-assistant-weak` 才能训练，不能转成人工参考或开发集。其身份损失权重默认 0.25；公开弱标签为 0.5，人工标签为 1.0。弱标签不监督可读性。每张新增原生裁剪应记录原帧、裁剪坐标、文件哈希和标签来源；圆心检测器的代理框不用于推断头像直径。
+
+以下命令中的路径应替换为对应本地绝对路径；每次使用新的输出目录：
+
+```powershell
+$py = '.\.venv-smoke\Scripts\python.exe'
+& $py -m src.vod_enrichment.agent_identity_veto_refresh `
+  --old-manifest $oldManifest --human-manifest $reviewedManifest `
+  --weak-manifest $redManifest --weak-manifest $newSourceManifest `
+  --allow-assistant-weak --out $bundleOut
+
+& $py -m src.vod_enrichment.agent_identity_bundle_train train `
+  --manifest "$bundleOut/manifest.json" --out $trainingOut `
+  --warm-start $parentCheckpoint --epochs 20 --device cuda `
+  --allow-assistant-weak --assistant-weak-weight 0.25 --weak-weight 0.5
+
+& $py -m src.vod_enrichment.agent_identity_bundle_eval `
+  --manifest "$bundleOut/manifest.json" --checkpoint "$trainingOut/epoch-020.pt" `
+  --parent-checkpoint $parentCheckpoint --out $evaluationOut --device cuda
+```
+
+训练模型为 ResNet18 特工身份头和可读性头，目标为 28 名特工加 `non_player`，排除 Miks/Hush。从旧模型按类别名称复制权重，因此新增 Veto 不会造成 Viper、Vyse 等分类行错位。使用全量混合训练数据、类别平衡抽样和固定 20 epoch，选择最后一轮；开发集不选轮次、不拟合阈值。训练记录绑定数据、源代码、父模型及最终模型哈希，保存严格校验后的输入快照。
+
+评估分别报告旧人工训练、旧开发集、新 Veto 人工训练及开发集、公开弱标签拟合和助手弱标签拟合；父模型未支持 Veto，比较时记为不支持。训练拟合与少量开发观察不代表独立比赛准确率。输出 `report.md`、`comparison.json` 和 `gallery.html`，不会自动修改 active 模型；这次训练也不新增阵营分类头。
