@@ -1,0 +1,30 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Group Stage",
+  "match_id": 199,
+  "match_name": "100 Thieves vs Sentinels",
+  "teams": [
+    "100 Thieves",
+    "Sentinels"
+  ],
+  "start_date": "2026-04-19",
+  "source_url": "https://rib.gg/matches/199",
+  "maps": [
+    {
+      "map_id": "199-m1",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/199_100_Thieves_vs_Sentinels/m1_haven.json"
+    },
+    {
+      "map_id": "199-m2",
+      "map_name": "split",
+      "rounds": 36,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/199_100_Thieves_vs_Sentinels/m2_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

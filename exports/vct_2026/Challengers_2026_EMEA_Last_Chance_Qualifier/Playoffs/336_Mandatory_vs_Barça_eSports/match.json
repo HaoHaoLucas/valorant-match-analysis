@@ -1,0 +1,36 @@
+{
+  "event_id": 16,
+  "event_name": "Challengers 2026: EMEA Last Chance Qualifier",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3018/challengers-2026-emea-last-chance-qualifier",
+  "stage": "Playoffs",
+  "match_id": 336,
+  "match_name": "Mandatory vs Barça eSports",
+  "teams": [
+    "Mandatory",
+    "Barça eSports"
+  ],
+  "start_date": "2026-07-10",
+  "source_url": "https://rib.gg/matches/336",
+  "maps": [
+    {
+      "map_id": "336-m1",
+      "map_name": "haven",
+      "rounds": 21,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Playoffs/336_Mandatory_vs_Barça_eSports/m1_haven.json"
+    },
+    {
+      "map_id": "336-m2",
+      "map_name": "fracture",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Playoffs/336_Mandatory_vs_Barça_eSports/m2_fracture.json"
+    },
+    {
+      "map_id": "336-m3",
+      "map_name": "ascent",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Playoffs/336_Mandatory_vs_Barça_eSports/m3_ascent.json"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "event_id": 7,
+  "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+  "stage": "Playoffs",
+  "match_id": 314,
+  "match_name": "La Masia - Brazil vs Team Solid",
+  "teams": [
+    "La Masia - Brazil",
+    "Team Solid"
+  ],
+  "start_date": "2026-07-10",
+  "source_url": "https://rib.gg/matches/314",
+  "maps": [
+    {
+      "map_id": "314-m1",
+      "map_name": "split",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Playoffs/314_La_Masia_-_Brazil_vs_Team_Solid/m1_split.json"
+    },
+    {
+      "map_id": "314-m2",
+      "map_name": "lotus",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Playoffs/314_La_Masia_-_Brazil_vs_Team_Solid/m2_lotus.json"
+    },
+    {
+      "map_id": "314-m3",
+      "map_name": "ascent",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Playoffs/314_La_Masia_-_Brazil_vs_Team_Solid/m3_ascent.json"
+    },
+    {
+      "map_id": "314-m4",
+      "map_name": "breeze",
+      "rounds": 17,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Playoffs/314_La_Masia_-_Brazil_vs_Team_Solid/m4_breeze.json"
+    }
+  ]
+}

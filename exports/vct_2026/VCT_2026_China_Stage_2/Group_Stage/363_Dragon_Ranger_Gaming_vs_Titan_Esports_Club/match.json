@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Group Stage",
+  "match_id": 363,
+  "match_name": "Dragon Ranger Gaming vs Titan Esports Club",
+  "teams": [
+    "Dragon Ranger Gaming",
+    "Titan Esports Club"
+  ],
+  "start_date": "2026-07-11",
+  "source_url": "https://rib.gg/matches/363",
+  "maps": [
+    {
+      "map_id": "363-m1",
+      "map_name": "breeze",
+      "rounds": 30,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/363_Dragon_Ranger_Gaming_vs_Titan_Esports_Club/m1_breeze.json"
+    },
+    {
+      "map_id": "363-m2",
+      "map_name": "haven",
+      "rounds": 24,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/363_Dragon_Ranger_Gaming_vs_Titan_Esports_Club/m2_haven.json"
+    },
+    {
+      "map_id": "363-m3",
+      "map_name": "sunset",
+      "rounds": 17,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/363_Dragon_Ranger_Gaming_vs_Titan_Esports_Club/m3_sunset.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

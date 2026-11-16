@@ -1,0 +1,42 @@
+{
+  "event_id": 182,
+  "event_name": "VCL 26: Latin America Finals",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3062/vcl-26-latin-america-finals",
+  "stage": "Main Event",
+  "match_id": 519,
+  "match_name": "Bon Bon Bum Contra vs BESTIA",
+  "teams": [
+    "Bon Bon Bum Contra",
+    "BESTIA"
+  ],
+  "start_date": "2026-07-27",
+  "source_url": "https://rib.gg/matches/519",
+  "maps": [
+    {
+      "map_id": "519-m1",
+      "map_name": "breeze",
+      "rounds": 30,
+      "rel_path": "VCL_26_Latin_America_Finals/Main_Event/519_Bon_Bon_Bum_Contra_vs_BESTIA/m1_breeze.json"
+    },
+    {
+      "map_id": "519-m2",
+      "map_name": "sunset",
+      "rounds": 20,
+      "rel_path": "VCL_26_Latin_America_Finals/Main_Event/519_Bon_Bon_Bum_Contra_vs_BESTIA/m2_sunset.json"
+    },
+    {
+      "map_id": "519-m3",
+      "map_name": "haven",
+      "rounds": 16,
+      "rel_path": "VCL_26_Latin_America_Finals/Main_Event/519_Bon_Bon_Bum_Contra_vs_BESTIA/m3_haven.json"
+    },
+    {
+      "map_id": "519-m4",
+      "map_name": "summit",
+      "rounds": 21,
+      "rel_path": "VCL_26_Latin_America_Finals/Main_Event/519_Bon_Bon_Bum_Contra_vs_BESTIA/m4_summit.json"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "version": "hud-weapon-native-raster-4",
+  "query_gray_threshold": 180,
+  "template_alpha_threshold": 200,
+  "minimum_score": 0.5,
+  "minimum_margin": 0.06,
+  "aspect_ratio_exponent": 0.5,
+  "active_roi_y_offset": -5,
+  "active_roi_height": 32,
+  "calibration": {
+    "reference_sha256": "6919eb72dc4229dfe5d79e67507d1d240d5e8ada3dd779788a8279d68c077e29",
+    "readable_points": 20,
+    "template_alpha_candidates": [
+      127,
+      160,
+      180,
+      200
+    ],
+    "selection": "maximize correct coverage without calibration errors",
+    "gradient_training": false
+  },
+  "independent_acceptance": false,
+  "component_merge": {
+    "minimum_area_px": 6,
+    "minimum_height_px": 3,
+    "minimum_gap_px": 3,
+    "maximum_gap_width_fraction": 0.08,
+    "minimum_vertical_overlap": 0.5,
+    "policy": "Lateral fragments relative to original largest body only; no transitive merging or artificial bridge pixels"
+  },
+  "pair_verifier": {
+    "classes": [
+      "classic",
+      "bandit"
+    ],
+    "require_shape_top_two_pair": true,
+    "require_shape_margin_against_other_classes": true,
+    "require_gray_global_winner_agrees": true,
+    "confidence_status": "uncalibrated_candidate_requires_new_pair_references",
+    "broadcast_templates_used": false
+  }
+}

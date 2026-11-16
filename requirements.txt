@@ -1,0 +1,12 @@
+scikit-learn==1.7.2
+lightgbm==4.6.0
+pandas==2.3.3
+pyarrow==24.0.0
+numpy==2.2.6
+matplotlib
+shap
+fastapi
+uvicorn[standard]
+requests
+beautifulsoup4
+pytest

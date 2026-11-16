@@ -1,0 +1,196 @@
+{
+  "screenshots": [
+    {
+      "name": "stance",
+      "theme": "light",
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0
+    },
+    {
+      "name": "combat",
+      "theme": "light",
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0
+    },
+    {
+      "name": "tempo",
+      "theme": "light",
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0
+    },
+    {
+      "name": "stance",
+      "theme": "dark",
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0
+    },
+    {
+      "name": "combat",
+      "theme": "dark",
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0
+    },
+    {
+      "name": "tempo",
+      "theme": "dark",
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0
+    },
+    {
+      "name": "stance",
+      "theme": "light",
+      "width": 1280,
+      "pageWidth": 1280,
+      "brokenImages": 0
+    },
+    {
+      "name": "combat",
+      "theme": "light",
+      "width": 1280,
+      "pageWidth": 1280,
+      "brokenImages": 0
+    },
+    {
+      "name": "tempo",
+      "theme": "light",
+      "width": 1280,
+      "pageWidth": 1280,
+      "brokenImages": 0
+    },
+    {
+      "name": "stance",
+      "theme": "dark",
+      "width": 1280,
+      "pageWidth": 1280,
+      "brokenImages": 0
+    },
+    {
+      "name": "combat",
+      "theme": "dark",
+      "width": 1280,
+      "pageWidth": 1280,
+      "brokenImages": 0
+    },
+    {
+      "name": "tempo",
+      "theme": "dark",
+      "width": 1280,
+      "pageWidth": 1280,
+      "brokenImages": 0
+    },
+    {
+      "name": "stance",
+      "theme": "light",
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0
+    },
+    {
+      "name": "combat",
+      "theme": "light",
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0
+    },
+    {
+      "name": "tempo",
+      "theme": "light",
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0
+    },
+    {
+      "name": "stance",
+      "theme": "dark",
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0
+    },
+    {
+      "name": "combat",
+      "theme": "dark",
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0
+    },
+    {
+      "name": "tempo",
+      "theme": "dark",
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0
+    },
+    {
+      "name": "stance",
+      "theme": "light",
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0
+    },
+    {
+      "name": "combat",
+      "theme": "light",
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0
+    },
+    {
+      "name": "tempo",
+      "theme": "light",
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0
+    },
+    {
+      "name": "stance",
+      "theme": "dark",
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0
+    },
+    {
+      "name": "combat",
+      "theme": "dark",
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0
+    },
+    {
+      "name": "tempo",
+      "theme": "dark",
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0
+    }
+  ],
+  "flows": [
+    "map size/enlarge, shared selection, independent time, scatter evidence, reload, history and event-time replay return",
+    "sunset tempo sources, reload, empty players, position and units",
+    "lotus tempo sources, reload, empty players, position and units",
+    "defense selection does not silently use attacks",
+    "events request failure/retry and combat empty player reload"
+  ],
+  "errors": [],
+  "api": [
+    {
+      "map": "sunset",
+      "rounds": 38,
+      "kills": 146,
+      "plants": 25,
+      "unassigned_kills": 78
+    },
+    {
+      "map": "lotus",
+      "rounds": 90,
+      "kills": 337,
+      "plants": 63,
+      "unassigned_kills": 197
+    }
+  ]
+}

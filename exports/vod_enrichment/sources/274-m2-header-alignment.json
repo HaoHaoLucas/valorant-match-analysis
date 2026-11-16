@@ -1,0 +1,399 @@
+{
+  "map_id": "274-m2",
+  "anchors": {
+    "1": {
+      "video_ms": 2532015.8166666664,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "2": {
+      "video_ms": 2622005.716666667,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "3": {
+      "video_ms": 2709009.3000000003,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "4": {
+      "video_ms": 2807007.2,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "5": {
+      "video_ms": 2911011.1,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "6": {
+      "video_ms": 3017000.3166666664,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "7": {
+      "video_ms": 3154003.85,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "8": {
+      "video_ms": 3260009.75,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "9": {
+      "video_ms": 3391007.283333333,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "10": {
+      "video_ms": 3528010.816666667,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "11": {
+      "video_ms": 3616015.4000000004,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "12": {
+      "video_ms": 3668000.666666667,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "13": {
+      "video_ms": 3948013.7333333334,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "14": {
+      "video_ms": 4023005.316666667,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "15": {
+      "video_ms": 4111009.9,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "16": {
+      "video_ms": 4208006.8,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "17": {
+      "video_ms": 4324006.016666667,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "18": {
+      "video_ms": 4414012.6,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "19": {
+      "video_ms": 4487002.183333333,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "20": {
+      "video_ms": 4631012.716666667,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "21": {
+      "video_ms": 4710008.300000001,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "22": {
+      "video_ms": 4861009.149999999,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    },
+    "23": {
+      "video_ms": 4993007.683333334,
+      "clock_anchor_spread_ms": 0.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 1
+    }
+  },
+  "readings": [
+    {
+      "video_ms": 2535015.8166666664,
+      "round_num": 1,
+      "scores": {
+        "left": 0,
+        "right": 0
+      },
+      "clock_seconds": 97,
+      "text": "0 ROUND 1 0 1:37"
+    },
+    {
+      "video_ms": 2625005.716666667,
+      "round_num": 2,
+      "scores": {
+        "left": 1,
+        "right": 0
+      },
+      "clock_seconds": 97,
+      "text": "1 ROUND 2 0 1:37"
+    },
+    {
+      "video_ms": 2712009.3000000003,
+      "round_num": 3,
+      "scores": {
+        "left": 2,
+        "right": 0
+      },
+      "clock_seconds": 97,
+      "text": "2 ROUND 3 0 1:37"
+    },
+    {
+      "video_ms": 2810007.2,
+      "round_num": 4,
+      "scores": {
+        "left": 2,
+        "right": 1
+      },
+      "clock_seconds": 97,
+      "text": "2 ROUND 4 1 1:37"
+    },
+    {
+      "video_ms": 2914011.1,
+      "round_num": 5,
+      "scores": {
+        "left": 2,
+        "right": 2
+      },
+      "clock_seconds": 97,
+      "text": "2 ROUND 5 2 1:37"
+    },
+    {
+      "video_ms": 3020000.3166666664,
+      "round_num": 6,
+      "scores": {
+        "left": 2,
+        "right": 3
+      },
+      "clock_seconds": 97,
+      "text": "2 ROUND 6 3 1:37"
+    },
+    {
+      "video_ms": 3157003.85,
+      "round_num": 7,
+      "scores": {
+        "left": 3,
+        "right": 3
+      },
+      "clock_seconds": 97,
+      "text": "3 ROUND 3 7 1:37"
+    },
+    {
+      "video_ms": 3263009.75,
+      "round_num": 8,
+      "scores": {
+        "left": 4,
+        "right": 3
+      },
+      "clock_seconds": 97,
+      "text": "4 ROUND 8 3 1:37"
+    },
+    {
+      "video_ms": 3394007.283333333,
+      "round_num": 9,
+      "scores": {
+        "left": 5,
+        "right": 3
+      },
+      "clock_seconds": 97,
+      "text": "5 ROUND 9 3 1:37"
+    },
+    {
+      "video_ms": 3531010.816666667,
+      "round_num": 10,
+      "scores": {
+        "left": 6,
+        "right": 3
+      },
+      "clock_seconds": 97,
+      "text": "6 ROUND 10 3 1:37"
+    },
+    {
+      "video_ms": 3619015.4000000004,
+      "round_num": 11,
+      "scores": {
+        "left": 7,
+        "right": 3
+      },
+      "clock_seconds": 97,
+      "text": "7 ROUND 11 3 1:37"
+    },
+    {
+      "video_ms": 3671000.666666667,
+      "round_num": 12,
+      "scores": {
+        "left": 8,
+        "right": 3
+      },
+      "clock_seconds": 97,
+      "text": "8 ROUND 12 3 1:37"
+    },
+    {
+      "video_ms": 3951013.7333333334,
+      "round_num": 13,
+      "scores": {
+        "left": 9,
+        "right": 3
+      },
+      "clock_seconds": 97,
+      "text": "9 ROUND 13 3 1:37"
+    },
+    {
+      "video_ms": 4026005.316666667,
+      "round_num": 14,
+      "scores": {
+        "left": 10,
+        "right": 3
+      },
+      "clock_seconds": 97,
+      "text": "10 ROUND 14 3 1:37"
+    },
+    {
+      "video_ms": 4114009.9,
+      "round_num": 15,
+      "scores": {
+        "left": 10,
+        "right": 4
+      },
+      "clock_seconds": 97,
+      "text": "10 ROUND 15 4 1:37"
+    },
+    {
+      "video_ms": 4211006.8,
+      "round_num": 16,
+      "scores": {
+        "left": 10,
+        "right": 5
+      },
+      "clock_seconds": 97,
+      "text": "10 ROUND 16 5 1:37"
+    },
+    {
+      "video_ms": 4327006.016666667,
+      "round_num": 17,
+      "scores": {
+        "left": 10,
+        "right": 6
+      },
+      "clock_seconds": 97,
+      "text": "10 ROUND 17 6 1:37"
+    },
+    {
+      "video_ms": 4417012.6,
+      "round_num": 18,
+      "scores": {
+        "left": 11,
+        "right": 6
+      },
+      "clock_seconds": 97,
+      "text": "11 ROUND 18 6 1:37"
+    },
+    {
+      "video_ms": 4490002.183333333,
+      "round_num": 19,
+      "scores": {
+        "left": 11,
+        "right": 7
+      },
+      "clock_seconds": 97,
+      "text": "11 ROUND 19 7 1:37"
+    },
+    {
+      "video_ms": 4634012.716666667,
+      "round_num": 20,
+      "scores": {
+        "left": 11,
+        "right": 8
+      },
+      "clock_seconds": 97,
+      "text": "11 ROUND 20 8 1:37"
+    },
+    {
+      "video_ms": 4713008.300000001,
+      "round_num": 21,
+      "scores": {
+        "left": 11,
+        "right": 9
+      },
+      "clock_seconds": 97,
+      "text": "11 ROUND 21 9 1:37"
+    },
+    {
+      "video_ms": 4864009.149999999,
+      "round_num": 22,
+      "scores": {
+        "left": 11,
+        "right": 10
+      },
+      "clock_seconds": 97,
+      "text": "11 ROUND 22 10 1:37"
+    },
+    {
+      "video_ms": 4996007.683333334,
+      "round_num": 23,
+      "scores": {
+        "left": 12,
+        "right": 10
+      },
+      "clock_seconds": 97,
+      "text": "12 ROUND 23 10 1:37"
+    }
+  ],
+  "reason": "Round label verified by local OCR; integer clock alignment is not 0.1-second validation"
+}

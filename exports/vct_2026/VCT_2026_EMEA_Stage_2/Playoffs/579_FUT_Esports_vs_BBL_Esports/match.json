@@ -1,0 +1,36 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 579,
+  "match_name": "FUT Esports vs BBL Esports",
+  "teams": [
+    "FUT Esports",
+    "BBL Esports"
+  ],
+  "start_date": "2026-08-21",
+  "source_url": "https://rib.gg/matches/579",
+  "maps": [
+    {
+      "map_id": "579-m1",
+      "map_name": "summit",
+      "rounds": 21,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/579_FUT_Esports_vs_BBL_Esports/m1_summit.json"
+    },
+    {
+      "map_id": "579-m2",
+      "map_name": "haven",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/579_FUT_Esports_vs_BBL_Esports/m2_haven.json"
+    },
+    {
+      "map_id": "579-m3",
+      "map_name": "ascent",
+      "rounds": 18,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/579_FUT_Esports_vs_BBL_Esports/m3_ascent.json"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 819,
+  "match_name": "Nongshim RedForce vs T1",
+  "teams": [
+    "Nongshim RedForce",
+    "T1"
+  ],
+  "start_date": "2026-08-21",
+  "source_url": "https://rib.gg/matches/819",
+  "maps": [
+    {
+      "map_id": "819-m1",
+      "map_name": "ascent",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/819_Nongshim_RedForce_vs_T1/m1_ascent.json"
+    },
+    {
+      "map_id": "819-m2",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/819_Nongshim_RedForce_vs_T1/m2_haven.json"
+    }
+  ]
+}

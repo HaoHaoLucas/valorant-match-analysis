@@ -1,0 +1,334 @@
+{
+  "permutation": [
+    {
+      "layer": "L1",
+      "group": "人数差",
+      "n_cols": 1,
+      "cols": [
+        "alive_diff"
+      ],
+      "brier": 0.20063187712461528,
+      "delta": 0.04246739253348297
+    },
+    {
+      "layer": "L2",
+      "group": "经济差",
+      "n_cols": 1,
+      "cols": [
+        "loadout_diff"
+      ],
+      "brier": 0.18424673017971413,
+      "delta": 0.026082245588581826
+    },
+    {
+      "layer": "L2",
+      "group": "距包距离",
+      "n_cols": 2,
+      "cols": [
+        "atk_min_dist_to_plant",
+        "def_min_dist_to_plant"
+      ],
+      "brier": 0.16210293917768767,
+      "delta": 0.003938454586555368
+    },
+    {
+      "layer": "L2",
+      "group": "经济合计",
+      "n_cols": 2,
+      "cols": [
+        "atk_loadout_sum",
+        "def_loadout_sum"
+      ],
+      "brier": 0.1611842036704054,
+      "delta": 0.003019719079273092
+    },
+    {
+      "layer": "L1",
+      "group": "血量合计",
+      "n_cols": 2,
+      "cols": [
+        "atk_hp_sum",
+        "def_hp_sum"
+      ],
+      "brier": 0.15985339432440637,
+      "delta": 0.0016889097332740688
+    },
+    {
+      "layer": "L1",
+      "group": "下包经过时间",
+      "n_cols": 1,
+      "cols": [
+        "replay_ms_since_plant"
+      ],
+      "brier": 0.15967139663954433,
+      "delta": 0.0015069120484120235
+    },
+    {
+      "layer": "L2",
+      "group": "手头枪编号",
+      "n_cols": 10,
+      "cols": [
+        "atk_weapon_id_1",
+        "def_weapon_id_1",
+        "atk_weapon_id_2",
+        "def_weapon_id_2",
+        "atk_weapon_id_3",
+        "def_weapon_id_3",
+        "atk_weapon_id_4",
+        "def_weapon_id_4",
+        "atk_weapon_id_5",
+        "def_weapon_id_5"
+      ],
+      "brier": 0.15964361376516886,
+      "delta": 0.0014791291740365586
+    },
+    {
+      "layer": "L2",
+      "group": "距点位距离",
+      "n_cols": 1,
+      "cols": [
+        "atk_min_dist_to_site"
+      ],
+      "brier": 0.15942857604818764,
+      "delta": 0.001264091457055333
+    },
+    {
+      "layer": "L1",
+      "group": "最低血量",
+      "n_cols": 2,
+      "cols": [
+        "atk_hp_min",
+        "def_hp_min"
+      ],
+      "brier": 0.15867684792282682,
+      "delta": 0.0005123633316945209
+    },
+    {
+      "layer": "L1",
+      "group": "爆炸倒计时",
+      "n_cols": 1,
+      "cols": [
+        "spike_ms_left"
+      ],
+      "brier": 0.1584982823945928,
+      "delta": 0.0003337978034604894
+    },
+    {
+      "layer": "L2",
+      "group": "每人坐标",
+      "n_cols": 20,
+      "cols": [
+        "atk_x_1",
+        "atk_y_1",
+        "atk_x_2",
+        "atk_y_2",
+        "atk_x_3",
+        "atk_y_3",
+        "atk_x_4",
+        "atk_y_4",
+        "atk_x_5",
+        "atk_y_5",
+        "def_x_1",
+        "def_y_1",
+        "def_x_2",
+        "def_y_2",
+        "def_x_3",
+        "def_y_3",
+        "def_x_4",
+        "def_y_4",
+        "def_x_5",
+        "def_y_5"
+      ],
+      "brier": 0.1584624905771717,
+      "delta": 0.00029800598603940687
+    },
+    {
+      "layer": "L1",
+      "group": "护甲人数",
+      "n_cols": 2,
+      "cols": [
+        "atk_armor_n",
+        "def_armor_n"
+      ],
+      "brier": 0.15838027735945048,
+      "delta": 0.00021579276831817928
+    },
+    {
+      "layer": "L2",
+      "group": "地图",
+      "n_cols": 1,
+      "cols": [
+        "map"
+      ],
+      "brier": 0.15835054778800703,
+      "delta": 0.00018606319687472506
+    },
+    {
+      "layer": "L2",
+      "group": "最近敌人距离",
+      "n_cols": 1,
+      "cols": [
+        "nearest_enemy_dist"
+      ],
+      "brier": 0.15829123701765804,
+      "delta": 0.00012675242652573915
+    },
+    {
+      "layer": "L2",
+      "group": "当前比分",
+      "n_cols": 2,
+      "cols": [
+        "score_atk",
+        "score_def"
+      ],
+      "brier": 0.1582860408788594,
+      "delta": 0.00012155628772708704
+    },
+    {
+      "layer": "L2",
+      "group": "包坐标",
+      "n_cols": 2,
+      "cols": [
+        "plant_x",
+        "plant_y"
+      ],
+      "brier": 0.15826062065367633,
+      "delta": 9.613606254402218e-05
+    },
+    {
+      "layer": "L1",
+      "group": "行动时间",
+      "n_cols": 1,
+      "cols": [
+        "action_ms"
+      ],
+      "brier": 0.15819788675173369,
+      "delta": 3.340216060138124e-05
+    },
+    {
+      "layer": "L1",
+      "group": "是否下包",
+      "n_cols": 1,
+      "cols": [
+        "planted"
+      ],
+      "brier": 0.1581644845911323,
+      "delta": 0.0
+    },
+    {
+      "layer": "L2",
+      "group": "手枪局标记",
+      "n_cols": 1,
+      "cols": [
+        "is_pistol"
+      ],
+      "brier": 0.1581624909562882,
+      "delta": -1.9936348440996454e-06
+    },
+    {
+      "layer": "L2",
+      "group": "反起局标记",
+      "n_cols": 1,
+      "cols": [
+        "is_anti_eco"
+      ],
+      "brier": 0.1581405034566339,
+      "delta": -2.39811344983909e-05
+    },
+    {
+      "layer": "L1",
+      "group": "攻守人数",
+      "n_cols": 2,
+      "cols": [
+        "atk_alive",
+        "def_alive"
+      ],
+      "brier": 0.15811573612907343,
+      "delta": -4.8748462058878506e-05
+    },
+    {
+      "layer": "L2",
+      "group": "冻结时长",
+      "n_cols": 1,
+      "cols": [
+        "freeze_ms"
+      ],
+      "brier": 0.15806482783043663,
+      "delta": -9.965676069567664e-05
+    }
+  ],
+  "ablation": {
+    "full": {
+      "test_brier": 0.1581644845911323,
+      "test_logloss": 0.48098997230704066
+    },
+    "pruned": {
+      "test_brier": 0.1580277763256069,
+      "test_logloss": 0.4807451278181506,
+      "train_oof_brier": 0.15356377063571255,
+      "n_cols": 51,
+      "delta_vs_full": -0.00013670826552539261,
+      "kept": [
+        "alive_diff",
+        "atk_hp_sum",
+        "def_hp_sum",
+        "atk_hp_min",
+        "def_hp_min",
+        "atk_armor_n",
+        "def_armor_n",
+        "replay_ms_since_plant",
+        "spike_ms_left",
+        "atk_loadout_sum",
+        "def_loadout_sum",
+        "loadout_diff",
+        "atk_weapon_id_1",
+        "def_weapon_id_1",
+        "atk_weapon_id_2",
+        "def_weapon_id_2",
+        "atk_weapon_id_3",
+        "def_weapon_id_3",
+        "atk_weapon_id_4",
+        "def_weapon_id_4",
+        "atk_weapon_id_5",
+        "def_weapon_id_5",
+        "score_atk",
+        "score_def",
+        "atk_x_1",
+        "atk_y_1",
+        "atk_x_2",
+        "atk_y_2",
+        "atk_x_3",
+        "atk_y_3",
+        "atk_x_4",
+        "atk_y_4",
+        "atk_x_5",
+        "atk_y_5",
+        "def_x_1",
+        "def_y_1",
+        "def_x_2",
+        "def_y_2",
+        "def_x_3",
+        "def_y_3",
+        "def_x_4",
+        "def_y_4",
+        "def_x_5",
+        "def_y_5",
+        "plant_x",
+        "plant_y",
+        "nearest_enemy_dist",
+        "atk_min_dist_to_plant",
+        "def_min_dist_to_plant",
+        "atk_min_dist_to_site",
+        "map"
+      ],
+      "dropped_groups": [
+        "行动时间",
+        "是否下包",
+        "手枪局标记",
+        "反起局标记",
+        "攻守人数",
+        "冻结时长"
+      ]
+    }
+  }
+}

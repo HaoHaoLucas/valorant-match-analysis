@@ -1,0 +1,30 @@
+{
+  "event_id": 16,
+  "event_name": "Challengers 2026: EMEA Last Chance Qualifier",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3018/challengers-2026-emea-last-chance-qualifier",
+  "stage": "Group Stage",
+  "match_id": 113,
+  "match_name": "Formulation Gaming vs FOKUS",
+  "teams": [
+    "Formulation Gaming",
+    "FOKUS"
+  ],
+  "start_date": "2026-07-07",
+  "source_url": "https://rib.gg/matches/113",
+  "maps": [
+    {
+      "map_id": "113-m1",
+      "map_name": "lotus",
+      "rounds": 15,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/113_Formulation_Gaming_vs_FOKUS/m1_lotus.json"
+    },
+    {
+      "map_id": "113-m2",
+      "map_name": "haven",
+      "rounds": 19,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/113_Formulation_Gaming_vs_FOKUS/m2_haven.json"
+    }
+  ]
+}

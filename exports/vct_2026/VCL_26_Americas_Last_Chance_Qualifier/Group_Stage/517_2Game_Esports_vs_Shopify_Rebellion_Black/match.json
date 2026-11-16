@@ -1,0 +1,36 @@
+{
+  "event_id": 168,
+  "event_name": "VCL 26: Americas Last Chance Qualifier",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3063/vcl-26-americas-last-chance-qualifier",
+  "stage": "Group Stage",
+  "match_id": 517,
+  "match_name": "2Game Esports vs Shopify Rebellion Black",
+  "teams": [
+    "2Game Esports",
+    "Shopify Rebellion Black"
+  ],
+  "start_date": "2026-07-28",
+  "source_url": "https://rib.gg/matches/517",
+  "maps": [
+    {
+      "map_id": "517-m1",
+      "map_name": "ascent",
+      "rounds": 23,
+      "rel_path": "VCL_26_Americas_Last_Chance_Qualifier/Group_Stage/517_2Game_Esports_vs_Shopify_Rebellion_Black/m1_ascent.json"
+    },
+    {
+      "map_id": "517-m2",
+      "map_name": "split",
+      "rounds": 15,
+      "rel_path": "VCL_26_Americas_Last_Chance_Qualifier/Group_Stage/517_2Game_Esports_vs_Shopify_Rebellion_Black/m2_split.json"
+    },
+    {
+      "map_id": "517-m3",
+      "map_name": "breeze",
+      "rounds": 18,
+      "rel_path": "VCL_26_Americas_Last_Chance_Qualifier/Group_Stage/517_2Game_Esports_vs_Shopify_Rebellion_Black/m3_breeze.json"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "event_id": 13,
+  "event_name": "Challengers 2026: EMEA Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3016/challengers-2026-emea-stage-3",
+  "stage": "Playoffs",
+  "match_id": 78,
+  "match_name": "Joblife vs FOKUS",
+  "teams": [
+    "Joblife",
+    "FOKUS"
+  ],
+  "start_date": "2026-07-03",
+  "source_url": "https://rib.gg/matches/78",
+  "maps": [
+    {
+      "map_id": "78-m1",
+      "map_name": "pearl",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/78_Joblife_vs_FOKUS/m1_pearl.json"
+    },
+    {
+      "map_id": "78-m2",
+      "map_name": "split",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/78_Joblife_vs_FOKUS/m2_split.json"
+    },
+    {
+      "map_id": "78-m3",
+      "map_name": "lotus",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/78_Joblife_vs_FOKUS/m3_lotus.json"
+    }
+  ]
+}

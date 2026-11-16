@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 696,
+  "match_name": "FUT Esports vs Eternal Fire",
+  "teams": [
+    "FUT Esports",
+    "Eternal Fire"
+  ],
+  "start_date": "2026-08-15",
+  "source_url": "https://rib.gg/matches/696",
+  "maps": [
+    {
+      "map_id": "696-m1",
+      "map_name": "lotus",
+      "rounds": 28,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/696_FUT_Esports_vs_Eternal_Fire/m1_lotus.json"
+    },
+    {
+      "map_id": "696-m2",
+      "map_name": "ascent",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/696_FUT_Esports_vs_Eternal_Fire/m2_ascent.json"
+    }
+  ]
+}

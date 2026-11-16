@@ -1,0 +1,36 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Group Stage",
+  "match_id": 422,
+  "match_name": "BBL Esports vs GIANTX",
+  "teams": [
+    "BBL Esports",
+    "GIANTX"
+  ],
+  "start_date": "2026-04-15",
+  "source_url": "https://rib.gg/matches/422",
+  "maps": [
+    {
+      "map_id": "422-m1",
+      "map_name": "haven",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/422_BBL_Esports_vs_GIANTX/m1_haven.json"
+    },
+    {
+      "map_id": "422-m2",
+      "map_name": "lotus",
+      "rounds": 20,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/422_BBL_Esports_vs_GIANTX/m2_lotus.json"
+    },
+    {
+      "map_id": "422-m3",
+      "map_name": "split",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/422_BBL_Esports_vs_GIANTX/m3_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

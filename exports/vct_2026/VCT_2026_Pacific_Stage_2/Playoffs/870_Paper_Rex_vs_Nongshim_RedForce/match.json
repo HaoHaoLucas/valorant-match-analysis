@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 870,
+  "match_name": "Paper Rex vs Nongshim RedForce",
+  "teams": [
+    "Paper Rex",
+    "Nongshim RedForce"
+  ],
+  "start_date": "2026-08-26",
+  "source_url": "https://rib.gg/matches/870",
+  "maps": [
+    {
+      "map_id": "870-m1",
+      "map_name": "abyss",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Playoffs/870_Paper_Rex_vs_Nongshim_RedForce/m1_abyss.json"
+    },
+    {
+      "map_id": "870-m2",
+      "map_name": "split",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Playoffs/870_Paper_Rex_vs_Nongshim_RedForce/m2_split.json"
+    }
+  ]
+}

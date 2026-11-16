@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 564,
+  "match_name": "All Gamers vs Trace Esports",
+  "teams": [
+    "All Gamers",
+    "Trace Esports"
+  ],
+  "start_date": "2026-08-07",
+  "source_url": "https://rib.gg/matches/564",
+  "maps": [
+    {
+      "map_id": "564-m1",
+      "map_name": "sunset",
+      "rounds": 18,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/564_All_Gamers_vs_Trace_Esports/m1_sunset.json"
+    },
+    {
+      "map_id": "564-m2",
+      "map_name": "split",
+      "rounds": 21,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/564_All_Gamers_vs_Trace_Esports/m2_split.json"
+    },
+    {
+      "map_id": "564-m3",
+      "map_name": "summit",
+      "rounds": 15,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/564_All_Gamers_vs_Trace_Esports/m3_summit.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

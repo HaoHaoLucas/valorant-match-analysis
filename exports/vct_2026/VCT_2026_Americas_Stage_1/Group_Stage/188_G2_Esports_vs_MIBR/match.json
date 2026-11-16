@@ -1,0 +1,30 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Group Stage",
+  "match_id": 188,
+  "match_name": "G2 Esports vs MIBR",
+  "teams": [
+    "G2 Esports",
+    "MIBR"
+  ],
+  "start_date": "2026-04-10",
+  "source_url": "https://rib.gg/matches/188",
+  "maps": [
+    {
+      "map_id": "188-m1",
+      "map_name": "lotus",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/188_G2_Esports_vs_MIBR/m1_lotus.json"
+    },
+    {
+      "map_id": "188-m2",
+      "map_name": "split",
+      "rounds": 30,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/188_G2_Esports_vs_MIBR/m2_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 27,
+  "event_name": "Challengers 2026: North America ACE Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2858/challengers-2026-north-america-ace-stage-3",
+  "stage": "Playoffs",
+  "match_id": 127,
+  "match_name": "Shopify Rebellion Black vs Evil Geniuses Academy",
+  "teams": [
+    "Shopify Rebellion Black",
+    "Evil Geniuses Academy"
+  ],
+  "start_date": "2026-07-03",
+  "source_url": "https://rib.gg/matches/127",
+  "maps": [
+    {
+      "map_id": "127-m1",
+      "map_name": "lotus",
+      "rounds": 15,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/127_Shopify_Rebellion_Black_vs_Evil_Geniuses_Academy/m1_lotus.json"
+    },
+    {
+      "map_id": "127-m2",
+      "map_name": "split",
+      "rounds": 21,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/127_Shopify_Rebellion_Black_vs_Evil_Geniuses_Academy/m2_split.json"
+    }
+  ]
+}

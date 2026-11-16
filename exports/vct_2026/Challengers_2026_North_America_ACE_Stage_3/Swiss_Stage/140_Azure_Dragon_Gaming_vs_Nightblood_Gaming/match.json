@@ -1,0 +1,36 @@
+{
+  "event_id": 27,
+  "event_name": "Challengers 2026: North America ACE Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2858/challengers-2026-north-america-ace-stage-3",
+  "stage": "Swiss Stage",
+  "match_id": 140,
+  "match_name": "Azure Dragon Gaming vs Nightblood Gaming",
+  "teams": [
+    "Azure Dragon Gaming",
+    "Nightblood Gaming"
+  ],
+  "start_date": "2026-05-26",
+  "source_url": "https://rib.gg/matches/140",
+  "maps": [
+    {
+      "map_id": "140-m1",
+      "map_name": "ascent",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/140_Azure_Dragon_Gaming_vs_Nightblood_Gaming/m1_ascent.json"
+    },
+    {
+      "map_id": "140-m2",
+      "map_name": "lotus",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/140_Azure_Dragon_Gaming_vs_Nightblood_Gaming/m2_lotus.json"
+    },
+    {
+      "map_id": "140-m3",
+      "map_name": "breeze",
+      "rounds": 19,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/140_Azure_Dragon_Gaming_vs_Nightblood_Gaming/m3_breeze.json"
+    }
+  ]
+}

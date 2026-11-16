@@ -1,0 +1,36 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 781,
+  "match_name": "FULL SENSE vs Rex Regum Qeon",
+  "teams": [
+    "FULL SENSE",
+    "Rex Regum Qeon"
+  ],
+  "start_date": "2026-08-19",
+  "source_url": "https://rib.gg/matches/781",
+  "maps": [
+    {
+      "map_id": "781-m1",
+      "map_name": "summit",
+      "rounds": 17,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/781_FULL_SENSE_vs_Rex_Regum_Qeon/m1_summit.json"
+    },
+    {
+      "map_id": "781-m2",
+      "map_name": "sunset",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/781_FULL_SENSE_vs_Rex_Regum_Qeon/m2_sunset.json"
+    },
+    {
+      "map_id": "781-m3",
+      "map_name": "lotus",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/781_FULL_SENSE_vs_Rex_Regum_Qeon/m3_lotus.json"
+    }
+  ]
+}

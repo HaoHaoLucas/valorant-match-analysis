@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 847,
+  "match_name": "TYLOO vs Nova Esports",
+  "teams": [
+    "TYLOO",
+    "Nova Esports"
+  ],
+  "start_date": "2026-08-21",
+  "source_url": "https://rib.gg/matches/847",
+  "maps": [
+    {
+      "map_id": "847-m1",
+      "map_name": "ascent",
+      "rounds": 20,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/847_TYLOO_vs_Nova_Esports/m1_ascent.json"
+    },
+    {
+      "map_id": "847-m2",
+      "map_name": "summit",
+      "rounds": 23,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/847_TYLOO_vs_Nova_Esports/m2_summit.json"
+    }
+  ]
+}

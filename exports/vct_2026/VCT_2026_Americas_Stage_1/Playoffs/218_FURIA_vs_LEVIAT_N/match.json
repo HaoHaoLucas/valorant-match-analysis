@@ -1,0 +1,36 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Playoffs",
+  "match_id": 218,
+  "match_name": "FURIA vs LEVIATÁN",
+  "teams": [
+    "FURIA",
+    "LEVIATÁN"
+  ],
+  "start_date": "2026-05-14",
+  "source_url": "https://rib.gg/matches/218",
+  "maps": [
+    {
+      "map_id": "218-m1",
+      "map_name": "breeze",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/218_FURIA_vs_LEVIAT_N/m1_breeze.json"
+    },
+    {
+      "map_id": "218-m2",
+      "map_name": "split",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/218_FURIA_vs_LEVIAT_N/m2_split.json"
+    },
+    {
+      "map_id": "218-m3",
+      "map_name": "pearl",
+      "rounds": 14,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/218_FURIA_vs_LEVIAT_N/m3_pearl.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 95,
+  "event_name": "Challengers 2026: LATAM North ACE Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2779/challengers-2026-latam-north-ace-stage-2",
+  "stage": "Playoffs",
+  "match_id": 340,
+  "match_name": "LYON vs STREAMER ARENA",
+  "teams": [
+    "LYON",
+    "STREAMER ARENA"
+  ],
+  "start_date": "2026-07-05",
+  "source_url": "https://rib.gg/matches/340",
+  "maps": [
+    {
+      "map_id": "340-m1",
+      "map_name": "haven",
+      "rounds": 16,
+      "rel_path": "Challengers_2026_LATAM_North_ACE_Stage_2/Playoffs/340_LYON_vs_STREAMER_ARENA/m1_haven.json"
+    },
+    {
+      "map_id": "340-m2",
+      "map_name": "lotus",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_LATAM_North_ACE_Stage_2/Playoffs/340_LYON_vs_STREAMER_ARENA/m2_lotus.json"
+    }
+  ]
+}

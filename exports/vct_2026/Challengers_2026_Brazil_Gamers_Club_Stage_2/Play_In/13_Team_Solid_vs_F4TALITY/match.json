@@ -1,0 +1,42 @@
+{
+  "event_id": 7,
+  "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+  "stage": "Play In",
+  "match_id": 13,
+  "match_name": "Team Solid vs F4TALITY",
+  "teams": [
+    "Team Solid",
+    "F4TALITY"
+  ],
+  "start_date": "2026-06-29",
+  "source_url": "https://rib.gg/matches/13",
+  "maps": [
+    {
+      "map_id": "13-m1",
+      "map_name": "haven",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Play_In/13_Team_Solid_vs_F4TALITY/m1_haven.json"
+    },
+    {
+      "map_id": "13-m2",
+      "map_name": "pearl",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Play_In/13_Team_Solid_vs_F4TALITY/m2_pearl.json"
+    },
+    {
+      "map_id": "13-m3",
+      "map_name": "lotus",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Play_In/13_Team_Solid_vs_F4TALITY/m3_lotus.json"
+    },
+    {
+      "map_id": "13-m4",
+      "map_name": "split",
+      "rounds": 16,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Play_In/13_Team_Solid_vs_F4TALITY/m4_split.json"
+    }
+  ]
+}

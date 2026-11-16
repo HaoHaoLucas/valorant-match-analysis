@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 776,
+  "match_name": "Bilibili Gaming vs Trace Esports",
+  "teams": [
+    "Bilibili Gaming",
+    "Trace Esports"
+  ],
+  "start_date": "2026-08-15",
+  "source_url": "https://rib.gg/matches/776",
+  "maps": [
+    {
+      "map_id": "776-m1",
+      "map_name": "lotus",
+      "rounds": 21,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/776_Bilibili_Gaming_vs_Trace_Esports/m1_lotus.json"
+    },
+    {
+      "map_id": "776-m2",
+      "map_name": "sunset",
+      "rounds": 30,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/776_Bilibili_Gaming_vs_Trace_Esports/m2_sunset.json"
+    },
+    {
+      "map_id": "776-m3",
+      "map_name": "split",
+      "rounds": 22,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/776_Bilibili_Gaming_vs_Trace_Esports/m3_split.json"
+    }
+  ]
+}

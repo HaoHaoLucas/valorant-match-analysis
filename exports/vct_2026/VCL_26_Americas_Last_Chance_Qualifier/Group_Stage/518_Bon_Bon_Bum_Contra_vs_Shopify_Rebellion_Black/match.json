@@ -1,0 +1,30 @@
+{
+  "event_id": 168,
+  "event_name": "VCL 26: Americas Last Chance Qualifier",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3063/vcl-26-americas-last-chance-qualifier",
+  "stage": "Group Stage",
+  "match_id": 518,
+  "match_name": "Bon Bon Bum Contra vs Shopify Rebellion Black",
+  "teams": [
+    "Bon Bon Bum Contra",
+    "Shopify Rebellion Black"
+  ],
+  "start_date": "2026-07-28",
+  "source_url": "https://rib.gg/matches/518",
+  "maps": [
+    {
+      "map_id": "518-m1",
+      "map_name": "ascent",
+      "rounds": 14,
+      "rel_path": "VCL_26_Americas_Last_Chance_Qualifier/Group_Stage/518_Bon_Bon_Bum_Contra_vs_Shopify_Rebellion_Black/m1_ascent.json"
+    },
+    {
+      "map_id": "518-m2",
+      "map_name": "lotus",
+      "rounds": 18,
+      "rel_path": "VCL_26_Americas_Last_Chance_Qualifier/Group_Stage/518_Bon_Bon_Bum_Contra_vs_Shopify_Rebellion_Black/m2_lotus.json"
+    }
+  ]
+}

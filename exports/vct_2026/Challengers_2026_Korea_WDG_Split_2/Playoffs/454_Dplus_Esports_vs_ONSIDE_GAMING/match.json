@@ -1,0 +1,42 @@
+{
+  "event_id": 140,
+  "event_name": "Challengers 2026: Korea WDG Split 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2973/challengers-2026-korea-wdg-split-2",
+  "stage": "Playoffs",
+  "match_id": 454,
+  "match_name": "Dplus Esports vs ONSIDE GAMING",
+  "teams": [
+    "Dplus Esports",
+    "ONSIDE GAMING"
+  ],
+  "start_date": "2026-07-13",
+  "source_url": "https://rib.gg/matches/454",
+  "maps": [
+    {
+      "map_id": "454-m1",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_Korea_WDG_Split_2/Playoffs/454_Dplus_Esports_vs_ONSIDE_GAMING/m1_haven.json"
+    },
+    {
+      "map_id": "454-m2",
+      "map_name": "breeze",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_Korea_WDG_Split_2/Playoffs/454_Dplus_Esports_vs_ONSIDE_GAMING/m2_breeze.json"
+    },
+    {
+      "map_id": "454-m3",
+      "map_name": "ascent",
+      "rounds": 15,
+      "rel_path": "Challengers_2026_Korea_WDG_Split_2/Playoffs/454_Dplus_Esports_vs_ONSIDE_GAMING/m3_ascent.json"
+    },
+    {
+      "map_id": "454-m4",
+      "map_name": "fracture",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_Korea_WDG_Split_2/Playoffs/454_Dplus_Esports_vs_ONSIDE_GAMING/m4_fracture.json"
+    }
+  ]
+}

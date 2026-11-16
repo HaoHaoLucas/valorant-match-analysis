@@ -1,0 +1,770 @@
+{
+  "1": {
+    "status": "candidate",
+    "anchor_video_ms": 3951150.2,
+    "old_anchor_video_ms": 3951000.0500000003,
+    "shift_ms": 150.14999999990687,
+    "tick_fit_spread_ms": 2.0,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 3953149.1999999997,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 3951149.1999999997,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 3954150.2,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 3951150.2,
+        "similarity": 0.9977973568281938
+      },
+      {
+        "video_ms": 3955151.1999999997,
+        "clock_before": 96,
+        "clock_after": 95,
+        "anchor_video_ms": 3951151.1999999997,
+        "similarity": 1.0
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "2": {
+    "status": "candidate",
+    "anchor_video_ms": 4058990.2666666666,
+    "old_anchor_video_ms": 4058009.2666666666,
+    "shift_ms": 981.0,
+    "tick_fit_spread_ms": 18.683333333581686,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 4059989.2666666666,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 4058989.2666666666,
+        "similarity": 0.9565217391304348
+      },
+      {
+        "video_ms": 4060990.2666666666,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 4058990.2666666666,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 4062007.95,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 4059007.95,
+        "similarity": 0.9846827133479212
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "3": {
+    "status": "unknown",
+    "anchor_video_ms": 4161977.483333333,
+    "old_anchor_video_ms": 4161009.508333334,
+    "shift_ms": 967.9749999991618,
+    "tick_fit_spread_ms": 49.0500000002794,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 4163025.533333333,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 4162025.533333333,
+        "similarity": 0.9811320754716981
+      },
+      {
+        "video_ms": 4163976.483333333,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 4161976.483333333,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 4164977.483333333,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 4161977.483333333,
+        "similarity": 1.0
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "4": {
+    "status": "candidate",
+    "anchor_video_ms": 4306603.3,
+    "old_anchor_video_ms": 4306009.016666667,
+    "shift_ms": 594.2833333332092,
+    "tick_fit_spread_ms": 17.683333333581686,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 4307603.3,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 4306603.3,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 4308587.616666666,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 4306587.616666666,
+        "similarity": 0.9955947136563876
+      },
+      {
+        "video_ms": 4309605.3,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 4306605.3,
+        "similarity": 0.9978021978021978
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "5": {
+    "status": "candidate",
+    "anchor_video_ms": 4455319.533333333,
+    "old_anchor_video_ms": 4455003.550000001,
+    "shift_ms": 315.9833333324641,
+    "tick_fit_spread_ms": 2.0,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 4456318.533333333,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 4455318.533333333,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 4457319.533333333,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 4455319.533333333,
+        "similarity": 0.9933481152993349
+      },
+      {
+        "video_ms": 4458320.533333333,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 4455320.533333333,
+        "similarity": 0.9868131868131869
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "6": {
+    "status": "candidate",
+    "anchor_video_ms": 4579243.333333333,
+    "old_anchor_video_ms": 4579010.766666667,
+    "shift_ms": 232.5666666664183,
+    "tick_fit_spread_ms": 1.9999999990686774,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 4580242.333333334,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 4579242.333333334,
+        "similarity": 0.8367346938775511
+      },
+      {
+        "video_ms": 4581243.333333333,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 4579243.333333333,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 4582244.333333333,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 4579244.333333333,
+        "similarity": 1.0
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "7": {
+    "status": "candidate",
+    "anchor_video_ms": 4809439.966666667,
+    "old_anchor_video_ms": 4809007.2,
+    "shift_ms": 432.7666666666046,
+    "tick_fit_spread_ms": 2.0,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 4810438.966666667,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 4809438.966666667,
+        "similarity": 0.9090909090909091
+      },
+      {
+        "video_ms": 4811439.966666667,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 4809439.966666667,
+        "similarity": 0.9845132743362832
+      },
+      {
+        "video_ms": 4812440.966666667,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 4809440.966666667,
+        "similarity": 1.0
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "8": {
+    "status": "candidate",
+    "anchor_video_ms": 4980711.066666666,
+    "old_anchor_video_ms": 4980011.366666666,
+    "shift_ms": 699.7000000001863,
+    "tick_fit_spread_ms": 2.0000000009313226,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 4981710.066666666,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 4980710.066666666,
+        "similarity": 0.9523809523809523
+      },
+      {
+        "video_ms": 4982711.066666666,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 4980711.066666666,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 4983712.066666667,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 4980712.066666667,
+        "similarity": 0.9956616052060737
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "9": {
+    "status": "candidate",
+    "anchor_video_ms": 5081795.383333333,
+    "old_anchor_video_ms": 5081012.266666667,
+    "shift_ms": 783.116666666232,
+    "tick_fit_spread_ms": 2.0000000009313226,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 5082794.383333333,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 5081794.383333333,
+        "similarity": 0.8571428571428571
+      },
+      {
+        "video_ms": 5083795.383333333,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 5081795.383333333,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 5084796.383333334,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 5081796.383333334,
+        "similarity": 1.0
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "10": {
+    "status": "candidate",
+    "anchor_video_ms": 5174370.2,
+    "old_anchor_video_ms": 5174005.166666667,
+    "shift_ms": 365.03333333320916,
+    "tick_fit_spread_ms": 17.683333333581686,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 5175370.2,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 5174370.2,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 5176354.516666667,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 5174354.516666667,
+        "similarity": 0.9932735426008968
+      },
+      {
+        "video_ms": 5177372.2,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 5174372.2,
+        "similarity": 1.0
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "11": {
+    "status": "candidate",
+    "anchor_video_ms": 5272969.699999999,
+    "old_anchor_video_ms": 5272003.066666667,
+    "shift_ms": 966.6333333319053,
+    "tick_fit_spread_ms": 18.683333332650363,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 5273952.016666668,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 5272952.016666668,
+        "similarity": 0.9818181818181818
+      },
+      {
+        "video_ms": 5274969.699999999,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 5272969.699999999,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 5275970.7,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 5272970.7,
+        "similarity": 1.0
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "12": {
+    "status": "candidate",
+    "anchor_video_ms": 5420683.933333334,
+    "old_anchor_video_ms": 5420000.916666667,
+    "shift_ms": 683.0166666666046,
+    "tick_fit_spread_ms": 18.683333332650363,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 5421682.933333334,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 5420682.933333334,
+        "similarity": 0.8085106382978723
+      },
+      {
+        "video_ms": 5422683.933333334,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 5420683.933333334,
+        "similarity": 0.991130820399113
+      },
+      {
+        "video_ms": 5423701.616666666,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 5420701.616666666,
+        "similarity": 1.0
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "13": {
+    "status": "candidate",
+    "anchor_video_ms": 5651880.566666666,
+    "old_anchor_video_ms": 5651015.033333333,
+    "shift_ms": 865.5333333332092,
+    "tick_fit_spread_ms": 15.683333334513009,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 5652880.566666666,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 5651880.566666666,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 5653881.566666667,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 5651881.566666667,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 5654865.883333333,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 5651865.883333333,
+        "similarity": 0.9650655021834061
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "14": {
+    "status": "candidate",
+    "anchor_video_ms": 5764627.533333333,
+    "old_anchor_video_ms": 5764011.25,
+    "shift_ms": 616.2833333332092,
+    "tick_fit_spread_ms": 2.0,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 5765626.533333333,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 5764626.533333333,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 5766627.533333333,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 5764627.533333333,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 5767628.533333333,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 5764628.533333333,
+        "similarity": 0.9978118161925602
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "15": {
+    "status": "candidate",
+    "anchor_video_ms": 5919733.483333333,
+    "old_anchor_video_ms": 5919016.1,
+    "shift_ms": 717.383333333768,
+    "tick_fit_spread_ms": 15.683333332650363,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 5920748.166666666,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 5919748.166666666,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 5921732.483333333,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 5919732.483333333,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 5922733.483333333,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 5919733.483333333,
+        "similarity": 0.9933774834437086
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "16": {
+    "status": "candidate",
+    "anchor_video_ms": 6019364.35,
+    "old_anchor_video_ms": 6019016.0,
+    "shift_ms": 348.34999999962747,
+    "tick_fit_spread_ms": 34.36666666716337,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 6020364.35,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 6019364.35,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 6021331.983333333,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 6019331.983333333,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 6022366.350000001,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 6019366.350000001,
+        "similarity": 0.9956616052060737
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "17": {
+    "status": "candidate",
+    "anchor_video_ms": 6123452.666666667,
+    "old_anchor_video_ms": 6123003.216666667,
+    "shift_ms": 449.45000000018626,
+    "tick_fit_spread_ms": 18.683333332650363,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 6124434.983333333,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 6123434.983333333,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 6125452.666666667,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 6123452.666666667,
+        "similarity": 0.9821428571428571
+      },
+      {
+        "video_ms": 6126453.666666666,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 6123453.666666666,
+        "similarity": 0.9868131868131869
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "18": {
+    "status": "candidate",
+    "anchor_video_ms": 6270500.566666666,
+    "old_anchor_video_ms": 6270000.066666666,
+    "shift_ms": 500.5,
+    "tick_fit_spread_ms": 15.683333333581686,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 6271515.25,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 6270515.25,
+        "similarity": 0.9772727272727273
+      },
+      {
+        "video_ms": 6272499.566666666,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 6270499.566666666,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 6273500.566666666,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 6270500.566666666,
+        "similarity": 1.0
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "19": {
+    "status": "candidate",
+    "anchor_video_ms": 6447659.883333334,
+    "old_anchor_video_ms": 6447010.233333333,
+    "shift_ms": 649.6500000003725,
+    "tick_fit_spread_ms": 1.9999999990686774,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 6448658.883333334,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 6447658.883333334,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 6449659.883333334,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 6447659.883333334,
+        "similarity": 0.9954954954954955
+      },
+      {
+        "video_ms": 6450660.883333333,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 6447660.883333333,
+        "similarity": 1.0
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "20": {
+    "status": "unknown",
+    "anchor_video_ms": 6532445.583333333,
+    "old_anchor_video_ms": 6532011.816666667,
+    "shift_ms": 433.76666666567326,
+    "tick_fit_spread_ms": 549.5500000007451,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 6533994.133333334,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 6532994.133333334,
+        "similarity": 0.8070175438596491
+      },
+      {
+        "video_ms": 6534444.583333333,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 6532444.583333333,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 6535445.583333333,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 6532445.583333333,
+        "similarity": 0.9913606911447084
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "21": {
+    "status": "unknown",
+    "anchor_video_ms": 6645992.350000001,
+    "old_anchor_video_ms": 6645011.033333333,
+    "shift_ms": 981.3166666673496,
+    "tick_fit_spread_ms": 115.78333333227783,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 6647107.133333333,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 6646107.133333333,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 6647991.350000001,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 6645991.350000001,
+        "similarity": 0.9977528089887641
+      },
+      {
+        "video_ms": 6648992.350000001,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 6645992.350000001,
+        "similarity": 1.0
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "22": {
+    "status": "unknown",
+    "anchor_video_ms": 6852430.916666666,
+    "old_anchor_video_ms": 6852014.833333334,
+    "shift_ms": 416.08333333209157,
+    "tick_fit_spread_ms": 298.29999999981374,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 6853713.533333333,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 6852713.533333333,
+        "similarity": 0.98
+      },
+      {
+        "video_ms": 6854430.916666666,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 6852430.916666666,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 6855415.233333333,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 6852415.233333333,
+        "similarity": 0.9955947136563876
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "23": {
+    "status": "candidate",
+    "anchor_video_ms": 6968296.666666667,
+    "old_anchor_video_ms": 6968014.05,
+    "shift_ms": 282.6166666671634,
+    "tick_fit_spread_ms": 1.9999999990686774,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 6969295.666666667,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 6968295.666666667,
+        "similarity": 0.925
+      },
+      {
+        "video_ms": 6970296.666666667,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 6968296.666666667,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 6971297.666666666,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 6968297.666666666,
+        "similarity": 0.9912280701754386
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  },
+  "24": {
+    "status": "candidate",
+    "anchor_video_ms": 7100412.983333333,
+    "old_anchor_video_ms": 7100012.583333333,
+    "shift_ms": 400.40000000037253,
+    "tick_fit_spread_ms": 15.683333332650363,
+    "native_frame_ms": 16.683333333333334,
+    "edges": [
+      {
+        "video_ms": 7101427.666666666,
+        "clock_before": 99,
+        "clock_after": 98,
+        "anchor_video_ms": 7100427.666666666,
+        "similarity": 0.95
+      },
+      {
+        "video_ms": 7102411.983333333,
+        "clock_before": 98,
+        "clock_after": 97,
+        "anchor_video_ms": 7100411.983333333,
+        "similarity": 1.0
+      },
+      {
+        "video_ms": 7103412.983333333,
+        "clock_before": 97,
+        "clock_after": 96,
+        "anchor_video_ms": 7100412.983333333,
+        "similarity": 0.9891540130151844
+      }
+    ],
+    "reason": "Clock tick fit only; broadcast HUD latency and raw freeze alignment need independent verification"
+  }
+}

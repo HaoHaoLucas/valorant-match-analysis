@@ -1,0 +1,3210 @@
+{
+  "source": "https://valorant-api.com/v1/maps?language=en-US",
+  "retrieved": "2026-09-17",
+  "maps": [
+    {
+      "name": "ascent",
+      "uuid": "7eaecc1b-4337-bbf6-6ab9-04b8f06b3319",
+      "callouts": [
+        {
+          "regionName": "Tree",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 3980.9062,
+            "y": -5938.758,
+            "z": 400.00003
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Lobby",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 4489.032,
+            "y": -3014.0515,
+            "z": 400
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Main",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 5321.6206,
+            "y": -4710.1274,
+            "z": 399.99994
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Window",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 4023.0244,
+            "y": -8180.692,
+            "z": 803.03015
+          },
+          "scale3D": {
+            "x": 1,
+            "y": 0.69946957,
+            "z": 7
+          },
+          "rotation": null
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 6153.585,
+            "y": -6626.2114,
+            "z": 499.99933
+          },
+          "scale3D": {
+            "x": 1,
+            "y": 1.0309942,
+            "z": 1
+          },
+          "rotation": null
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::AttackerSide",
+          "superRegionName": "Attacker Side",
+          "location": {
+            "x": 60,
+            "y": 50,
+            "z": 190
+          },
+          "scale3D": {
+            "x": 1,
+            "y": 1,
+            "z": 4.25
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": 90.00012,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Lobby",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": -1490.5864,
+            "y": -1389.9706,
+            "z": 199.99994
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Main",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": -1983.6713,
+            "y": -5840.8125,
+            "z": 100
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Boat House",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": -4484.774,
+            "y": -7763.3584,
+            "z": -105.08359
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Bottom",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 1122.2262,
+            "y": -5951.704,
+            "z": 200.00006
+          },
+          "scale3D": null,
+          "rotation": {
+            "pitch": 0,
+            "yaw": -90.15183,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": -2344.065,
+            "y": -7548.511,
+            "z": 99.33539
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Catwalk",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 2315.7944,
+            "y": -4127.2554,
+            "z": 415.80453
+          },
+          "scale3D": null,
+          "rotation": {
+            "pitch": 0,
+            "yaw": -181.63556,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Cubby",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 3387.3167,
+            "y": -5129.764,
+            "z": 400.00037
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::DefenderSide",
+          "superRegionName": "Defender Side",
+          "location": {
+            "x": 1995.2354,
+            "y": -9744.923,
+            "z": 300.0053
+          },
+          "scale3D": {
+            "x": 1,
+            "y": 1.0453641,
+            "z": 1
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": 90.526955,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Garden",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 3773.6653,
+            "y": -7551.3535,
+            "z": 570.3553
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Market",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 1089.1044,
+            "y": -7363.1914,
+            "z": 306.9743
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Courtyard",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 1222.7029,
+            "y": -4586.6,
+            "z": 200.13477
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Link",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": -632.0929,
+            "y": -4280.2573,
+            "z": 200.00018
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Pizza",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 1801.5667,
+            "y": -7262.1704,
+            "z": 300.00006
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Rafters",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 6129.893,
+            "y": -8210,
+            "z": 806.1185
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Top",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 2753.9297,
+            "y": -2129.6155,
+            "z": 400
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Wine",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 7358.7407,
+            "y": -4689.2705,
+            "z": 300.00034
+          },
+          "scale3D": null,
+          "rotation": {
+            "pitch": 0,
+            "yaw": 91.642525,
+            "roll": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "split",
+      "uuid": "d960549e-485c-e861-8d71-aa9d1aed12a2",
+      "callouts": [
+        {
+          "regionName": "Back",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 7345.049,
+            "y": -7858.0405,
+            "z": -0.001953125
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Lobby",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 6814.217,
+            "y": -2457.7468,
+            "z": 300
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Main",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 6279.9795,
+            "y": -4492.833,
+            "z": 199.95233
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Rafters",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 5434.726,
+            "y": -6258.442,
+            "z": 549.9768
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Ramps",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 4330,
+            "y": -4750,
+            "z": 590
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Screens",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 5648.7144,
+            "y": -8868.611,
+            "z": 200.00006
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Sewer",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 4862.6064,
+            "y": -2367.2578,
+            "z": 59.34729
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 6588.6597,
+            "y": -6761.131,
+            "z": 100.00012
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Tower",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 4636.7925,
+            "y": -6748.2334,
+            "z": 650.00006
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::AttackerSide",
+          "superRegionName": "Attacker Side",
+          "location": {
+            "x": 1901.97,
+            "y": 59.588867,
+            "z": 300.00012
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Alley",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": -1158.0048,
+            "y": -8066.301,
+            "z": 399.99982
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Back",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": -3107.181,
+            "y": -7417.2607,
+            "z": 300.00012
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Link",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": -27.670135,
+            "y": -2369.784,
+            "z": 349.99997
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Garage",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": -2190.7827,
+            "y": -3848.0293,
+            "z": 300.00018
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Rafters",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": -637.1397,
+            "y": -6070.6167,
+            "z": 922.2615
+          },
+          "scale3D": {
+            "x": 1,
+            "y": 1.0198256,
+            "z": 1
+          },
+          "rotation": null
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": -2167.2456,
+            "y": -6264.7715,
+            "z": 399.99982
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Stairs",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 1061.493,
+            "y": -6760.976,
+            "z": 839.9651
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Tower",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 168.89589,
+            "y": -5290.194,
+            "z": 900
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Lobby",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": -1271.6421,
+            "y": -1983.6248,
+            "z": 300.00012
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::DefenderSide",
+          "superRegionName": "Defender Side",
+          "location": {
+            "x": 2142.3635,
+            "y": -8964.969,
+            "z": 500.00012
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Bottom",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 1922.6552,
+            "y": -2899.4626,
+            "z": 450
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Mail",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 1155.3333,
+            "y": -4808.6436,
+            "z": 800.00024
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Top",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 2021.9575,
+            "y": -4596.936,
+            "z": 649.9999
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Vent",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 3155.1648,
+            "y": -5338.5215,
+            "z": 650
+          },
+          "scale3D": null,
+          "rotation": null
+        }
+      ]
+    },
+    {
+      "name": "fracture",
+      "uuid": "b529448b-4d60-346e-e89e-00a4c527a405",
+      "callouts": [
+        {
+          "regionName": "Bridge",
+          "superRegion": "ECalloutSuperRegion::AttackerSide",
+          "superRegionName": "Attacker Side",
+          "location": {
+            "x": 13204,
+            "y": -756,
+            "z": 253
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Bench",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 11473,
+            "y": -2897,
+            "z": 400
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Arcade",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 10181,
+            "y": -4179,
+            "z": 500
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Tower",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 9155,
+            "y": -5601,
+            "z": 1000
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 8178,
+            "y": -5942,
+            "z": 747
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Generator",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 8362,
+            "y": -3380,
+            "z": 550
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Link",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 9198,
+            "y": -2741,
+            "z": 650
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Canteen",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 7111,
+            "y": -3138,
+            "z": 547
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Link",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 8578,
+            "y": 1302,
+            "z": 650
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::DefenderSide",
+          "superRegionName": "Defender Side",
+          "location": {
+            "x": 9156,
+            "y": -677,
+            "z": 650
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Main",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 5967,
+            "y": -5343,
+            "z": 425
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Tree",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 4965,
+            "y": -4109,
+            "z": 300
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Tunnel",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 7402,
+            "y": -4058,
+            "z": 109
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Hall",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 5063.5464,
+            "y": 2057.6648,
+            "z": 599.99963
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Door",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 5807.855,
+            "y": 1940.4603,
+            "z": 602.01306
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Rope",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 6638.828,
+            "y": 1052.6461,
+            "z": 493.07227
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Main",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 5878.792,
+            "y": 3450.9639,
+            "z": 550.0005
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 8125.7627,
+            "y": 3373.7861,
+            "z": 550.00305
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Drop",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 9306.803,
+            "y": 2826.1626,
+            "z": 850.00006
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Dish",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 11296.665,
+            "y": 1391.7144,
+            "z": 622.6172
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Gate",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 12962,
+            "y": 1565,
+            "z": 450
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::AttackerSide",
+          "superRegionName": "Attacker Side",
+          "location": {
+            "x": 4345.554,
+            "y": -948.4505,
+            "z": 307.17273
+          },
+          "scale3D": null,
+          "rotation": null
+        }
+      ]
+    },
+    {
+      "name": "bind",
+      "uuid": "2c9d57ec-4431-9c5e-2939-8f9ef6dd5cba",
+      "callouts": [
+        {
+          "regionName": "Exit",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 7550.4106,
+            "y": 5874.497,
+            "z": 199.99945
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Link",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 6365.635,
+            "y": -1007.0208,
+            "z": 200.07816
+          },
+          "scale3D": {
+            "x": 1,
+            "y": 1,
+            "z": 10
+          },
+          "rotation": null
+        },
+        {
+          "regionName": "Lobby",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 6113.239,
+            "y": 3158.823,
+            "z": 102.29004
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Short",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 7983.3467,
+            "y": 803.96063,
+            "z": 199.99988
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 10747.902,
+            "y": 2664.4436,
+            "z": 100.00122
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Teleporter",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 9432.303,
+            "y": 489.8803,
+            "z": 199.99976
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::AttackerSide",
+          "superRegionName": "Attacker Side",
+          "location": {
+            "x": 161.64832,
+            "y": 77.51108,
+            "z": -189.89374
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Exit",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 8921.412,
+            "y": -1763.2295,
+            "z": 506.03943
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Hall",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 12981.879,
+            "y": -4941.7544,
+            "z": 299.99988
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Link",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 6361.57,
+            "y": -2621.1829,
+            "z": 300.99994
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Fountain",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 5737.1484,
+            "y": -5390.446,
+            "z": 106.56543
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Long",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 7666.669,
+            "y": -6512.8022,
+            "z": 267.8717
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Short",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 7424.1313,
+            "y": -3056.4531,
+            "z": 361.01733
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 11108.108,
+            "y": -4831.4585,
+            "z": 366.8642
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Teleporter",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 9027.776,
+            "y": -7223.8066,
+            "z": 299.99982
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Window",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 8826.788,
+            "y": -4309.4116,
+            "z": 499.9999
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Bath",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 9106.541,
+            "y": 4449.6587,
+            "z": 99.99982
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Cave",
+          "superRegion": "ECalloutSuperRegion::AttackerSide",
+          "superRegionName": "Attacker Side",
+          "location": {
+            "x": 3920.3887,
+            "y": 256.94193,
+            "z": 102.05325
+          },
+          "scale3D": null,
+          "rotation": {
+            "pitch": 0,
+            "yaw": 9.643158,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Cubby",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 8605.168,
+            "y": 174.89832,
+            "z": 199.99986
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::DefenderSide",
+          "superRegionName": "Defender Side",
+          "location": {
+            "x": 14641.918,
+            "y": -1017.6743,
+            "z": 100.00006
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Elbow",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 11212.901,
+            "y": -7095.3335,
+            "z": 303.7767
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Garden",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 9144.103,
+            "y": -5598.1274,
+            "z": 300.0008
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Lamps",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 10649.471,
+            "y": 79.904434,
+            "z": 204.44678
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Tower",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 12872.583,
+            "y": 2556.7708,
+            "z": 399.99994
+          },
+          "scale3D": null,
+          "rotation": null
+        }
+      ]
+    },
+    {
+      "name": "breeze",
+      "uuid": "2fb9a4fd-47b8-4e7d-a969-74b4046ebd53",
+      "callouts": [
+        {
+          "regionName": "Hall",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 4256.5713,
+            "y": 2491.0493,
+            "z": 212.8035
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Bridge",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 8400,
+            "y": 3525,
+            "z": 1100
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::DefenderSide",
+          "superRegionName": "Defender Side",
+          "location": {
+            "x": 8900,
+            "y": 3525,
+            "z": 1100
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Arches",
+          "superRegion": "ECalloutSuperRegion::DefenderSide",
+          "superRegionName": "Defender Side",
+          "location": {
+            "x": 9400,
+            "y": -1300,
+            "z": 1100
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Wood Doors",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 4825,
+            "y": 2550,
+            "z": 500
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Pillar",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 4175,
+            "y": 475,
+            "z": 200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Top",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 6175,
+            "y": 525,
+            "z": 200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Nest",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 8650,
+            "y": 275,
+            "z": 200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Window",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 2225,
+            "y": -4175,
+            "z": 200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Main",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 3550,
+            "y": -4450,
+            "z": 200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Elbow",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 4675,
+            "y": -2900,
+            "z": 200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 6450,
+            "y": -5650,
+            "z": 200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Tunnel",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 6450,
+            "y": -1450,
+            "z": 200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Ramp",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 7300,
+            "y": 2725,
+            "z": 1100
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Back",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 7550,
+            "y": -5675,
+            "z": 200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Wall",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 8550,
+            "y": -3000,
+            "z": 200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Cannon",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 2900,
+            "y": -1850,
+            "z": 200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Bottom",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 1575,
+            "y": 475,
+            "z": 200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Lobby",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": -1250,
+            "y": 3400,
+            "z": 200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Shop",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 2150,
+            "y": 4250,
+            "z": 200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 4825,
+            "y": 6325,
+            "z": 200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Pyramids",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 5200,
+            "y": 5450,
+            "z": 200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::AttackerSide",
+          "superRegionName": "Attacker Side",
+          "location": {
+            "x": -575,
+            "y": -450,
+            "z": 200
+          },
+          "scale3D": null,
+          "rotation": null
+        }
+      ]
+    },
+    {
+      "name": "lotus",
+      "uuid": "2fe4ed3a-450a-948b-6d6b-e89a78e680a9",
+      "callouts": [
+        {
+          "regionName": "Top",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 9260.3,
+            "y": 5045.5884,
+            "z": 80.35567
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Drop",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 9516.38,
+            "y": 6092.8936,
+            "z": 232.63
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 7735.5396,
+            "y": 5557.309,
+            "z": 232.63
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Hut",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 7917.4614,
+            "y": 5557.309,
+            "z": 232.63098
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Tree",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 6149.525,
+            "y": 5557.309,
+            "z": 232.63074
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Door",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 5608.7563,
+            "y": 5203.91,
+            "z": 232.63055
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Main",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 5288.3022,
+            "y": 4159.762,
+            "z": 232.63074
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Rubble",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 4401.0713,
+            "y": 4918.189,
+            "z": 232.66272
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Root",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 4401.0713,
+            "y": 3294.1523,
+            "z": 232.66956
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Lobby",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 2685.951,
+            "y": 2927.1755,
+            "z": 232.66956
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Lobby",
+          "superRegion": "ECalloutSuperRegion::C",
+          "superRegionName": "C",
+          "location": {
+            "x": 1403.5685,
+            "y": -1576.5884,
+            "z": 100.21295
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Pillars",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 3565.3691,
+            "y": 668.18317,
+            "z": 167.20193
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Main",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 4876.832,
+            "y": -47.87195,
+            "z": 167.20193
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Door",
+          "superRegion": "ECalloutSuperRegion::C",
+          "superRegionName": "C",
+          "location": {
+            "x": 4818.6655,
+            "y": -1752.8021,
+            "z": 232.62439
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 6368.0327,
+            "y": 668.18317,
+            "z": 167.20438
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Link",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 6011.0664,
+            "y": 2087.6528,
+            "z": 167.20193
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Upper",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 7682.943,
+            "y": 1517.3606,
+            "z": 167.20193
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Waterfall",
+          "superRegion": "ECalloutSuperRegion::C",
+          "superRegionName": "C",
+          "location": {
+            "x": 6719.804,
+            "y": -1994.2986,
+            "z": 71.56726
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Link",
+          "superRegion": "ECalloutSuperRegion::C",
+          "superRegionName": "C",
+          "location": {
+            "x": 7504.109,
+            "y": -1377.893,
+            "z": 71.56726
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Stairs",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 8257.875,
+            "y": 3860.9312,
+            "z": 232.63
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Mound",
+          "superRegion": "ECalloutSuperRegion::C",
+          "superRegionName": "C",
+          "location": {
+            "x": 3863.7183,
+            "y": -1576.5884,
+            "z": 125.12698
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Main",
+          "superRegion": "ECalloutSuperRegion::C",
+          "superRegionName": "C",
+          "location": {
+            "x": 5311.2646,
+            "y": -3148.162,
+            "z": 74.64343
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Bend",
+          "superRegion": "ECalloutSuperRegion::C",
+          "superRegionName": "C",
+          "location": {
+            "x": 5657.522,
+            "y": -5281.4395,
+            "z": 80.35518
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::C",
+          "superRegionName": "C",
+          "location": {
+            "x": 6676.6636,
+            "y": -4265.876,
+            "z": 80.35567
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Hall",
+          "superRegion": "ECalloutSuperRegion::C",
+          "superRegionName": "C",
+          "location": {
+            "x": 7902.0615,
+            "y": -4265.876,
+            "z": 80.35567
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Gravel",
+          "superRegion": "ECalloutSuperRegion::C",
+          "superRegionName": "C",
+          "location": {
+            "x": 8936.881,
+            "y": -1752.2874,
+            "z": 80.35567
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::DefenderSide",
+          "superRegionName": "Defender Side",
+          "location": {
+            "x": 9686.767,
+            "y": 1697.8223,
+            "z": 80.35567
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::AttackerSide",
+          "superRegionName": "Attacker Side",
+          "location": {
+            "x": 1401.2915,
+            "y": 777.29834,
+            "z": 232.63013
+          },
+          "scale3D": null,
+          "rotation": null
+        }
+      ]
+    },
+    {
+      "name": "sunset",
+      "uuid": "92584fbe-486a-b1b2-9faa-39b0f486b498",
+      "callouts": [
+        {
+          "regionName": "Boba",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 2200,
+            "y": -4800,
+            "z": -200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Tiles",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": -1800,
+            "y": 400,
+            "z": -200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Market",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": -200,
+            "y": -3400,
+            "z": -200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": -600,
+            "y": -5850,
+            "z": -200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Main",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": -2000,
+            "y": -5650,
+            "z": -200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Lobby",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": -3400,
+            "y": -2600,
+            "z": -200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Bottom",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": -1800,
+            "y": -2025,
+            "z": -200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Courtyard",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": -600,
+            "y": -1200,
+            "z": -200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Lobby",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": -1800,
+            "y": 2000,
+            "z": -200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Main",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": -400,
+            "y": 2200,
+            "z": -200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Link",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 2200,
+            "y": 3000,
+            "z": -200
+          },
+          "scale3D": null,
+          "rotation": {
+            "pitch": 0,
+            "yaw": -90.00004,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 1000,
+            "y": 3200,
+            "z": -200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Elbow",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 200,
+            "y": 4200,
+            "z": -200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Alley",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 3400,
+            "y": 3600,
+            "z": -200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::DefenderSide",
+          "superRegionName": "Defender Side",
+          "location": {
+            "x": 3805.4785,
+            "y": -1989.0962,
+            "z": -198.4972
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Top",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 2000,
+            "y": -2000,
+            "z": -200
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::AttackerSide",
+          "superRegionName": "Attacker Side",
+          "location": {
+            "x": -6025,
+            "y": -400,
+            "z": -200
+          },
+          "scale3D": null,
+          "rotation": null
+        }
+      ]
+    },
+    {
+      "name": "pearl",
+      "uuid": "fd267378-4d1d-484f-ff52-77821ed10dc2",
+      "callouts": [
+        {
+          "regionName": "Hall",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 7495.6177,
+            "y": -4954.14,
+            "z": 249.99557
+          },
+          "scale3D": {
+            "x": 1.1492629,
+            "y": 1.1068388,
+            "z": 1
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": 0.00011444092,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Doors",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 4701.24,
+            "y": 597.23285,
+            "z": 687.3451
+          },
+          "scale3D": null,
+          "rotation": {
+            "pitch": 0,
+            "yaw": -90.00003,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Connector",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 6047.0464,
+            "y": 1800.0436,
+            "z": 497.43265
+          },
+          "scale3D": null,
+          "rotation": {
+            "pitch": 0,
+            "yaw": -90.00003,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Water",
+          "superRegion": "ECalloutSuperRegion::DefenderSide",
+          "superRegionName": "Defender Side",
+          "location": {
+            "x": 7808.019,
+            "y": 1800.0419,
+            "z": 367.6804
+          },
+          "scale3D": null,
+          "rotation": {
+            "pitch": 0,
+            "yaw": -90.00003,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::DefenderSide",
+          "superRegionName": "Defender Side",
+          "location": {
+            "x": 11092.458,
+            "y": 378.79883,
+            "z": 397.43262
+          },
+          "scale3D": {
+            "x": 1,
+            "y": 1,
+            "z": 2
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -270.00015,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Flowers",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 9263.969,
+            "y": 2507.3403,
+            "z": 497.42703
+          },
+          "scale3D": null,
+          "rotation": {
+            "pitch": 0,
+            "yaw": -360.0002,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Secret",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 10458.144,
+            "y": 3831.5127,
+            "z": 300.88242
+          },
+          "scale3D": null,
+          "rotation": {
+            "pitch": 0,
+            "yaw": -225.00014,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Dugout",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 7660.6597,
+            "y": 5854.0664,
+            "z": 308.49823
+          },
+          "scale3D": {
+            "x": 0.9776128,
+            "y": 1,
+            "z": 1
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -90.00007,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 6613.846,
+            "y": 5569.5254,
+            "z": 308.50262
+          },
+          "scale3D": null,
+          "rotation": {
+            "pitch": 0,
+            "yaw": -90.00007,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Records",
+          "superRegion": "ECalloutSuperRegion::DefenderSide",
+          "superRegionName": "Defender Side",
+          "location": {
+            "x": 8973.152,
+            "y": -1470.2677,
+            "z": 497.39896
+          },
+          "scale3D": null,
+          "rotation": {
+            "pitch": 0,
+            "yaw": -270.00015,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Top",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 2075,
+            "y": 725,
+            "z": 1000
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Tunnel",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 8973.152,
+            "y": -2155.1323,
+            "z": 497.36185
+          },
+          "scale3D": null,
+          "rotation": {
+            "pitch": 0,
+            "yaw": -270.00015,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Tower",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 8533.423,
+            "y": -2851.3516,
+            "z": 761.9126
+          },
+          "scale3D": {
+            "x": 1.25,
+            "y": 1,
+            "z": 2.5
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -270.00015,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Main",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 6368.5713,
+            "y": 3825,
+            "z": 299.98706
+          },
+          "scale3D": null,
+          "rotation": {
+            "pitch": 0,
+            "yaw": 90.000015,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Restaurant",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 4430.452,
+            "y": 2813.1267,
+            "z": 300
+          },
+          "scale3D": null,
+          "rotation": {
+            "pitch": 0,
+            "yaw": 90.000015,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Link",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 4503.3633,
+            "y": -591.64435,
+            "z": 265.15634
+          },
+          "scale3D": null,
+          "rotation": {
+            "pitch": 0,
+            "yaw": -90.00003,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Art",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 4561.95,
+            "y": 3406.8806,
+            "z": 265.15695
+          },
+          "scale3D": null,
+          "rotation": {
+            "pitch": 0,
+            "yaw": -90.00003,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Link",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 6055.2104,
+            "y": 3782.704,
+            "z": 265.14194
+          },
+          "scale3D": {
+            "x": 1.1055044,
+            "y": 1.1535074,
+            "z": 1
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -90.00003,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Plaza",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 2750,
+            "y": -325,
+            "z": 775
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Shops",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 800,
+            "y": -1450,
+            "z": 775
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Club",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 800,
+            "y": -1450,
+            "z": 475
+          },
+          "scale3D": {
+            "x": 1,
+            "y": 1,
+            "z": 2
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -90.000015,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Ramp",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 1750,
+            "y": -3800,
+            "z": 250
+          },
+          "scale3D": {
+            "x": 1,
+            "y": 1,
+            "z": 2
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -90.000015,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Main",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 4050,
+            "y": -4375,
+            "z": 250
+          },
+          "scale3D": null,
+          "rotation": {
+            "pitch": 0,
+            "yaw": -90.000015,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 5800,
+            "y": -2850,
+            "z": 250
+          },
+          "scale3D": null,
+          "rotation": {
+            "pitch": 0,
+            "yaw": -90.000015,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Screen",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 6260.4326,
+            "y": -5000.933,
+            "z": 250.00421
+          },
+          "scale3D": {
+            "x": 1.4311163,
+            "y": 1.5,
+            "z": 1
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -90.000015,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::AttackerSide",
+          "superRegionName": "Attacker Side",
+          "location": {
+            "x": -550,
+            "y": -600,
+            "z": 1000
+          },
+          "scale3D": null,
+          "rotation": null
+        }
+      ]
+    },
+    {
+      "name": "summit",
+      "uuid": "756da597-416b-c0f2-f47b-afbdf28670bc",
+      "callouts": [
+        {
+          "regionName": "Bottom",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 7500,
+            "y": 5825,
+            "z": 425
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Top",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 4025,
+            "y": 6525,
+            "z": 425
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Lobby",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 3174.9998,
+            "y": 8625,
+            "z": 200
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Main",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 5500,
+            "y": 8625,
+            "z": 200
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Garden",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 7675,
+            "y": 9925,
+            "z": 200
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 7675,
+            "y": 11600,
+            "z": 200
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Art",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 9525,
+            "y": 9925,
+            "z": 350
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Cave",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 9525,
+            "y": 12125,
+            "z": 350
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Hall",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 9525,
+            "y": 8600,
+            "z": 350
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Link",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 8250,
+            "y": 8050,
+            "z": 200
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Lobby",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 5125,
+            "y": 3225,
+            "z": 100
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::DefenderSide",
+          "superRegionName": "Defender Side",
+          "location": {
+            "x": 12075,
+            "y": 6175,
+            "z": 675
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Window",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 8700,
+            "y": 5825,
+            "z": 675
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Gym",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 10525,
+            "y": 3100.0002,
+            "z": 675
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Trophy",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 9075,
+            "y": 3675.0002,
+            "z": 425
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Tower",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 10175,
+            "y": 1450.0001,
+            "z": 675
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Drop",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 9850,
+            "y": 75.00015,
+            "z": 325
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 8550,
+            "y": 1375.0001,
+            "z": 325
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Link",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 7500,
+            "y": 3775,
+            "z": 425
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Fountain",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 5675,
+            "y": 6175,
+            "z": 425
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Bend",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 6475,
+            "y": 7850,
+            "z": 425
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Tiles",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 4960.938,
+            "y": 4233.579,
+            "z": 425
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Main",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 6500,
+            "y": 1849.9999,
+            "z": 425
+          },
+          "scale3D": {
+            "x": 21.75,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::AttackerSide",
+          "superRegionName": "Attacker Side",
+          "location": {
+            "x": 1100,
+            "y": -100,
+            "z": 200
+          },
+          "scale3D": {
+            "x": 20.5,
+            "y": 11.5,
+            "z": 12
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -180,
+            "roll": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "haven",
+      "uuid": "2bee0dc9-4ffe-519b-1cbd-7fbe763a6047",
+      "callouts": [
+        {
+          "regionName": "Garden",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 3100.261,
+            "y": -4683.6016,
+            "z": 300.0001
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Link",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 4244.4214,
+            "y": -10715.68,
+            "z": 299.99994
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Lobby",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 3438.537,
+            "y": -6260.409,
+            "z": 300.00006
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Long",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 6209.695,
+            "y": -6901.142,
+            "z": 100
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Sewer",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 3452.8735,
+            "y": -7915.7246,
+            "z": 0.00010681152
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 6309.3076,
+            "y": -9225.703,
+            "z": 300
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::AttackerSide",
+          "superRegionName": "Attacker Side",
+          "location": {
+            "x": 1741.7622,
+            "y": -2642.7925,
+            "z": 278.31885
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Back",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 1966.1608,
+            "y": -10664.775,
+            "z": 300.00006
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::B",
+          "superRegionName": "B",
+          "location": {
+            "x": 1884.706,
+            "y": -9231.335,
+            "z": 700.1339
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Link",
+          "superRegion": "ECalloutSuperRegion::C",
+          "superRegionName": "C",
+          "location": {
+            "x": -87.761444,
+            "y": -10004.415,
+            "z": 299.99963
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Lobby",
+          "superRegion": "ECalloutSuperRegion::C",
+          "superRegionName": "C",
+          "location": {
+            "x": -1642.189,
+            "y": -5720.345,
+            "z": 100.90173
+          },
+          "scale3D": {
+            "x": 9.520878,
+            "y": 18.432716,
+            "z": 1
+          },
+          "rotation": null
+        },
+        {
+          "regionName": "Long",
+          "superRegion": "ECalloutSuperRegion::C",
+          "superRegionName": "C",
+          "location": {
+            "x": -3356.814,
+            "y": -5990.872,
+            "z": 99.999756
+          },
+          "scale3D": {
+            "x": 17.097767,
+            "y": 14.121038,
+            "z": 1
+          },
+          "rotation": null
+        },
+        {
+          "regionName": "Garage",
+          "superRegion": "ECalloutSuperRegion::C",
+          "superRegionName": "C",
+          "location": {
+            "x": 180.07678,
+            "y": -7999.5845,
+            "z": 99.99872
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Window",
+          "superRegion": "ECalloutSuperRegion::C",
+          "superRegionName": "C",
+          "location": {
+            "x": -10.126678,
+            "y": -8993.241,
+            "z": 300
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Site",
+          "superRegion": "ECalloutSuperRegion::C",
+          "superRegionName": "C",
+          "location": {
+            "x": -2378.1328,
+            "y": -9010.557,
+            "z": 199.99994
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Cubby",
+          "superRegion": "ECalloutSuperRegion::C",
+          "superRegionName": "C",
+          "location": {
+            "x": -2119.7693,
+            "y": -6561.603,
+            "z": 200.00006
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Spawn",
+          "superRegion": "ECalloutSuperRegion::DefenderSide",
+          "superRegionName": "Defender Side",
+          "location": {
+            "x": 2946.3042,
+            "y": -12714.707,
+            "z": 300.0011
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Doors",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 151.11594,
+            "y": -6262.9155,
+            "z": 95.41321
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Courtyard",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 1822.1299,
+            "y": -6712.6875,
+            "z": 94.86078
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Window",
+          "superRegion": "ECalloutSuperRegion::Mid",
+          "superRegionName": "Mid",
+          "location": {
+            "x": 1950.2218,
+            "y": -5567.912,
+            "z": 300.0006
+          },
+          "scale3D": null,
+          "rotation": null
+        },
+        {
+          "regionName": "Tower",
+          "superRegion": "ECalloutSuperRegion::A",
+          "superRegionName": "A",
+          "location": {
+            "x": 6721.4043,
+            "y": -10472.5205,
+            "z": 900.0001
+          },
+          "scale3D": null,
+          "rotation": null
+        }
+      ]
+    }
+  ]
+}

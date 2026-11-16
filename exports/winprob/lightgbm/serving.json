@@ -1,0 +1,4 @@
+{
+  "default_model": "enhanced",
+  "models": ["enhanced", "l1l2l3", "l1l2", "l1"]
+}

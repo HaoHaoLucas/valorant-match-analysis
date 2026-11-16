@@ -1,0 +1,16 @@
+{
+  "passed": [
+    "spatial stable player IDs and all filters reload",
+    "empty selection reload",
+    "metric samples and cross-tab source return",
+    "browser back/forward",
+    "attack defense probability complement",
+    "player search identity return",
+    "tempo and situations",
+    "select portal and dialog focus",
+    "real CSV download",
+    "request error retry",
+    "player empty state"
+  ],
+  "errors": []
+}

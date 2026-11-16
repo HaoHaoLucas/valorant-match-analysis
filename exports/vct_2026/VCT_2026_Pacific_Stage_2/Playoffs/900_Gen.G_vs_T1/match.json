@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 900,
+  "match_name": "Gen.G vs T1",
+  "teams": [
+    "Gen.G",
+    "T1"
+  ],
+  "start_date": "2026-08-29",
+  "source_url": "https://rib.gg/matches/900",
+  "maps": [
+    {
+      "map_id": "900-m1",
+      "map_name": "lotus",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Playoffs/900_Gen.G_vs_T1/m1_lotus.json"
+    },
+    {
+      "map_id": "900-m2",
+      "map_name": "split",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Playoffs/900_Gen.G_vs_T1/m2_split.json"
+    }
+  ]
+}

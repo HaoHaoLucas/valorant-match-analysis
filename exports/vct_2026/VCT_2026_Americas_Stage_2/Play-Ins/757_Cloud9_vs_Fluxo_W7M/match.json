@@ -1,0 +1,36 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 757,
+  "match_name": "Cloud9 vs Fluxo W7M",
+  "teams": [
+    "Cloud9",
+    "Fluxo W7M"
+  ],
+  "start_date": "2026-08-15",
+  "source_url": "https://rib.gg/matches/757",
+  "maps": [
+    {
+      "map_id": "757-m1",
+      "map_name": "lotus",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/757_Cloud9_vs_Fluxo_W7M/m1_lotus.json"
+    },
+    {
+      "map_id": "757-m2",
+      "map_name": "breeze",
+      "rounds": 17,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/757_Cloud9_vs_Fluxo_W7M/m2_breeze.json"
+    },
+    {
+      "map_id": "757-m3",
+      "map_name": "split",
+      "rounds": 17,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/757_Cloud9_vs_Fluxo_W7M/m3_split.json"
+    }
+  ]
+}

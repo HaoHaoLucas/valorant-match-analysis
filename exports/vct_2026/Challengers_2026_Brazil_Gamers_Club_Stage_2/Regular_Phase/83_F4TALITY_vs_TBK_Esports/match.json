@@ -1,0 +1,30 @@
+{
+  "event_id": 7,
+  "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+  "stage": "Regular Phase",
+  "match_id": 83,
+  "match_name": "F4TALITY vs TBK Esports",
+  "teams": [
+    "F4TALITY",
+    "TBK Esports"
+  ],
+  "start_date": "2026-05-19",
+  "source_url": "https://rib.gg/matches/83",
+  "maps": [
+    {
+      "map_id": "83-m1",
+      "map_name": "lotus",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/83_F4TALITY_vs_TBK_Esports/m1_lotus.json"
+    },
+    {
+      "map_id": "83-m2",
+      "map_name": "fracture",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/83_F4TALITY_vs_TBK_Esports/m2_fracture.json"
+    }
+  ]
+}

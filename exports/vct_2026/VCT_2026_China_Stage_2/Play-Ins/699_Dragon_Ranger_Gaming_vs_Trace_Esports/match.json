@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 699,
+  "match_name": "Dragon Ranger Gaming vs Trace Esports",
+  "teams": [
+    "Dragon Ranger Gaming",
+    "Trace Esports"
+  ],
+  "start_date": "2026-08-11",
+  "source_url": "https://rib.gg/matches/699",
+  "maps": [
+    {
+      "map_id": "699-m1",
+      "map_name": "sunset",
+      "rounds": 30,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/699_Dragon_Ranger_Gaming_vs_Trace_Esports/m1_sunset.json"
+    },
+    {
+      "map_id": "699-m2",
+      "map_name": "ascent",
+      "rounds": 17,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/699_Dragon_Ranger_Gaming_vs_Trace_Esports/m2_ascent.json"
+    },
+    {
+      "map_id": "699-m3",
+      "map_name": "summit",
+      "rounds": 26,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/699_Dragon_Ranger_Gaming_vs_Trace_Esports/m3_summit.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

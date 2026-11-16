@@ -1,0 +1,30 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Group Stage",
+  "match_id": 421,
+  "match_name": "Gentle Mates vs Natus Vincere",
+  "teams": [
+    "Gentle Mates",
+    "Natus Vincere"
+  ],
+  "start_date": "2026-04-15",
+  "source_url": "https://rib.gg/matches/421",
+  "maps": [
+    {
+      "map_id": "421-m1",
+      "map_name": "pearl",
+      "rounds": 23,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/421_Gentle_Mates_vs_Natus_Vincere/m1_pearl.json"
+    },
+    {
+      "map_id": "421-m2",
+      "map_name": "lotus",
+      "rounds": 21,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/421_Gentle_Mates_vs_Natus_Vincere/m2_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

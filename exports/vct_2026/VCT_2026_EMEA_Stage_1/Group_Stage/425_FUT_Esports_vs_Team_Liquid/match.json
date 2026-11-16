@@ -1,0 +1,30 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Group Stage",
+  "match_id": 425,
+  "match_name": "FUT Esports vs Team Liquid",
+  "teams": [
+    "FUT Esports",
+    "Team Liquid"
+  ],
+  "start_date": "2026-04-17",
+  "source_url": "https://rib.gg/matches/425",
+  "maps": [
+    {
+      "map_id": "425-m1",
+      "map_name": "breeze",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/425_FUT_Esports_vs_Team_Liquid/m1_breeze.json"
+    },
+    {
+      "map_id": "425-m2",
+      "map_name": "haven",
+      "rounds": 28,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/425_FUT_Esports_vs_Team_Liquid/m2_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

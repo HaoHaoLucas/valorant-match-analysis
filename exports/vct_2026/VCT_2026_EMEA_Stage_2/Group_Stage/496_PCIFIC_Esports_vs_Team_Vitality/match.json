@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 496,
+  "match_name": "PCIFIC Esports vs Team Vitality",
+  "teams": [
+    "PCIFIC Esports",
+    "Team Vitality"
+  ],
+  "start_date": "2026-07-25",
+  "source_url": "https://rib.gg/matches/496",
+  "maps": [
+    {
+      "map_id": "496-m1",
+      "map_name": "haven",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/496_PCIFIC_Esports_vs_Team_Vitality/m1_haven.json"
+    },
+    {
+      "map_id": "496-m2",
+      "map_name": "sunset",
+      "rounds": 20,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/496_PCIFIC_Esports_vs_Team_Vitality/m2_sunset.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

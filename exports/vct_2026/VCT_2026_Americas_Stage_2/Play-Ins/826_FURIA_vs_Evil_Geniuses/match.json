@@ -1,0 +1,36 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 826,
+  "match_name": "FURIA vs Evil Geniuses",
+  "teams": [
+    "FURIA",
+    "Evil Geniuses"
+  ],
+  "start_date": "2026-08-22",
+  "source_url": "https://rib.gg/matches/826",
+  "maps": [
+    {
+      "map_id": "826-m1",
+      "map_name": "sunset",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/826_FURIA_vs_Evil_Geniuses/m1_sunset.json"
+    },
+    {
+      "map_id": "826-m2",
+      "map_name": "breeze",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/826_FURIA_vs_Evil_Geniuses/m2_breeze.json"
+    },
+    {
+      "map_id": "826-m3",
+      "map_name": "haven",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/826_FURIA_vs_Evil_Geniuses/m3_haven.json"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+# Isolated Python 3.12 environment. Install CUDA wheels first:
+# pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu124
+torch==2.6.0
+torchvision==0.21.0
+ultralytics==8.3.203
+av==18.0.0
+pydantic==2.13.5
+lap==0.5.12
+pytest==8.4.2

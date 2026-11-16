@@ -1,0 +1,36 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 574,
+  "match_name": "Eternal Fire vs Joblife",
+  "teams": [
+    "Eternal Fire",
+    "Joblife"
+  ],
+  "start_date": "2026-08-08",
+  "source_url": "https://rib.gg/matches/574",
+  "maps": [
+    {
+      "map_id": "574-m1",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/574_Eternal_Fire_vs_Joblife/m1_lotus.json"
+    },
+    {
+      "map_id": "574-m2",
+      "map_name": "split",
+      "rounds": 26,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/574_Eternal_Fire_vs_Joblife/m2_split.json"
+    },
+    {
+      "map_id": "574-m3",
+      "map_name": "ascent",
+      "rounds": 20,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/574_Eternal_Fire_vs_Joblife/m3_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 513,
+  "match_name": "GIANTX vs Team Heretics",
+  "teams": [
+    "GIANTX",
+    "Team Heretics"
+  ],
+  "start_date": "2026-07-31",
+  "source_url": "https://rib.gg/matches/513",
+  "maps": [
+    {
+      "map_id": "513-m1",
+      "map_name": "haven",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/513_GIANTX_vs_Team_Heretics/m1_haven.json"
+    },
+    {
+      "map_id": "513-m2",
+      "map_name": "ascent",
+      "rounds": 23,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/513_GIANTX_vs_Team_Heretics/m2_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

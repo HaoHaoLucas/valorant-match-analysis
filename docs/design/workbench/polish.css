@@ -1,0 +1,60 @@
+/* Shared typography and compact-screen behavior across the three modules. */
+.hv-start{border-left:0;border-right:0;background:transparent}
+.hv-research-form{padding-left:0;padding-right:36px}
+.hv-home .hv-label,.hv-home .hv-input-label,.hv-home .hv-section-label,.hv-home .hv-action-note{font-size:12px}
+.hv-home .hv-intro,.hv-home .hv-path-copy strong,.hv-home .hv-resume-copy strong{font-size:14px}
+.hv-home .hv-path-copy>span,.hv-home .hv-resume-copy>span,.hv-home .hv-data-source,.hv-home .hv-path-destination,.hv-home .hv-section-heading>span{font-size:12px}
+.hv-home .hv-resume-copy small,.hv-home .hv-resume-note,.hv-home .hv-map-sheet-head,.hv-home .hv-map-principle{font-size:11px}
+.hv-home .hv-mode-option>span,.hv-home .hv-input-label select{font-size:13px}
+.hv-home .hv-primary{font-size:13px!important}
+.hv-map-sheet{background:#e8eee8}.hv-map-image{filter:grayscale(1)}
+.player-view .av-field>span,.replay-view .av-field>span,.player-view .av-sampleline,.player-view .av-demo,.replay-view .av-demo,.player-view .av-footnote,.player-view .av-player-name p,.player-view .av-main-number>span,.player-view .av-player-table small,.player-view .av-row-index{font-size:11px}
+.player-view .av-field select,.replay-view .av-field select,.player-view .av-search input,.player-view table,.replay-view table{font-size:13px}
+.player-view .av-breakdown-row>small,.player-view .av-review-main small,.player-view .av-small-note,.player-view .av-review-metric span{font-size:11px}
+.player-view .av-section-heading h2,.player-view .av-section-heading h3{font-size:16px}
+.player-view .av-roster-note,.player-view .av-clutch-summary,.player-view .av-section-intro{font-size:12px}
+.replay-view .av-moment-foot,.replay-view .av-moment-event p,.replay-view .av-console-footer,.replay-view .av-interaction-note,.replay-view .av-console-heading p{font-size:12px;line-height:1.75}
+.replay-view .av-events-table th,.replay-view .av-events-table td{white-space:nowrap;font-size:12px}
+.replay-view .av-console{background:#242a27;color:#e4e8e0}
+.av-events-scroll{overflow-x:auto;overscroll-behavior-inline:contain}
+.icon-control.mobile-data{display:none}
+.icon-control{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border:1px solid var(--line);background:transparent;border-radius:3px;padding:6px}
+.icon-control svg{width:17px;height:17px}
+.spatial-time b{min-width:38px}.brand-symbol{display:flex;align-items:center}
+.player-view .av-research-layout>*,.player-view .av-clutch{min-width:0;max-width:100%}
+@media(max-width:1000px){.player-view .av-research-layout{grid-template-columns:minmax(0,1fr)}.player-view .av-roster{border-right:0;padding-right:0}.player-view .av-roster-note{display:none}.player-view .av-player-detail{border-top:1px solid var(--line);padding-top:22px}}
+@media(max-width:600px){
+ :root{--side:0px}
+ .sidebar{position:fixed;inset:auto 0 0;width:100%;height:66px;padding:4px 5px 5px;border-right:0;border-top:1px solid var(--line);background:#f0f3ec;z-index:60}
+ .sidebar>.brand,.sidebar>.nav-label,.sidebar>.sidebar-foot{display:none}
+ .sidebar>nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+ .nav-item,.nav-item.nested{padding:7px 1px;flex-direction:column;gap:4px;min-height:55px;margin:0;line-height:1.2}
+ .nav-item>span{display:block;font-size:11px}.nav-item svg{width:18px;height:18px}
+ .shell{margin-left:0;padding-bottom:72px}.content{padding:23px 20px 26px}.topbar{padding:0 20px}
+ .icon-control.mobile-data{display:inline-flex}.top-actions{gap:9px}.prototype-state{height:32px}
+ .hv-heading{margin-bottom:20px}.hv-heading h1{font-size:31px}.hv-intro{font-size:13px!important}
+ .hv-research-form{padding:22px 0}.hv-start{border-bottom:0}.hv-map-art{height:205px}.hv-map-sheet{min-height:245px}
+ .hv-map-sheet-head{padding:12px 15px}.hv-map-footer{padding:12px 15px}.hv-map-name{font-size:28px}
+ .hv-map-sheet .hv-map-image{object-fit:contain;height:94%;width:94%;top:3%;left:3%}
+ .hv-lower-grid{gap:24px}.hv-path{min-height:83px}.hv-path-copy>span{font-size:12px}.hv-path-copy strong{line-height:1.65}
+ .page-heading h1{font-size:25px;line-height:1.35}.page-heading p{font-size:13px}
+ .scope-controls{gap:11px}.scope-field.team{flex-basis:180px}.scope-field select{height:39px}
+ .section-tabs{gap:20px}.section-tabs button{font-size:13px;min-height:42px}
+ .metrics-strip{row-gap:20px}.metric-label{font-size:12px}.metric-foot{font-size:11px}
+ .spatial-layers{padding:15px}.spatial-formations{padding:17px}.player-toggle{min-height:41px}.alive-buttons button{min-width:33px;min-height:33px}
+ .time-tools button{min-width:35px;min-height:35px;font-size:11px}.time-tools label{font-size:12px}.spatial-map{min-height:355px}
+ .replay-view .av-events-table{min-width:530px}.replay-view .av-events-table th,.replay-view .av-events-table td{padding:12px 10px;font-size:12px}
+ .replay-view .av-events-table th:nth-child(5),.replay-view .av-events-table td:nth-child(5){display:table-cell}
+ .replay-view .av-console{padding:18px 14px 0}.replay-view .av-moment{grid-template-columns:76px 1fr 1fr;gap:12px}
+ .replay-view .av-moment-time{font-size:27px}.replay-view .av-moment-prob strong{font-size:25px}
+ .replay-view .av-moment-delta strong{white-space:nowrap;font-size:20px}.replay-view .av-moment-delta>span{font-size:10px}
+ .replay-view .av-event-heading{align-items:start;flex-direction:column;gap:6px}.replay-view .av-event-heading>span{font-size:11px}
+ .replay-view .av-title h1,.player-view .av-title h1{font-size:25px}.replay-view .av-curve{min-height:170px}
+ .player-view .av-player-name{align-items:start}.player-view .av-player-name h2{font-size:28px}
+ .player-view .av-sampleline{flex-direction:column;gap:6px}.player-view .av-demo{white-space:normal}
+ .player-view .av-review-row{flex-wrap:wrap;gap:10px}.player-view .av-review-main{min-width:130px}
+ .player-view .av-clutch{overflow:auto}.player-view .av-clutch table{min-width:460px}
+ .player-view .av-advanced .av-field{min-width:0}.player-view .av-advanced .av-field input{max-width:100%}
+ #toast{bottom:83px;left:50%;min-width:260px;max-height:35vh;overflow:auto}
+ .global-foot{padding-bottom:10px;font-size:11px}
+}

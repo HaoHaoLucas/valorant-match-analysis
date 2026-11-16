@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Group Stage",
+  "match_id": 367,
+  "match_name": "JD Gaming vs FunPlus Phoenix",
+  "teams": [
+    "JD Gaming",
+    "FunPlus Phoenix"
+  ],
+  "start_date": "2026-07-15",
+  "source_url": "https://rib.gg/matches/367",
+  "maps": [
+    {
+      "map_id": "367-m1",
+      "map_name": "breeze",
+      "rounds": 21,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/367_JD_Gaming_vs_FunPlus_Phoenix/m1_breeze.json"
+    },
+    {
+      "map_id": "367-m2",
+      "map_name": "ascent",
+      "rounds": 22,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/367_JD_Gaming_vs_FunPlus_Phoenix/m2_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

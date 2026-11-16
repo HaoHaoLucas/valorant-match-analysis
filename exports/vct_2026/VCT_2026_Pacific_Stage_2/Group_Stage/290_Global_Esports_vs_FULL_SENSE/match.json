@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Group Stage",
+  "match_id": 290,
+  "match_name": "Global Esports vs FULL SENSE",
+  "teams": [
+    "Global Esports",
+    "FULL SENSE"
+  ],
+  "start_date": "2026-07-23",
+  "source_url": "https://rib.gg/matches/290",
+  "maps": [
+    {
+      "map_id": "290-m1",
+      "map_name": "ascent",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/290_Global_Esports_vs_FULL_SENSE/m1_ascent.json"
+    },
+    {
+      "map_id": "290-m2",
+      "map_name": "summit",
+      "rounds": 16,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/290_Global_Esports_vs_FULL_SENSE/m2_summit.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

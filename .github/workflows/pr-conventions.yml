@@ -1,0 +1,37 @@
+name: PR conventions
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  conventions:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check task branch and PR title
+        shell: python
+        run: |
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          pr = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["pull_request"]
+          branch_types = "feature|fix|hotfix|refactor|docs|test|perf|experiment|chore|release"
+          commit_types = "feat|fix|docs|refactor|test|chore|ci|build|perf"
+          branch_pattern = rf"(?:{branch_types})/[a-z0-9]+(?:-[a-z0-9]+)*"
+          title_pattern = rf"(?:{commit_types})(?:\([^()\r\n]+\))?!?: \S[^\r\n]*"
+          errors = []
+          if not re.fullmatch(branch_pattern, pr["head"]["ref"]):
+              errors.append("Use feature/, fix/, hotfix/, refactor/, docs/, test/, perf/, experiment/, chore/, or release/ followed by a kebab-case description.")
+          if not re.fullmatch(title_pattern, pr["title"]):
+              errors.append("Use a Conventional Commit PR title, e.g. fix(replay): correct frame timestamps.")
+          for error in errors:
+              print(f"::error::{error}")
+          if errors:
+              raise SystemExit(1)
+          print("Branch and PR title conventions passed.")

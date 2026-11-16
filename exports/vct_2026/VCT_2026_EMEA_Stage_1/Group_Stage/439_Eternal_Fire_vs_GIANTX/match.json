@@ -1,0 +1,30 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Group Stage",
+  "match_id": 439,
+  "match_name": "Eternal Fire vs GIANTX",
+  "teams": [
+    "Eternal Fire",
+    "GIANTX"
+  ],
+  "start_date": "2026-05-01",
+  "source_url": "https://rib.gg/matches/439",
+  "maps": [
+    {
+      "map_id": "439-m1",
+      "map_name": "split",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/439_Eternal_Fire_vs_GIANTX/m1_split.json"
+    },
+    {
+      "map_id": "439-m2",
+      "map_name": "breeze",
+      "rounds": 23,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/439_Eternal_Fire_vs_GIANTX/m2_breeze.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

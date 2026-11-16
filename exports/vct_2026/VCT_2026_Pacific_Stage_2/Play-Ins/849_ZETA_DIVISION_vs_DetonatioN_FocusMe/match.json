@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 849,
+  "match_name": "ZETA DIVISION vs DetonatioN FocusMe",
+  "teams": [
+    "ZETA DIVISION",
+    "DetonatioN FocusMe"
+  ],
+  "start_date": "2026-08-22",
+  "source_url": "https://rib.gg/matches/849",
+  "maps": [
+    {
+      "map_id": "849-m1",
+      "map_name": "ascent",
+      "rounds": 17,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/849_ZETA_DIVISION_vs_DetonatioN_FocusMe/m1_ascent.json"
+    },
+    {
+      "map_id": "849-m2",
+      "map_name": "split",
+      "rounds": 16,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/849_ZETA_DIVISION_vs_DetonatioN_FocusMe/m2_split.json"
+    }
+  ]
+}

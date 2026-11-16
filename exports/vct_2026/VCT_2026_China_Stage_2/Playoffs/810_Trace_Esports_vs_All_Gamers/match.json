@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 810,
+  "match_name": "Trace Esports vs All Gamers",
+  "teams": [
+    "Trace Esports",
+    "All Gamers"
+  ],
+  "start_date": "2026-08-16",
+  "source_url": "https://rib.gg/matches/810",
+  "maps": [
+    {
+      "map_id": "810-m1",
+      "map_name": "split",
+      "rounds": 28,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/810_Trace_Esports_vs_All_Gamers/m1_split.json"
+    },
+    {
+      "map_id": "810-m2",
+      "map_name": "lotus",
+      "rounds": 28,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/810_Trace_Esports_vs_All_Gamers/m2_lotus.json"
+    },
+    {
+      "map_id": "810-m3",
+      "map_name": "ascent",
+      "rounds": 22,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/810_Trace_Esports_vs_All_Gamers/m3_ascent.json"
+    }
+  ]
+}

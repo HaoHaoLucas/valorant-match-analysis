@@ -1,0 +1,30 @@
+{
+  "event_id": 140,
+  "event_name": "Challengers 2026: Korea WDG Split 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2973/challengers-2026-korea-wdg-split-2",
+  "stage": "Playoffs",
+  "match_id": 452,
+  "match_name": "Dplus Esports vs ARETE",
+  "teams": [
+    "Dplus Esports",
+    "ARETE"
+  ],
+  "start_date": "2026-07-08",
+  "source_url": "https://rib.gg/matches/452",
+  "maps": [
+    {
+      "map_id": "452-m1",
+      "map_name": "breeze",
+      "rounds": 13,
+      "rel_path": "Challengers_2026_Korea_WDG_Split_2/Playoffs/452_Dplus_Esports_vs_ARETE/m1_breeze.json"
+    },
+    {
+      "map_id": "452-m2",
+      "map_name": "fracture",
+      "rounds": 26,
+      "rel_path": "Challengers_2026_Korea_WDG_Split_2/Playoffs/452_Dplus_Esports_vs_ARETE/m2_fracture.json"
+    }
+  ]
+}

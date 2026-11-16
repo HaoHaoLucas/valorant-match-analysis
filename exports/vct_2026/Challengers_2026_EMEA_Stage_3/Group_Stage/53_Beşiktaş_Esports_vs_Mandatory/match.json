@@ -1,0 +1,30 @@
+{
+  "event_id": 13,
+  "event_name": "Challengers 2026: EMEA Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3016/challengers-2026-emea-stage-3",
+  "stage": "Group Stage",
+  "match_id": 53,
+  "match_name": "Beşiktaş Esports vs Mandatory",
+  "teams": [
+    "Beşiktaş Esports",
+    "Mandatory"
+  ],
+  "start_date": "2026-06-29",
+  "source_url": "https://rib.gg/matches/53",
+  "maps": [
+    {
+      "map_id": "53-m1",
+      "map_name": "pearl",
+      "rounds": 17,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Group_Stage/53_Beşiktaş_Esports_vs_Mandatory/m1_pearl.json"
+    },
+    {
+      "map_id": "53-m2",
+      "map_name": "breeze",
+      "rounds": 16,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Group_Stage/53_Beşiktaş_Esports_vs_Mandatory/m2_breeze.json"
+    }
+  ]
+}

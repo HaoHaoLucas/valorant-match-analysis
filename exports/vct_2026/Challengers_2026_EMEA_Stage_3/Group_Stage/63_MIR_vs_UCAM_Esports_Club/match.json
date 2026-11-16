@@ -1,0 +1,36 @@
+{
+  "event_id": 13,
+  "event_name": "Challengers 2026: EMEA Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3016/challengers-2026-emea-stage-3",
+  "stage": "Group Stage",
+  "match_id": 63,
+  "match_name": "MIR vs UCAM Esports Club",
+  "teams": [
+    "MIR",
+    "UCAM Esports Club"
+  ],
+  "start_date": "2026-06-24",
+  "source_url": "https://rib.gg/matches/63",
+  "maps": [
+    {
+      "map_id": "63-m1",
+      "map_name": "fracture",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Group_Stage/63_MIR_vs_UCAM_Esports_Club/m1_fracture.json"
+    },
+    {
+      "map_id": "63-m2",
+      "map_name": "lotus",
+      "rounds": 17,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Group_Stage/63_MIR_vs_UCAM_Esports_Club/m2_lotus.json"
+    },
+    {
+      "map_id": "63-m3",
+      "map_name": "split",
+      "rounds": 16,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Group_Stage/63_MIR_vs_UCAM_Esports_Club/m3_split.json"
+    }
+  ]
+}

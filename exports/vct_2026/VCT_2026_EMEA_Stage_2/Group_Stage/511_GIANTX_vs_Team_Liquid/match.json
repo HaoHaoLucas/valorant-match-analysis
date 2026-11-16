@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 511,
+  "match_name": "GIANTX vs Team Liquid",
+  "teams": [
+    "GIANTX",
+    "Team Liquid"
+  ],
+  "start_date": "2026-07-29",
+  "source_url": "https://rib.gg/matches/511",
+  "maps": [
+    {
+      "map_id": "511-m1",
+      "map_name": "breeze",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/511_GIANTX_vs_Team_Liquid/m1_breeze.json"
+    },
+    {
+      "map_id": "511-m2",
+      "map_name": "split",
+      "rounds": 20,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/511_GIANTX_vs_Team_Liquid/m2_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

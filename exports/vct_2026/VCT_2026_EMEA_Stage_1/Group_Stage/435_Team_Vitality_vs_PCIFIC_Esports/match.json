@@ -1,0 +1,30 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Group Stage",
+  "match_id": 435,
+  "match_name": "Team Vitality vs PCIFIC Esports",
+  "teams": [
+    "Team Vitality",
+    "PCIFIC Esports"
+  ],
+  "start_date": "2026-04-29",
+  "source_url": "https://rib.gg/matches/435",
+  "maps": [
+    {
+      "map_id": "435-m1",
+      "map_name": "haven",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/435_Team_Vitality_vs_PCIFIC_Esports/m1_haven.json"
+    },
+    {
+      "map_id": "435-m2",
+      "map_name": "split",
+      "rounds": 13,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/435_Team_Vitality_vs_PCIFIC_Esports/m2_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

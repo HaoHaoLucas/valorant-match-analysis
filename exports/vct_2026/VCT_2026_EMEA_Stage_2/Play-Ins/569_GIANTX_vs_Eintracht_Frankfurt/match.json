@@ -1,0 +1,36 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 569,
+  "match_name": "GIANTX vs Eintracht Frankfurt",
+  "teams": [
+    "GIANTX",
+    "Eintracht Frankfurt"
+  ],
+  "start_date": "2026-08-06",
+  "source_url": "https://rib.gg/matches/569",
+  "maps": [
+    {
+      "map_id": "569-m1",
+      "map_name": "lotus",
+      "rounds": 18,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/569_GIANTX_vs_Eintracht_Frankfurt/m1_lotus.json"
+    },
+    {
+      "map_id": "569-m2",
+      "map_name": "ascent",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/569_GIANTX_vs_Eintracht_Frankfurt/m2_ascent.json"
+    },
+    {
+      "map_id": "569-m3",
+      "map_name": "summit",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/569_GIANTX_vs_Eintracht_Frankfurt/m3_summit.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

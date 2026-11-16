@@ -1,0 +1,12 @@
+.fw-replay .replay-settings{margin-bottom:18px;border:1px solid var(--line);border-radius:8px;background:var(--bg-1)}
+.fw-replay .replay-settings>summary{padding:11px 16px;cursor:pointer;font-size:13px;color:var(--text-1)}
+.fw-replay .replay-settings>summary>span{margin-left:12px;color:var(--text-2);font-size:12px}
+.fw-replay .replay-settings-content{display:grid;grid-template-columns:minmax(180px,260px) minmax(0,1fr);gap:20px;align-items:end;border-top:1px solid var(--line);padding:16px}
+.fw-replay .replay-settings-content p{font-size:13px;color:var(--text-1);line-height:1.7}
+.fw-replay .replay-method{margin-top:16px;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--text-1);line-height:1.75}
+.fw-replay .replay-method summary{cursor:pointer;font-size:13px;padding:7px 0}
+.fw-replay .replay-method p{max-width:85ch;margin:8px 0}
+.fw-replay .replay-event-time{display:inline-flex;align-items:center;min-height:36px;min-width:44px;font:inherit;cursor:pointer;border-radius:4px}
+.fw-replay .replay-event-time:hover{color:var(--brand)}
+.fw-replay summary:focus-visible,.fw-replay .replay-event-time:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+@media(max-width:760px){.fw-replay button,.fw-replay summary{min-height:44px}.fw-replay .replay-settings-content{grid-template-columns:minmax(0,1fr);gap:12px}.fw-replay .replay-event-time{min-height:44px}}

@@ -1,0 +1,122 @@
+.tactical-map {
+  min-width: 0;
+  width: 100%;
+}
+
+.tactical-map__title {
+  margin: 0 0 12px;
+  color: var(--text-0);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.tactical-map__surface {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background:
+    linear-gradient(rgb(76 194 255 / 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(76 194 255 / 0.025) 1px, transparent 1px),
+    radial-gradient(ellipse at 50% 45%, #101823 0%, var(--bg-0) 78%);
+  background-size: 10% 10%, 10% 10%, 100% 100%;
+  box-shadow: inset 0 0 45px rgb(0 0 0 / 0.3);
+}
+
+.tactical-map__image,
+.tactical-map__canvas,
+.tactical-map__annotations {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.tactical-map__image {
+  object-fit: fill;
+  opacity: 0.64;
+  mix-blend-mode: screen;
+  user-select: none;
+  filter: saturate(0.2);
+}
+
+.tactical-map--heat .tactical-map__image {
+  opacity: 0.48;
+}
+
+.tactical-map__canvas {
+  z-index: 1;
+}
+
+.tactical-map__annotations {
+  z-index: 2;
+  overflow: visible;
+}
+
+.tactical-map__site circle {
+  fill: rgb(9 11 16 / 0.85);
+  stroke: rgb(237 234 226 / 0.55);
+  stroke-width: 0.2;
+}
+
+.tactical-map__site text {
+  fill: var(--text-0);
+  font-size: 2.55px;
+  font-weight: 700;
+  font-family: inherit;
+}
+
+.tactical-map__player-label {
+  fill: #f0f6ff;
+  stroke: var(--bg-0);
+  stroke-width: 0.65;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-size: 2.6px;
+  font-family: inherit;
+  font-weight: 600;
+}
+
+.tactical-map__empty,
+.tactical-map__missing {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  max-width: 90%;
+  padding: 9px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  color: var(--text-0);
+  background: rgb(14 18 25 / 0.94);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tactical-map__missing {
+  top: 14px;
+  bottom: auto;
+  color: var(--text-1);
+}
+
+.tactical-map--compact .tactical-map__surface {
+  border-radius: var(--r-sm);
+}
+
+.tactical-map--compact .tactical-map__title {
+  margin-bottom: 7px;
+  font-size: 12px;
+}
+
+.tactical-map--compact .tactical-map__site text {
+  font-size: 3px;
+}

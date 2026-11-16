@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 700,
+  "match_name": "Fire Flux Esports vs Enterprise Esports",
+  "teams": [
+    "Fire Flux Esports",
+    "Enterprise Esports"
+  ],
+  "start_date": "2026-08-15",
+  "source_url": "https://rib.gg/matches/700",
+  "maps": [
+    {
+      "map_id": "700-m1",
+      "map_name": "lotus",
+      "rounds": 28,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/700_Fire_Flux_Esports_vs_Enterprise_Esports/m1_lotus.json"
+    },
+    {
+      "map_id": "700-m2",
+      "map_name": "split",
+      "rounds": 23,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/700_Fire_Flux_Esports_vs_Enterprise_Esports/m2_split.json"
+    }
+  ]
+}

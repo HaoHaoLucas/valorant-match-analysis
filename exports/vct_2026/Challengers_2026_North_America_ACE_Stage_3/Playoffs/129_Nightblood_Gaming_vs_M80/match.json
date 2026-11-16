@@ -1,0 +1,30 @@
+{
+  "event_id": 27,
+  "event_name": "Challengers 2026: North America ACE Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2858/challengers-2026-north-america-ace-stage-3",
+  "stage": "Playoffs",
+  "match_id": 129,
+  "match_name": "Nightblood Gaming vs M80",
+  "teams": [
+    "Nightblood Gaming",
+    "M80"
+  ],
+  "start_date": "2026-07-05",
+  "source_url": "https://rib.gg/matches/129",
+  "maps": [
+    {
+      "map_id": "129-m1",
+      "map_name": "split",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/129_Nightblood_Gaming_vs_M80/m1_split.json"
+    },
+    {
+      "map_id": "129-m2",
+      "map_name": "ascent",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/129_Nightblood_Gaming_vs_M80/m2_ascent.json"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 13,
+  "event_name": "Challengers 2026: EMEA Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3016/challengers-2026-emea-stage-3",
+  "stage": "Playoffs",
+  "match_id": 1,
+  "match_name": "Enterprise Esports vs Mandatory",
+  "teams": [
+    "Enterprise Esports",
+    "Mandatory"
+  ],
+  "start_date": "2026-06-30",
+  "source_url": "https://rib.gg/matches/1",
+  "maps": [
+    {
+      "map_id": "1-m1",
+      "map_name": "fracture",
+      "rounds": 21,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/1_Enterprise_Esports_vs_Mandatory/m1_fracture.json"
+    },
+    {
+      "map_id": "1-m2",
+      "map_name": "haven",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/1_Enterprise_Esports_vs_Mandatory/m2_haven.json"
+    }
+  ]
+}

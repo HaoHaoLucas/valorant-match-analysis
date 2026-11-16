@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "stage": "Group Stage",
+  "match_id": 243,
+  "match_name": "FURIA vs NRG",
+  "teams": [
+    "FURIA",
+    "NRG"
+  ],
+  "start_date": "2026-07-24",
+  "source_url": "https://rib.gg/matches/243",
+  "maps": [
+    {
+      "map_id": "243-m1",
+      "map_name": "breeze",
+      "rounds": 26,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/243_FURIA_vs_NRG/m1_breeze.json"
+    },
+    {
+      "map_id": "243-m2",
+      "map_name": "summit",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/243_FURIA_vs_NRG/m2_summit.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

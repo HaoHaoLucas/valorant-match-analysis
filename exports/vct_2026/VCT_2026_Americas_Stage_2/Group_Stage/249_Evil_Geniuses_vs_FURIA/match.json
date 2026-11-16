@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "stage": "Group Stage",
+  "match_id": 249,
+  "match_name": "Evil Geniuses vs FURIA",
+  "teams": [
+    "Evil Geniuses",
+    "FURIA"
+  ],
+  "start_date": "2026-08-06",
+  "source_url": "https://rib.gg/matches/249",
+  "maps": [
+    {
+      "map_id": "249-m1",
+      "map_name": "summit",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/249_Evil_Geniuses_vs_FURIA/m1_summit.json"
+    },
+    {
+      "map_id": "249-m2",
+      "map_name": "breeze",
+      "rounds": 16,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/249_Evil_Geniuses_vs_FURIA/m2_breeze.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

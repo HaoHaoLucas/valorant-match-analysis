@@ -1,0 +1,30 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Group Stage",
+  "match_id": 206,
+  "match_name": "Evil Geniuses vs NRG",
+  "teams": [
+    "Evil Geniuses",
+    "NRG"
+  ],
+  "start_date": "2026-05-01",
+  "source_url": "https://rib.gg/matches/206",
+  "maps": [
+    {
+      "map_id": "206-m1",
+      "map_name": "fracture",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/206_Evil_Geniuses_vs_NRG/m1_fracture.json"
+    },
+    {
+      "map_id": "206-m2",
+      "map_name": "pearl",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/206_Evil_Geniuses_vs_NRG/m2_pearl.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

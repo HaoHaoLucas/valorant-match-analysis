@@ -1,0 +1,30 @@
+{
+  "event_id": 7,
+  "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+  "stage": "Regular Phase",
+  "match_id": 110,
+  "match_name": "INTZ vs TEAM EGO",
+  "teams": [
+    "INTZ",
+    "TEAM EGO"
+  ],
+  "start_date": "2026-06-18",
+  "source_url": "https://rib.gg/matches/110",
+  "maps": [
+    {
+      "map_id": "110-m1",
+      "map_name": "fracture",
+      "rounds": 40,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/110_INTZ_vs_TEAM_EGO/m1_fracture.json"
+    },
+    {
+      "map_id": "110-m2",
+      "map_name": "lotus",
+      "rounds": 28,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/110_INTZ_vs_TEAM_EGO/m2_lotus.json"
+    }
+  ]
+}

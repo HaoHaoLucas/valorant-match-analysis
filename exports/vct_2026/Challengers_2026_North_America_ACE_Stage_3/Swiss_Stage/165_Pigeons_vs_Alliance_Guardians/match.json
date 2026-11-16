@@ -1,0 +1,36 @@
+{
+  "event_id": 27,
+  "event_name": "Challengers 2026: North America ACE Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2858/challengers-2026-north-america-ace-stage-3",
+  "stage": "Swiss Stage",
+  "match_id": 165,
+  "match_name": "Pigeons vs Alliance Guardians",
+  "teams": [
+    "Pigeons",
+    "Alliance Guardians"
+  ],
+  "start_date": "2026-06-17",
+  "source_url": "https://rib.gg/matches/165",
+  "maps": [
+    {
+      "map_id": "165-m1",
+      "map_name": "split",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/165_Pigeons_vs_Alliance_Guardians/m1_split.json"
+    },
+    {
+      "map_id": "165-m2",
+      "map_name": "ascent",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/165_Pigeons_vs_Alliance_Guardians/m2_ascent.json"
+    },
+    {
+      "map_id": "165-m3",
+      "map_name": "haven",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/165_Pigeons_vs_Alliance_Guardians/m3_haven.json"
+    }
+  ]
+}

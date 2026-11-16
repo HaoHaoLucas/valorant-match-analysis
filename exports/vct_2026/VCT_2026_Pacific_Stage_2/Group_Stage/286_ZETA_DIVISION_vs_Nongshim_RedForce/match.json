@@ -1,0 +1,36 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Group Stage",
+  "match_id": 286,
+  "match_name": "ZETA DIVISION vs Nongshim RedForce",
+  "teams": [
+    "ZETA DIVISION",
+    "Nongshim RedForce"
+  ],
+  "start_date": "2026-08-02",
+  "source_url": "https://rib.gg/matches/286",
+  "maps": [
+    {
+      "map_id": "286-m1",
+      "map_name": "sunset",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/286_ZETA_DIVISION_vs_Nongshim_RedForce/m1_sunset.json"
+    },
+    {
+      "map_id": "286-m2",
+      "map_name": "breeze",
+      "rounds": 28,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/286_ZETA_DIVISION_vs_Nongshim_RedForce/m2_breeze.json"
+    },
+    {
+      "map_id": "286-m3",
+      "map_name": "haven",
+      "rounds": 13,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/286_ZETA_DIVISION_vs_Nongshim_RedForce/m3_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

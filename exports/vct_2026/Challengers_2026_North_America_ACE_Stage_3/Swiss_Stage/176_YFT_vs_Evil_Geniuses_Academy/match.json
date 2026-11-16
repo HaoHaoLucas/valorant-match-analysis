@@ -1,0 +1,36 @@
+{
+  "event_id": 27,
+  "event_name": "Challengers 2026: North America ACE Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2858/challengers-2026-north-america-ace-stage-3",
+  "stage": "Swiss Stage",
+  "match_id": 176,
+  "match_name": "YFT vs Evil Geniuses Academy",
+  "teams": [
+    "YFT",
+    "Evil Geniuses Academy"
+  ],
+  "start_date": "2026-06-25",
+  "source_url": "https://rib.gg/matches/176",
+  "maps": [
+    {
+      "map_id": "176-m1",
+      "map_name": "breeze",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/176_YFT_vs_Evil_Geniuses_Academy/m1_breeze.json"
+    },
+    {
+      "map_id": "176-m2",
+      "map_name": "pearl",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/176_YFT_vs_Evil_Geniuses_Academy/m2_pearl.json"
+    },
+    {
+      "map_id": "176-m3",
+      "map_name": "ascent",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/176_YFT_vs_Evil_Geniuses_Academy/m3_ascent.json"
+    }
+  ]
+}

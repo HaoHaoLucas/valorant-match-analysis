@@ -1,0 +1,36 @@
+{
+  "event_id": 16,
+  "event_name": "Challengers 2026: EMEA Last Chance Qualifier",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3018/challengers-2026-emea-last-chance-qualifier",
+  "stage": "Group Stage",
+  "match_id": 332,
+  "match_name": "Misa Esports vs Çilekler",
+  "teams": [
+    "Misa Esports",
+    "Çilekler"
+  ],
+  "start_date": "2026-07-09",
+  "source_url": "https://rib.gg/matches/332",
+  "maps": [
+    {
+      "map_id": "332-m1",
+      "map_name": "ascent",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/332_Misa_Esports_vs_Çilekler/m1_ascent.json"
+    },
+    {
+      "map_id": "332-m2",
+      "map_name": "haven",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/332_Misa_Esports_vs_Çilekler/m2_haven.json"
+    },
+    {
+      "map_id": "332-m3",
+      "map_name": "breeze",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/332_Misa_Esports_vs_Çilekler/m3_breeze.json"
+    }
+  ]
+}

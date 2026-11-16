@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 563,
+  "match_name": "Titan Esports Club vs KeepBest Gaming",
+  "teams": [
+    "Titan Esports Club",
+    "KeepBest Gaming"
+  ],
+  "start_date": "2026-08-05",
+  "source_url": "https://rib.gg/matches/563",
+  "maps": [
+    {
+      "map_id": "563-m1",
+      "map_name": "sunset",
+      "rounds": 23,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/563_Titan_Esports_Club_vs_KeepBest_Gaming/m1_sunset.json"
+    },
+    {
+      "map_id": "563-m2",
+      "map_name": "summit",
+      "rounds": 30,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/563_Titan_Esports_Club_vs_KeepBest_Gaming/m2_summit.json"
+    },
+    {
+      "map_id": "563-m3",
+      "map_name": "ascent",
+      "rounds": 15,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/563_Titan_Esports_Club_vs_KeepBest_Gaming/m3_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

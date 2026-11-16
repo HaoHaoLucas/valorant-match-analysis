@@ -1,0 +1,30 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Group Stage",
+  "match_id": 424,
+  "match_name": "Eternal Fire vs Team Vitality",
+  "teams": [
+    "Eternal Fire",
+    "Team Vitality"
+  ],
+  "start_date": "2026-04-16",
+  "source_url": "https://rib.gg/matches/424",
+  "maps": [
+    {
+      "map_id": "424-m1",
+      "map_name": "bind",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/424_Eternal_Fire_vs_Team_Vitality/m1_bind.json"
+    },
+    {
+      "map_id": "424-m2",
+      "map_name": "lotus",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/424_Eternal_Fire_vs_Team_Vitality/m2_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

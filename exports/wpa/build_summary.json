@@ -1,0 +1,14 @@
+{
+  "model_id": "enhanced",
+  "catalog_maps": 1056,
+  "maps_read": 1056,
+  "skipped_rounds": 40,
+  "events": 844076,
+  "clutches": 24555,
+  "player_rounds": 223250,
+  "players": 658,
+  "events_path": ".\\exports\\wpa\\events.parquet",
+  "clutches_path": ".\\exports\\wpa\\clutches.parquet",
+  "player_rounds_path": ".\\exports\\wpa\\player_rounds.parquet",
+  "players_path": ".\\exports\\wpa\\players.parquet"
+}

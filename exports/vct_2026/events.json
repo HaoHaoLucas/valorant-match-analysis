@@ -1,0 +1,274 @@
+{
+  "year": 2026,
+  "circuit": "Valorant Champions Tour 2026",
+  "source": "https://rib.gg/circuits/1",
+  "layout": "event / stage / match / map",
+  "missing_on_rib": [
+    "Kickoff (all regions)",
+    "Masters",
+    "VCT 2026: Pacific Stage 1",
+    "VCT 2026: China Stage 1"
+  ],
+  "events": [
+    {
+      "event_id": 35,
+      "event_name": "VCT 2026: Americas Stage 1",
+      "slug": "vct-2026-americas-stage-1",
+      "circuit": "Valorant Champions Tour 2026",
+      "tier": "VCT",
+      "stages": [
+        "Playoffs",
+        "Group Stage"
+      ],
+      "completed_matches": 42,
+      "other_matches": 0
+    },
+    {
+      "event_id": 43,
+      "event_name": "VCT 2026: Americas Stage 2",
+      "slug": "vct-2026-americas-stage-2",
+      "circuit": "Valorant Champions Tour 2026",
+      "tier": "VCT",
+      "stages": [
+        "Group Stage",
+        "Play-Ins",
+        "Playoffs"
+      ],
+      "completed_matches": 60,
+      "other_matches": 0,
+      "source": "https://rib.gg/events/43/vct-2026-americas-stage-2"
+    },
+    {
+      "event_id": 76,
+      "event_name": "VCT 2026: EMEA Stage 2",
+      "slug": "vct-2026-emea-stage-2",
+      "circuit": "Valorant Champions Tour 2026",
+      "tier": "VCT",
+      "stages": [
+        "Group Stage",
+        "Play-Ins",
+        "Playoffs"
+      ],
+      "completed_matches": 60,
+      "other_matches": 0,
+      "source": "https://rib.gg/events/76/vct-2026-emea-stage-2"
+    },
+    {
+      "event_id": 85,
+      "event_name": "VCT 2026: Pacific Stage 2",
+      "slug": "vct-2026-pacific-stage-2",
+      "circuit": "Valorant Champions Tour 2026",
+      "tier": "VCT",
+      "stages": [
+        "Group Stage",
+        "Play-Ins",
+        "Playoffs"
+      ],
+      "completed_matches": 60,
+      "other_matches": 0,
+      "source": "https://rib.gg/events/85/vct-2026-pacific-stage-2"
+    },
+    {
+      "event_id": 104,
+      "event_name": "VCT 2026: China Stage 2",
+      "slug": "vct-2026-china-stage-2",
+      "circuit": "Valorant Champions Tour 2026",
+      "tier": "VCT",
+      "stages": [
+        "Group Stage",
+        "Play-Ins",
+        "Playoffs",
+        "Seed Deciders"
+      ],
+      "completed_matches": 66,
+      "other_matches": 0,
+      "source": "https://rib.gg/events/104/vct-2026-china-stage-2"
+    },
+    {
+      "event_id": 115,
+      "event_name": "VCT 2026: EMEA Stage 1",
+      "slug": "vct-2026-emea-stage-1",
+      "circuit": "Valorant Champions Tour 2026",
+      "tier": "VCT",
+      "stages": [
+        "Playoffs",
+        "Group Stage"
+      ],
+      "completed_matches": 42,
+      "other_matches": 0
+    },
+    {
+      "event_id": 151,
+      "event_name": "Valorant Champions 2026",
+      "slug": "valorant-champions-2026",
+      "circuit": "Valorant Champions Tour 2026",
+      "tier": "VCT",
+      "stages": [],
+      "completed_matches": 0,
+      "other_matches": 0
+    }
+  ],
+  "circuits": [
+    {
+      "circuit": "Valorant Champions Tour 2026",
+      "tier": "VCT",
+      "source": "https://rib.gg/circuits/1"
+    },
+    {
+      "circuit": "Valorant Challengers League 2026",
+      "tier": "VCL",
+      "source": "https://rib.gg/events?tier=VCL"
+    }
+  ],
+  "challengers_events": [
+    {
+      "event_id": 4,
+      "event_name": "Challengers 2026: LATAM South ACE Stage 2",
+      "slug": "challengers-2026-latam-south-ace-stage-2",
+      "circuit": "Valorant Challengers League 2026",
+      "tier": "VCL",
+      "vlr_url": "https://www.vlr.gg/event/2780/challengers-2026-latam-south-ace-stage-2",
+      "stages": [
+        "Playoffs"
+      ],
+      "completed_matches": 6,
+      "other_matches": 0,
+      "source": "https://rib.gg/events/4/challengers-2026-latam-south-ace-stage-2"
+    },
+    {
+      "event_id": 7,
+      "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+      "slug": "challengers-2026-brazil-gamers-club-stage-2",
+      "circuit": "Valorant Challengers League 2026",
+      "tier": "VCL",
+      "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+      "stages": [
+        "Regular Phase",
+        "Play-In",
+        "Playoffs",
+        "Relegation"
+      ],
+      "completed_matches": 66,
+      "other_matches": 0,
+      "source": "https://rib.gg/events/7/challengers-2026-brazil-gamers-club-stage-2"
+    },
+    {
+      "event_id": 13,
+      "event_name": "Challengers 2026: EMEA Stage 3",
+      "slug": "challengers-2026-emea-stage-3",
+      "circuit": "Valorant Challengers League 2026",
+      "tier": "VCL",
+      "vlr_url": "https://www.vlr.gg/event/3016/challengers-2026-emea-stage-3",
+      "stages": [
+        "Group Stage",
+        "Playoffs"
+      ],
+      "completed_matches": 34,
+      "other_matches": 0,
+      "source": "https://rib.gg/events/13/challengers-2026-emea-stage-3"
+    },
+    {
+      "event_id": 16,
+      "event_name": "Challengers 2026: EMEA Last Chance Qualifier",
+      "slug": "challengers-2026-emea-last-chance-qualifier",
+      "circuit": "Valorant Challengers League 2026",
+      "tier": "VCL",
+      "vlr_url": "https://www.vlr.gg/event/3018/challengers-2026-emea-last-chance-qualifier",
+      "stages": [
+        "Group Stage",
+        "Playoffs"
+      ],
+      "completed_matches": 27,
+      "other_matches": 0,
+      "source": "https://rib.gg/events/16/challengers-2026-emea-last-chance-qualifier"
+    },
+    {
+      "event_id": 27,
+      "event_name": "Challengers 2026: North America ACE Stage 3",
+      "slug": "challengers-2026-north-america-ace-stage-3",
+      "circuit": "Valorant Challengers League 2026",
+      "tier": "VCL",
+      "vlr_url": "https://www.vlr.gg/event/2858/challengers-2026-north-america-ace-stage-3",
+      "stages": [
+        "Swiss Stage",
+        "Playoffs"
+      ],
+      "completed_matches": 60,
+      "other_matches": 0,
+      "source": "https://rib.gg/events/27/challengers-2026-north-america-ace-stage-3"
+    },
+    {
+      "event_id": 95,
+      "event_name": "Challengers 2026: LATAM North ACE Stage 2",
+      "slug": "challengers-2026-latam-north-ace-stage-2",
+      "circuit": "Valorant Challengers League 2026",
+      "tier": "VCL",
+      "vlr_url": "https://www.vlr.gg/event/2779/challengers-2026-latam-north-ace-stage-2",
+      "stages": [
+        "Playoffs"
+      ],
+      "completed_matches": 6,
+      "other_matches": 0,
+      "source": "https://rib.gg/events/95/challengers-2026-latam-north-ace-stage-2"
+    },
+    {
+      "event_id": 140,
+      "event_name": "Challengers 2026: Korea WDG Split 2",
+      "slug": "challengers-2026-korea-wdg-split-2",
+      "circuit": "Valorant Challengers League 2026",
+      "tier": "VCL",
+      "vlr_url": "https://www.vlr.gg/event/2973/challengers-2026-korea-wdg-split-2",
+      "stages": [
+        "Playoffs"
+      ],
+      "completed_matches": 5,
+      "other_matches": 1,
+      "source": "https://rib.gg/events/140/challengers-2026-korea-wdg-split-2"
+    },
+    {
+      "event_id": 165,
+      "event_name": "Challengers 2026: Japan Season Finals",
+      "slug": "challengers-2026-japan-season-finals",
+      "circuit": "Valorant Challengers League 2026",
+      "tier": "VCL",
+      "vlr_url": "https://www.vlr.gg/event/2991/challengers-2026-japan-season-finals",
+      "stages": [
+        "Preliminary Round",
+        "Main Event"
+      ],
+      "completed_matches": 5,
+      "other_matches": 0,
+      "source": "https://rib.gg/events/165/challengers-2026-japan-season-finals"
+    },
+    {
+      "event_id": 168,
+      "event_name": "VCL 26: Americas Last Chance Qualifier",
+      "slug": "vcl-26-americas-last-chance-qualifier",
+      "circuit": "Valorant Challengers League 2026",
+      "tier": "VCL",
+      "vlr_url": "https://www.vlr.gg/event/3063/vcl-26-americas-last-chance-qualifier",
+      "stages": [
+        "Group Stage",
+        "Grand Final"
+      ],
+      "completed_matches": 4,
+      "other_matches": 0,
+      "source": "https://rib.gg/events/168/vcl-26-americas-last-chance-qualifier"
+    },
+    {
+      "event_id": 182,
+      "event_name": "VCL 26: Latin America Finals",
+      "slug": "vcl-26-latin-america-finals",
+      "circuit": "Valorant Challengers League 2026",
+      "tier": "VCL",
+      "vlr_url": "https://www.vlr.gg/event/3062/vcl-26-latin-america-finals",
+      "stages": [
+        "Main Event"
+      ],
+      "completed_matches": 1,
+      "other_matches": 0,
+      "source": "https://rib.gg/events/182/vcl-26-latin-america-finals"
+    }
+  ],
+  "refreshed_at": "2026-09-07T17:37:57.332124Z"
+}

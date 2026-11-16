@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 875,
+  "match_name": "Paper Rex vs ONSIDE GAMING",
+  "teams": [
+    "Paper Rex",
+    "ONSIDE GAMING"
+  ],
+  "start_date": "2026-08-28",
+  "source_url": "https://rib.gg/matches/875",
+  "maps": [
+    {
+      "map_id": "875-m1",
+      "map_name": "abyss",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Playoffs/875_Paper_Rex_vs_ONSIDE_GAMING/m1_abyss.json"
+    },
+    {
+      "map_id": "875-m2",
+      "map_name": "ascent",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Playoffs/875_Paper_Rex_vs_ONSIDE_GAMING/m2_ascent.json"
+    }
+  ]
+}

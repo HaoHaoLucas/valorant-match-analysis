@@ -1,0 +1,30 @@
+{
+  "event_id": 16,
+  "event_name": "Challengers 2026: EMEA Last Chance Qualifier",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3018/challengers-2026-emea-last-chance-qualifier",
+  "stage": "Playoffs",
+  "match_id": 335,
+  "match_name": "FOKUS vs Eintracht Frankfurt",
+  "teams": [
+    "FOKUS",
+    "Eintracht Frankfurt"
+  ],
+  "start_date": "2026-07-10",
+  "source_url": "https://rib.gg/matches/335",
+  "maps": [
+    {
+      "map_id": "335-m1",
+      "map_name": "lotus",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Playoffs/335_FOKUS_vs_Eintracht_Frankfurt/m1_lotus.json"
+    },
+    {
+      "map_id": "335-m2",
+      "map_name": "split",
+      "rounds": 17,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Playoffs/335_FOKUS_vs_Eintracht_Frankfurt/m2_split.json"
+    }
+  ]
+}

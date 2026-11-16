@@ -1,0 +1,36 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Playoffs",
+  "match_id": 393,
+  "match_name": "Eternal Fire vs Team Heretics",
+  "teams": [
+    "Eternal Fire",
+    "Team Heretics"
+  ],
+  "start_date": "2026-05-07",
+  "source_url": "https://rib.gg/matches/393",
+  "maps": [
+    {
+      "map_id": "393-m1",
+      "map_name": "fracture",
+      "rounds": 20,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/393_Eternal_Fire_vs_Team_Heretics/m1_fracture.json"
+    },
+    {
+      "map_id": "393-m2",
+      "map_name": "pearl",
+      "rounds": 21,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/393_Eternal_Fire_vs_Team_Heretics/m2_pearl.json"
+    },
+    {
+      "map_id": "393-m3",
+      "map_name": "lotus",
+      "rounds": 18,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/393_Eternal_Fire_vs_Team_Heretics/m3_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

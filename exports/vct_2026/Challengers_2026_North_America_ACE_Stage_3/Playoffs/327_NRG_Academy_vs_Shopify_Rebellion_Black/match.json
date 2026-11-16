@@ -1,0 +1,36 @@
+{
+  "event_id": 27,
+  "event_name": "Challengers 2026: North America ACE Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2858/challengers-2026-north-america-ace-stage-3",
+  "stage": "Playoffs",
+  "match_id": 327,
+  "match_name": "NRG Academy vs Shopify Rebellion Black",
+  "teams": [
+    "NRG Academy",
+    "Shopify Rebellion Black"
+  ],
+  "start_date": "2026-07-10",
+  "source_url": "https://rib.gg/matches/327",
+  "maps": [
+    {
+      "map_id": "327-m1",
+      "map_name": "haven",
+      "rounds": 26,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/327_NRG_Academy_vs_Shopify_Rebellion_Black/m1_haven.json"
+    },
+    {
+      "map_id": "327-m2",
+      "map_name": "breeze",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/327_NRG_Academy_vs_Shopify_Rebellion_Black/m2_breeze.json"
+    },
+    {
+      "map_id": "327-m3",
+      "map_name": "lotus",
+      "rounds": 14,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/327_NRG_Academy_vs_Shopify_Rebellion_Black/m3_lotus.json"
+    }
+  ]
+}

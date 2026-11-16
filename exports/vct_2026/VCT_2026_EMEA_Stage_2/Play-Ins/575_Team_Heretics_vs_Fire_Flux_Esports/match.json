@@ -1,0 +1,36 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 575,
+  "match_name": "Team Heretics vs Fire Flux Esports",
+  "teams": [
+    "Team Heretics",
+    "Fire Flux Esports"
+  ],
+  "start_date": "2026-08-09",
+  "source_url": "https://rib.gg/matches/575",
+  "maps": [
+    {
+      "map_id": "575-m1",
+      "map_name": "summit",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/575_Team_Heretics_vs_Fire_Flux_Esports/m1_summit.json"
+    },
+    {
+      "map_id": "575-m2",
+      "map_name": "sunset",
+      "rounds": 15,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/575_Team_Heretics_vs_Fire_Flux_Esports/m2_sunset.json"
+    },
+    {
+      "map_id": "575-m3",
+      "map_name": "ascent",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/575_Team_Heretics_vs_Fire_Flux_Esports/m3_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

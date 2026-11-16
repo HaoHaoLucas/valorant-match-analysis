@@ -1,0 +1,36 @@
+{
+  "event_id": 165,
+  "event_name": "Challengers 2026: Japan Season Finals",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2991/challengers-2026-japan-season-finals",
+  "stage": "Preliminary Round",
+  "match_id": 502,
+  "match_name": "FENNEL vs CREST GAMING Zst",
+  "teams": [
+    "FENNEL",
+    "CREST GAMING Zst"
+  ],
+  "start_date": "2026-07-05",
+  "source_url": "https://rib.gg/matches/502",
+  "maps": [
+    {
+      "map_id": "502-m1",
+      "map_name": "breeze",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_Japan_Season_Finals/Preliminary_Round/502_FENNEL_vs_CREST_GAMING_Zst/m1_breeze.json"
+    },
+    {
+      "map_id": "502-m2",
+      "map_name": "split",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_Japan_Season_Finals/Preliminary_Round/502_FENNEL_vs_CREST_GAMING_Zst/m2_split.json"
+    },
+    {
+      "map_id": "502-m3",
+      "map_name": "ascent",
+      "rounds": 19,
+      "rel_path": "Challengers_2026_Japan_Season_Finals/Preliminary_Round/502_FENNEL_vs_CREST_GAMING_Zst/m3_ascent.json"
+    }
+  ]
+}

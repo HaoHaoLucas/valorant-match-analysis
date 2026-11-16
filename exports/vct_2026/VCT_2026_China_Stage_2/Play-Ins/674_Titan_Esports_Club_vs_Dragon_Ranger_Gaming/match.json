@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 674,
+  "match_name": "Titan Esports Club vs Dragon Ranger Gaming",
+  "teams": [
+    "Titan Esports Club",
+    "Dragon Ranger Gaming"
+  ],
+  "start_date": "2026-08-10",
+  "source_url": "https://rib.gg/matches/674",
+  "maps": [
+    {
+      "map_id": "674-m1",
+      "map_name": "summit",
+      "rounds": 22,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/674_Titan_Esports_Club_vs_Dragon_Ranger_Gaming/m1_summit.json"
+    },
+    {
+      "map_id": "674-m2",
+      "map_name": "ascent",
+      "rounds": 14,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/674_Titan_Esports_Club_vs_Dragon_Ranger_Gaming/m2_ascent.json"
+    },
+    {
+      "map_id": "674-m3",
+      "map_name": "haven",
+      "rounds": 21,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/674_Titan_Esports_Club_vs_Dragon_Ranger_Gaming/m3_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

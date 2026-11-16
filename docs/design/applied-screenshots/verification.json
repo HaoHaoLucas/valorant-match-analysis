@@ -1,0 +1,286 @@
+{
+  "pages": [
+    {
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0,
+      "page": "home",
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0,
+      "page": "team",
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0,
+      "page": "spatial",
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0,
+      "page": "player",
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0,
+      "page": "replay",
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0,
+      "page": "home",
+      "theme": "dark"
+    },
+    {
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0,
+      "page": "team",
+      "theme": "dark"
+    },
+    {
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0,
+      "page": "spatial",
+      "theme": "dark"
+    },
+    {
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0,
+      "page": "player",
+      "theme": "dark"
+    },
+    {
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0,
+      "page": "replay",
+      "theme": "dark"
+    },
+    {
+      "width": 1280,
+      "pageWidth": 1280,
+      "brokenImages": 0,
+      "page": "home",
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "pageWidth": 1280,
+      "brokenImages": 0,
+      "page": "team",
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "pageWidth": 1280,
+      "brokenImages": 0,
+      "page": "spatial",
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "pageWidth": 1280,
+      "brokenImages": 0,
+      "page": "player",
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "pageWidth": 1280,
+      "brokenImages": 0,
+      "page": "replay",
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "pageWidth": 1280,
+      "brokenImages": 0,
+      "page": "home",
+      "theme": "dark"
+    },
+    {
+      "width": 1280,
+      "pageWidth": 1280,
+      "brokenImages": 0,
+      "page": "team",
+      "theme": "dark"
+    },
+    {
+      "width": 1280,
+      "pageWidth": 1280,
+      "brokenImages": 0,
+      "page": "spatial",
+      "theme": "dark"
+    },
+    {
+      "width": 1280,
+      "pageWidth": 1280,
+      "brokenImages": 0,
+      "page": "player",
+      "theme": "dark"
+    },
+    {
+      "width": 1280,
+      "pageWidth": 1280,
+      "brokenImages": 0,
+      "page": "replay",
+      "theme": "dark"
+    },
+    {
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0,
+      "page": "home",
+      "theme": "light"
+    },
+    {
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0,
+      "page": "team",
+      "theme": "light"
+    },
+    {
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0,
+      "page": "spatial",
+      "theme": "light"
+    },
+    {
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0,
+      "page": "player",
+      "theme": "light"
+    },
+    {
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0,
+      "page": "replay",
+      "theme": "light"
+    },
+    {
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0,
+      "page": "home",
+      "theme": "dark"
+    },
+    {
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0,
+      "page": "team",
+      "theme": "dark"
+    },
+    {
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0,
+      "page": "spatial",
+      "theme": "dark"
+    },
+    {
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0,
+      "page": "player",
+      "theme": "dark"
+    },
+    {
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0,
+      "page": "replay",
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0,
+      "page": "home",
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0,
+      "page": "team",
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0,
+      "page": "spatial",
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0,
+      "page": "player",
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0,
+      "page": "replay",
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0,
+      "page": "home",
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0,
+      "page": "team",
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0,
+      "page": "spatial",
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0,
+      "page": "player",
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0,
+      "page": "replay",
+      "theme": "dark"
+    }
+  ],
+  "errors": [],
+  "interactions": "Live source round, reload/return, spatial state, Canvas repaint, system theme and replay cursor passed"
+}

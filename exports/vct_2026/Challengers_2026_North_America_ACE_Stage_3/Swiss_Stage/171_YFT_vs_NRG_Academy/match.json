@@ -1,0 +1,36 @@
+{
+  "event_id": 27,
+  "event_name": "Challengers 2026: North America ACE Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2858/challengers-2026-north-america-ace-stage-3",
+  "stage": "Swiss Stage",
+  "match_id": 171,
+  "match_name": "YFT vs NRG Academy",
+  "teams": [
+    "YFT",
+    "NRG Academy"
+  ],
+  "start_date": "2026-06-18",
+  "source_url": "https://rib.gg/matches/171",
+  "maps": [
+    {
+      "map_id": "171-m1",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/171_YFT_vs_NRG_Academy/m1_haven.json"
+    },
+    {
+      "map_id": "171-m2",
+      "map_name": "breeze",
+      "rounds": 30,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/171_YFT_vs_NRG_Academy/m2_breeze.json"
+    },
+    {
+      "map_id": "171-m3",
+      "map_name": "lotus",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/171_YFT_vs_NRG_Academy/m3_lotus.json"
+    }
+  ]
+}

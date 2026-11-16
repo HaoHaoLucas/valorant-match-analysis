@@ -1,0 +1,11 @@
+# Preserve exported JSON bytes exactly; metadata keeps readable text diffs.
+exports/**/*.json -text
+exports/**/*.jsonl -text
+
+# Large replay bodies are reviewed through their metadata, not line patches.
+exports/vct_2026/**/m[0-9]*_*.json -diff
+exports/vct_2026/details/*.json -diff
+exports/match_details.json -diff
+
+# Keep large, reproducible tabular datasets out of normal Git objects.
+*.parquet filter=lfs diff=lfs merge=lfs -text

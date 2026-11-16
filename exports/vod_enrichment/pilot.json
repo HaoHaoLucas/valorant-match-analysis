@@ -1,0 +1,608 @@
+{
+  "status": "candidate_scan_complete_validation_pending",
+  "matches": [
+    {
+      "rib_series_id": "270",
+      "vods_id": "1714",
+      "maps": [
+        {
+          "event_id": 43,
+          "event_name": "VCT 2026: Americas Stage 2",
+          "stage": "Group Stage",
+          "series_id": 270,
+          "match_name": "100 Thieves vs Cloud9",
+          "teams": [
+            "100 Thieves",
+            "Cloud9"
+          ],
+          "map_number": 1,
+          "map_id": "270-m1",
+          "map_name": "split",
+          "start_date": "2026-08-07",
+          "completed": true,
+          "rounds": 28,
+          "source_url": "https://rib.gg/matches/270?map=270-m1&mstab=Replay",
+          "api_url": "https://rib.gg/api/matches/270/replay-data?mapId=270-m1",
+          "download_status": "downloaded",
+          "details_file": "exports/vct_2026/VCT_2026_Americas_Stage_2/Group_Stage/270_100_Thieves_vs_Cloud9/m1_split.json",
+          "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/270_100_Thieves_vs_Cloud9/m1_split.json"
+        },
+        {
+          "event_id": 43,
+          "event_name": "VCT 2026: Americas Stage 2",
+          "stage": "Group Stage",
+          "series_id": 270,
+          "match_name": "100 Thieves vs Cloud9",
+          "teams": [
+            "100 Thieves",
+            "Cloud9"
+          ],
+          "map_number": 2,
+          "map_id": "270-m2",
+          "map_name": "breeze",
+          "start_date": "2026-08-07",
+          "completed": true,
+          "rounds": 24,
+          "source_url": "https://rib.gg/matches/270?map=270-m2&mstab=Replay",
+          "api_url": "https://rib.gg/api/matches/270/replay-data?mapId=270-m2",
+          "download_status": "downloaded",
+          "details_file": "exports/vct_2026/VCT_2026_Americas_Stage_2/Group_Stage/270_100_Thieves_vs_Cloud9/m2_breeze.json",
+          "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/270_100_Thieves_vs_Cloud9/m2_breeze.json"
+        }
+      ],
+      "remote": {
+        "id": "1714",
+        "date": "2026-08-07",
+        "region": "americas",
+        "tournament": "VCT 2026: Americas Stage 2 Group Stage: Week 4",
+        "teamA": {
+          "id": "105748037960121143",
+          "name": "100 Thieves",
+          "slug": "1T",
+          "color": "hsl(285 45% 42%)",
+          "logoUrl": "https://pub-4e7afdeb278e4a129f76c92d3c11261a.r2.dev/teams/riot/105748037960121143.png"
+        },
+        "teamB": {
+          "id": "106013968992887532",
+          "name": "Cloud9",
+          "slug": "CLOU",
+          "color": "hsl(20 45% 42%)",
+          "logoUrl": "https://pub-4e7afdeb278e4a129f76c92d3c11261a.r2.dev/teams/riot/106013968992887532.png"
+        },
+        "scoreA": 0,
+        "scoreB": 2,
+        "maps": [
+          "Split",
+          "Breeze",
+          "Haven"
+        ],
+        "mapResults": [],
+        "hasVods": true,
+        "hasTimestamps": true,
+        "timestampedMaps": [
+          true,
+          true
+        ],
+        "vodLinks": [
+          "https://youtu.be/lp-IlWP2raQ?t=13",
+          "https://youtu.be/lp-IlWP2raQ?t=3950"
+        ],
+        "timestamps": [
+          [
+            {
+              "duration": 17,
+              "start_time": 16
+            },
+            {
+              "duration": 58,
+              "start_time": 105
+            },
+            {
+              "duration": 146,
+              "start_time": 216
+            },
+            {
+              "duration": 123,
+              "start_time": 362
+            },
+            {
+              "duration": 88,
+              "start_time": 485
+            },
+            {
+              "duration": 31,
+              "start_time": 622
+            },
+            {
+              "duration": 14,
+              "start_time": 759
+            },
+            {
+              "duration": 29,
+              "start_time": 854
+            },
+            {
+              "duration": 97,
+              "start_time": 996
+            },
+            {
+              "duration": 98,
+              "start_time": 1185
+            },
+            {
+              "duration": 69,
+              "start_time": 1304
+            },
+            {
+              "duration": 45,
+              "start_time": 1438
+            },
+            {
+              "duration": 32,
+              "start_time": 1691
+            },
+            {
+              "duration": 70,
+              "start_time": 1788
+            },
+            {
+              "duration": 85,
+              "start_time": 1868
+            },
+            {
+              "duration": 99,
+              "start_time": 2034
+            },
+            {
+              "duration": 64,
+              "start_time": 2159
+            },
+            {
+              "duration": 92,
+              "start_time": 2251
+            },
+            {
+              "duration": 38,
+              "start_time": 2465
+            },
+            {
+              "duration": 90,
+              "start_time": 2533
+            },
+            {
+              "duration": 93,
+              "start_time": 2670
+            },
+            {
+              "duration": 94,
+              "start_time": 2859
+            },
+            {
+              "duration": 86,
+              "start_time": 3027
+            }
+          ],
+          [
+            {
+              "duration": 79,
+              "start_time": 3951
+            },
+            {
+              "duration": 80,
+              "start_time": 4050
+            },
+            {
+              "duration": 69,
+              "start_time": 4161
+            },
+            {
+              "duration": 45,
+              "start_time": 4455
+            },
+            {
+              "duration": 81,
+              "start_time": 4579
+            },
+            {
+              "duration": 91,
+              "start_time": 4809
+            },
+            {
+              "duration": 70,
+              "start_time": 4980
+            },
+            {
+              "duration": 39,
+              "start_time": 5081
+            },
+            {
+              "duration": 16,
+              "start_time": 5174
+            },
+            {
+              "duration": 68,
+              "start_time": 5272
+            },
+            {
+              "duration": 30,
+              "start_time": 5420
+            },
+            {
+              "duration": 59,
+              "start_time": 5651
+            },
+            {
+              "duration": 76,
+              "start_time": 5764
+            },
+            {
+              "duration": 31,
+              "start_time": 5919
+            },
+            {
+              "duration": 31,
+              "start_time": 6019
+            },
+            {
+              "duration": 97,
+              "start_time": 6123
+            },
+            {
+              "duration": 70,
+              "start_time": 6270
+            },
+            {
+              "duration": 53,
+              "start_time": 6447
+            },
+            {
+              "duration": 48,
+              "start_time": 6532
+            },
+            {
+              "duration": 52,
+              "start_time": 6648
+            },
+            {
+              "duration": 106,
+              "start_time": 6852
+            },
+            {
+              "duration": 82,
+              "start_time": 6968
+            },
+            {
+              "duration": 80,
+              "start_time": 7100
+            }
+          ]
+        ],
+        "matchUrl": "https://www.vlr.gg/706374/100-thieves-vs-cloud9-vct-2026-americas-stage-2-w4"
+      },
+      "status": "needs_video_verification",
+      "role": "calibration"
+    },
+    {
+      "rib_series_id": "274",
+      "vods_id": "1740",
+      "maps": [
+        {
+          "event_id": 43,
+          "event_name": "VCT 2026: Americas Stage 2",
+          "stage": "Group Stage",
+          "series_id": 274,
+          "match_name": "LOUD vs 100 Thieves",
+          "teams": [
+            "LOUD",
+            "100 Thieves"
+          ],
+          "map_number": 1,
+          "map_id": "274-m1",
+          "map_name": "summit",
+          "start_date": "2026-08-10",
+          "completed": true,
+          "rounds": 21,
+          "source_url": "https://rib.gg/matches/274?map=274-m1&mstab=Replay",
+          "api_url": "https://rib.gg/api/matches/274/replay-data?mapId=274-m1",
+          "download_status": "downloaded",
+          "details_file": "exports/vct_2026/VCT_2026_Americas_Stage_2/Group_Stage/274_LOUD_vs_100_Thieves/m1_summit.json",
+          "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/274_LOUD_vs_100_Thieves/m1_summit.json"
+        },
+        {
+          "event_id": 43,
+          "event_name": "VCT 2026: Americas Stage 2",
+          "stage": "Group Stage",
+          "series_id": 274,
+          "match_name": "LOUD vs 100 Thieves",
+          "teams": [
+            "LOUD",
+            "100 Thieves"
+          ],
+          "map_number": 2,
+          "map_id": "274-m2",
+          "map_name": "haven",
+          "start_date": "2026-08-10",
+          "completed": true,
+          "rounds": 23,
+          "source_url": "https://rib.gg/matches/274?map=274-m2&mstab=Replay",
+          "api_url": "https://rib.gg/api/matches/274/replay-data?mapId=274-m2",
+          "download_status": "downloaded",
+          "details_file": "exports/vct_2026/VCT_2026_Americas_Stage_2/Group_Stage/274_LOUD_vs_100_Thieves/m2_haven.json",
+          "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/274_LOUD_vs_100_Thieves/m2_haven.json"
+        }
+      ],
+      "remote": {
+        "id": "1740",
+        "date": "2026-08-09",
+        "region": "americas",
+        "tournament": "VCT 2026: Americas Stage 2 Group Stage: Week 4",
+        "teamA": {
+          "id": "6961",
+          "name": "LOUD",
+          "slug": "LOUD",
+          "color": "hsl(218 45% 42%)",
+          "logoUrl": "https://pub-4e7afdeb278e4a129f76c92d3c11261a.r2.dev/teams/riot/107745125595754895.png"
+        },
+        "teamB": {
+          "id": "120",
+          "name": "100 Thieves",
+          "slug": "1T",
+          "color": "hsl(285 45% 42%)",
+          "logoUrl": "https://pub-4e7afdeb278e4a129f76c92d3c11261a.r2.dev/teams/riot/105748037960121143.png"
+        },
+        "scoreA": 0,
+        "scoreB": 2,
+        "maps": [
+          "Summit",
+          "Haven",
+          "Ascent"
+        ],
+        "mapResults": [
+          {
+            "name": "Summit",
+            "scoreA": 8,
+            "scoreB": 13,
+            "played": true
+          },
+          {
+            "name": "Haven",
+            "scoreA": 10,
+            "scoreB": 13,
+            "played": true
+          },
+          {
+            "name": "Ascent",
+            "scoreA": null,
+            "scoreB": null,
+            "played": false
+          }
+        ],
+        "hasVods": true,
+        "hasTimestamps": true,
+        "timestampedMaps": [
+          true,
+          true
+        ],
+        "vodLinks": [
+          "https://youtu.be/wxLBIUFxLTg?t=13",
+          "https://youtu.be/wxLBIUFxLTg?t=2530"
+        ],
+        "timestamps": [
+          [
+            {
+              "duration": 89,
+              "start_time": 14
+            },
+            {
+              "duration": 38,
+              "start_time": 145
+            },
+            {
+              "duration": 71,
+              "start_time": 208
+            },
+            {
+              "duration": 44,
+              "start_time": 289
+            },
+            {
+              "duration": 89,
+              "start_time": 414
+            },
+            {
+              "duration": 108,
+              "start_time": 603
+            },
+            {
+              "duration": 52,
+              "start_time": 721
+            },
+            {
+              "duration": 74,
+              "start_time": 799
+            },
+            {
+              "duration": 46,
+              "start_time": 967
+            },
+            {
+              "duration": 95,
+              "start_time": 1084
+            },
+            {
+              "duration": 44,
+              "start_time": 1189
+            },
+            {
+              "duration": 98,
+              "start_time": 1275
+            },
+            {
+              "duration": 47,
+              "start_time": 1546
+            },
+            {
+              "duration": 50,
+              "start_time": 1633
+            },
+            {
+              "duration": 48,
+              "start_time": 1730
+            },
+            {
+              "duration": 80,
+              "start_time": 1814
+            },
+            {
+              "duration": 39,
+              "start_time": 1904
+            },
+            {
+              "duration": 63,
+              "start_time": 1970
+            },
+            {
+              "duration": 114,
+              "start_time": 2109
+            },
+            {
+              "duration": 84,
+              "start_time": 2269
+            },
+            {
+              "duration": 92,
+              "start_time": 2401
+            }
+          ],
+          [
+            {
+              "duration": 58,
+              "start_time": 2532
+            },
+            {
+              "duration": 28,
+              "start_time": 2622
+            },
+            {
+              "duration": 51,
+              "start_time": 2709
+            },
+            {
+              "duration": 53,
+              "start_time": 2807
+            },
+            {
+              "duration": 49,
+              "start_time": 2911
+            },
+            {
+              "duration": 113,
+              "start_time": 3017
+            },
+            {
+              "duration": 86,
+              "start_time": 3154
+            },
+            {
+              "duration": 40,
+              "start_time": 3260
+            },
+            {
+              "duration": 119,
+              "start_time": 3391
+            },
+            {
+              "duration": 62,
+              "start_time": 3528
+            },
+            {
+              "duration": 23,
+              "start_time": 3616
+            },
+            {
+              "duration": 92,
+              "start_time": 3668
+            },
+            {
+              "duration": 32,
+              "start_time": 3948
+            },
+            {
+              "duration": 67,
+              "start_time": 4023
+            },
+            {
+              "duration": 69,
+              "start_time": 4111
+            },
+            {
+              "duration": 72,
+              "start_time": 4208
+            },
+            {
+              "duration": 36,
+              "start_time": 4324
+            },
+            {
+              "duration": 46,
+              "start_time": 4414
+            },
+            {
+              "duration": 53,
+              "start_time": 4487
+            },
+            {
+              "duration": 49,
+              "start_time": 4631
+            },
+            {
+              "duration": 80,
+              "start_time": 4710
+            },
+            {
+              "duration": 69,
+              "start_time": 4861
+            },
+            {
+              "duration": 87,
+              "start_time": 4993
+            }
+          ]
+        ],
+        "matchUrl": "https://www.vlr.gg/706379/loud-vs-100-thieves-vct-2026-americas-stage-2-w4"
+      },
+      "status": "needs_video_verification",
+      "role": "validation"
+    }
+  ],
+  "verification": {
+    "native_video": "1920x1080 60000/1001 fps, both sources cached",
+    "source_match_scores": {
+      "270-m1": {
+        "A": 13,
+        "B": 15
+      },
+      "270-m2": {
+        "A": 11,
+        "B": 13
+      },
+      "274-m1": {
+        "A": 8,
+        "B": 13
+      },
+      "274-m2": {
+        "A": 10,
+        "B": 13
+      }
+    },
+    "index_repairs": [
+      "1714 Split missing rounds 24-28",
+      "1714 Breeze missing round 4, round 2 anchor in replay cutaway",
+      "1714 Breeze teams switch HUD sides between maps"
+    ],
+    "acceptance": "pending independent reference annotation"
+  },
+  "processed_rounds": 96,
+  "validation_status": "NOT_ACCEPTED",
+  "quality_report": "reports/quality.json"
+}

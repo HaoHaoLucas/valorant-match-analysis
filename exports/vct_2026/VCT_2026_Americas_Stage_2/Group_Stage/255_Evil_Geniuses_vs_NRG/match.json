@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "stage": "Group Stage",
+  "match_id": 255,
+  "match_name": "Evil Geniuses vs NRG",
+  "teams": [
+    "Evil Geniuses",
+    "NRG"
+  ],
+  "start_date": "2026-08-09",
+  "source_url": "https://rib.gg/matches/255",
+  "maps": [
+    {
+      "map_id": "255-m1",
+      "map_name": "lotus",
+      "rounds": 14,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/255_Evil_Geniuses_vs_NRG/m1_lotus.json"
+    },
+    {
+      "map_id": "255-m2",
+      "map_name": "breeze",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/255_Evil_Geniuses_vs_NRG/m2_breeze.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

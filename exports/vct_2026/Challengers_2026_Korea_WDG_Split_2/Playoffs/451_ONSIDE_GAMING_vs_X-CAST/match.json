@@ -1,0 +1,30 @@
+{
+  "event_id": 140,
+  "event_name": "Challengers 2026: Korea WDG Split 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2973/challengers-2026-korea-wdg-split-2",
+  "stage": "Playoffs",
+  "match_id": 451,
+  "match_name": "ONSIDE GAMING vs X-CAST",
+  "teams": [
+    "ONSIDE GAMING",
+    "X-CAST"
+  ],
+  "start_date": "2026-07-08",
+  "source_url": "https://rib.gg/matches/451",
+  "maps": [
+    {
+      "map_id": "451-m1",
+      "map_name": "fracture",
+      "rounds": 13,
+      "rel_path": "Challengers_2026_Korea_WDG_Split_2/Playoffs/451_ONSIDE_GAMING_vs_X-CAST/m1_fracture.json"
+    },
+    {
+      "map_id": "451-m2",
+      "map_name": "haven",
+      "rounds": 26,
+      "rel_path": "Challengers_2026_Korea_WDG_Split_2/Playoffs/451_ONSIDE_GAMING_vs_X-CAST/m2_haven.json"
+    }
+  ]
+}

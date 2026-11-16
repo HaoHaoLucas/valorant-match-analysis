@@ -1,0 +1,36 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Group Stage",
+  "match_id": 214,
+  "match_name": "Sentinels vs NRG",
+  "teams": [
+    "Sentinels",
+    "NRG"
+  ],
+  "start_date": "2026-05-11",
+  "source_url": "https://rib.gg/matches/214",
+  "maps": [
+    {
+      "map_id": "214-m1",
+      "map_name": "fracture",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/214_Sentinels_vs_NRG/m1_fracture.json"
+    },
+    {
+      "map_id": "214-m2",
+      "map_name": "breeze",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/214_Sentinels_vs_NRG/m2_breeze.json"
+    },
+    {
+      "map_id": "214-m3",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/214_Sentinels_vs_NRG/m3_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

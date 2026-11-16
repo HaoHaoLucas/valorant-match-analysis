@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 876,
+  "match_name": "T1 vs KIWOOM DRX",
+  "teams": [
+    "T1",
+    "KIWOOM DRX"
+  ],
+  "start_date": "2026-08-28",
+  "source_url": "https://rib.gg/matches/876",
+  "maps": [
+    {
+      "map_id": "876-m1",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Playoffs/876_T1_vs_KIWOOM_DRX/m1_lotus.json"
+    },
+    {
+      "map_id": "876-m2",
+      "map_name": "abyss",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Playoffs/876_T1_vs_KIWOOM_DRX/m2_abyss.json"
+    }
+  ]
+}

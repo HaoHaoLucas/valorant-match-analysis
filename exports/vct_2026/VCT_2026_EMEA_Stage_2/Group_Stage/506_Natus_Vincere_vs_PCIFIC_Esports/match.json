@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 506,
+  "match_name": "Natus Vincere vs PCIFIC Esports",
+  "teams": [
+    "Natus Vincere",
+    "PCIFIC Esports"
+  ],
+  "start_date": "2026-07-30",
+  "source_url": "https://rib.gg/matches/506",
+  "maps": [
+    {
+      "map_id": "506-m1",
+      "map_name": "ascent",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/506_Natus_Vincere_vs_PCIFIC_Esports/m1_ascent.json"
+    },
+    {
+      "map_id": "506-m2",
+      "map_name": "summit",
+      "rounds": 26,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/506_Natus_Vincere_vs_PCIFIC_Esports/m2_summit.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

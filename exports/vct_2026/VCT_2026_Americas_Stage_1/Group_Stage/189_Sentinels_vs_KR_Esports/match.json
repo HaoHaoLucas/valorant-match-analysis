@@ -1,0 +1,30 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Group Stage",
+  "match_id": 189,
+  "match_name": "Sentinels vs KRÜ Esports",
+  "teams": [
+    "Sentinels",
+    "KRÜ Esports"
+  ],
+  "start_date": "2026-04-10",
+  "source_url": "https://rib.gg/matches/189",
+  "maps": [
+    {
+      "map_id": "189-m1",
+      "map_name": "lotus",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/189_Sentinels_vs_KR_Esports/m1_lotus.json"
+    },
+    {
+      "map_id": "189-m2",
+      "map_name": "breeze",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/189_Sentinels_vs_KR_Esports/m2_breeze.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

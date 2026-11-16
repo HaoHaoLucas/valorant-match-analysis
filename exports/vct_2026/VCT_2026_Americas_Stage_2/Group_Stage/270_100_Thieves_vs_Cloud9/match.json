@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "stage": "Group Stage",
+  "match_id": 270,
+  "match_name": "100 Thieves vs Cloud9",
+  "teams": [
+    "100 Thieves",
+    "Cloud9"
+  ],
+  "start_date": "2026-08-07",
+  "source_url": "https://rib.gg/matches/270",
+  "maps": [
+    {
+      "map_id": "270-m1",
+      "map_name": "split",
+      "rounds": 28,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/270_100_Thieves_vs_Cloud9/m1_split.json"
+    },
+    {
+      "map_id": "270-m2",
+      "map_name": "breeze",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/270_100_Thieves_vs_Cloud9/m2_breeze.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

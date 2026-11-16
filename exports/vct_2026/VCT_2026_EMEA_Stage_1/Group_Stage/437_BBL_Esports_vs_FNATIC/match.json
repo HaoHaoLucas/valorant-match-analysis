@@ -1,0 +1,30 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Group Stage",
+  "match_id": 437,
+  "match_name": "BBL Esports vs FNATIC",
+  "teams": [
+    "BBL Esports",
+    "FNATIC"
+  ],
+  "start_date": "2026-04-30",
+  "source_url": "https://rib.gg/matches/437",
+  "maps": [
+    {
+      "map_id": "437-m1",
+      "map_name": "haven",
+      "rounds": 16,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/437_BBL_Esports_vs_FNATIC/m1_haven.json"
+    },
+    {
+      "map_id": "437-m2",
+      "map_name": "fracture",
+      "rounds": 18,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/437_BBL_Esports_vs_FNATIC/m2_fracture.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

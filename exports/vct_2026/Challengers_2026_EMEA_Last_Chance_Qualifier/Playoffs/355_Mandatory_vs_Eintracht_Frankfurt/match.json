@@ -1,0 +1,30 @@
+{
+  "event_id": 16,
+  "event_name": "Challengers 2026: EMEA Last Chance Qualifier",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3018/challengers-2026-emea-last-chance-qualifier",
+  "stage": "Playoffs",
+  "match_id": 355,
+  "match_name": "Mandatory vs Eintracht Frankfurt",
+  "teams": [
+    "Mandatory",
+    "Eintracht Frankfurt"
+  ],
+  "start_date": "2026-07-11",
+  "source_url": "https://rib.gg/matches/355",
+  "maps": [
+    {
+      "map_id": "355-m1",
+      "map_name": "fracture",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Playoffs/355_Mandatory_vs_Eintracht_Frankfurt/m1_fracture.json"
+    },
+    {
+      "map_id": "355-m2",
+      "map_name": "haven",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Playoffs/355_Mandatory_vs_Eintracht_Frankfurt/m2_haven.json"
+    }
+  ]
+}

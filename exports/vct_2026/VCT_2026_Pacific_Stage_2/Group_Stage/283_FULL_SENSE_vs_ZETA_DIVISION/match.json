@@ -1,0 +1,36 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Group Stage",
+  "match_id": 283,
+  "match_name": "FULL SENSE vs ZETA DIVISION",
+  "teams": [
+    "FULL SENSE",
+    "ZETA DIVISION"
+  ],
+  "start_date": "2026-07-30",
+  "source_url": "https://rib.gg/matches/283",
+  "maps": [
+    {
+      "map_id": "283-m1",
+      "map_name": "split",
+      "rounds": 26,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/283_FULL_SENSE_vs_ZETA_DIVISION/m1_split.json"
+    },
+    {
+      "map_id": "283-m2",
+      "map_name": "sunset",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/283_FULL_SENSE_vs_ZETA_DIVISION/m2_sunset.json"
+    },
+    {
+      "map_id": "283-m3",
+      "map_name": "haven",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/283_FULL_SENSE_vs_ZETA_DIVISION/m3_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 349,
+  "match_name": "Team Vitality vs BBL Esports",
+  "teams": [
+    "Team Vitality",
+    "BBL Esports"
+  ],
+  "start_date": "2026-07-19",
+  "source_url": "https://rib.gg/matches/349",
+  "maps": [
+    {
+      "map_id": "349-m1",
+      "map_name": "haven",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/349_Team_Vitality_vs_BBL_Esports/m1_haven.json"
+    },
+    {
+      "map_id": "349-m2",
+      "map_name": "split",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/349_Team_Vitality_vs_BBL_Esports/m2_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,90 @@
+{
+  "pages": [
+    {
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0,
+      "view": "directory",
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0,
+      "view": "profile",
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0,
+      "view": "directory",
+      "theme": "dark"
+    },
+    {
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0,
+      "view": "profile",
+      "theme": "dark"
+    },
+    {
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0,
+      "view": "directory",
+      "theme": "light"
+    },
+    {
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0,
+      "view": "profile",
+      "theme": "light"
+    },
+    {
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0,
+      "view": "directory",
+      "theme": "dark"
+    },
+    {
+      "width": 834,
+      "pageWidth": 834,
+      "brokenImages": 0,
+      "view": "profile",
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0,
+      "view": "directory",
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0,
+      "view": "profile",
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0,
+      "view": "directory",
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0,
+      "view": "profile",
+      "theme": "dark"
+    }
+  ],
+  "errors": [],
+  "interactions": "directory pagination/search, profile pagination/reload, map details, event/date/agent filters, preserved empty profile, invalid dates, global agents, failure retry"
+}

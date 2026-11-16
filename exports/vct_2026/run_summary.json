@@ -1,0 +1,135 @@
+{
+  "year": 2026,
+  "circuit": "Valorant Champions Tour 2026",
+  "status": "refreshed_on_rib",
+  "finished_at": "2026-09-07T17:37:57.340780Z",
+  "layout": "event / stage / match / map",
+  "maps_on_disk": 746,
+  "by_event": {
+    "VCT_2026_Americas_Stage_1": 105,
+    "VCT_2026_Americas_Stage_2": 130,
+    "VCT_2026_China_Stage_2": 154,
+    "VCT_2026_EMEA_Stage_1": 79,
+    "VCT_2026_EMEA_Stage_2": 141,
+    "VCT_2026_Pacific_Stage_2": 137
+  },
+  "china_stage_2": {
+    "play_ins_matches": 16,
+    "seed_deciders_matches": 6,
+    "group_stage_matches": 25,
+    "maps": 117,
+    "no_replay_series": [
+      373,
+      375,
+      377,
+      381,
+      382
+    ]
+  },
+  "no_replay_completed_series": [
+    {
+      "event": "VCT 2026: EMEA Stage 1",
+      "series_ids": [
+        407,
+        408,
+        410,
+        411,
+        412,
+        413,
+        414,
+        416,
+        417,
+        418,
+        419,
+        420
+      ],
+      "note": "completed on rib.gg but replay-data 404"
+    },
+    {
+      "event": "VCT 2026: Americas Stage 2",
+      "series_ids": [
+        253,
+        273
+      ],
+      "note": "completed on rib.gg but replay-data 404"
+    },
+    {
+      "event": "VCT 2026: EMEA Stage 2",
+      "series_ids": [
+        570
+      ],
+      "note": "completed on rib.gg but replay-data 404"
+    },
+    {
+      "event": "VCT 2026: China Stage 2",
+      "series_ids": [
+        373,
+        375,
+        377,
+        381,
+        382
+      ],
+      "note": "completed on rib.gg but replay-data 404"
+    }
+  ],
+  "note": "Every completed VCT 2026 map that rib.gg serves is on disk. Kickoff/Masters/Pacific S1/China S1 are not on rib.gg. Champions has no completed matches yet. 20 completed series return replay-data 404.",
+  "maps_on_disk_vct": 746,
+  "challengers": {
+    "circuit": "Valorant Challengers League 2026",
+    "status": "complete_on_rib_replay",
+    "event_names_follow": "vlr.gg",
+    "maps_on_disk": 510,
+    "series_on_disk": 201,
+    "by_event": {
+      "Challengers_2026_Brazil_Gamers_Club_Stage_2": 137,
+      "Challengers_2026_EMEA_Last_Chance_Qualifier": 58,
+      "Challengers_2026_EMEA_Stage_3": 90,
+      "Challengers_2026_Japan_Season_Finals": 15,
+      "Challengers_2026_Korea_WDG_Split_2": 13,
+      "Challengers_2026_LATAM_North_ACE_Stage_2": 21,
+      "Challengers_2026_LATAM_South_ACE_Stage_2": 17,
+      "Challengers_2026_North_America_ACE_Stage_3": 148,
+      "VCL_26_Americas_Last_Chance_Qualifier": 7,
+      "VCL_26_Latin_America_Finals": 4
+    },
+    "no_replay_completed_series": [
+      {
+        "event": "Challengers 2026: Brazil Gamers Club Stage 2",
+        "series_ids": [
+          7,
+          12,
+          21,
+          448,
+          449,
+          498,
+          499,
+          500
+        ],
+        "note": "Play In + Relegation replay-data 404"
+      },
+      {
+        "event": "Challengers 2026: EMEA Last Chance Qualifier",
+        "series_ids": [
+          306,
+          308,
+          310,
+          312
+        ],
+        "note": "Group Stage replay-data 404"
+      },
+      {
+        "event": "VCL 26: Americas Last Chance Qualifier",
+        "series_ids": [
+          561
+        ],
+        "note": "Grand Final replay-data 404"
+      }
+    ],
+    "not_imported": [
+      "Game Changers",
+      "Esports World Cup",
+      "Challengers events rib.gg does not list (SEA, Pacific LCQ, China NT, etc.)"
+    ]
+  },
+  "refresh_note": "Refreshed against RIB event endpoints. Available completed-map replay files are on disk; current HTTP 404 responses are recorded in harvest_failures.jsonl."
+}

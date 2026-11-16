@@ -1,0 +1,36 @@
+{
+  "event_id": 13,
+  "event_name": "Challengers 2026: EMEA Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3016/challengers-2026-emea-stage-3",
+  "stage": "Playoffs",
+  "match_id": 76,
+  "match_name": "Enterprise Esports vs Natus Vincere Junior",
+  "teams": [
+    "Enterprise Esports",
+    "Natus Vincere Junior"
+  ],
+  "start_date": "2026-07-01",
+  "source_url": "https://rib.gg/matches/76",
+  "maps": [
+    {
+      "map_id": "76-m1",
+      "map_name": "fracture",
+      "rounds": 26,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/76_Enterprise_Esports_vs_Natus_Vincere_Junior/m1_fracture.json"
+    },
+    {
+      "map_id": "76-m2",
+      "map_name": "ascent",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/76_Enterprise_Esports_vs_Natus_Vincere_Junior/m2_ascent.json"
+    },
+    {
+      "map_id": "76-m3",
+      "map_name": "haven",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/76_Enterprise_Esports_vs_Natus_Vincere_Junior/m3_haven.json"
+    }
+  ]
+}

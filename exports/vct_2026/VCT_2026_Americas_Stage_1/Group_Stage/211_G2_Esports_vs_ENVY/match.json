@@ -1,0 +1,30 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Group Stage",
+  "match_id": 211,
+  "match_name": "G2 Esports vs ENVY",
+  "teams": [
+    "G2 Esports",
+    "ENVY"
+  ],
+  "start_date": "2026-05-04",
+  "source_url": "https://rib.gg/matches/211",
+  "maps": [
+    {
+      "map_id": "211-m1",
+      "map_name": "haven",
+      "rounds": 17,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/211_G2_Esports_vs_ENVY/m1_haven.json"
+    },
+    {
+      "map_id": "211-m2",
+      "map_name": "lotus",
+      "rounds": 19,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/211_G2_Esports_vs_ENVY/m2_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 791,
+  "match_name": "JD Gaming vs TYLOO",
+  "teams": [
+    "JD Gaming",
+    "TYLOO"
+  ],
+  "start_date": "2026-08-19",
+  "source_url": "https://rib.gg/matches/791",
+  "maps": [
+    {
+      "map_id": "791-m1",
+      "map_name": "breeze",
+      "rounds": 20,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/791_JD_Gaming_vs_TYLOO/m1_breeze.json"
+    },
+    {
+      "map_id": "791-m2",
+      "map_name": "summit",
+      "rounds": 23,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/791_JD_Gaming_vs_TYLOO/m2_summit.json"
+    },
+    {
+      "map_id": "791-m3",
+      "map_name": "ascent",
+      "rounds": 22,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/791_JD_Gaming_vs_TYLOO/m3_ascent.json"
+    }
+  ]
+}

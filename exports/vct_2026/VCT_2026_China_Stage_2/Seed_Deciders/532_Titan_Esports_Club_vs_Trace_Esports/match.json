@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Seed Deciders",
+  "match_id": 532,
+  "match_name": "Titan Esports Club vs Trace Esports",
+  "teams": [
+    "Titan Esports Club",
+    "Trace Esports"
+  ],
+  "start_date": "2026-07-24",
+  "source_url": "https://rib.gg/matches/532",
+  "maps": [
+    {
+      "map_id": "532-m1",
+      "map_name": "breeze",
+      "rounds": 22,
+      "rel_path": "VCT_2026_China_Stage_2/Seed_Deciders/532_Titan_Esports_Club_vs_Trace_Esports/m1_breeze.json"
+    },
+    {
+      "map_id": "532-m2",
+      "map_name": "sunset",
+      "rounds": 26,
+      "rel_path": "VCT_2026_China_Stage_2/Seed_Deciders/532_Titan_Esports_Club_vs_Trace_Esports/m2_sunset.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

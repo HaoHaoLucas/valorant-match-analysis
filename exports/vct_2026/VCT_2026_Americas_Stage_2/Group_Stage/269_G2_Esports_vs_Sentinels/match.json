@@ -1,0 +1,36 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "stage": "Group Stage",
+  "match_id": 269,
+  "match_name": "G2 Esports vs Sentinels",
+  "teams": [
+    "G2 Esports",
+    "Sentinels"
+  ],
+  "start_date": "2026-08-03",
+  "source_url": "https://rib.gg/matches/269",
+  "maps": [
+    {
+      "map_id": "269-m1",
+      "map_name": "breeze",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/269_G2_Esports_vs_Sentinels/m1_breeze.json"
+    },
+    {
+      "map_id": "269-m2",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/269_G2_Esports_vs_Sentinels/m2_lotus.json"
+    },
+    {
+      "map_id": "269-m3",
+      "map_name": "split",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/269_G2_Esports_vs_Sentinels/m3_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

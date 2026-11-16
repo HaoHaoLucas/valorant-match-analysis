@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 754,
+  "match_name": "ENVY vs M80",
+  "teams": [
+    "ENVY",
+    "M80"
+  ],
+  "start_date": "2026-08-14",
+  "source_url": "https://rib.gg/matches/754",
+  "maps": [
+    {
+      "map_id": "754-m1",
+      "map_name": "ascent",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/754_ENVY_vs_M80/m1_ascent.json"
+    },
+    {
+      "map_id": "754-m2",
+      "map_name": "split",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/754_ENVY_vs_M80/m2_split.json"
+    }
+  ]
+}

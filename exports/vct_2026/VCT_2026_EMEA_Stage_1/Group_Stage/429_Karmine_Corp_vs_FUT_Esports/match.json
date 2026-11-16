@@ -1,0 +1,36 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Group Stage",
+  "match_id": 429,
+  "match_name": "Karmine Corp vs FUT Esports",
+  "teams": [
+    "Karmine Corp",
+    "FUT Esports"
+  ],
+  "start_date": "2026-04-23",
+  "source_url": "https://rib.gg/matches/429",
+  "maps": [
+    {
+      "map_id": "429-m1",
+      "map_name": "haven",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/429_Karmine_Corp_vs_FUT_Esports/m1_haven.json"
+    },
+    {
+      "map_id": "429-m2",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/429_Karmine_Corp_vs_FUT_Esports/m2_lotus.json"
+    },
+    {
+      "map_id": "429-m3",
+      "map_name": "bind",
+      "rounds": 21,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/429_Karmine_Corp_vs_FUT_Esports/m3_bind.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

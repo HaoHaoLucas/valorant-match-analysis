@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Group Stage",
+  "match_id": 368,
+  "match_name": "Xi Lai Gaming vs Titan Esports Club",
+  "teams": [
+    "Xi Lai Gaming",
+    "Titan Esports Club"
+  ],
+  "start_date": "2026-07-14",
+  "source_url": "https://rib.gg/matches/368",
+  "maps": [
+    {
+      "map_id": "368-m1",
+      "map_name": "summit",
+      "rounds": 26,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/368_Xi_Lai_Gaming_vs_Titan_Esports_Club/m1_summit.json"
+    },
+    {
+      "map_id": "368-m2",
+      "map_name": "ascent",
+      "rounds": 20,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/368_Xi_Lai_Gaming_vs_Titan_Esports_Club/m2_ascent.json"
+    },
+    {
+      "map_id": "368-m3",
+      "map_name": "breeze",
+      "rounds": 23,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/368_Xi_Lai_Gaming_vs_Titan_Esports_Club/m3_breeze.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

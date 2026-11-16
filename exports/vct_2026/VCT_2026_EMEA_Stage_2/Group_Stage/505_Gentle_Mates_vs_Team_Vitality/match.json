@@ -1,0 +1,36 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 505,
+  "match_name": "Gentle Mates vs Team Vitality",
+  "teams": [
+    "Gentle Mates",
+    "Team Vitality"
+  ],
+  "start_date": "2026-07-29",
+  "source_url": "https://rib.gg/matches/505",
+  "maps": [
+    {
+      "map_id": "505-m1",
+      "map_name": "haven",
+      "rounds": 30,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/505_Gentle_Mates_vs_Team_Vitality/m1_haven.json"
+    },
+    {
+      "map_id": "505-m2",
+      "map_name": "split",
+      "rounds": 20,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/505_Gentle_Mates_vs_Team_Vitality/m2_split.json"
+    },
+    {
+      "map_id": "505-m3",
+      "map_name": "ascent",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/505_Gentle_Mates_vs_Team_Vitality/m3_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

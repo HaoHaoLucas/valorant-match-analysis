@@ -1,0 +1,36 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 514,
+  "match_name": "Karmine Corp vs Team Liquid",
+  "teams": [
+    "Karmine Corp",
+    "Team Liquid"
+  ],
+  "start_date": "2026-08-01",
+  "source_url": "https://rib.gg/matches/514",
+  "maps": [
+    {
+      "map_id": "514-m1",
+      "map_name": "lotus",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/514_Karmine_Corp_vs_Team_Liquid/m1_lotus.json"
+    },
+    {
+      "map_id": "514-m2",
+      "map_name": "summit",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/514_Karmine_Corp_vs_Team_Liquid/m2_summit.json"
+    },
+    {
+      "map_id": "514-m3",
+      "map_name": "haven",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/514_Karmine_Corp_vs_Team_Liquid/m3_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

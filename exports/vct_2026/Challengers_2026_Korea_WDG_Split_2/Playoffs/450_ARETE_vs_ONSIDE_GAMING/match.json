@@ -1,0 +1,36 @@
+{
+  "event_id": 140,
+  "event_name": "Challengers 2026: Korea WDG Split 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2973/challengers-2026-korea-wdg-split-2",
+  "stage": "Playoffs",
+  "match_id": 450,
+  "match_name": "ARETE vs ONSIDE GAMING",
+  "teams": [
+    "ARETE",
+    "ONSIDE GAMING"
+  ],
+  "start_date": "2026-07-09",
+  "source_url": "https://rib.gg/matches/450",
+  "maps": [
+    {
+      "map_id": "450-m1",
+      "map_name": "split",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_Korea_WDG_Split_2/Playoffs/450_ARETE_vs_ONSIDE_GAMING/m1_split.json"
+    },
+    {
+      "map_id": "450-m2",
+      "map_name": "lotus",
+      "rounds": 17,
+      "rel_path": "Challengers_2026_Korea_WDG_Split_2/Playoffs/450_ARETE_vs_ONSIDE_GAMING/m2_lotus.json"
+    },
+    {
+      "map_id": "450-m3",
+      "map_name": "haven",
+      "rounds": 26,
+      "rel_path": "Challengers_2026_Korea_WDG_Split_2/Playoffs/450_ARETE_vs_ONSIDE_GAMING/m3_haven.json"
+    }
+  ]
+}

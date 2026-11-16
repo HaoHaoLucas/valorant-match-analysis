@@ -1,0 +1,30 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Group Stage",
+  "match_id": 436,
+  "match_name": "Natus Vincere vs Karmine Corp",
+  "teams": [
+    "Natus Vincere",
+    "Karmine Corp"
+  ],
+  "start_date": "2026-04-30",
+  "source_url": "https://rib.gg/matches/436",
+  "maps": [
+    {
+      "map_id": "436-m1",
+      "map_name": "lotus",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/436_Natus_Vincere_vs_Karmine_Corp/m1_lotus.json"
+    },
+    {
+      "map_id": "436-m2",
+      "map_name": "breeze",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/436_Natus_Vincere_vs_Karmine_Corp/m2_breeze.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

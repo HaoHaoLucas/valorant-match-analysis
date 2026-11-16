@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 706,
+  "match_name": "KIWOOM DRX vs ONSIDE GAMING",
+  "teams": [
+    "KIWOOM DRX",
+    "ONSIDE GAMING"
+  ],
+  "start_date": "2026-08-13",
+  "source_url": "https://rib.gg/matches/706",
+  "maps": [
+    {
+      "map_id": "706-m1",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/706_KIWOOM_DRX_vs_ONSIDE_GAMING/m1_lotus.json"
+    },
+    {
+      "map_id": "706-m2",
+      "map_name": "sunset",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/706_KIWOOM_DRX_vs_ONSIDE_GAMING/m2_sunset.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

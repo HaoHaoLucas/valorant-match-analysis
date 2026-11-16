@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Group Stage",
+  "match_id": 279,
+  "match_name": "Rex Regum Qeon vs Global Esports",
+  "teams": [
+    "Rex Regum Qeon",
+    "Global Esports"
+  ],
+  "start_date": "2026-07-18",
+  "source_url": "https://rib.gg/matches/279",
+  "maps": [
+    {
+      "map_id": "279-m1",
+      "map_name": "sunset",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/279_Rex_Regum_Qeon_vs_Global_Esports/m1_sunset.json"
+    },
+    {
+      "map_id": "279-m2",
+      "map_name": "summit",
+      "rounds": 30,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/279_Rex_Regum_Qeon_vs_Global_Esports/m2_summit.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

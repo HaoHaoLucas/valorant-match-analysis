@@ -1,0 +1,36 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 572,
+  "match_name": "FNATIC vs Enterprise Esports",
+  "teams": [
+    "FNATIC",
+    "Enterprise Esports"
+  ],
+  "start_date": "2026-08-07",
+  "source_url": "https://rib.gg/matches/572",
+  "maps": [
+    {
+      "map_id": "572-m1",
+      "map_name": "lotus",
+      "rounds": 16,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/572_FNATIC_vs_Enterprise_Esports/m1_lotus.json"
+    },
+    {
+      "map_id": "572-m2",
+      "map_name": "split",
+      "rounds": 23,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/572_FNATIC_vs_Enterprise_Esports/m2_split.json"
+    },
+    {
+      "map_id": "572-m3",
+      "map_name": "haven",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/572_FNATIC_vs_Enterprise_Esports/m3_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

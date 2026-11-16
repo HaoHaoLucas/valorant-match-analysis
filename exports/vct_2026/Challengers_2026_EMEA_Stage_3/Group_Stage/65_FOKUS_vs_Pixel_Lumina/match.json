@@ -1,0 +1,36 @@
+{
+  "event_id": 13,
+  "event_name": "Challengers 2026: EMEA Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3016/challengers-2026-emea-stage-3",
+  "stage": "Group Stage",
+  "match_id": 65,
+  "match_name": "FOKUS vs Pixel Lumina",
+  "teams": [
+    "FOKUS",
+    "Pixel Lumina"
+  ],
+  "start_date": "2026-06-25",
+  "source_url": "https://rib.gg/matches/65",
+  "maps": [
+    {
+      "map_id": "65-m1",
+      "map_name": "pearl",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Group_Stage/65_FOKUS_vs_Pixel_Lumina/m1_pearl.json"
+    },
+    {
+      "map_id": "65-m2",
+      "map_name": "haven",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Group_Stage/65_FOKUS_vs_Pixel_Lumina/m2_haven.json"
+    },
+    {
+      "map_id": "65-m3",
+      "map_name": "split",
+      "rounds": 21,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Group_Stage/65_FOKUS_vs_Pixel_Lumina/m3_split.json"
+    }
+  ]
+}

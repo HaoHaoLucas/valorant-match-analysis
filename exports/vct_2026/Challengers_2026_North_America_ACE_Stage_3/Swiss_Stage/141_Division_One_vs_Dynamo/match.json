@@ -1,0 +1,36 @@
+{
+  "event_id": 27,
+  "event_name": "Challengers 2026: North America ACE Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2858/challengers-2026-north-america-ace-stage-3",
+  "stage": "Swiss Stage",
+  "match_id": 141,
+  "match_name": "Division One vs Dynamo",
+  "teams": [
+    "Division One",
+    "Dynamo"
+  ],
+  "start_date": "2026-05-26",
+  "source_url": "https://rib.gg/matches/141",
+  "maps": [
+    {
+      "map_id": "141-m1",
+      "map_name": "lotus",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/141_Division_One_vs_Dynamo/m1_lotus.json"
+    },
+    {
+      "map_id": "141-m2",
+      "map_name": "breeze",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/141_Division_One_vs_Dynamo/m2_breeze.json"
+    },
+    {
+      "map_id": "141-m3",
+      "map_name": "ascent",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/141_Division_One_vs_Dynamo/m3_ascent.json"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 7,
+  "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+  "stage": "Playoffs",
+  "match_id": 56,
+  "match_name": "FURIA Academy vs RED Canids",
+  "teams": [
+    "FURIA Academy",
+    "RED Canids"
+  ],
+  "start_date": "2026-07-03",
+  "source_url": "https://rib.gg/matches/56",
+  "maps": [
+    {
+      "map_id": "56-m1",
+      "map_name": "split",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Playoffs/56_FURIA_Academy_vs_RED_Canids/m1_split.json"
+    },
+    {
+      "map_id": "56-m2",
+      "map_name": "ascent",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Playoffs/56_FURIA_Academy_vs_RED_Canids/m2_ascent.json"
+    }
+  ]
+}

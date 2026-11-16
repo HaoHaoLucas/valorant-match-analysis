@@ -1,0 +1,45 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Playoffs",
+  "match_id": 234,
+  "match_name": "G2 Esports vs LEVIATÁN",
+  "teams": [
+    "G2 Esports",
+    "LEVIATÁN"
+  ],
+  "start_date": "2026-05-24",
+  "source_url": "https://rib.gg/matches/234",
+  "maps": [
+    {
+      "map_id": "234-m1",
+      "map_name": "fracture",
+      "rounds": 26,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/234_G2_Esports_vs_LEVIAT_N/m1_fracture.json"
+    },
+    {
+      "map_id": "234-m2",
+      "map_name": "haven",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/234_G2_Esports_vs_LEVIAT_N/m2_haven.json"
+    },
+    {
+      "map_id": "234-m3",
+      "map_name": "ascent",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/234_G2_Esports_vs_LEVIAT_N/m3_ascent.json"
+    },
+    {
+      "map_id": "234-m4",
+      "map_name": "pearl",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/234_G2_Esports_vs_LEVIAT_N/m4_pearl.json"
+    },
+    {
+      "map_id": "234-m5",
+      "map_name": "split",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/234_G2_Esports_vs_LEVIAT_N/m5_split.json"
+    }
+  ]
+}

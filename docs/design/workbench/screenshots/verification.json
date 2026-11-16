@@ -1,0 +1,87 @@
+{
+  "interactions": [
+    "Homepage passes team, map and research mode into the workspace",
+    "All team research tabs are reachable",
+    "Spatial selection, evidence dialog, reload and return preserve context and scroll",
+    "Browser back and forward restore the research route",
+    "Empty spatial selection disables source actions",
+    "Filtered player identity carries into round review",
+    "Event selection, live cursor and attack/defense probability stay synchronized",
+    "Independent replay returns to the homepage",
+    "Loading, empty and error previews recover",
+    "CSV download is explicitly marked as demonstration data"
+  ],
+  "pages": [
+    {
+      "route": "home",
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0,
+      "heading": "战队研究室"
+    },
+    {
+      "route": "team",
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0,
+      "heading": "Wolves Esports / 战队研究"
+    },
+    {
+      "route": "spatial",
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0,
+      "heading": "Wolves Esports / 空间观察"
+    },
+    {
+      "route": "player",
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0,
+      "heading": "看见表现背后的回合。"
+    },
+    {
+      "route": "replay",
+      "width": 1440,
+      "pageWidth": 1440,
+      "brokenImages": 0,
+      "heading": "把一个转折看清楚。"
+    },
+    {
+      "route": "home",
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0,
+      "heading": "战队研究室"
+    },
+    {
+      "route": "team",
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0,
+      "heading": "Wolves Esports / 战队研究"
+    },
+    {
+      "route": "spatial",
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0,
+      "heading": "Wolves Esports / 空间观察"
+    },
+    {
+      "route": "player",
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0,
+      "heading": "看见表现背后的回合。"
+    },
+    {
+      "route": "replay",
+      "width": 390,
+      "pageWidth": 390,
+      "brokenImages": 0,
+      "heading": "把一个转折看清楚。"
+    }
+  ],
+  "errors": []
+}

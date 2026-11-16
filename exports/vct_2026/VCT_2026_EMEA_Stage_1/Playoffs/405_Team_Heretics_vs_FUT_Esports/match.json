@@ -1,0 +1,42 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Playoffs",
+  "match_id": 405,
+  "match_name": "Team Heretics vs FUT Esports",
+  "teams": [
+    "Team Heretics",
+    "FUT Esports"
+  ],
+  "start_date": "2026-05-16",
+  "source_url": "https://rib.gg/matches/405",
+  "maps": [
+    {
+      "map_id": "405-m1",
+      "map_name": "haven",
+      "rounds": 28,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/405_Team_Heretics_vs_FUT_Esports/m1_haven.json"
+    },
+    {
+      "map_id": "405-m2",
+      "map_name": "lotus",
+      "rounds": 17,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/405_Team_Heretics_vs_FUT_Esports/m2_lotus.json"
+    },
+    {
+      "map_id": "405-m3",
+      "map_name": "ascent",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/405_Team_Heretics_vs_FUT_Esports/m3_ascent.json"
+    },
+    {
+      "map_id": "405-m4",
+      "map_name": "breeze",
+      "rounds": 14,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/405_Team_Heretics_vs_FUT_Esports/m4_breeze.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

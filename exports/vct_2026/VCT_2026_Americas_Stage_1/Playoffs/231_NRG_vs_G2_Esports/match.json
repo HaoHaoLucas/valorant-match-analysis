@@ -1,0 +1,48 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Playoffs",
+  "match_id": 231,
+  "match_name": "NRG vs G2 Esports",
+  "teams": [
+    "NRG",
+    "G2 Esports"
+  ],
+  "start_date": "2026-05-23",
+  "source_url": "https://rib.gg/matches/231",
+  "maps": [
+    {
+      "map_id": "231-m1",
+      "map_name": "lotus",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/231_NRG_vs_G2_Esports/m1_lotus.json"
+    },
+    {
+      "map_id": "231-m2",
+      "map_name": "breeze",
+      "rounds": 19,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/231_NRG_vs_G2_Esports/m2_breeze.json"
+    },
+    {
+      "map_id": "231-m3",
+      "map_name": "pearl",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/231_NRG_vs_G2_Esports/m3_pearl.json"
+    },
+    {
+      "map_id": "231-m4",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/231_NRG_vs_G2_Esports/m4_haven.json"
+    },
+    {
+      "map_id": "231-m5",
+      "map_name": "ascent",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/231_NRG_vs_G2_Esports/m5_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

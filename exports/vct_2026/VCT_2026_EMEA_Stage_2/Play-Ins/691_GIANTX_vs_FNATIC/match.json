@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 691,
+  "match_name": "GIANTX vs FNATIC",
+  "teams": [
+    "GIANTX",
+    "FNATIC"
+  ],
+  "start_date": "2026-08-13",
+  "source_url": "https://rib.gg/matches/691",
+  "maps": [
+    {
+      "map_id": "691-m1",
+      "map_name": "sunset",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/691_GIANTX_vs_FNATIC/m1_sunset.json"
+    },
+    {
+      "map_id": "691-m2",
+      "map_name": "split",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/691_GIANTX_vs_FNATIC/m2_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

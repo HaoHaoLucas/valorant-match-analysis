@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 805,
+  "match_name": "Sentinels vs 2Game Esports",
+  "teams": [
+    "Sentinels",
+    "2Game Esports"
+  ],
+  "start_date": "2026-08-20",
+  "source_url": "https://rib.gg/matches/805",
+  "maps": [
+    {
+      "map_id": "805-m1",
+      "map_name": "haven",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/805_Sentinels_vs_2Game_Esports/m1_haven.json"
+    },
+    {
+      "map_id": "805-m2",
+      "map_name": "split",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/805_Sentinels_vs_2Game_Esports/m2_split.json"
+    }
+  ]
+}

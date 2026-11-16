@@ -1,0 +1,30 @@
+{
+  "event_id": 27,
+  "event_name": "Challengers 2026: North America ACE Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2858/challengers-2026-north-america-ace-stage-3",
+  "stage": "Playoffs",
+  "match_id": 126,
+  "match_name": "SaD Esports vs NRG Academy",
+  "teams": [
+    "SaD Esports",
+    "NRG Academy"
+  ],
+  "start_date": "2026-07-03",
+  "source_url": "https://rib.gg/matches/126",
+  "maps": [
+    {
+      "map_id": "126-m1",
+      "map_name": "fracture",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/126_SaD_Esports_vs_NRG_Academy/m1_fracture.json"
+    },
+    {
+      "map_id": "126-m2",
+      "map_name": "haven",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/126_SaD_Esports_vs_NRG_Academy/m2_haven.json"
+    }
+  ]
+}

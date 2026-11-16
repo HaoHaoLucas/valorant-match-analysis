@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Group Stage",
+  "match_id": 386,
+  "match_name": "EDward Gaming vs Nova Esports",
+  "teams": [
+    "EDward Gaming",
+    "Nova Esports"
+  ],
+  "start_date": "2026-07-21",
+  "source_url": "https://rib.gg/matches/386",
+  "maps": [
+    {
+      "map_id": "386-m1",
+      "map_name": "sunset",
+      "rounds": 28,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/386_EDward_Gaming_vs_Nova_Esports/m1_sunset.json"
+    },
+    {
+      "map_id": "386-m2",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/386_EDward_Gaming_vs_Nova_Esports/m2_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

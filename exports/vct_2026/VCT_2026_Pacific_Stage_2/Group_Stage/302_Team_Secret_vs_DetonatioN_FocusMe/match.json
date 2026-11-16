@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Group Stage",
+  "match_id": 302,
+  "match_name": "Team Secret vs DetonatioN FocusMe",
+  "teams": [
+    "Team Secret",
+    "DetonatioN FocusMe"
+  ],
+  "start_date": "2026-08-07",
+  "source_url": "https://rib.gg/matches/302",
+  "maps": [
+    {
+      "map_id": "302-m1",
+      "map_name": "breeze",
+      "rounds": 19,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/302_Team_Secret_vs_DetonatioN_FocusMe/m1_breeze.json"
+    },
+    {
+      "map_id": "302-m2",
+      "map_name": "split",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/302_Team_Secret_vs_DetonatioN_FocusMe/m2_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

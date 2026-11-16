@@ -1,0 +1,36 @@
+{
+  "event_id": 95,
+  "event_name": "Challengers 2026: LATAM North ACE Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2779/challengers-2026-latam-north-ace-stage-2",
+  "stage": "Playoffs",
+  "match_id": 339,
+  "match_name": "LYON vs Bon Bon Bum Contra",
+  "teams": [
+    "LYON",
+    "Bon Bon Bum Contra"
+  ],
+  "start_date": "2026-07-03",
+  "source_url": "https://rib.gg/matches/339",
+  "maps": [
+    {
+      "map_id": "339-m1",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_LATAM_North_ACE_Stage_2/Playoffs/339_LYON_vs_Bon_Bon_Bum_Contra/m1_haven.json"
+    },
+    {
+      "map_id": "339-m2",
+      "map_name": "lotus",
+      "rounds": 19,
+      "rel_path": "Challengers_2026_LATAM_North_ACE_Stage_2/Playoffs/339_LYON_vs_Bon_Bon_Bum_Contra/m2_lotus.json"
+    },
+    {
+      "map_id": "339-m3",
+      "map_name": "pearl",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_LATAM_North_ACE_Stage_2/Playoffs/339_LYON_vs_Bon_Bon_Bum_Contra/m3_pearl.json"
+    }
+  ]
+}

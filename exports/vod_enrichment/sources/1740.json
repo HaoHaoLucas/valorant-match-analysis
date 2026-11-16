@@ -1,0 +1,242 @@
+[
+  {
+    "id": "1740",
+    "date": "2026-08-09",
+    "region": "americas",
+    "tournament": "VCT 2026: Americas Stage 2 Group Stage: Week 4",
+    "teamA": {
+      "id": "6961",
+      "name": "LOUD",
+      "slug": "LOUD",
+      "color": "hsl(218 45% 42%)",
+      "logoUrl": "https://pub-4e7afdeb278e4a129f76c92d3c11261a.r2.dev/teams/riot/107745125595754895.png"
+    },
+    "teamB": {
+      "id": "120",
+      "name": "100 Thieves",
+      "slug": "1T",
+      "color": "hsl(285 45% 42%)",
+      "logoUrl": "https://pub-4e7afdeb278e4a129f76c92d3c11261a.r2.dev/teams/riot/105748037960121143.png"
+    },
+    "scoreA": 0,
+    "scoreB": 2,
+    "maps": [
+      "Summit",
+      "Haven",
+      "Ascent"
+    ],
+    "mapResults": [
+      {
+        "name": "Summit",
+        "scoreA": 8,
+        "scoreB": 13,
+        "played": true
+      },
+      {
+        "name": "Haven",
+        "scoreA": 10,
+        "scoreB": 13,
+        "played": true
+      },
+      {
+        "name": "Ascent",
+        "scoreA": null,
+        "scoreB": null,
+        "played": false
+      }
+    ],
+    "hasVods": true,
+    "hasTimestamps": true,
+    "timestampedMaps": [
+      true,
+      true
+    ],
+    "vodLinks": [
+      "https://youtu.be/wxLBIUFxLTg?t=13",
+      "https://youtu.be/wxLBIUFxLTg?t=2530"
+    ],
+    "timestamps": [
+      [
+        {
+          "duration": 89,
+          "start_time": 14
+        },
+        {
+          "duration": 38,
+          "start_time": 145
+        },
+        {
+          "duration": 71,
+          "start_time": 208
+        },
+        {
+          "duration": 44,
+          "start_time": 289
+        },
+        {
+          "duration": 89,
+          "start_time": 414
+        },
+        {
+          "duration": 108,
+          "start_time": 603
+        },
+        {
+          "duration": 52,
+          "start_time": 721
+        },
+        {
+          "duration": 74,
+          "start_time": 799
+        },
+        {
+          "duration": 46,
+          "start_time": 967
+        },
+        {
+          "duration": 95,
+          "start_time": 1084
+        },
+        {
+          "duration": 44,
+          "start_time": 1189
+        },
+        {
+          "duration": 98,
+          "start_time": 1275
+        },
+        {
+          "duration": 47,
+          "start_time": 1546
+        },
+        {
+          "duration": 50,
+          "start_time": 1633
+        },
+        {
+          "duration": 48,
+          "start_time": 1730
+        },
+        {
+          "duration": 80,
+          "start_time": 1814
+        },
+        {
+          "duration": 39,
+          "start_time": 1904
+        },
+        {
+          "duration": 63,
+          "start_time": 1970
+        },
+        {
+          "duration": 114,
+          "start_time": 2109
+        },
+        {
+          "duration": 84,
+          "start_time": 2269
+        },
+        {
+          "duration": 92,
+          "start_time": 2401
+        }
+      ],
+      [
+        {
+          "duration": 58,
+          "start_time": 2532
+        },
+        {
+          "duration": 28,
+          "start_time": 2622
+        },
+        {
+          "duration": 51,
+          "start_time": 2709
+        },
+        {
+          "duration": 53,
+          "start_time": 2807
+        },
+        {
+          "duration": 49,
+          "start_time": 2911
+        },
+        {
+          "duration": 113,
+          "start_time": 3017
+        },
+        {
+          "duration": 86,
+          "start_time": 3154
+        },
+        {
+          "duration": 40,
+          "start_time": 3260
+        },
+        {
+          "duration": 119,
+          "start_time": 3391
+        },
+        {
+          "duration": 62,
+          "start_time": 3528
+        },
+        {
+          "duration": 23,
+          "start_time": 3616
+        },
+        {
+          "duration": 92,
+          "start_time": 3668
+        },
+        {
+          "duration": 32,
+          "start_time": 3948
+        },
+        {
+          "duration": 67,
+          "start_time": 4023
+        },
+        {
+          "duration": 69,
+          "start_time": 4111
+        },
+        {
+          "duration": 72,
+          "start_time": 4208
+        },
+        {
+          "duration": 36,
+          "start_time": 4324
+        },
+        {
+          "duration": 46,
+          "start_time": 4414
+        },
+        {
+          "duration": 53,
+          "start_time": 4487
+        },
+        {
+          "duration": 49,
+          "start_time": 4631
+        },
+        {
+          "duration": 80,
+          "start_time": 4710
+        },
+        {
+          "duration": 69,
+          "start_time": 4861
+        },
+        {
+          "duration": 87,
+          "start_time": 4993
+        }
+      ]
+    ],
+    "matchUrl": "https://www.vlr.gg/706379/loud-vs-100-thieves-vct-2026-americas-stage-2-w4"
+  }
+]

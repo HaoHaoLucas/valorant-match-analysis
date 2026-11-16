@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 350,
+  "match_name": "Team Liquid vs Eternal Fire",
+  "teams": [
+    "Team Liquid",
+    "Eternal Fire"
+  ],
+  "start_date": "2026-07-15",
+  "source_url": "https://rib.gg/matches/350",
+  "maps": [
+    {
+      "map_id": "350-m1",
+      "map_name": "split",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/350_Team_Liquid_vs_Eternal_Fire/m1_split.json"
+    },
+    {
+      "map_id": "350-m2",
+      "map_name": "lotus",
+      "rounds": 15,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/350_Team_Liquid_vs_Eternal_Fire/m2_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

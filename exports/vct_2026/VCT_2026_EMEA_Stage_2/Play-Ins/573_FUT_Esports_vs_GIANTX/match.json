@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 573,
+  "match_name": "FUT Esports vs GIANTX",
+  "teams": [
+    "FUT Esports",
+    "GIANTX"
+  ],
+  "start_date": "2026-08-08",
+  "source_url": "https://rib.gg/matches/573",
+  "maps": [
+    {
+      "map_id": "573-m1",
+      "map_name": "split",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/573_FUT_Esports_vs_GIANTX/m1_split.json"
+    },
+    {
+      "map_id": "573-m2",
+      "map_name": "sunset",
+      "rounds": 23,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/573_FUT_Esports_vs_GIANTX/m2_sunset.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Playoffs",
+  "match_id": 230,
+  "match_name": "100 Thieves vs NRG",
+  "teams": [
+    "100 Thieves",
+    "NRG"
+  ],
+  "start_date": "2026-05-23",
+  "source_url": "https://rib.gg/matches/230",
+  "maps": [
+    {
+      "map_id": "230-m1",
+      "map_name": "fracture",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/230_100_Thieves_vs_NRG/m1_fracture.json"
+    },
+    {
+      "map_id": "230-m2",
+      "map_name": "breeze",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/230_100_Thieves_vs_NRG/m2_breeze.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

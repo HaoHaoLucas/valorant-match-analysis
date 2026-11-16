@@ -1,0 +1,30 @@
+{
+  "event_id": 13,
+  "event_name": "Challengers 2026: EMEA Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3016/challengers-2026-emea-stage-3",
+  "stage": "Playoffs",
+  "match_id": 68,
+  "match_name": "FOKUS vs Misa Esports",
+  "teams": [
+    "FOKUS",
+    "Misa Esports"
+  ],
+  "start_date": "2026-07-02",
+  "source_url": "https://rib.gg/matches/68",
+  "maps": [
+    {
+      "map_id": "68-m1",
+      "map_name": "pearl",
+      "rounds": 17,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/68_FOKUS_vs_Misa_Esports/m1_pearl.json"
+    },
+    {
+      "map_id": "68-m2",
+      "map_name": "split",
+      "rounds": 17,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/68_FOKUS_vs_Misa_Esports/m2_split.json"
+    }
+  ]
+}

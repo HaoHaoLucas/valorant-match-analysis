@@ -1,0 +1,30 @@
+{
+  "event_id": 16,
+  "event_name": "Challengers 2026: EMEA Last Chance Qualifier",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3018/challengers-2026-emea-last-chance-qualifier",
+  "stage": "Group Stage",
+  "match_id": 120,
+  "match_name": "Ghools Esports vs Barça eSports",
+  "teams": [
+    "Ghools Esports",
+    "Barça eSports"
+  ],
+  "start_date": "2026-07-07",
+  "source_url": "https://rib.gg/matches/120",
+  "maps": [
+    {
+      "map_id": "120-m1",
+      "map_name": "haven",
+      "rounds": 19,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/120_Ghools_Esports_vs_Barça_eSports/m1_haven.json"
+    },
+    {
+      "map_id": "120-m2",
+      "map_name": "fracture",
+      "rounds": 21,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/120_Ghools_Esports_vs_Barça_eSports/m2_fracture.json"
+    }
+  ]
+}

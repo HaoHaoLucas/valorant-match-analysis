@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Group Stage",
+  "match_id": 362,
+  "match_name": "JD Gaming vs TYLOO",
+  "teams": [
+    "JD Gaming",
+    "TYLOO"
+  ],
+  "start_date": "2026-07-10",
+  "source_url": "https://rib.gg/matches/362",
+  "maps": [
+    {
+      "map_id": "362-m1",
+      "map_name": "split",
+      "rounds": 21,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/362_JD_Gaming_vs_TYLOO/m1_split.json"
+    },
+    {
+      "map_id": "362-m2",
+      "map_name": "sunset",
+      "rounds": 20,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/362_JD_Gaming_vs_TYLOO/m2_sunset.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

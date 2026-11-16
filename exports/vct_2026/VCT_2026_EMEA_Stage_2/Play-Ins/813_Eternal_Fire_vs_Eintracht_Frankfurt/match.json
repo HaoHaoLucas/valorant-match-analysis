@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 813,
+  "match_name": "Eternal Fire vs Eintracht Frankfurt",
+  "teams": [
+    "Eternal Fire",
+    "Eintracht Frankfurt"
+  ],
+  "start_date": "2026-08-16",
+  "source_url": "https://rib.gg/matches/813",
+  "maps": [
+    {
+      "map_id": "813-m1",
+      "map_name": "lotus",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/813_Eternal_Fire_vs_Eintracht_Frankfurt/m1_lotus.json"
+    },
+    {
+      "map_id": "813-m2",
+      "map_name": "split",
+      "rounds": 20,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/813_Eternal_Fire_vs_Eintracht_Frankfurt/m2_split.json"
+    }
+  ]
+}

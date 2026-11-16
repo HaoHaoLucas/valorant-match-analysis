@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 851,
+  "match_name": "Sentinels vs KRÜ Esports",
+  "teams": [
+    "Sentinels",
+    "KRÜ Esports"
+  ],
+  "start_date": "2026-08-23",
+  "source_url": "https://rib.gg/matches/851",
+  "maps": [
+    {
+      "map_id": "851-m1",
+      "map_name": "ascent",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/851_Sentinels_vs_KRÜ_Esports/m1_ascent.json"
+    },
+    {
+      "map_id": "851-m2",
+      "map_name": "haven",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/851_Sentinels_vs_KRÜ_Esports/m2_haven.json"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Group Stage",
+  "match_id": 299,
+  "match_name": "Team Secret vs Paper Rex",
+  "teams": [
+    "Team Secret",
+    "Paper Rex"
+  ],
+  "start_date": "2026-07-31",
+  "source_url": "https://rib.gg/matches/299",
+  "maps": [
+    {
+      "map_id": "299-m1",
+      "map_name": "summit",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/299_Team_Secret_vs_Paper_Rex/m1_summit.json"
+    },
+    {
+      "map_id": "299-m2",
+      "map_name": "ascent",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/299_Team_Secret_vs_Paper_Rex/m2_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

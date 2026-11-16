@@ -1,0 +1,30 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Group Stage",
+  "match_id": 207,
+  "match_name": "LEVIATÁN vs MIBR",
+  "teams": [
+    "LEVIATÁN",
+    "MIBR"
+  ],
+  "start_date": "2026-05-01",
+  "source_url": "https://rib.gg/matches/207",
+  "maps": [
+    {
+      "map_id": "207-m1",
+      "map_name": "breeze",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/207_LEVIAT_N_vs_MIBR/m1_breeze.json"
+    },
+    {
+      "map_id": "207-m2",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/207_LEVIAT_N_vs_MIBR/m2_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

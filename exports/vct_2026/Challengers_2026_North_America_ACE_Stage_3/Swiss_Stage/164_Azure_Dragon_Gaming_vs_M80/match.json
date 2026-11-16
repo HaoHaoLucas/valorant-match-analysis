@@ -1,0 +1,30 @@
+{
+  "event_id": 27,
+  "event_name": "Challengers 2026: North America ACE Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2858/challengers-2026-north-america-ace-stage-3",
+  "stage": "Swiss Stage",
+  "match_id": 164,
+  "match_name": "Azure Dragon Gaming vs M80",
+  "teams": [
+    "Azure Dragon Gaming",
+    "M80"
+  ],
+  "start_date": "2026-06-02",
+  "source_url": "https://rib.gg/matches/164",
+  "maps": [
+    {
+      "map_id": "164-m1",
+      "map_name": "fracture",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/164_Azure_Dragon_Gaming_vs_M80/m1_fracture.json"
+    },
+    {
+      "map_id": "164-m2",
+      "map_name": "lotus",
+      "rounds": 17,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/164_Azure_Dragon_Gaming_vs_M80/m2_lotus.json"
+    }
+  ]
+}

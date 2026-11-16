@@ -1,0 +1,36 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Group Stage",
+  "match_id": 196,
+  "match_name": "G2 Esports vs LEVIATÁN",
+  "teams": [
+    "G2 Esports",
+    "LEVIATÁN"
+  ],
+  "start_date": "2026-04-18",
+  "source_url": "https://rib.gg/matches/196",
+  "maps": [
+    {
+      "map_id": "196-m1",
+      "map_name": "breeze",
+      "rounds": 19,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/196_G2_Esports_vs_LEVIAT_N/m1_breeze.json"
+    },
+    {
+      "map_id": "196-m2",
+      "map_name": "split",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/196_G2_Esports_vs_LEVIAT_N/m2_split.json"
+    },
+    {
+      "map_id": "196-m3",
+      "map_name": "bind",
+      "rounds": 26,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/196_G2_Esports_vs_LEVIAT_N/m3_bind.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

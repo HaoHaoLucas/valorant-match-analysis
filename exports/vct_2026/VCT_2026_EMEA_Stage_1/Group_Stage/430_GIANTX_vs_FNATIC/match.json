@@ -1,0 +1,36 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Group Stage",
+  "match_id": 430,
+  "match_name": "GIANTX vs FNATIC",
+  "teams": [
+    "GIANTX",
+    "FNATIC"
+  ],
+  "start_date": "2026-04-23",
+  "source_url": "https://rib.gg/matches/430",
+  "maps": [
+    {
+      "map_id": "430-m1",
+      "map_name": "haven",
+      "rounds": 16,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/430_GIANTX_vs_FNATIC/m1_haven.json"
+    },
+    {
+      "map_id": "430-m2",
+      "map_name": "bind",
+      "rounds": 20,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/430_GIANTX_vs_FNATIC/m2_bind.json"
+    },
+    {
+      "map_id": "430-m3",
+      "map_name": "breeze",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/430_GIANTX_vs_FNATIC/m3_breeze.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

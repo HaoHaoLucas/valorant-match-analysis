@@ -1,0 +1,110 @@
+{
+  "version": "recognition-source-allocation-1",
+  "allocated_before_model_predictions": true,
+  "status": "allocation_locked_acquisition_and_layout_verification_pending",
+  "sources": [
+    {
+      "source_uid": "rib:910",
+      "series_id": "910",
+      "vods_id": "1857",
+      "teams": [
+        "MIBR",
+        "LOUD"
+      ],
+      "date": "2026-08-31",
+      "split": "train",
+      "video_id": "kstncYQf1dw",
+      "source_url": "https://www.youtube.com/watch?v=kstncYQf1dw",
+      "discovery_url": "https://vods.space/1857",
+      "chamber_sampling_evidence": "Local 910-m1 and 910-m2 RIB rosters list lukxo as Chamber; sampling guidance only",
+      "maps": [
+        "lotus",
+        "sunset"
+      ],
+      "prediction_display_allowed": true
+    },
+    {
+      "source_uid": "vods:1866",
+      "series_id": null,
+      "vods_id": "1866",
+      "teams": [
+        "LOUD",
+        "NRG"
+      ],
+      "date": "2026-09-05",
+      "split": "calibration",
+      "video_id": "edmOQm1OlnE",
+      "source_url": "https://www.youtube.com/watch?v=edmOQm1OlnE",
+      "discovery_url": "https://vods.space/1866",
+      "maps": [
+        "abyss",
+        "sunset",
+        "summit",
+        "haven",
+        "lotus"
+      ],
+      "prediction_display_allowed": false,
+      "gradient_training_allowed": false
+    },
+    {
+      "source_uid": "rib:912",
+      "series_id": "912",
+      "vods_id": "1858",
+      "teams": [
+        "LEVIATAN",
+        "G2 Esports"
+      ],
+      "date": "2026-08-30",
+      "split": "independent_test",
+      "video_id": "ibXBRAHP4Dw",
+      "source_url": "https://www.youtube.com/watch?v=ibXBRAHP4Dw",
+      "discovery_url": "https://vods.space/1858",
+      "maps": [
+        "split",
+        "abyss",
+        "summit"
+      ],
+      "prediction_display_allowed": false,
+      "gradient_training_allowed": false,
+      "scoring_allowed": false,
+      "scoring_gate": "Human sampling/labels fixed blind; final candidate frozen before single scoring",
+      "rib_alignment_verified": false,
+      "metadata_conflict": {
+        "field": "map_round_counts",
+        "rib_catalog": [
+          23,
+          22,
+          21
+        ],
+        "vods_round_timestamps": [
+          22,
+          19,
+          19
+        ],
+        "policy": "Do not use RIB or third-party timestamps as test truth; blind sampling/labels must use actual video PTS"
+      }
+    }
+  ],
+  "existing_constraints": {
+    "274": "development",
+    "272": "protected",
+    "270_round_13": "protected"
+  },
+  "notes": [
+    "Allocation does not establish availability, layout compatibility, sample sufficiency or unused-source acceptance",
+    "No automated predictions may inspect calibration/test footage before blind reference collection",
+    "Every frame, crop, augmentation and event inherits its source allocation",
+    "Raw pages, anonymous acquisition attempts and subsequent layout checks are recorded in ignored discovery evidence"
+  ],
+  "hud_resource_review_override": {
+    "mode": "assisted",
+    "source_uids": [
+      "vods:1866",
+      "rib:912"
+    ],
+    "prediction_display_allowed": true,
+    "gradient_training_allowed": false,
+    "authorization": "User explicitly requested no blind labeling and prefilled review pages on 2026-11-08",
+    "scope": "HUD resource review only; source splits and other recognition reservations remain unchanged"
+  }
+}

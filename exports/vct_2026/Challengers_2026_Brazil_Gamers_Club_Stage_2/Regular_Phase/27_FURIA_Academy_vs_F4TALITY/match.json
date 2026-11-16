@@ -1,0 +1,36 @@
+{
+  "event_id": 7,
+  "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+  "stage": "Regular Phase",
+  "match_id": 27,
+  "match_name": "FURIA Academy vs F4TALITY",
+  "teams": [
+    "FURIA Academy",
+    "F4TALITY"
+  ],
+  "start_date": "2026-05-06",
+  "source_url": "https://rib.gg/matches/27",
+  "maps": [
+    {
+      "map_id": "27-m1",
+      "map_name": "split",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/27_FURIA_Academy_vs_F4TALITY/m1_split.json"
+    },
+    {
+      "map_id": "27-m2",
+      "map_name": "lotus",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/27_FURIA_Academy_vs_F4TALITY/m2_lotus.json"
+    },
+    {
+      "map_id": "27-m3",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/27_FURIA_Academy_vs_F4TALITY/m3_haven.json"
+    }
+  ]
+}

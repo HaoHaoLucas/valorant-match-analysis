@@ -1,0 +1,608 @@
+{
+  "status": "complete",
+  "mix": "alpha_0.25",
+  "kept_groups": [],
+  "scope": "last outer fold inner ES tail only; outer val never scored",
+  "grid_n": 36,
+  "runs": {
+    "nl31_md100_lr0.03_ff0.7": {
+      "fold": 5,
+      "best_iter": 140,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15442226867709866,
+      "round_macro_brier": 0.15541618233763976,
+      "spec": {
+        "num_leaves": 31,
+        "min_data_in_leaf": 100,
+        "learning_rate": 0.03,
+        "feature_fraction": 0.7
+      },
+      "seed": 42
+    },
+    "nl31_md100_lr0.03_ff0.85": {
+      "fold": 5,
+      "best_iter": 127,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15471774294674903,
+      "round_macro_brier": 0.15547372601832385,
+      "spec": {
+        "num_leaves": 31,
+        "min_data_in_leaf": 100,
+        "learning_rate": 0.03,
+        "feature_fraction": 0.85
+      },
+      "seed": 42
+    },
+    "nl31_md100_lr0.05_ff0.7": {
+      "fold": 5,
+      "best_iter": 74,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15444932526612606,
+      "round_macro_brier": 0.1552656250950339,
+      "spec": {
+        "num_leaves": 31,
+        "min_data_in_leaf": 100,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.7
+      },
+      "seed": 42
+    },
+    "nl31_md100_lr0.05_ff0.85": {
+      "fold": 5,
+      "best_iter": 83,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15485439844921897,
+      "round_macro_brier": 0.1555022297617697,
+      "spec": {
+        "num_leaves": 31,
+        "min_data_in_leaf": 100,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.85
+      },
+      "seed": 42
+    },
+    "nl31_md200_lr0.03_ff0.7": {
+      "fold": 5,
+      "best_iter": 117,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15459050093281065,
+      "round_macro_brier": 0.15546700851843487,
+      "spec": {
+        "num_leaves": 31,
+        "min_data_in_leaf": 200,
+        "learning_rate": 0.03,
+        "feature_fraction": 0.7
+      },
+      "seed": 42
+    },
+    "nl31_md200_lr0.03_ff0.85": {
+      "fold": 5,
+      "best_iter": 129,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15483682381041552,
+      "round_macro_brier": 0.15555993180120178,
+      "spec": {
+        "num_leaves": 31,
+        "min_data_in_leaf": 200,
+        "learning_rate": 0.03,
+        "feature_fraction": 0.85
+      },
+      "seed": 42
+    },
+    "nl31_md200_lr0.05_ff0.7": {
+      "fold": 5,
+      "best_iter": 77,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15437972187430815,
+      "round_macro_brier": 0.15519376454341302,
+      "spec": {
+        "num_leaves": 31,
+        "min_data_in_leaf": 200,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.7
+      },
+      "seed": 42
+    },
+    "nl31_md200_lr0.05_ff0.85": {
+      "fold": 5,
+      "best_iter": 78,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.1549833194282941,
+      "round_macro_brier": 0.1557399488542313,
+      "spec": {
+        "num_leaves": 31,
+        "min_data_in_leaf": 200,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.85
+      },
+      "seed": 42
+    },
+    "nl31_md400_lr0.03_ff0.7": {
+      "fold": 5,
+      "best_iter": 144,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.1544689404554996,
+      "round_macro_brier": 0.15531829939870723,
+      "spec": {
+        "num_leaves": 31,
+        "min_data_in_leaf": 400,
+        "learning_rate": 0.03,
+        "feature_fraction": 0.7
+      },
+      "seed": 42
+    },
+    "nl31_md400_lr0.03_ff0.85": {
+      "fold": 5,
+      "best_iter": 135,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15458368692340396,
+      "round_macro_brier": 0.15533024412478316,
+      "spec": {
+        "num_leaves": 31,
+        "min_data_in_leaf": 400,
+        "learning_rate": 0.03,
+        "feature_fraction": 0.85
+      },
+      "seed": 42
+    },
+    "nl31_md400_lr0.05_ff0.7": {
+      "fold": 5,
+      "best_iter": 66,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15466878980355311,
+      "round_macro_brier": 0.1554555446624563,
+      "spec": {
+        "num_leaves": 31,
+        "min_data_in_leaf": 400,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.7
+      },
+      "seed": 42
+    },
+    "nl31_md400_lr0.05_ff0.85": {
+      "fold": 5,
+      "best_iter": 77,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15494574614335,
+      "round_macro_brier": 0.1556623120813993,
+      "spec": {
+        "num_leaves": 31,
+        "min_data_in_leaf": 400,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.85
+      },
+      "seed": 42
+    },
+    "nl63_md100_lr0.03_ff0.7": {
+      "fold": 5,
+      "best_iter": 111,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15475908032699767,
+      "round_macro_brier": 0.1554773303276267,
+      "spec": {
+        "num_leaves": 63,
+        "min_data_in_leaf": 100,
+        "learning_rate": 0.03,
+        "feature_fraction": 0.7
+      },
+      "seed": 42
+    },
+    "nl63_md100_lr0.03_ff0.85": {
+      "fold": 5,
+      "best_iter": 137,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15482053968175058,
+      "round_macro_brier": 0.15553466149066678,
+      "spec": {
+        "num_leaves": 63,
+        "min_data_in_leaf": 100,
+        "learning_rate": 0.03,
+        "feature_fraction": 0.85
+      },
+      "seed": 42
+    },
+    "nl63_md100_lr0.05_ff0.7": {
+      "fold": 5,
+      "best_iter": 60,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.154909346301141,
+      "round_macro_brier": 0.1556710133840065,
+      "spec": {
+        "num_leaves": 63,
+        "min_data_in_leaf": 100,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.7
+      },
+      "seed": 42
+    },
+    "nl63_md100_lr0.05_ff0.85": {
+      "fold": 5,
+      "best_iter": 60,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15537225423747342,
+      "round_macro_brier": 0.15608866342655126,
+      "spec": {
+        "num_leaves": 63,
+        "min_data_in_leaf": 100,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.85
+      },
+      "seed": 42
+    },
+    "nl63_md200_lr0.03_ff0.7": {
+      "fold": 5,
+      "best_iter": 111,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.1549025842621956,
+      "round_macro_brier": 0.15573577302578534,
+      "spec": {
+        "num_leaves": 63,
+        "min_data_in_leaf": 200,
+        "learning_rate": 0.03,
+        "feature_fraction": 0.7
+      },
+      "seed": 42
+    },
+    "nl63_md200_lr0.03_ff0.85": {
+      "fold": 5,
+      "best_iter": 104,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15536943186458207,
+      "round_macro_brier": 0.15608915669367526,
+      "spec": {
+        "num_leaves": 63,
+        "min_data_in_leaf": 200,
+        "learning_rate": 0.03,
+        "feature_fraction": 0.85
+      },
+      "seed": 42
+    },
+    "nl63_md200_lr0.05_ff0.7": {
+      "fold": 5,
+      "best_iter": 61,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.1551569831423288,
+      "round_macro_brier": 0.15590604555521012,
+      "spec": {
+        "num_leaves": 63,
+        "min_data_in_leaf": 200,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.7
+      },
+      "seed": 42
+    },
+    "nl63_md200_lr0.05_ff0.85": {
+      "fold": 5,
+      "best_iter": 59,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.155585008448434,
+      "round_macro_brier": 0.15618143342023355,
+      "spec": {
+        "num_leaves": 63,
+        "min_data_in_leaf": 200,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.85
+      },
+      "seed": 42
+    },
+    "nl63_md400_lr0.03_ff0.7": {
+      "fold": 5,
+      "best_iter": 98,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.1550266205665268,
+      "round_macro_brier": 0.1557856572736673,
+      "spec": {
+        "num_leaves": 63,
+        "min_data_in_leaf": 400,
+        "learning_rate": 0.03,
+        "feature_fraction": 0.7
+      },
+      "seed": 42
+    },
+    "nl63_md400_lr0.03_ff0.85": {
+      "fold": 5,
+      "best_iter": 127,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15529034326187227,
+      "round_macro_brier": 0.15590393810051956,
+      "spec": {
+        "num_leaves": 63,
+        "min_data_in_leaf": 400,
+        "learning_rate": 0.03,
+        "feature_fraction": 0.85
+      },
+      "seed": 42
+    },
+    "nl63_md400_lr0.05_ff0.7": {
+      "fold": 5,
+      "best_iter": 66,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15498519303655814,
+      "round_macro_brier": 0.15571450491849873,
+      "spec": {
+        "num_leaves": 63,
+        "min_data_in_leaf": 400,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.7
+      },
+      "seed": 42
+    },
+    "nl63_md400_lr0.05_ff0.85": {
+      "fold": 5,
+      "best_iter": 66,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15566686110595646,
+      "round_macro_brier": 0.1563452314845013,
+      "spec": {
+        "num_leaves": 63,
+        "min_data_in_leaf": 400,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.85
+      },
+      "seed": 42
+    },
+    "nl127_md100_lr0.03_ff0.7": {
+      "fold": 5,
+      "best_iter": 92,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15559661225536395,
+      "round_macro_brier": 0.1562817613222502,
+      "spec": {
+        "num_leaves": 127,
+        "min_data_in_leaf": 100,
+        "learning_rate": 0.03,
+        "feature_fraction": 0.7
+      },
+      "seed": 42
+    },
+    "nl127_md100_lr0.03_ff0.85": {
+      "fold": 5,
+      "best_iter": 115,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15619871157100332,
+      "round_macro_brier": 0.1568112097133663,
+      "spec": {
+        "num_leaves": 127,
+        "min_data_in_leaf": 100,
+        "learning_rate": 0.03,
+        "feature_fraction": 0.85
+      },
+      "seed": 42
+    },
+    "nl127_md100_lr0.05_ff0.7": {
+      "fold": 5,
+      "best_iter": 69,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15548014848305663,
+      "round_macro_brier": 0.1562841397663518,
+      "spec": {
+        "num_leaves": 127,
+        "min_data_in_leaf": 100,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.7
+      },
+      "seed": 42
+    },
+    "nl127_md100_lr0.05_ff0.85": {
+      "fold": 5,
+      "best_iter": 65,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15637636519303488,
+      "round_macro_brier": 0.15680930996189937,
+      "spec": {
+        "num_leaves": 127,
+        "min_data_in_leaf": 100,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.85
+      },
+      "seed": 42
+    },
+    "nl127_md200_lr0.03_ff0.7": {
+      "fold": 5,
+      "best_iter": 100,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15554068243253621,
+      "round_macro_brier": 0.15625261830203835,
+      "spec": {
+        "num_leaves": 127,
+        "min_data_in_leaf": 200,
+        "learning_rate": 0.03,
+        "feature_fraction": 0.7
+      },
+      "seed": 42
+    },
+    "nl127_md200_lr0.03_ff0.85": {
+      "fold": 5,
+      "best_iter": 103,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.1560685104214127,
+      "round_macro_brier": 0.15664480043324425,
+      "spec": {
+        "num_leaves": 127,
+        "min_data_in_leaf": 200,
+        "learning_rate": 0.03,
+        "feature_fraction": 0.85
+      },
+      "seed": 42
+    },
+    "nl127_md200_lr0.05_ff0.7": {
+      "fold": 5,
+      "best_iter": 68,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15521184447257577,
+      "round_macro_brier": 0.1560469738708905,
+      "spec": {
+        "num_leaves": 127,
+        "min_data_in_leaf": 200,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.7
+      },
+      "seed": 42
+    },
+    "nl127_md200_lr0.05_ff0.85": {
+      "fold": 5,
+      "best_iter": 56,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.1570057845173065,
+      "round_macro_brier": 0.15751771152290578,
+      "spec": {
+        "num_leaves": 127,
+        "min_data_in_leaf": 200,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.85
+      },
+      "seed": 42
+    },
+    "nl127_md400_lr0.03_ff0.7": {
+      "fold": 5,
+      "best_iter": 87,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15576722372436552,
+      "round_macro_brier": 0.15649565103190846,
+      "spec": {
+        "num_leaves": 127,
+        "min_data_in_leaf": 400,
+        "learning_rate": 0.03,
+        "feature_fraction": 0.7
+      },
+      "seed": 42
+    },
+    "nl127_md400_lr0.03_ff0.85": {
+      "fold": 5,
+      "best_iter": 108,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15592882730985916,
+      "round_macro_brier": 0.15668710591846866,
+      "spec": {
+        "num_leaves": 127,
+        "min_data_in_leaf": 400,
+        "learning_rate": 0.03,
+        "feature_fraction": 0.85
+      },
+      "seed": 42
+    },
+    "nl127_md400_lr0.05_ff0.7": {
+      "fold": 5,
+      "best_iter": 58,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15566589474594392,
+      "round_macro_brier": 0.15639822161988537,
+      "spec": {
+        "num_leaves": 127,
+        "min_data_in_leaf": 400,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.7
+      },
+      "seed": 42
+    },
+    "nl127_md400_lr0.05_ff0.85": {
+      "fold": 5,
+      "best_iter": 67,
+      "n_prefix": 648042,
+      "n_tail": 333882,
+      "weighted_brier": 0.15654539660306507,
+      "round_macro_brier": 0.15693028589586977,
+      "spec": {
+        "num_leaves": 127,
+        "min_data_in_leaf": 400,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.85
+      },
+      "seed": 42
+    }
+  },
+  "top3": [
+    "nl31_md200_lr0.05_ff0.7",
+    "nl31_md100_lr0.03_ff0.7",
+    "nl31_md100_lr0.05_ff0.7"
+  ],
+  "full_fold": [
+    {
+      "key": "nl31_md200_lr0.05_ff0.7",
+      "spec": {
+        "num_leaves": 31,
+        "min_data_in_leaf": 200,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.7
+      },
+      "nested_vct_brier": 0.1597257775510479,
+      "seed_briers": {
+        "0": 0.16005012014325665,
+        "1": 0.15981089614893584,
+        "2": 0.15992117906695474
+      },
+      "oof_npz": ".\\exports\\winprob\\lightgbm\\oof\\enhanced_search_nl31_md200_lr0.05_ff0.7.npz",
+      "oof_parquet": ".\\exports\\winprob\\lightgbm\\oof\\enhanced_search_nl31_md200_lr0.05_ff0.7.parquet"
+    },
+    {
+      "key": "nl31_md100_lr0.03_ff0.7",
+      "spec": {
+        "num_leaves": 31,
+        "min_data_in_leaf": 100,
+        "learning_rate": 0.03,
+        "feature_fraction": 0.7
+      },
+      "nested_vct_brier": 0.1595116285165232,
+      "seed_briers": {
+        "0": 0.15958222621668633,
+        "1": 0.15992197469896766,
+        "2": 0.15948364895338427
+      },
+      "oof_npz": ".\\exports\\winprob\\lightgbm\\oof\\enhanced_search_nl31_md100_lr0.03_ff0.7.npz",
+      "oof_parquet": ".\\exports\\winprob\\lightgbm\\oof\\enhanced_search_nl31_md100_lr0.03_ff0.7.parquet"
+    },
+    {
+      "key": "nl31_md100_lr0.05_ff0.7",
+      "spec": {
+        "num_leaves": 31,
+        "min_data_in_leaf": 100,
+        "learning_rate": 0.05,
+        "feature_fraction": 0.7
+      },
+      "nested_vct_brier": 0.1596014681434881,
+      "seed_briers": {
+        "0": 0.1600265840903191,
+        "1": 0.15996844171721875,
+        "2": 0.15951935871198805
+      },
+      "oof_npz": ".\\exports\\winprob\\lightgbm\\oof\\enhanced_search_nl31_md100_lr0.05_ff0.7.npz",
+      "oof_parquet": ".\\exports\\winprob\\lightgbm\\oof\\enhanced_search_nl31_md100_lr0.05_ff0.7.parquet"
+    }
+  ],
+  "chosen": "nl31_md100_lr0.03_ff0.7"
+}

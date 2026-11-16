@@ -1,0 +1,30 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Group Stage",
+  "match_id": 191,
+  "match_name": "100 Thieves vs Evil Geniuses",
+  "teams": [
+    "100 Thieves",
+    "Evil Geniuses"
+  ],
+  "start_date": "2026-04-11",
+  "source_url": "https://rib.gg/matches/191",
+  "maps": [
+    {
+      "map_id": "191-m1",
+      "map_name": "haven",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/191_100_Thieves_vs_Evil_Geniuses/m1_haven.json"
+    },
+    {
+      "map_id": "191-m2",
+      "map_name": "breeze",
+      "rounds": 17,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/191_100_Thieves_vs_Evil_Geniuses/m2_breeze.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

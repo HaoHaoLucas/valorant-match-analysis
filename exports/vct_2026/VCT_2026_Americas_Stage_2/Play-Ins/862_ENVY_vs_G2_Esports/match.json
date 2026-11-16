@@ -1,0 +1,36 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 862,
+  "match_name": "ENVY vs G2 Esports",
+  "teams": [
+    "ENVY",
+    "G2 Esports"
+  ],
+  "start_date": "2026-08-23",
+  "source_url": "https://rib.gg/matches/862",
+  "maps": [
+    {
+      "map_id": "862-m1",
+      "map_name": "lotus",
+      "rounds": 19,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/862_ENVY_vs_G2_Esports/m1_lotus.json"
+    },
+    {
+      "map_id": "862-m2",
+      "map_name": "ascent",
+      "rounds": 26,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/862_ENVY_vs_G2_Esports/m2_ascent.json"
+    },
+    {
+      "map_id": "862-m3",
+      "map_name": "haven",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/862_ENVY_vs_G2_Esports/m3_haven.json"
+    }
+  ]
+}

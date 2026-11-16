@@ -1,0 +1,30 @@
+{
+  "event_id": 168,
+  "event_name": "VCL 26: Americas Last Chance Qualifier",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3063/vcl-26-americas-last-chance-qualifier",
+  "stage": "Group Stage",
+  "match_id": 542,
+  "match_name": "2Game Esports vs Bon Bon Bum Contra",
+  "teams": [
+    "2Game Esports",
+    "Bon Bon Bum Contra"
+  ],
+  "start_date": "2026-07-29",
+  "source_url": "https://rib.gg/matches/542",
+  "maps": [
+    {
+      "map_id": "542-m1",
+      "map_name": "sunset",
+      "rounds": 17,
+      "rel_path": "VCL_26_Americas_Last_Chance_Qualifier/Group_Stage/542_2Game_Esports_vs_Bon_Bon_Bum_Contra/m1_sunset.json"
+    },
+    {
+      "map_id": "542-m2",
+      "map_name": "ascent",
+      "rounds": 21,
+      "rel_path": "VCL_26_Americas_Last_Chance_Qualifier/Group_Stage/542_2Game_Esports_vs_Bon_Bon_Bum_Contra/m2_ascent.json"
+    }
+  ]
+}

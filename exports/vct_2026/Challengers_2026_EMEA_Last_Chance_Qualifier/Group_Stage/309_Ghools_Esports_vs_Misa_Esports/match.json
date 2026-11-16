@@ -1,0 +1,30 @@
+{
+  "event_id": 16,
+  "event_name": "Challengers 2026: EMEA Last Chance Qualifier",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3018/challengers-2026-emea-last-chance-qualifier",
+  "stage": "Group Stage",
+  "match_id": 309,
+  "match_name": "Ghools Esports vs Misa Esports",
+  "teams": [
+    "Ghools Esports",
+    "Misa Esports"
+  ],
+  "start_date": "2026-07-08",
+  "source_url": "https://rib.gg/matches/309",
+  "maps": [
+    {
+      "map_id": "309-m1",
+      "map_name": "haven",
+      "rounds": 16,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/309_Ghools_Esports_vs_Misa_Esports/m1_haven.json"
+    },
+    {
+      "map_id": "309-m2",
+      "map_name": "lotus",
+      "rounds": 16,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/309_Ghools_Esports_vs_Misa_Esports/m2_lotus.json"
+    }
+  ]
+}

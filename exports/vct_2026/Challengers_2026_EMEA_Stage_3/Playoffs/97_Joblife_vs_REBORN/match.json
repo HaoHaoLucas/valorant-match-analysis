@@ -1,0 +1,42 @@
+{
+  "event_id": 13,
+  "event_name": "Challengers 2026: EMEA Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3016/challengers-2026-emea-stage-3",
+  "stage": "Playoffs",
+  "match_id": 97,
+  "match_name": "Joblife vs REBORN",
+  "teams": [
+    "Joblife",
+    "REBORN"
+  ],
+  "start_date": "2026-07-04",
+  "source_url": "https://rib.gg/matches/97",
+  "maps": [
+    {
+      "map_id": "97-m1",
+      "map_name": "split",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/97_Joblife_vs_REBORN/m1_split.json"
+    },
+    {
+      "map_id": "97-m2",
+      "map_name": "lotus",
+      "rounds": 21,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/97_Joblife_vs_REBORN/m2_lotus.json"
+    },
+    {
+      "map_id": "97-m3",
+      "map_name": "breeze",
+      "rounds": 19,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/97_Joblife_vs_REBORN/m3_breeze.json"
+    },
+    {
+      "map_id": "97-m4",
+      "map_name": "ascent",
+      "rounds": 28,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/97_Joblife_vs_REBORN/m4_ascent.json"
+    }
+  ]
+}

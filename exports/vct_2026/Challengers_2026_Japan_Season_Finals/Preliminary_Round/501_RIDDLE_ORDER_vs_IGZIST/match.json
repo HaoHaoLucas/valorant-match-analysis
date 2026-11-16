@@ -1,0 +1,36 @@
+{
+  "event_id": 165,
+  "event_name": "Challengers 2026: Japan Season Finals",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2991/challengers-2026-japan-season-finals",
+  "stage": "Preliminary Round",
+  "match_id": 501,
+  "match_name": "RIDDLE ORDER vs IGZIST",
+  "teams": [
+    "RIDDLE ORDER",
+    "IGZIST"
+  ],
+  "start_date": "2026-07-05",
+  "source_url": "https://rib.gg/matches/501",
+  "maps": [
+    {
+      "map_id": "501-m1",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_Japan_Season_Finals/Preliminary_Round/501_RIDDLE_ORDER_vs_IGZIST/m1_haven.json"
+    },
+    {
+      "map_id": "501-m2",
+      "map_name": "pearl",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_Japan_Season_Finals/Preliminary_Round/501_RIDDLE_ORDER_vs_IGZIST/m2_pearl.json"
+    },
+    {
+      "map_id": "501-m3",
+      "map_name": "ascent",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_Japan_Season_Finals/Preliminary_Round/501_RIDDLE_ORDER_vs_IGZIST/m3_ascent.json"
+    }
+  ]
+}

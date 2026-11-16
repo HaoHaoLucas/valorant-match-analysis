@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 694,
+  "match_name": "Trace Esports vs FunPlus Phoenix",
+  "teams": [
+    "Trace Esports",
+    "FunPlus Phoenix"
+  ],
+  "start_date": "2026-08-09",
+  "source_url": "https://rib.gg/matches/694",
+  "maps": [
+    {
+      "map_id": "694-m1",
+      "map_name": "ascent",
+      "rounds": 18,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/694_Trace_Esports_vs_FunPlus_Phoenix/m1_ascent.json"
+    },
+    {
+      "map_id": "694-m2",
+      "map_name": "lotus",
+      "rounds": 20,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/694_Trace_Esports_vs_FunPlus_Phoenix/m2_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

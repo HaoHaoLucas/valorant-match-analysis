@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 827,
+  "match_name": "KRÜ Esports vs Fluxo W7M",
+  "teams": [
+    "KRÜ Esports",
+    "Fluxo W7M"
+  ],
+  "start_date": "2026-08-20",
+  "source_url": "https://rib.gg/matches/827",
+  "maps": [
+    {
+      "map_id": "827-m1",
+      "map_name": "lotus",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/827_KRÜ_Esports_vs_Fluxo_W7M/m1_lotus.json"
+    },
+    {
+      "map_id": "827-m2",
+      "map_name": "ascent",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/827_KRÜ_Esports_vs_Fluxo_W7M/m2_ascent.json"
+    }
+  ]
+}

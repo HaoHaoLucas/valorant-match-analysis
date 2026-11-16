@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Group Stage",
+  "match_id": 291,
+  "match_name": "Rex Regum Qeon vs ZETA DIVISION",
+  "teams": [
+    "Rex Regum Qeon",
+    "ZETA DIVISION"
+  ],
+  "start_date": "2026-07-24",
+  "source_url": "https://rib.gg/matches/291",
+  "maps": [
+    {
+      "map_id": "291-m1",
+      "map_name": "haven",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/291_Rex_Regum_Qeon_vs_ZETA_DIVISION/m1_haven.json"
+    },
+    {
+      "map_id": "291-m2",
+      "map_name": "breeze",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/291_Rex_Regum_Qeon_vs_ZETA_DIVISION/m2_breeze.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

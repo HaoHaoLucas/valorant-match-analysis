@@ -1,0 +1,110 @@
+[
+  {
+    "theme": "light",
+    "foreground": "text-0",
+    "background": "bg-0",
+    "ratio": 13.2
+  },
+  {
+    "theme": "light",
+    "foreground": "text-0",
+    "background": "bg-1",
+    "ratio": 14.32
+  },
+  {
+    "theme": "light",
+    "foreground": "text-0",
+    "background": "bg-2",
+    "ratio": 12.44
+  },
+  {
+    "theme": "light",
+    "foreground": "text-1",
+    "background": "bg-0",
+    "ratio": 6.14
+  },
+  {
+    "theme": "light",
+    "foreground": "text-1",
+    "background": "bg-1",
+    "ratio": 6.66
+  },
+  {
+    "theme": "light",
+    "foreground": "text-1",
+    "background": "bg-2",
+    "ratio": 5.78
+  },
+  {
+    "theme": "light",
+    "foreground": "text-2",
+    "background": "bg-0",
+    "ratio": 4.95
+  },
+  {
+    "theme": "light",
+    "foreground": "text-2",
+    "background": "bg-1",
+    "ratio": 5.37
+  },
+  {
+    "theme": "light",
+    "foreground": "text-2",
+    "background": "bg-2",
+    "ratio": 4.66
+  },
+  {
+    "theme": "dark",
+    "foreground": "text-0",
+    "background": "bg-0",
+    "ratio": 14.84
+  },
+  {
+    "theme": "dark",
+    "foreground": "text-0",
+    "background": "bg-1",
+    "ratio": 13.65
+  },
+  {
+    "theme": "dark",
+    "foreground": "text-0",
+    "background": "bg-2",
+    "ratio": 12.2
+  },
+  {
+    "theme": "dark",
+    "foreground": "text-1",
+    "background": "bg-0",
+    "ratio": 9.76
+  },
+  {
+    "theme": "dark",
+    "foreground": "text-1",
+    "background": "bg-1",
+    "ratio": 8.98
+  },
+  {
+    "theme": "dark",
+    "foreground": "text-1",
+    "background": "bg-2",
+    "ratio": 8.02
+  },
+  {
+    "theme": "dark",
+    "foreground": "text-2",
+    "background": "bg-0",
+    "ratio": 8.57
+  },
+  {
+    "theme": "dark",
+    "foreground": "text-2",
+    "background": "bg-1",
+    "ratio": 7.88
+  },
+  {
+    "theme": "dark",
+    "foreground": "text-2",
+    "background": "bg-2",
+    "ratio": 7.05
+  }
+]

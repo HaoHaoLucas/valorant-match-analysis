@@ -1,0 +1,30 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Group Stage",
+  "match_id": 426,
+  "match_name": "PCIFIC Esports vs FNATIC",
+  "teams": [
+    "PCIFIC Esports",
+    "FNATIC"
+  ],
+  "start_date": "2026-04-17",
+  "source_url": "https://rib.gg/matches/426",
+  "maps": [
+    {
+      "map_id": "426-m1",
+      "map_name": "split",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/426_PCIFIC_Esports_vs_FNATIC/m1_split.json"
+    },
+    {
+      "map_id": "426-m2",
+      "map_name": "lotus",
+      "rounds": 17,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/426_PCIFIC_Esports_vs_FNATIC/m2_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 16,
+  "event_name": "Challengers 2026: EMEA Last Chance Qualifier",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3018/challengers-2026-emea-last-chance-qualifier",
+  "stage": "Group Stage",
+  "match_id": 114,
+  "match_name": "Pixel Lumina vs Twisted Saints Esports",
+  "teams": [
+    "Pixel Lumina",
+    "Twisted Saints Esports"
+  ],
+  "start_date": "2026-07-07",
+  "source_url": "https://rib.gg/matches/114",
+  "maps": [
+    {
+      "map_id": "114-m1",
+      "map_name": "haven",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/114_Pixel_Lumina_vs_Twisted_Saints_Esports/m1_haven.json"
+    },
+    {
+      "map_id": "114-m2",
+      "map_name": "ascent",
+      "rounds": 21,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/114_Pixel_Lumina_vs_Twisted_Saints_Esports/m2_ascent.json"
+    }
+  ]
+}

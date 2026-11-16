@@ -1,0 +1,14 @@
+{
+  "version": "hud-resource-display-policy-1",
+  "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+  "phase": "active",
+  "armor_blank_means_zero": true,
+  "blank_max_gray": 180,
+  "sources": [
+    {
+      "type": "user_confirmation",
+      "statement": "空白可以直接写成0，因为0就是没显示",
+      "scope": "armor_zero_when_no_number_displayed_in_intact_active_card"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 578,
+  "match_name": "Enterprise Esports vs Team Vitality",
+  "teams": [
+    "Enterprise Esports",
+    "Team Vitality"
+  ],
+  "start_date": "2026-08-20",
+  "source_url": "https://rib.gg/matches/578",
+  "maps": [
+    {
+      "map_id": "578-m1",
+      "map_name": "summit",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/578_Enterprise_Esports_vs_Team_Vitality/m1_summit.json"
+    },
+    {
+      "map_id": "578-m2",
+      "map_name": "abyss",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/578_Enterprise_Esports_vs_Team_Vitality/m2_abyss.json"
+    },
+    {
+      "map_id": "578-m3",
+      "map_name": "lotus",
+      "rounds": 17,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/578_Enterprise_Esports_vs_Team_Vitality/m3_lotus.json"
+    }
+  ]
+}

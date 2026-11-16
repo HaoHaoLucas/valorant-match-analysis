@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 571,
+  "match_name": "PCIFIC Esports vs Fire Flux Esports",
+  "teams": [
+    "PCIFIC Esports",
+    "Fire Flux Esports"
+  ],
+  "start_date": "2026-08-07",
+  "source_url": "https://rib.gg/matches/571",
+  "maps": [
+    {
+      "map_id": "571-m1",
+      "map_name": "summit",
+      "rounds": 18,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/571_PCIFIC_Esports_vs_Fire_Flux_Esports/m1_summit.json"
+    },
+    {
+      "map_id": "571-m2",
+      "map_name": "split",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/571_PCIFIC_Esports_vs_Fire_Flux_Esports/m2_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

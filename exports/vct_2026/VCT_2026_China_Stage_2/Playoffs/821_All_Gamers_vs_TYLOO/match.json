@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 821,
+  "match_name": "All Gamers vs TYLOO",
+  "teams": [
+    "All Gamers",
+    "TYLOO"
+  ],
+  "start_date": "2026-08-20",
+  "source_url": "https://rib.gg/matches/821",
+  "maps": [
+    {
+      "map_id": "821-m1",
+      "map_name": "split",
+      "rounds": 26,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/821_All_Gamers_vs_TYLOO/m1_split.json"
+    },
+    {
+      "map_id": "821-m2",
+      "map_name": "sunset",
+      "rounds": 22,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/821_All_Gamers_vs_TYLOO/m2_sunset.json"
+    }
+  ]
+}

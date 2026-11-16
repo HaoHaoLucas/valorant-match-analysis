@@ -1,0 +1,36 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 346,
+  "match_name": "PCIFIC Esports vs Gentle Mates",
+  "teams": [
+    "PCIFIC Esports",
+    "Gentle Mates"
+  ],
+  "start_date": "2026-07-16",
+  "source_url": "https://rib.gg/matches/346",
+  "maps": [
+    {
+      "map_id": "346-m1",
+      "map_name": "split",
+      "rounds": 18,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/346_PCIFIC_Esports_vs_Gentle_Mates/m1_split.json"
+    },
+    {
+      "map_id": "346-m2",
+      "map_name": "sunset",
+      "rounds": 18,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/346_PCIFIC_Esports_vs_Gentle_Mates/m2_sunset.json"
+    },
+    {
+      "map_id": "346-m3",
+      "map_name": "ascent",
+      "rounds": 17,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/346_PCIFIC_Esports_vs_Gentle_Mates/m3_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,36 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Group Stage",
+  "match_id": 277,
+  "match_name": "FULL SENSE vs Nongshim RedForce",
+  "teams": [
+    "FULL SENSE",
+    "Nongshim RedForce"
+  ],
+  "start_date": "2026-07-17",
+  "source_url": "https://rib.gg/matches/277",
+  "maps": [
+    {
+      "map_id": "277-m1",
+      "map_name": "haven",
+      "rounds": 16,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/277_FULL_SENSE_vs_Nongshim_RedForce/m1_haven.json"
+    },
+    {
+      "map_id": "277-m2",
+      "map_name": "split",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/277_FULL_SENSE_vs_Nongshim_RedForce/m2_split.json"
+    },
+    {
+      "map_id": "277-m3",
+      "map_name": "ascent",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/277_FULL_SENSE_vs_Nongshim_RedForce/m3_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

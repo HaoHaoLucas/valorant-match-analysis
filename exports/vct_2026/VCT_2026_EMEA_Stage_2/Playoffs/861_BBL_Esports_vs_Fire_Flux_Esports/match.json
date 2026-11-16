@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 861,
+  "match_name": "BBL Esports vs Fire Flux Esports",
+  "teams": [
+    "BBL Esports",
+    "Fire Flux Esports"
+  ],
+  "start_date": "2026-08-23",
+  "source_url": "https://rib.gg/matches/861",
+  "maps": [
+    {
+      "map_id": "861-m1",
+      "map_name": "abyss",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/861_BBL_Esports_vs_Fire_Flux_Esports/m1_abyss.json"
+    },
+    {
+      "map_id": "861-m2",
+      "map_name": "summit",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/861_BBL_Esports_vs_Fire_Flux_Esports/m2_summit.json"
+    }
+  ]
+}

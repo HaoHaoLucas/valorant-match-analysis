@@ -1,0 +1,36 @@
+{
+  "event_id": 27,
+  "event_name": "Challengers 2026: North America ACE Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2858/challengers-2026-north-america-ace-stage-3",
+  "stage": "Playoffs",
+  "match_id": 125,
+  "match_name": "Nightblood Gaming vs YFT",
+  "teams": [
+    "Nightblood Gaming",
+    "YFT"
+  ],
+  "start_date": "2026-07-02",
+  "source_url": "https://rib.gg/matches/125",
+  "maps": [
+    {
+      "map_id": "125-m1",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/125_Nightblood_Gaming_vs_YFT/m1_haven.json"
+    },
+    {
+      "map_id": "125-m2",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/125_Nightblood_Gaming_vs_YFT/m2_lotus.json"
+    },
+    {
+      "map_id": "125-m3",
+      "map_name": "ascent",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/125_Nightblood_Gaming_vs_YFT/m3_ascent.json"
+    }
+  ]
+}

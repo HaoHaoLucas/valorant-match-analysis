@@ -1,0 +1,36 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 887,
+  "match_name": "FURIA vs G2 Esports",
+  "teams": [
+    "FURIA",
+    "G2 Esports"
+  ],
+  "start_date": "2026-08-29",
+  "source_url": "https://rib.gg/matches/887",
+  "maps": [
+    {
+      "map_id": "887-m1",
+      "map_name": "haven",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/887_FURIA_vs_G2_Esports/m1_haven.json"
+    },
+    {
+      "map_id": "887-m2",
+      "map_name": "sunset",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/887_FURIA_vs_G2_Esports/m2_sunset.json"
+    },
+    {
+      "map_id": "887-m3",
+      "map_name": "abyss",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/887_FURIA_vs_G2_Esports/m3_abyss.json"
+    }
+  ]
+}

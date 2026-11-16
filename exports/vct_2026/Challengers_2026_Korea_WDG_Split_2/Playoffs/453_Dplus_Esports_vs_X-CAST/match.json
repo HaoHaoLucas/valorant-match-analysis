@@ -1,0 +1,30 @@
+{
+  "event_id": 140,
+  "event_name": "Challengers 2026: Korea WDG Split 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2973/challengers-2026-korea-wdg-split-2",
+  "stage": "Playoffs",
+  "match_id": 453,
+  "match_name": "Dplus Esports vs X-CAST",
+  "teams": [
+    "Dplus Esports",
+    "X-CAST"
+  ],
+  "start_date": "2026-07-09",
+  "source_url": "https://rib.gg/matches/453",
+  "maps": [
+    {
+      "map_id": "453-m1",
+      "map_name": "breeze",
+      "rounds": 21,
+      "rel_path": "Challengers_2026_Korea_WDG_Split_2/Playoffs/453_Dplus_Esports_vs_X-CAST/m1_breeze.json"
+    },
+    {
+      "map_id": "453-m2",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_Korea_WDG_Split_2/Playoffs/453_Dplus_Esports_vs_X-CAST/m2_lotus.json"
+    }
+  ]
+}

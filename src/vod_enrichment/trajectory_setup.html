@@ -1,0 +1,505 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>阶段 0 · 视频输入与技能核验</title>
+<style>
+*{box-sizing:border-box}
+body{font:16px/1.6 system-ui;background:#101923;color:#e7eef7;max-width:1300px;margin:auto;padding:20px}
+input,select,button,textarea{font:inherit;background:#213145;color:inherit;border:1px solid #52667c;border-radius:6px;padding:6px;max-width:100%}
+button{cursor:pointer;margin:2px}
+table{border-collapse:collapse;width:100%}
+td,th{padding:8px;border:1px solid #40546b;text-align:left;vertical-align:top}
+input[type=number]{width:130px}
+input[type=text]{width:140px}
+input.name{width:11rem}
+.scroll{overflow:auto;max-width:100%}
+section{background:#182534;padding:16px;border-radius:10px;margin:16px 0}
+label{display:inline-block;margin:8px;max-width:100%}
+video{width:100%;max-height:560px;background:#000}
+a{color:#79dcca}
+p{overflow-wrap:anywhere}
+.muted{color:#a7b8cc}
+.banner{background:#3d3118;border:1px solid #8a6a32;padding:12px;border-radius:8px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.clock{font-variant-numeric:tabular-nums;font-size:1.15rem}
+.ms{color:#a7b8cc;font-size:.8rem;margin-left:4px}
+.missing{outline:1px solid #e0b15a}
+.draft-nav,.round-nav{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+button.active,button.primary{background:#17695f;border-color:#53d9bc}
+.draft-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;align-items:start}
+.draft-player{position:sticky;top:12px;min-width:0}.draft-workspace{min-width:0}
+.draft-player video{max-height:470px}.draft-workspace section{margin-top:0;padding:12px}
+.boundary-card{background:#101e2c;border:1px solid #3c536a;border-radius:10px;padding:12px;margin:10px 0}
+.boundary-images{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.boundary-images img{width:100%;display:block;border-radius:6px}.boundary-images button{padding:2px;font-size:12px;margin:0}
+.draft-workspace .ms{display:none}.draft-workspace details{padding:10px;background:#172534;border-radius:8px;margin:12px 0}
+summary{cursor:pointer;color:#99decf}.draft-player canvas{width:100%;max-width:300px;display:block;margin:8px auto;background:#000}
+[hidden]{display:none!important}
+@media(max-width:850px){body{padding:10px}.draft-grid{grid-template-columns:1fr}.draft-player{position:static}.draft-player video{max-height:230px}.draft-player canvas{max-width:160px}.boundary-images{gap:3px}}
+</style>
+<h1>独立视频输入与技能可观测清单</h1>
+<p>地图、姓名、特工和稳定队伍如果已经从 VLR 填好，对照录像看一眼即可，不一致再改。回合分段用播放头设置。预填不是核验。</p>
+<label>核验者 <input id="reviewer" autocomplete="off"></label>
+<button id="save" type="button">保存草稿</button>
+<button id="export" type="button">导出输入与技能核验</button>
+<button id="backup" type="button">导出草稿备份</button>
+<button id="reset-draft" type="button">清除本机草稿并恢复预填</button>
+<label>恢复备份 <input id="restore" type="file" accept=".json"></label>
+<label id="human-confirm-label"><input id="human-confirm" type="checkbox"> 人工确认：我对照了录像。预填不是自动核验。</label>
+<p id="status" role="status"></p><div id="sources"></div>
+<script>
+const data=__DATA__,key='trajectory-setup-'+data.mode+'-'+data.batch_id;
+document.querySelector('h1').textContent=data.draft_only?'草稿 · 独立视频输入':(data.mode==='skills'?'辅助技能可观测清单':'独立视频输入');
+if(data.draft_only) document.title='草稿 · 阶段 0 视频输入';
+document.querySelector('h1+p').textContent=data.mode==='skills'
+  ?'此页是辅助技能盘点，技能标识来自 RIB。请先完成独立视频输入核验，再打开此页；这里的内容不进入 video_only。'
+  :'地图、姓名、特工和稳定队伍如果已经从 VLR 填好，对照录像看一眼即可，不一致再改。回合分段用播放头设置开始、结束、拆分和行动/暂停/插播/缺失。生命只记存活、死亡或未知，复活用新的生命段。预填不是核验。';
+const KINDS=[['live','行动'],['pause','暂停'],['replay','插播'],['missing','缺失']];
+function freshState(){return {inputs:structuredClone(data.inputs),skills:structuredClone((data.skills&&data.skills.rows)||[]),reviewer:'',batch_id:data.batch_id,ui:{time:{}}}}
+let state=freshState();
+try{const s=JSON.parse(localStorage.getItem(key));if(s&&s.inputs&&s.skills&&s.batch_id===data.batch_id){state=s;state.ui=state.ui||{time:{}}}}catch{}
+const $=id=>document.getElementById(id);
+$('reviewer').value=state.reviewer||'';
+if(data.mode==='skills') $('human-confirm-label').hidden=true;
+if(data.draft_only){const banner=element('p',data.note||'草稿工作页，不是正式验收批次。');banner.className='banner';$('sources').insertAdjacentElement('beforebegin',banner)}
+function persist(){state.reviewer=$('reviewer').value.trim();state.batch_id=data.batch_id;try{localStorage.setItem(key,JSON.stringify(state));$('status').textContent='草稿已保存'}catch{$('status').textContent='浏览器存储不可用，请导出草稿'}}
+function element(tag,text,parent){const e=document.createElement(tag);if(text)e.textContent=text;if(parent)parent.append(e);return e}
+function input(parent,value,onchange,type='text'){const e=element('input','',parent);e.type=type;if(type!=='checkbox')e.autocomplete='off';if(type==='checkbox')e.checked=!!value;else e.value=value??'';e.onchange=()=>{onchange(type==='checkbox'?e.checked:type==='number'?(e.value===''?null:Number(e.value)):e.value);persist()};return e}
+function select(parent,value,options,onchange){const s=element('select','',parent);for(const[v,t] of options){const o=element('option',t,s);o.value=v}s.value=value??'';s.onchange=()=>{onchange(s.value);persist()};return s}
+function evidence(source,ms){return {asset_id:source.asset_id,video_ms:ms,frame_ms:1001/60}}
+function formatClock(ms){
+  if(ms==null||!Number.isFinite(Number(ms))) return '—';
+  const negative=Number(ms)<0;
+  let seconds=Math.floor(Math.abs(Number(ms))/1000);
+  const hours=Math.floor(seconds/3600); seconds-=hours*3600;
+  const minutes=Math.floor(seconds/60); const secs=seconds-minutes*60;
+  const ss=String(secs).padStart(2,'0');
+  if(hours>0) return `${negative?'-':''}${hours}:${String(minutes).padStart(2,'0')}:${ss}`;
+  return `${negative?'-':''}${minutes}:${ss}`;
+}
+function formatMs(ms){
+  const n=Number(ms);
+  if(!Number.isFinite(n)) return '—';
+  return `${n.toFixed(6).replace(/\.?0+$/,'')} ms`;
+}
+function clockNode(ms){
+  const wrap=document.createElement('span');
+  const main=document.createElement('strong'); main.className='clock'; main.textContent=formatClock(ms);
+  const small=document.createElement('small'); small.className='ms';
+  if(Number.isFinite(Number(ms))){small.textContent=' '+formatMs(ms); small.title=String(ms)}
+  wrap.append(main,small); return wrap;
+}
+function playhead(video){
+  const raw=Number.isFinite(video._playheadOverrideMs)?video._playheadOverrideMs:video.currentTime*1000;
+  if(!Number.isFinite(raw)||raw<0) throw Error('播放头还没有可用的时间');
+  return raw;
+}
+function paintPlayhead(video){
+  let node; try{node=clockNode(playhead(video))}catch{node=clockNode(null)}
+  document.querySelectorAll(`[data-playhead="${video.dataset.map}"]`).forEach(slot=>slot.replaceChildren(node.cloneNode(true)));
+}
+function bindPlayhead(video){
+  const paint=()=>paintPlayhead(video);
+  video.addEventListener('timeupdate',paint);
+  video.addEventListener('seeked',paint);
+  video.addEventListener('loadedmetadata',paint);
+}
+function reviewerName(){const name=$('reviewer').value.trim(); if(!name) throw Error('先填写核验者，再勾选核对'); return name}
+function touchRoster(doc,root){
+  doc.roster_verified=false; doc.roster_reviewer=null; doc.roster_evidence=[];
+  if(doc.roster_prefill) doc.roster_prefill.status='awaiting_video_glance';
+  const box=root&&root.querySelector('[data-role=roster-verified]'); if(box) box.checked=false;
+}
+function touchRound(rnd,root){
+  rnd.verified=false; rnd.reviewer=null; rnd.reviewer_type=null; rnd.evidence=[];
+  const box=root&&root.querySelector('[data-role=round-verified]'); if(box) box.checked=false;
+}
+function clearAction(span){span.action_start_ms=null; span.action_end_ms=null}
+function setSpanEdge(rnd,index,edge,ms){
+  const spans=rnd.spans, span=spans[index];
+  if(edge==='start'){
+    if(!(ms<span.video_end_ms)) throw Error('开始必须早于这一段的结束');
+    if(index>0 && !(ms>spans[index-1].video_start_ms)) throw Error('开始必须晚于上一段的开始');
+  }else{
+    if(!(ms>span.video_start_ms)) throw Error('结束必须晚于这一段的开始');
+    if(index<spans.length-1 && !(ms<spans[index+1].video_end_ms)) throw Error('结束必须早于下一段的结束');
+  }
+  if(edge==='start'){
+    if(index===0) rnd.video_start_ms=ms;
+    else {spans[index-1].video_end_ms=ms; clearAction(spans[index-1])}
+    span.video_start_ms=ms;
+  }else{
+    if(index===spans.length-1) rnd.video_end_ms=ms;
+    else {spans[index+1].video_start_ms=ms; clearAction(spans[index+1])}
+    span.video_end_ms=ms;
+  }
+  clearAction(span);
+  rnd.verified=false; rnd.reviewer=null; rnd.reviewer_type=null; rnd.evidence=[];
+}
+function splitSpan(rnd,index,ms){
+  const span=rnd.spans[index];
+  if(!(span.video_start_ms<ms && ms<span.video_end_ms)) throw Error('拆分点必须落在这一段内部');
+  const right=structuredClone(span);
+  right.video_start_ms=ms; right.action_start_ms=null; right.action_end_ms=null;
+  span.video_end_ms=ms; clearAction(span);
+  rnd.spans.splice(index+1,0,right);
+  rnd.verified=false; rnd.reviewer=null; rnd.reviewer_type=null; rnd.evidence=[];
+}
+function insideRound(rnd,ms){return rnd.spans.some(s=>s.video_start_ms<=ms && ms<s.video_end_ms)}
+function freshLifeId(rnd,uid){
+  const used=new Set(rnd.life_changes.map(c=>c.life_segment_id).filter(Boolean));
+  let n=1, id=`${uid}:life:${n}`;
+  while(used.has(id)) id=`${uid}:life:${++n}`;
+  return id;
+}
+function lifeOrdered(rnd,index,uid,ms){
+  const rows=rnd.life_changes.map((c,i)=>i===index?{...c,player_uid:uid,video_ms:ms}:c).filter(c=>c.player_uid===uid);
+  return rows.every((row,i)=>i===0||row.video_ms>rows[i-1].video_ms);
+}
+function assignSegment(rnd,index){
+  const change=rnd.life_changes[index];
+  if(change.life_state!=='alive'){change.life_segment_id=null; return}
+  const prev=rnd.life_changes.slice(0,index).filter(c=>c.player_uid===change.player_uid).at(-1);
+  if(prev&&prev.life_state==='alive'&&prev.life_segment_id){change.life_segment_id=prev.life_segment_id; return}
+  if(prev&&prev.life_state==='dead'){change.life_segment_id=freshLifeId(rnd,change.player_uid); return}
+  if(!change.life_segment_id) change.life_segment_id=freshLifeId(rnd,change.player_uid);
+}
+function edgeButton(parent,text,attrs,run){
+  const b=element('button',text,parent); b.type='button';
+  Object.entries(attrs).forEach(([k,v])=>b.dataset[k]=v);
+  b.onclick=()=>{try{run(); persist(); render()}catch(e){$('status').textContent=e.message}};
+  return b;
+}
+function render(){
+  const kept=new Map();
+  document.querySelectorAll('#sources video[data-map]').forEach(v=>{kept.set(v.dataset.map,v); v.remove()});
+  $('sources').replaceChildren();
+  for(const source of data.sources){
+    const mid=source.map_id, sec=element('section','',$('sources'));
+    sec.dataset.source=mid;
+    const doc=state.inputs[mid];
+    element('h2',`${mid} / ${source.split}${doc&&doc.map_name?' / '+doc.map_name:''}`,sec);
+    let video=kept.get(mid);
+    if(!video){
+      video=element('video'); video.controls=true; video.preload='metadata'; video.playsInline=true;
+      video.dataset.map=mid; video.src=source.video_url; bindPlayhead(video);
+      if(data.draft_only && doc) video.addEventListener('loadedmetadata',()=>{
+        const rnd=doc.rounds.find(r=>r.round_num===state.ui?.rounds?.[mid])||doc.rounds[0];
+        video.currentTime=Math.max(0,rnd.video_end_ms/1000-3);
+      },{once:true});
+    }
+    sec.append(video);
+    const head=element('p','',sec); head.className='controls';
+    element('span','当前播放头 ',head); const slot=element('span','',head); slot.dataset.playhead=mid;
+    if(data.mode!=='skills'){
+      if(!doc) continue;
+      if(doc.roster_prefill){
+        const note=element('p',doc.roster_prefill.note+' 来源：'+(doc.roster_prefill.vlr_url||''),sec); note.className='muted';
+        if(doc.roster_prefill.missing_fields&&doc.roster_prefill.missing_fields.length)
+          element('p','这些字段在 VLR 里没有，已留空，不要猜测：'+doc.roster_prefill.missing_fields.join('、'),sec);
+      }else element('p','这一路没有 VLR 预填。姓名和特工留空，不要猜测。',sec);
+      const name=element('label','地图名 ',sec);
+      const mapInput=input(name,doc.map_name,v=>{doc.map_name=v||null; touchRoster(doc,sec)});
+      if(!doc.map_name){mapInput.classList.add('missing'); element('span',' VLR 没有地图名，留空，不要猜测',name)}
+      element('p','稳定队伍按 VLR 的两队填好。换边不更换队伍编号。对照录像看姓名和特工是否一致。',sec);
+      const rosterWrap=element('div','',sec); rosterWrap.className='scroll';
+      const table=element('table','',rosterWrap); const headRow=element('tr','',table);
+      ['本地编号','名字','特工内部名','稳定队伍','预填'].forEach(t=>element('th',t,headRow));
+      const teams=(doc.roster_prefill&&doc.roster_prefill.teams)||[];
+      const teamOptions=[[doc.map_uid+'-team1',teams[0]?`${teams[0]}（稳定队伍 1）`:'队伍 1'],[doc.map_uid+'-team2',teams[1]?`${teams[1]}（稳定队伍 2）`:'队伍 2']];
+      doc.roster.forEach((p,i)=>{
+        const tr=element('tr','',table); element('td',String(i+1),tr);
+        const nameCell=element('td','',tr); const nameInput=input(nameCell,p.name,v=>{p.name=v||null; touchRoster(doc,sec)}); nameInput.classList.add('name');
+        if(!p.name) nameInput.classList.add('missing');
+        const agentCell=element('td','',tr); const agentInput=input(agentCell,p.agent,v=>{p.agent=v||null; touchRoster(doc,sec)});
+        if(!p.agent) agentInput.classList.add('missing');
+        select(element('td','',tr),p.team_uid,teamOptions,v=>{p.team_uid=v; touchRoster(doc,sec)});
+        const filled=p.name||p.agent;
+        element('td',doc.roster_prefill?(filled?'VLR，待录像核对':'留空，不要猜测'):'未预填，留空',tr);
+      });
+      const confirm=element('label',' 已通过视频核对十人阵容（预填不算）',sec);
+      const rosterBox=element('input','',confirm); rosterBox.type='checkbox'; rosterBox.checked=!!doc.roster_verified; rosterBox.dataset.role='roster-verified';
+      rosterBox.onchange=()=>{
+        try{
+          if(!rosterBox.checked){touchRoster(doc,sec); persist(); return}
+          const ms=playhead(video);
+          doc.roster_verified=true; doc.roster_reviewer=reviewerName(); doc.roster_evidence=[evidence(source,ms)];
+          if(doc.roster_prefill) doc.roster_prefill.status='video_glance_recorded';
+          persist();
+        }catch(e){rosterBox.checked=false; if(doc.roster_prefill) doc.roster_prefill.status='awaiting_video_glance'; doc.roster_verified=false; $('status').textContent=e.message}
+      };
+      for(const rnd of doc.rounds){
+        const panel=element('section','',sec); element('h3',`回合 ${rnd.round_num}`,panel);
+        const windowLine=element('p','',panel); element('span','候选窗口 ',windowLine);
+        windowLine.append(clockNode(rnd.video_start_ms)); element('span',' – ',windowLine); windowLine.append(clockNode(rnd.video_end_ms));
+        element('p','分段是左闭右开：结束时刻不属于这一段。用播放头改开始、结束或拆分，再选行动、暂停、插播或缺失。最外层改动会记下这一回合的窗口；正式抽样若要改，仍需要新的 source-plan。',panel);
+        const bar=element('div','',panel); bar.className='controls';
+        const jump=element('button','跳到本回合',bar); jump.type='button';
+        jump.dataset.map=mid; jump.dataset.round=String(rnd.round_num); jump.dataset.edge='jump';
+        jump.onclick=()=>{delete video._playheadOverrideMs; video.currentTime=(rnd.video_start_ms??rnd.spans[0].video_start_ms)/1000; video.scrollIntoView({block:'center'})};
+        element('span','播放头 ',bar); const roundSlot=element('span','',bar); roundSlot.dataset.playhead=mid;
+        const wrap=element('div','',panel); wrap.className='scroll'; const t=element('table','',wrap); const h=element('tr','',t);
+        ['开始','结束','类别','播放头'].forEach(x=>element('th',x,h));
+        rnd.spans.forEach((span,i)=>{
+          const tr=element('tr','',t); const startCell=element('td','',tr); startCell.append(clockNode(span.video_start_ms));
+          const endCell=element('td','',tr); endCell.append(clockNode(span.video_end_ms));
+          const kind=select(element('td','',tr),span.kind,KINDS,v=>{span.kind=v; touchRound(rnd,panel)});
+          kind.dataset.role='span-kind'; kind.dataset.map=mid; kind.dataset.round=String(rnd.round_num); kind.dataset.span=String(i);
+          const ops=element('td','',tr); ops.className='controls';
+          const attrs={map:mid,round:String(rnd.round_num),span:String(i)};
+          edgeButton(ops,'播放头设为开始',{...attrs,edge:'start'},()=>setSpanEdge(rnd,i,'start',playhead(video)));
+          edgeButton(ops,'播放头设为结束',{...attrs,edge:'end'},()=>setSpanEdge(rnd,i,'end',playhead(video)));
+          edgeButton(ops,'在播放头拆分',{...attrs,edge:'split'},()=>splitSpan(rnd,i,playhead(video)));
+        });
+        const joined=rnd.spans.every((span,i)=>i===0||span.video_start_ms===rnd.spans[i-1].video_end_ms)
+          && rnd.video_start_ms===rnd.spans[0].video_start_ms && rnd.video_end_ms===rnd.spans.at(-1).video_end_ms;
+        const cover=element('p',joined?'分段首尾相接，覆盖这一回合窗口。':'分段之间有空洞，或和外层窗口不一致。空洞要拆成缺失段。',panel);
+        cover.className='muted';
+        const flag=element('label',' 已完整观看并核对边界与分段',panel);
+        const roundBox=element('input','',flag); roundBox.type='checkbox'; roundBox.checked=!!rnd.verified; roundBox.dataset.role='round-verified';
+        roundBox.onchange=()=>{
+          try{
+            if(!roundBox.checked){touchRound(rnd,panel); persist(); return}
+            if(data.draft_only && ['start','end'].some(edge=>state.ui?.decisions?.[`${mid}:${rnd.round_num}:${edge}`]?.status==='uncertain'))
+              throw Error('这个回合还有拿不准的边界；请先调整边界，或保留草稿稍后核对');
+            rnd.verified=true; rnd.reviewer=reviewerName(); rnd.reviewer_type='human';
+            rnd.evidence=[evidence(source,rnd.spans[0].video_start_ms),evidence(source,rnd.spans.at(-1).video_end_ms)];
+            persist();
+          }catch(e){roundBox.checked=false; rnd.verified=false; $('status').textContent=e.message}
+        };
+        element('p','生命变化：把播放头停在能看清的时刻，只记存活、死亡或未知。复活使用新生命段。不填写血量和护甲。',panel);
+        rnd.life_changes.forEach((c,i)=>{
+          const line=element('div','',panel); line.className='controls';
+          const player=select(line,c.player_uid,doc.roster.map((p,j)=>[p.player_uid,p.name?`${p.name} / ${p.agent||'特工留空'}`:`选手 ${j+1}（名字留空）`]),v=>{
+            if(!lifeOrdered(rnd,i,v,c.video_ms)){queueMicrotask(()=>{$('status').textContent='同一人的生命变化必须按时间先后'; render()}); return}
+            c.player_uid=v; assignSegment(rnd,i); touchRound(rnd,panel); queueMicrotask(()=>render());
+          });
+          player.dataset.role='life-player';
+          line.append(clockNode(c.video_ms));
+          edgeButton(line,'改到当前播放头',{map:mid,round:String(rnd.round_num),edge:'life-time',span:String(i)},()=>{
+            const ms=playhead(video);
+            if(!insideRound(rnd,ms)) throw Error('这个播放头不在本回合的分段里');
+            if(!lifeOrdered(rnd,i,c.player_uid,ms)) throw Error('同一人的生命变化必须比上一条更晚');
+            c.video_ms=ms; c.evidence=[evidence(source,ms)]; touchRound(rnd,panel);
+          });
+          select(line,c.life_state,[['unknown','未知'],['alive','存活'],['dead','死亡']],v=>{c.life_state=v; assignSegment(rnd,i); touchRound(rnd,panel); render()});
+          if(c.life_state==='alive'){const id=element('small',`生命段 ${c.life_segment_id||'未指定'}`,line); id.className='ms'}
+          edgeButton(line,'复活：新生命段',{map:mid,round:String(rnd.round_num),edge:'revive',span:String(i)},()=>{
+            c.life_state='alive'; c.life_segment_id=freshLifeId(rnd,c.player_uid); touchRound(rnd,panel);
+          });
+          const del=element('button','删除',line); del.type='button';
+          del.onclick=()=>{rnd.life_changes.splice(i,1); touchRound(rnd,panel); persist(); render()};
+        });
+        const addLife=element('button','记录当前播放头的生命变化',panel); addLife.type='button';
+        addLife.dataset.map=mid; addLife.dataset.round=String(rnd.round_num); addLife.dataset.edge='life-add';
+        addLife.onclick=()=>{
+          try{
+            const ms=playhead(video);
+            if(!insideRound(rnd,ms)) throw Error('这个播放头不在本回合的分段里');
+            const uid=doc.roster[0].player_uid;
+            const row={video_ms:ms,player_uid:uid,life_state:'unknown',life_segment_id:null,evidence:[evidence(source,ms)]};
+            if(!lifeOrdered(rnd,rnd.life_changes.length,uid,ms)) throw Error('同一人的生命变化必须比上一条更晚');
+            rnd.life_changes.push(row); touchRound(rnd,panel); persist(); render();
+          }catch(e){$('status').textContent=e.message}
+        };
+        const clock=element('details','',panel); element('summary','行动时钟（可选，未知留空；这不是播放头）',clock);
+        element('p','行动开始和行动结束要一起填，或都留空。单位仍是行动毫秒。',clock);
+        for(const [k,label] of [['action_start_ms','行动开始'],['action_end_ms','行动结束'],['error_ms','总误差']]){
+          rnd.spans.forEach((span,i)=>{
+            const line=element('label',`段 ${i+1} ${label} `,clock);
+            input(line,span[k],v=>{span[k]=v; touchRound(rnd,panel)},'number');
+          });
+        }
+        function overlayEditor(title,key,reason){
+          element('p',title,panel); rnd[key]??=[];
+          rnd[key].forEach((entry,i)=>{
+            const line=element('div','',panel); line.className='controls';
+            element('span',reason==='invalid_view'?'布局失效 ':'配准中断 ',line);
+            line.append(clockNode(entry.start_video_ms)); element('span',' → ',line);
+            if(entry.end_unknown||entry.end_video_ms==null) element('span','结束未知',line); else line.append(clockNode(entry.end_video_ms));
+            edgeButton(line,'播放头设为开始',{map:mid,round:String(rnd.round_num),edge:'overlay-start',span:String(i)},()=>{
+              const ms=playhead(video);
+              if(entry.end_video_ms!=null && !(ms<entry.end_video_ms)) throw Error('开始必须早于结束');
+              entry.start_video_ms=ms; entry.evidence=[evidence(source,ms)]; touchRound(rnd,panel);
+            });
+            edgeButton(line,'播放头设为结束',{map:mid,round:String(rnd.round_num),edge:'overlay-end',span:String(i)},()=>{
+              const ms=playhead(video);
+              if(!(ms>entry.start_video_ms)) throw Error('结束必须晚于开始');
+              entry.end_video_ms=ms; entry.end_unknown=false; touchRound(rnd,panel);
+            });
+            const unknown=element('label',' 结束未知',line);
+            input(unknown,entry.end_unknown,v=>{
+              if(!v && entry.end_video_ms==null){queueMicrotask(()=>{$('status').textContent='先用播放头设结束，或保持结束未知'; render()}); return}
+              entry.end_unknown=v; if(v) entry.end_video_ms=null; touchRound(rnd,panel); render();
+            },'checkbox');
+            const del=element('button','删除区间',line); del.type='button';
+            del.onclick=()=>{rnd[key].splice(i,1); touchRound(rnd,panel); persist(); render()};
+          });
+          const add=element('button',title,panel); add.type='button';
+          add.onclick=()=>{
+            try{
+              const ms=playhead(video);
+              rnd[key].push({start_video_ms:ms,end_video_ms:null,end_unknown:true,reason,evidence:[evidence(source,ms)]});
+              touchRound(rnd,panel); persist(); render();
+            }catch(e){$('status').textContent=e.message}
+          };
+        }
+        overlayEditor('记录布局失效','invalid_views','invalid_view');
+        overlayEditor('记录配准中断','registration_interruptions','registration_interruption');
+      }
+    }
+    if(data.mode==='skills'){
+      const skill=element('details','',sec); element('summary','技能可观测清单（辅助盘点，初始全部未核对）',skill);
+      for(const s of state.skills.filter(x=>x.map_id===mid)){
+        const box=element('section','',skill); element('strong',`${s.agent} / ${s.ability_id??'技能标识待补充'}`,box);
+        select(box,s.status,[['unverified','未核对'],['reviewed','已用视频核对']],v=>{s.status=v});
+        element('p','证据不足保持未核对，并写明缺什么。这六个回合没出现，不能写成没有小地图表现。',box);
+        const seen=element('label','小地图表现 ',box); select(seen,s.minimap_observed===null||s.minimap_observed===undefined?'unknown':String(s.minimap_observed),[['unknown','未判断'],['true','见到'],['false','在已说明的条件下没有见到']],v=>{s.minimap_observed=v==='unknown'?null:v==='true';s.status='unverified'});
+        const watch=element('label','观察条件 ',box); input(watch,(s.minimap_observation_conditions||[]).join('；'),v=>{s.minimap_observation_conditions=v.split('；').filter(Boolean);s.status='unverified'});
+        const category=element('label','形状 / 对象类别 ',box); select(category,s.visual_category??'', [['','未知'],['smoke','圆烟'],['wall','墙'],['device','装置'],['summon','召唤单位'],['marker','移动标记'],['reveal','揭示标记'],['no_observed_minimap_effect','已说明条件下无小地图表现']],v=>{s.visual_category=v||null;s.object_category=v||null;s.status='unverified'});
+        const geometry=element('label','几何 ',box); select(geometry,s.geometry_kind??'',[['','未知'],['circle','圆'],['polyline','折线'],['polygon','区域'],['point','点'],['path','路径']],v=>{s.geometry_kind=v||null;s.status='unverified'});
+        const abilityType=element('label','技能类型 ',box); input(abilityType,s.ability_type||'',v=>{s.ability_type=v||null;s.status='unverified'});
+        const caster=element('label','施放者 ',box); input(caster,s.caster||'',v=>{s.caster=v||null;s.status='unverified'});
+        const conditions=element('label','显示条件说明 ',box); input(conditions,(s.display_conditions||[]).join('；'),v=>{s.display_conditions=v.split('；').filter(Boolean);s.status='unverified'});
+        for(const[k,t] of [['visible_boundary','可见边界'],['active_boundary','生效边界'],['disappear_boundary','消失边界']]){const l=element('label',t+' ms ',box);input(l,s[k]&&s[k].start_ms,v=>{s[k]={start_ms:v,end_ms:s[k]&&s[k].end_ms};s.status='unverified'},'number');input(l,s[k]&&s[k].end_ms,v=>{s[k]={start_ms:s[k]&&s[k].start_ms,end_ms:v};s.status='unverified'},'number')}
+        for(const[k,t] of [['shape_identifiable','形状'],['ability_identifiable','技能类型可辨'],['owner_identifiable','施放者可辨'],['active_identifiable','生效状态']]){const l=element('label',t,box);select(l,s[k]===null||s[k]===undefined?'unknown':String(s[k]),[['unknown','未知'],['true','可辨'],['false','不可辨']],v=>{s[k]=v==='unknown'?null:v==='true';s.status='unverified'})}
+        const missing=element('label','仍缺的证据 ',box); input(missing,(s.missing_evidence||[]).join('；'),v=>{s.missing_evidence=v.split('；').filter(Boolean);if(s.status==='reviewed')s.status='unverified'});
+        const ev=element('button','记录当前源视频时刻为证据',box); ev.type='button'; ev.onclick=()=>{s.evidence.push(evidence(source,video.currentTime*1000));persist();ev.textContent=`已记录 ${s.evidence.length} 个证据时刻`};
+      }
+    }
+    paintPlayhead(video);
+  }
+  if(data.draft_only && data.mode==='video_input') decorateDraft();
+}
+function seekDraft(video,ms){
+  video.pause(); delete video._playheadOverrideMs;
+  const seek=()=>{video.currentTime=Math.max(0,Math.min(ms/1000,Number.isFinite(video.duration)?video.duration:Infinity))};
+  if(video.readyState) seek(); else video.addEventListener('loadedmetadata',seek,{once:true});
+}
+function boundaryClock(ms){return formatClock(ms)+'.'+String(Math.floor(ms%1000)).padStart(3,'0')}
+function decorateDraft(){
+  document.title='回合边界 · 视频辅助核验';
+  document.querySelector('h1').textContent='回合边界 · 看图确认';
+  document.querySelector('h1+p').textContent='选一个回合，查看小地图变化前后，采用或微调候选。拿不准可以暂存，稍后再核对。';
+  if(!$('draft-tools')){
+    const tools=element('details');tools.id='draft-tools';element('summary','恢复草稿 / 导出已核验结果',tools);$('status').before(tools);
+    for(const node of [$('export'),$('reset-draft'),$('restore').closest('label'),$('human-confirm-label')])tools.append(node);
+    $('export').textContent='导出已核验结果';$('backup').textContent='下载草稿备份';
+    const banner=document.querySelector('.banner');if(banner){banner.textContent='候选仅供核对。草稿自动保存在本机，下载备份可防止浏览器数据丢失。';banner.className='muted'}
+  }
+  state.ui??={time:{}}; state.ui.rounds??={}; state.ui.decisions??={};
+  state.ui.source??=data.sources[0].map_id;
+  document.querySelector('#draft-nav')?.remove();
+  const nav=element('nav'); nav.id='draft-nav'; nav.className='draft-nav'; nav.setAttribute('aria-label','选择地图');
+  $('sources').before(nav);
+  for(const source of data.sources){
+    const mid=source.map_id, doc=state.inputs[mid], sec=document.querySelector(`[data-source="${mid}"]`);
+    const tab=element('button',`${doc.map_name} · ${mid}`,nav); tab.className=mid===state.ui.source?'active':'';
+    tab.onclick=()=>{document.querySelectorAll('#sources video').forEach(v=>v.pause());state.ui.source=mid;persist();render()};
+    sec.hidden=mid!==state.ui.source;
+    const video=sec.querySelector('video');
+    const panels=[...sec.children].filter(n=>n.tagName==='SECTION');
+    const heading=sec.querySelector('h2'), head=video.nextElementSibling;
+    const roster=element('details'); element('summary','阵容核对（姓名与特工已预填）',roster);
+    [...sec.children].filter(n=>![heading,video,head,...panels].includes(n)).forEach(n=>roster.append(n));
+    const grid=element('div','',sec);grid.className='draft-grid';
+    const player=element('div','',grid); player.className='draft-player'; player.append(video,head);
+    const transport=element('div','',player); transport.className='controls';
+    for(const [label,delta] of [['−2 秒',-2000],['−0.1 秒',-100],['+0.1 秒',100],['+2 秒',2000]]){
+      const b=element('button',label,transport);b.onclick=()=>seekDraft(video,playhead(video)+delta);
+    }
+    const play=element('button','播放 / 暂停',transport);play.onclick=()=>{if(video.paused)video.play().catch(e=>$('status').textContent=e.message);else video.pause()};
+    const canvas=element('canvas','',player);canvas.width=320;canvas.height=320;canvas.setAttribute('aria-label','当前小地图放大');
+    if(video._minimapPaint){for(const name of ['timeupdate','seeked','loadeddata'])video.removeEventListener(name,video._minimapPaint)}
+    const paint=()=>{if(video.readyState>=2&&source.roi_px){const [x,y,w,h]=source.roi_px;canvas.getContext('2d').drawImage(video,x,y,w,h,0,0,320,320)}};
+    video._minimapPaint=paint;for(const name of ['timeupdate','seeked','loadeddata'])video.addEventListener(name,paint);paint();
+    const work=element('div','',grid);work.className='draft-workspace';
+    const rn=element('nav','',work);rn.className='round-nav';rn.setAttribute('aria-label','选择回合');
+    state.ui.rounds[mid]??=doc.rounds[0].round_num;
+    panels.forEach((panel,i)=>{
+      const rnd=doc.rounds[i];
+      const rb=element('button',`第 ${rnd.round_num} 回合${rnd.verified?' ✓':''}`,rn);
+      rb.className=state.ui.rounds[mid]===rnd.round_num?'active':'';
+      rb.onclick=()=>{state.ui.rounds[mid]=rnd.round_num;persist();render();seekDraft(video,rnd.video_end_ms-3000)};
+      work.append(panel);panel.hidden=state.ui.rounds[mid]!==rnd.round_num;
+      const title=panel.querySelector('h3'), windowLine=title.nextElementSibling;
+      windowLine.firstElementChild.textContent='当前保存的窗口 ';
+      const flag=panel.querySelector('[data-role=round-verified]').closest('label');
+      const advanced=element('details');advanced.dataset.role='advanced-round';
+      const detailKey=`${mid}:${rnd.round_num}`;state.ui.advanced??={};advanced.open=!!state.ui.advanced[detailKey];
+      advanced.ontoggle=()=>{state.ui.advanced[detailKey]=advanced.open;persist()};
+      element('summary','高级：分段、生命变化与失效记录',advanced);
+      [...panel.children].filter(n=>![title,windowLine,flag].includes(n)).forEach(n=>advanced.append(n));
+      panel.append(advanced);
+      const cards=element('div');windowLine.after(cards);
+      const boundaryTabs=element('nav','',cards);boundaryTabs.className='round-nav';state.ui.boundaryEdge??='end';
+      for(const [edge,label] of [['end','核对结束'],['start','核对开始']]){
+        const button=element('button',label,boundaryTabs);button.className=state.ui.boundaryEdge===edge?'active':'';
+        button.onclick=()=>{state.ui.boundaryEdge=edge;persist();render()};
+      }
+      for(const edge of ['start','end']){
+        const caption=edge==='start'?'开始':'结束', card=element('div','',cards);card.className='boundary-card';
+        card.hidden=state.ui.boundaryEdge!==edge;
+        element('strong',`${caption}候选`,card);
+        const proposal=data.boundary_proposals?.sources?.[mid]?.rounds?.[String(rnd.round_num)]?.[edge];
+        const candidates=proposal?.candidates||[];
+        const id=`${mid}:${rnd.round_num}:${edge}`;
+        state.ui.candidateIndex??={}; const ci=Math.min(state.ui.candidateIndex[id]||0,Math.max(0,candidates.length-1));
+        const candidate=candidates[ci];
+        const reasons={minimap_disappeared:'小地图持续消失 / 布局切换',minimap_appeared:'小地图重新出现',motion_started:'彩色标记活动增加',motion_settled:'彩色标记活动减弱'};
+        const note=candidate?`${reasons[candidate.reason]}。这可能是转播切换或选手停留，需要结合视频确认回合边界。`:'没有找到明确的小地图变化；下方保留旧索引供定位，不作为视觉检测结果。';
+        element('p',note,card).className='muted';
+        const target=candidate?.video_ms??rnd[edge==='start'?'video_start_ms':'video_end_ms'];
+        const time=element('p','',card);element('strong',boundaryClock(target),time).className='clock';
+        if(candidate)element('small',` 变化采样范围 ${boundaryClock(candidate.bracket_ms[0])}–${boundaryClock(candidate.bracket_ms[1])}；边界仍需看视频确认。`,card);
+        if(candidate?.refinement){
+          const labels={native_refined:'已按原生视频帧复核',fine_refined:'已按 15 fps 局部精扫',coarse_only:'精扫未能确认，保留粗扫范围'};
+          element('p',`${labels[candidate.refinement.status]||'待复核'} · 采样间隔 ${(candidate.bracket_ms[1]-candidate.bracket_ms[0]).toFixed(2)} ms（不是回合结束误差）`,card).className='muted';
+          if(candidate.reason.startsWith('motion_'))element('small','运动信号比较约 500 ms 前后的像素，高频采样不等于动作起止的逐帧真值。',card);
+        }
+        if(candidates.length>1)select(card,String(ci),candidates.map((c,j)=>[String(j),`候选 ${j+1} · ${formatClock(c.video_ms)} · ${reasons[c.reason]}`]),v=>{state.ui.candidateIndex[id]=Number(v);render()});
+        if(candidate){
+          const images=element('div','',card);images.className='boundary-images';
+          candidate.images.forEach(info=>{const b=element('button','',images);const img=element('img','',b);img.src=info.path;img.alt=info.label+'的小地图';element('span',info.label+' '+formatClock(info.video_ms),b);b.onclick=()=>seekDraft(video,info.video_ms)});
+          if(candidate.detail_images?.length){
+            const details=element('details','',card);element('summary','高频边界对照（点击图片定位）',details);
+            const pair=element('div','',details);pair.className='boundary-images';pair.style.gridTemplateColumns='repeat(2,minmax(0,1fr))';
+            candidate.detail_images.forEach(info=>{const b=element('button','',pair);const img=element('img','',b);img.src=info.path;img.alt=info.label+'的小地图';element('span',info.label+' '+boundaryClock(info.video_ms),b);b.onclick=()=>seekDraft(video,info.video_ms)});
+          }
+        }
+        const actions=element('div','',card);actions.className='controls';
+        const preview=element('button',`看${caption}前后`,actions);preview.onclick=()=>{seekDraft(video,target-3000);video.scrollIntoView({block:'nearest'})};
+        if(candidate){
+          const adopt=edgeButton(actions,'采用此候选',{role:'adopt-boundary',map:mid,round:String(rnd.round_num),boundary:edge},()=>{
+            const index=edge==='start'?0:rnd.spans.length-1;
+            setSpanEdge(rnd,index,edge,candidate.video_ms);rnd.spans[index].source='automatic_video';
+            state.ui.decisions[id]={status:'candidate_adopted',source:'video_minimap_pixels',candidate:structuredClone(candidate),human_verified:false};
+          });adopt.className='primary';
+        }
+        edgeButton(actions,`用播放头设为${caption}`,{role:'manual-boundary',map:mid,round:String(rnd.round_num),boundary:edge},()=>{
+          const index=edge==='start'?0:rnd.spans.length-1;setSpanEdge(rnd,index,edge,playhead(video));rnd.spans[index].source='manual_video';
+          state.ui.decisions[id]={status:'manual_adjustment',video_ms:playhead(video)};
+        });
+        edgeButton(actions,'拿不准，稍后核对',{role:'uncertain-boundary',map:mid,round:String(rnd.round_num),boundary:edge},()=>{
+          touchRound(rnd,panel);state.ui.decisions[id]={status:'uncertain',candidate: candidate?structuredClone(candidate):null};
+        });
+        const decision=state.ui.decisions[id];if(decision)element('p',({candidate_adopted:'已采用候选，仍待核验',manual_adjustment:'已按播放头调整',uncertain:'已记录：拿不准，不会标记为已核验'})[decision.status],card);
+      }
+    });
+    work.append(roster);
+  }
+}
+function download(value,name){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
+$('reviewer').oninput=persist; $('save').onclick=persist;
+$('backup').onclick=()=>{persist(); download({version:data.version,batch_id:data.batch_id,progress:state},'trajectory-setup-draft.json')};
+$('reset-draft').onclick=()=>{state=freshState(); $('reviewer').value=''; $('human-confirm').checked=false; persist(); render(); $('status').textContent='已恢复页面里的预填。预填仍不是核验。'};
+$('export').onclick=()=>{
+  persist();
+  if(!state.reviewer){$('status').textContent='请填写核验者'; return}
+  if(data.mode!=='skills' && !$('human-confirm').checked){$('status').textContent='请勾选人工确认。VLR 预填和候选时间还不是核验。'; return}
+  const payload={version:data.version,mode:data.mode,batch_id:data.batch_id,reviewer:state.reviewer,reviewer_type:'human',reviewed_at:new Date().toISOString(),inputs:state.inputs,skills:state.skills};
+  if(data.draft_only){payload.draft_only=true; payload.formal_acceptance=false;payload.boundary_decisions=state.ui.decisions||{};payload.boundary_proposal_version=data.boundary_proposals?.version||null}
+  download(payload,data.mode==='skills'?'trajectory-skills-review.json':'trajectory-setup-review.json');
+};
+$('restore').onchange=async()=>{try{const d=JSON.parse(await $('restore').files[0].text()); if(d.batch_id!==data.batch_id||!d.progress||Object.keys(d.progress.inputs).join()!==Object.keys(data.inputs).join()) throw Error('备份批次不一致'); state=d.progress; state.ui=state.ui||{time:{}}; $('reviewer').value=state.reviewer||''; persist(); render()}catch(e){$('status').textContent=e.message}};
+window.stage0={formatClock,formatMs,setSpanEdge,splitSpan};
+render();
+</script></html>

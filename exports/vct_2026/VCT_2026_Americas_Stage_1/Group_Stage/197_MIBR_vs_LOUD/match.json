@@ -1,0 +1,30 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Group Stage",
+  "match_id": 197,
+  "match_name": "MIBR vs LOUD",
+  "teams": [
+    "MIBR",
+    "LOUD"
+  ],
+  "start_date": "2026-04-19",
+  "source_url": "https://rib.gg/matches/197",
+  "maps": [
+    {
+      "map_id": "197-m1",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/197_MIBR_vs_LOUD/m1_haven.json"
+    },
+    {
+      "map_id": "197-m2",
+      "map_name": "split",
+      "rounds": 17,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/197_MIBR_vs_LOUD/m2_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

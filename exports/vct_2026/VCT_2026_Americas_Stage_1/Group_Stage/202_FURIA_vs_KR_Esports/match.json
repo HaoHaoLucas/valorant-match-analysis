@@ -1,0 +1,30 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Group Stage",
+  "match_id": 202,
+  "match_name": "FURIA vs KRÜ Esports",
+  "teams": [
+    "FURIA",
+    "KRÜ Esports"
+  ],
+  "start_date": "2026-04-25",
+  "source_url": "https://rib.gg/matches/202",
+  "maps": [
+    {
+      "map_id": "202-m1",
+      "map_name": "lotus",
+      "rounds": 17,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/202_FURIA_vs_KR_Esports/m1_lotus.json"
+    },
+    {
+      "map_id": "202-m2",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/202_FURIA_vs_KR_Esports/m2_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

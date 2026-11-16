@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 353,
+  "match_name": "Team Heretics vs Team Liquid",
+  "teams": [
+    "Team Heretics",
+    "Team Liquid"
+  ],
+  "start_date": "2026-07-18",
+  "source_url": "https://rib.gg/matches/353",
+  "maps": [
+    {
+      "map_id": "353-m1",
+      "map_name": "breeze",
+      "rounds": 26,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/353_Team_Heretics_vs_Team_Liquid/m1_breeze.json"
+    },
+    {
+      "map_id": "353-m2",
+      "map_name": "ascent",
+      "rounds": 23,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/353_Team_Heretics_vs_Team_Liquid/m2_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 7,
+  "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+  "stage": "Regular Phase",
+  "match_id": 96,
+  "match_name": "INTZ vs La Masia - Brazil",
+  "teams": [
+    "INTZ",
+    "La Masia - Brazil"
+  ],
+  "start_date": "2026-05-20",
+  "source_url": "https://rib.gg/matches/96",
+  "maps": [
+    {
+      "map_id": "96-m1",
+      "map_name": "pearl",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/96_INTZ_vs_La_Masia_-_Brazil/m1_pearl.json"
+    },
+    {
+      "map_id": "96-m2",
+      "map_name": "lotus",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/96_INTZ_vs_La_Masia_-_Brazil/m2_lotus.json"
+    }
+  ]
+}

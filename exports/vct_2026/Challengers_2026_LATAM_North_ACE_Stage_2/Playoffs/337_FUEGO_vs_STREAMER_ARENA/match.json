@@ -1,0 +1,36 @@
+{
+  "event_id": 95,
+  "event_name": "Challengers 2026: LATAM North ACE Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2779/challengers-2026-latam-north-ace-stage-2",
+  "stage": "Playoffs",
+  "match_id": 337,
+  "match_name": "FUEGO vs STREAMER ARENA",
+  "teams": [
+    "FUEGO",
+    "STREAMER ARENA"
+  ],
+  "start_date": "2026-07-02",
+  "source_url": "https://rib.gg/matches/337",
+  "maps": [
+    {
+      "map_id": "337-m1",
+      "map_name": "fracture",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_LATAM_North_ACE_Stage_2/Playoffs/337_FUEGO_vs_STREAMER_ARENA/m1_fracture.json"
+    },
+    {
+      "map_id": "337-m2",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_LATAM_North_ACE_Stage_2/Playoffs/337_FUEGO_vs_STREAMER_ARENA/m2_haven.json"
+    },
+    {
+      "map_id": "337-m3",
+      "map_name": "split",
+      "rounds": 26,
+      "rel_path": "Challengers_2026_LATAM_North_ACE_Stage_2/Playoffs/337_FUEGO_vs_STREAMER_ARENA/m3_split.json"
+    }
+  ]
+}

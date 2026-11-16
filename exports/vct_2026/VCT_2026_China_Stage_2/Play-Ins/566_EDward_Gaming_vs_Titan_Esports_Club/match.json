@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 566,
+  "match_name": "EDward Gaming vs Titan Esports Club",
+  "teams": [
+    "EDward Gaming",
+    "Titan Esports Club"
+  ],
+  "start_date": "2026-08-07",
+  "source_url": "https://rib.gg/matches/566",
+  "maps": [
+    {
+      "map_id": "566-m1",
+      "map_name": "sunset",
+      "rounds": 20,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/566_EDward_Gaming_vs_Titan_Esports_Club/m1_sunset.json"
+    },
+    {
+      "map_id": "566-m2",
+      "map_name": "split",
+      "rounds": 24,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/566_EDward_Gaming_vs_Titan_Esports_Club/m2_split.json"
+    },
+    {
+      "map_id": "566-m3",
+      "map_name": "ascent",
+      "rounds": 22,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/566_EDward_Gaming_vs_Titan_Esports_Club/m3_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

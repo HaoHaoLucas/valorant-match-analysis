@@ -1,0 +1,58 @@
+[
+  {
+    "id": "1721",
+    "date": "2026-08-08",
+    "region": "china",
+    "tournament": "VCT CN Stage 2 2026 Play-Ins",
+    "teamA": {
+      "id": "117008348146223371",
+      "name": "Keep Best Gaming",
+      "slug": "KBG",
+      "color": "hsl(280 45% 42%)",
+      "logoUrl": "https://pub-4e7afdeb278e4a129f76c92d3c11261a.r2.dev/teams/riot/117008348146223371.png"
+    },
+    "teamB": {
+      "id": "11328",
+      "name": "FunPlus Phoenix",
+      "slug": "FP",
+      "color": "hsl(8 45% 42%)",
+      "logoUrl": "https://pub-4e7afdeb278e4a129f76c92d3c11261a.r2.dev/teams/riot/105680908693496715.png"
+    },
+    "scoreA": 0,
+    "scoreB": 2,
+    "maps": [
+      "Map 1",
+      "Map 2",
+      "Map 3"
+    ],
+    "mapResults": [
+      {
+        "name": "Map 1",
+        "scoreA": null,
+        "scoreB": null,
+        "played": true
+      },
+      {
+        "name": "Map 2",
+        "scoreA": null,
+        "scoreB": null,
+        "played": true
+      },
+      {
+        "name": "Map 3",
+        "scoreA": null,
+        "scoreB": null,
+        "played": false
+      }
+    ],
+    "hasVods": true,
+    "hasTimestamps": false,
+    "timestampedMaps": [],
+    "vodLinks": [
+      "https://www.youtube.com/watch?v=sk_6a4YDx2Y&t=17612",
+      "https://www.youtube.com/watch?v=sk_6a4YDx2Y&t=21205"
+    ],
+    "timestamps": null,
+    "matchUrl": "https://valorantesports.com/en-GB/vod/115984263088782727/1"
+  }
+]

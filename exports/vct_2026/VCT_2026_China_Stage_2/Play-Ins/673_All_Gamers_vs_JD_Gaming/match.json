@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 673,
+  "match_name": "All Gamers vs JD Gaming",
+  "teams": [
+    "All Gamers",
+    "JD Gaming"
+  ],
+  "start_date": "2026-08-10",
+  "source_url": "https://rib.gg/matches/673",
+  "maps": [
+    {
+      "map_id": "673-m1",
+      "map_name": "summit",
+      "rounds": 24,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/673_All_Gamers_vs_JD_Gaming/m1_summit.json"
+    },
+    {
+      "map_id": "673-m2",
+      "map_name": "sunset",
+      "rounds": 26,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/673_All_Gamers_vs_JD_Gaming/m2_sunset.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Group Stage",
+  "match_id": 388,
+  "match_name": "FunPlus Phoenix vs EDward Gaming",
+  "teams": [
+    "FunPlus Phoenix",
+    "EDward Gaming"
+  ],
+  "start_date": "2026-07-23",
+  "source_url": "https://rib.gg/matches/388",
+  "maps": [
+    {
+      "map_id": "388-m1",
+      "map_name": "breeze",
+      "rounds": 22,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/388_FunPlus_Phoenix_vs_EDward_Gaming/m1_breeze.json"
+    },
+    {
+      "map_id": "388-m2",
+      "map_name": "ascent",
+      "rounds": 22,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/388_FunPlus_Phoenix_vs_EDward_Gaming/m2_ascent.json"
+    },
+    {
+      "map_id": "388-m3",
+      "map_name": "split",
+      "rounds": 18,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/388_FunPlus_Phoenix_vs_EDward_Gaming/m3_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

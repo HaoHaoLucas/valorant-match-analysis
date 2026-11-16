@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Seed Deciders",
+  "match_id": 530,
+  "match_name": "FunPlus Phoenix vs Wolves Esports",
+  "teams": [
+    "FunPlus Phoenix",
+    "Wolves Esports"
+  ],
+  "start_date": "2026-07-26",
+  "source_url": "https://rib.gg/matches/530",
+  "maps": [
+    {
+      "map_id": "530-m1",
+      "map_name": "sunset",
+      "rounds": 23,
+      "rel_path": "VCT_2026_China_Stage_2/Seed_Deciders/530_FunPlus_Phoenix_vs_Wolves_Esports/m1_sunset.json"
+    },
+    {
+      "map_id": "530-m2",
+      "map_name": "lotus",
+      "rounds": 24,
+      "rel_path": "VCT_2026_China_Stage_2/Seed_Deciders/530_FunPlus_Phoenix_vs_Wolves_Esports/m2_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

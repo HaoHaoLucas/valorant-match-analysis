@@ -1,0 +1,36 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Group Stage",
+  "match_id": 300,
+  "match_name": "T1 vs DetonatioN FocusMe",
+  "teams": [
+    "T1",
+    "DetonatioN FocusMe"
+  ],
+  "start_date": "2026-08-01",
+  "source_url": "https://rib.gg/matches/300",
+  "maps": [
+    {
+      "map_id": "300-m1",
+      "map_name": "sunset",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/300_T1_vs_DetonatioN_FocusMe/m1_sunset.json"
+    },
+    {
+      "map_id": "300-m2",
+      "map_name": "haven",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/300_T1_vs_DetonatioN_FocusMe/m2_haven.json"
+    },
+    {
+      "map_id": "300-m3",
+      "map_name": "ascent",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/300_T1_vs_DetonatioN_FocusMe/m3_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

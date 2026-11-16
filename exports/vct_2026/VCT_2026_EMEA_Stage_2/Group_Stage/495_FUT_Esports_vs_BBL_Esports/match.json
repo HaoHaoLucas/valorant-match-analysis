@@ -1,0 +1,36 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 495,
+  "match_name": "FUT Esports vs BBL Esports",
+  "teams": [
+    "FUT Esports",
+    "BBL Esports"
+  ],
+  "start_date": "2026-07-24",
+  "source_url": "https://rib.gg/matches/495",
+  "maps": [
+    {
+      "map_id": "495-m1",
+      "map_name": "lotus",
+      "rounds": 20,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/495_FUT_Esports_vs_BBL_Esports/m1_lotus.json"
+    },
+    {
+      "map_id": "495-m2",
+      "map_name": "split",
+      "rounds": 20,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/495_FUT_Esports_vs_BBL_Esports/m2_split.json"
+    },
+    {
+      "map_id": "495-m3",
+      "map_name": "sunset",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/495_FUT_Esports_vs_BBL_Esports/m3_sunset.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

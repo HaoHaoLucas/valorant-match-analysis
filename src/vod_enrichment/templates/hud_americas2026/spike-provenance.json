@@ -1,0 +1,13 @@
+{
+  "source_frame": "exports\\vod_enrichment\\trajectory\\hud-candidates\\027b3901151d6b0e1b42\\images\\270-m1-frame-000.png",
+  "source_sha256": "280b0b1c8981e5c41a4d30c1dc60dc939d653a4b954f0689ac2674e216a67463",
+  "roi_px": [
+    927,
+    78,
+    66,
+    54
+  ],
+  "split": "train",
+  "review": "assistant_visual_inspection_of_spike_planted_indicator",
+  "independent_reference": false
+}

@@ -1,0 +1,36 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Group Stage",
+  "match_id": 298,
+  "match_name": "VARREL vs DetonatioN FocusMe",
+  "teams": [
+    "VARREL",
+    "DetonatioN FocusMe"
+  ],
+  "start_date": "2026-07-30",
+  "source_url": "https://rib.gg/matches/298",
+  "maps": [
+    {
+      "map_id": "298-m1",
+      "map_name": "lotus",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/298_VARREL_vs_DetonatioN_FocusMe/m1_lotus.json"
+    },
+    {
+      "map_id": "298-m2",
+      "map_name": "ascent",
+      "rounds": 16,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/298_VARREL_vs_DetonatioN_FocusMe/m2_ascent.json"
+    },
+    {
+      "map_id": "298-m3",
+      "map_name": "haven",
+      "rounds": 28,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/298_VARREL_vs_DetonatioN_FocusMe/m3_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

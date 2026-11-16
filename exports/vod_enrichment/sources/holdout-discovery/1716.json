@@ -1,0 +1,230 @@
+[
+  {
+    "id": "1716",
+    "date": "2026-08-08",
+    "region": "pacific",
+    "tournament": "VCT 2026: Pacific Stage 2 Group Stage: Week 4",
+    "teamA": {
+      "id": "8185",
+      "name": "KIWOOM DRX",
+      "slug": "KD",
+      "color": "hsl(238 45% 42%)",
+      "logoUrl": "https://pub-4e7afdeb278e4a129f76c92d3c11261a.r2.dev/teams/riot/107795656627193642.png"
+    },
+    "teamB": {
+      "id": "14",
+      "name": "T1",
+      "slug": "T1",
+      "color": "hsl(133 45% 42%)",
+      "logoUrl": "https://pub-4e7afdeb278e4a129f76c92d3c11261a.r2.dev/teams/riot/105827039633208481.png"
+    },
+    "scoreA": 0,
+    "scoreB": 2,
+    "maps": [
+      "Lotus",
+      "Breeze",
+      "Summit"
+    ],
+    "mapResults": [
+      {
+        "name": "Lotus",
+        "scoreA": 9,
+        "scoreB": 13,
+        "played": true
+      },
+      {
+        "name": "Breeze",
+        "scoreA": 5,
+        "scoreB": 13,
+        "played": true
+      },
+      {
+        "name": "Summit",
+        "scoreA": null,
+        "scoreB": null,
+        "played": false
+      }
+    ],
+    "hasVods": true,
+    "hasTimestamps": true,
+    "timestampedMaps": [
+      true,
+      true
+    ],
+    "vodLinks": [
+      "https://youtu.be/ufwgNrVyuIU?t=3916",
+      "https://youtu.be/ufwgNrVyuIU?t=7379"
+    ],
+    "timestamps": [
+      [
+        {
+          "duration": 77,
+          "start_time": 3939
+        },
+        {
+          "duration": 72,
+          "start_time": 4074
+        },
+        {
+          "duration": 48,
+          "start_time": 4178
+        },
+        {
+          "duration": 14,
+          "start_time": 4332
+        },
+        {
+          "duration": 45,
+          "start_time": 4461
+        },
+        {
+          "duration": 32,
+          "start_time": 4554
+        },
+        {
+          "duration": 69,
+          "start_time": 4637
+        },
+        {
+          "duration": 53,
+          "start_time": 4833
+        },
+        {
+          "duration": 92,
+          "start_time": 4944
+        },
+        {
+          "duration": 60,
+          "start_time": 5086
+        },
+        {
+          "duration": 94,
+          "start_time": 5222
+        },
+        {
+          "duration": 60,
+          "start_time": 5336
+        },
+        {
+          "duration": 90,
+          "start_time": 5581
+        },
+        {
+          "duration": 65,
+          "start_time": 5681
+        },
+        {
+          "duration": 32,
+          "start_time": 5804
+        },
+        {
+          "duration": 93,
+          "start_time": 5893
+        },
+        {
+          "duration": 90,
+          "start_time": 6126
+        },
+        {
+          "duration": 75,
+          "start_time": 6271
+        },
+        {
+          "duration": 57,
+          "start_time": 6419
+        },
+        {
+          "duration": 26,
+          "start_time": 6550
+        },
+        {
+          "duration": 16,
+          "start_time": 6589
+        },
+        {
+          "duration": 31,
+          "start_time": 6615
+        }
+      ],
+      [
+        {
+          "duration": 65,
+          "start_time": 7404
+        },
+        {
+          "duration": 73,
+          "start_time": 7536
+        },
+        {
+          "duration": 121,
+          "start_time": 7688
+        },
+        {
+          "duration": 14,
+          "start_time": 7825
+        },
+        {
+          "duration": 42,
+          "start_time": 8027
+        },
+        {
+          "duration": 44,
+          "start_time": 8135
+        },
+        {
+          "duration": 93,
+          "start_time": 8236
+        },
+        {
+          "duration": 82,
+          "start_time": 8467
+        },
+        {
+          "duration": 70,
+          "start_time": 8559
+        },
+        {
+          "duration": 34,
+          "start_time": 8645
+        },
+        {
+          "duration": 53,
+          "start_time": 8736
+        },
+        {
+          "duration": 75,
+          "start_time": 8864
+        },
+        {
+          "duration": 66,
+          "start_time": 9033
+        },
+        {
+          "duration": 69,
+          "start_time": 9140
+        },
+        {
+          "duration": 82,
+          "start_time": 9287
+        },
+        {
+          "duration": 20,
+          "start_time": 9449
+        },
+        {
+          "duration": 19,
+          "start_time": 9523
+        },
+        {
+          "duration": 47,
+          "start_time": 9552
+        },
+        {
+          "duration": 62,
+          "start_time": 9687
+        }
+      ]
+    ],
+    "matchUrl": "https://www.vlr.gg/698912/kiwoom-drx-vs-t1-vct-2026-pacific-stage-2-w4"
+  }
+]

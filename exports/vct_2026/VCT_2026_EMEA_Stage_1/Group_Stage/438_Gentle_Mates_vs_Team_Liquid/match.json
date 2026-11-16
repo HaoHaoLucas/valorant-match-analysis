@@ -1,0 +1,30 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Group Stage",
+  "match_id": 438,
+  "match_name": "Gentle Mates vs Team Liquid",
+  "teams": [
+    "Gentle Mates",
+    "Team Liquid"
+  ],
+  "start_date": "2026-05-01",
+  "source_url": "https://rib.gg/matches/438",
+  "maps": [
+    {
+      "map_id": "438-m1",
+      "map_name": "split",
+      "rounds": 21,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/438_Gentle_Mates_vs_Team_Liquid/m1_split.json"
+    },
+    {
+      "map_id": "438-m2",
+      "map_name": "lotus",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/438_Gentle_Mates_vs_Team_Liquid/m2_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

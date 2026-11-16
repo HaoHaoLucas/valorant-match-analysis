@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Group Stage",
+  "match_id": 304,
+  "match_name": "VARREL vs Paper Rex",
+  "teams": [
+    "VARREL",
+    "Paper Rex"
+  ],
+  "start_date": "2026-08-09",
+  "source_url": "https://rib.gg/matches/304",
+  "maps": [
+    {
+      "map_id": "304-m1",
+      "map_name": "split",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/304_VARREL_vs_Paper_Rex/m1_split.json"
+    },
+    {
+      "map_id": "304-m2",
+      "map_name": "sunset",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/304_VARREL_vs_Paper_Rex/m2_sunset.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

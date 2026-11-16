@@ -1,0 +1,30 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Playoffs",
+  "match_id": 224,
+  "match_name": "FURIA vs NRG",
+  "teams": [
+    "FURIA",
+    "NRG"
+  ],
+  "start_date": "2026-05-16",
+  "source_url": "https://rib.gg/matches/224",
+  "maps": [
+    {
+      "map_id": "224-m1",
+      "map_name": "lotus",
+      "rounds": 17,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/224_FURIA_vs_NRG/m1_lotus.json"
+    },
+    {
+      "map_id": "224-m2",
+      "map_name": "haven",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/224_FURIA_vs_NRG/m2_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

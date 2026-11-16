@@ -1,0 +1,30 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Playoffs",
+  "match_id": 401,
+  "match_name": "Eternal Fire vs Gentle Mates",
+  "teams": [
+    "Eternal Fire",
+    "Gentle Mates"
+  ],
+  "start_date": "2026-05-10",
+  "source_url": "https://rib.gg/matches/401",
+  "maps": [
+    {
+      "map_id": "401-m1",
+      "map_name": "ascent",
+      "rounds": 18,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/401_Eternal_Fire_vs_Gentle_Mates/m1_ascent.json"
+    },
+    {
+      "map_id": "401-m2",
+      "map_name": "lotus",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/401_Eternal_Fire_vs_Gentle_Mates/m2_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

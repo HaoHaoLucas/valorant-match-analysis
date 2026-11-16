@@ -1,0 +1,48 @@
+{
+  "event_id": 4,
+  "event_name": "Challengers 2026: LATAM South ACE Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2780/challengers-2026-latam-south-ace-stage-2",
+  "stage": "Playoffs",
+  "match_id": 325,
+  "match_name": "KRÜ SPARK vs BESTIA",
+  "teams": [
+    "KRÜ SPARK",
+    "BESTIA"
+  ],
+  "start_date": "2026-07-12",
+  "source_url": "https://rib.gg/matches/325",
+  "maps": [
+    {
+      "map_id": "325-m1",
+      "map_name": "pearl",
+      "rounds": 13,
+      "rel_path": "Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/325_KRÜ_SPARK_vs_BESTIA/m1_pearl.json"
+    },
+    {
+      "map_id": "325-m2",
+      "map_name": "haven",
+      "rounds": 26,
+      "rel_path": "Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/325_KRÜ_SPARK_vs_BESTIA/m2_haven.json"
+    },
+    {
+      "map_id": "325-m3",
+      "map_name": "fracture",
+      "rounds": 17,
+      "rel_path": "Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/325_KRÜ_SPARK_vs_BESTIA/m3_fracture.json"
+    },
+    {
+      "map_id": "325-m4",
+      "map_name": "breeze",
+      "rounds": 21,
+      "rel_path": "Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/325_KRÜ_SPARK_vs_BESTIA/m4_breeze.json"
+    },
+    {
+      "map_id": "325-m5",
+      "map_name": "split",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/325_KRÜ_SPARK_vs_BESTIA/m5_split.json"
+    }
+  ]
+}

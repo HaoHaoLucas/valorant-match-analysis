@@ -1,0 +1,1012 @@
+{
+  "repository": "https://github.com/SphinxNumberNine/valoscribe",
+  "commit": "0a4cd1d55cb1df524fe587f39446daa81fdd4e86",
+  "license": "MIT",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha": "37154b5a7013faa4054a76a66c83ed153506e7d4",
+      "size": 1073
+    },
+    {
+      "path": "src/valoscribe/__init__.py",
+      "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "size": 0
+    },
+    {
+      "path": "src/valoscribe/config/champs2025.json",
+      "sha": "f41a4fce3d9aea62f89ec06a7e3c1283f37200ef",
+      "size": 4526
+    },
+    {
+      "path": "src/valoscribe/detectors/__init__.py",
+      "sha": "4ca97e17dce6ecd2ec5938fe4f69039aeca19a7f",
+      "size": 674
+    },
+    {
+      "path": "src/valoscribe/detectors/ability_detector.py",
+      "sha": "39e04c4218a39dbd0da8f2dbc3057414a1853941",
+      "size": 8747
+    },
+    {
+      "path": "src/valoscribe/detectors/active_round_agent_detector.py",
+      "sha": "f820d8569096e065d6c29c181ab3e29aada49ce2",
+      "size": 13051
+    },
+    {
+      "path": "src/valoscribe/detectors/cropper.py",
+      "sha": "3d40c60b2c5b0f888efa24e0d5aa04a45ba81cd0",
+      "size": 13726
+    },
+    {
+      "path": "src/valoscribe/detectors/killfeed_detector.py",
+      "sha": "8f99a6ddfb8c83e6a88608851ccbd5e217b868b2",
+      "size": 15253
+    },
+    {
+      "path": "src/valoscribe/detectors/preround_ability_detector.py",
+      "sha": "2130f0ecc7e8ffdc43cffcdb15e15ef7e2ada08e",
+      "size": 3528
+    },
+    {
+      "path": "src/valoscribe/detectors/preround_credits_detector.py",
+      "sha": "88a44e4145f742e49ba7fbef82a1955100bf2792",
+      "size": 8336
+    },
+    {
+      "path": "src/valoscribe/detectors/preround_ultimate_detector.py",
+      "sha": "229fe670d9f21d8199ba9b10ba00cb889d5a2a56",
+      "size": 8496
+    },
+    {
+      "path": "src/valoscribe/detectors/round_detector.py",
+      "sha": "c9ae32f310de4dfc19db155ded65805c42fe38d0",
+      "size": 6373
+    },
+    {
+      "path": "src/valoscribe/detectors/template_agent_detector.py",
+      "sha": "188d07d4614bef9d1229c848e65bbff7b7dcefe9",
+      "size": 13769
+    },
+    {
+      "path": "src/valoscribe/detectors/template_armor_detector.py",
+      "sha": "c048d7bddeecc35f01bbe4d224d54580f9cb459c",
+      "size": 13223
+    },
+    {
+      "path": "src/valoscribe/detectors/template_credits_detector.py",
+      "sha": "678028c3222adf524bc893aff708b17e6a37e473",
+      "size": 8467
+    },
+    {
+      "path": "src/valoscribe/detectors/template_health_detector.py",
+      "sha": "b58aa356e69b8185b807e7b570db14a87f6293d9",
+      "size": 12764
+    },
+    {
+      "path": "src/valoscribe/detectors/template_score_detector.py",
+      "sha": "c869eb5205c2514403a9c38da9fbbd622676d50f",
+      "size": 12141
+    },
+    {
+      "path": "src/valoscribe/detectors/template_spike_detector.py",
+      "sha": "4b47c521185107bf36fb38dfff689ade628d5d5a",
+      "size": 6199
+    },
+    {
+      "path": "src/valoscribe/detectors/template_timer_detector.py",
+      "sha": "887068aaf19a5d8019c55f636cb904a8f603d218",
+      "size": 11701
+    },
+    {
+      "path": "src/valoscribe/detectors/ultimate_detector.py",
+      "sha": "12ecd7afb02fd275234da39b22ceca9157b00518",
+      "size": 10703
+    },
+    {
+      "path": "src/valoscribe/orchestration/__init__.py",
+      "sha": "14dafd7b29e5f1b22cdac8331b00eba16206b1cf",
+      "size": 837
+    },
+    {
+      "path": "src/valoscribe/orchestration/detector_registry.py",
+      "sha": "13935a700adaae67a7f68d0f844f773020352afe",
+      "size": 6802
+    },
+    {
+      "path": "src/valoscribe/orchestration/event_collector.py",
+      "sha": "f5acb06b250730d4c3092735ae8974e8fe470fe8",
+      "size": 8079
+    },
+    {
+      "path": "src/valoscribe/orchestration/game_state_manager.py",
+      "sha": "370825284601d11eee5377106025caa36d67155a",
+      "size": 82944
+    },
+    {
+      "path": "src/valoscribe/orchestration/killfeed_deduplicator.py",
+      "sha": "46705417852778fcacc26d81685a1920fc69ab57",
+      "size": 3828
+    },
+    {
+      "path": "src/valoscribe/orchestration/output_writer.py",
+      "sha": "1aa130dbd985c3ac87b264277a38b344ab9a20ba",
+      "size": 7724
+    },
+    {
+      "path": "src/valoscribe/orchestration/phase_detector.py",
+      "sha": "02f6a131546b76b0524723450866a3b345db40fe",
+      "size": 6921
+    },
+    {
+      "path": "src/valoscribe/orchestration/player_state_tracker.py",
+      "sha": "57a302d3cd88cb7c1dd0b473b791d7cd63db5625",
+      "size": 16833
+    },
+    {
+      "path": "src/valoscribe/orchestration/round_manager.py",
+      "sha": "8d395736e047cf8b67551b21ffb0d35ed275c1ba",
+      "size": 7825
+    },
+    {
+      "path": "src/valoscribe/orchestration/state_validator.py",
+      "sha": "836c0ee713b60e8b4d071c820b943a3aa4e48bbd",
+      "size": 13887
+    },
+    {
+      "path": "src/valoscribe/orchestration/timer_manager.py",
+      "sha": "659e6355903794c1318d9771f318ea3f2d5f323f",
+      "size": 3022
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/astra.jpg",
+      "sha": "44cda857b0c53f72cb7819966602fad8ba47a62f",
+      "size": 2208
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/breach.jpg",
+      "sha": "7fa4754a929293b145bf40c6d9f9bad19a4ea4a6",
+      "size": 2097
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/brimstone.jpg",
+      "sha": "61cf41fc3fb28bc5ad0e6e40f0a620e155216f8c",
+      "size": 2113
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/chamber.jpg",
+      "sha": "dcac204be8169258a711b93eed2db43801cc3612",
+      "size": 2227
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/cypher.jpg",
+      "sha": "0be92ae94a61460170232eb47636b9498f679de0",
+      "size": 2238
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/deadlock.jpg",
+      "sha": "26bc108448e8946e50964c321a5fe1a888b66975",
+      "size": 2777
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/fade.jpg",
+      "sha": "aab93b2bb2399d5f26a13b5f8ef95507991aa073",
+      "size": 2419
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/gekko.jpg",
+      "sha": "da7f00a407410134c62b422f9c85d489b63cc7ea",
+      "size": 1923
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/harbor.jpg",
+      "sha": "0f467c13d01ba80f091ab9fb656836cfb483a0ca",
+      "size": 2046
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/jett.jpg",
+      "sha": "47920249a5a2ec360da8ec723cea1792d3e06885",
+      "size": 2055
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/kayo.jpg",
+      "sha": "54207a8d92f0ec90aef1232f731d56b0e5f7daff",
+      "size": 2368
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/killjoy.jpg",
+      "sha": "7554474654a1ce25c5a4f5a623ed02b5dff4fe0c",
+      "size": 2349
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/neon.jpg",
+      "sha": "261461bebb2da0f36f4a1989da15f0f11656dd36",
+      "size": 2582
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/omen.jpg",
+      "sha": "554f7b4b3d4d8107c17d542d1f4c222b85bc9197",
+      "size": 2325
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/raze.jpg",
+      "sha": "cb27976ff5859a3e21f1e9fcfae21d5088916bda",
+      "size": 2122
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/sage.jpg",
+      "sha": "a9cbd71800660f323737c9d6e040ab043898b3bf",
+      "size": 2205
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/skye.jpg",
+      "sha": "861d138f5e397785575315a93fb3aa80bfcfc757",
+      "size": 2045
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/sova.jpg",
+      "sha": "fa3aff9707f1b2e3a2cda9ebb92de04d92d39dca",
+      "size": 2218
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/tejo.jpg",
+      "sha": "4059653584c94d35f21a7c59ea5088291bf1b3b8",
+      "size": 2370
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/viper.jpg",
+      "sha": "53c76e6c5aa5b6d577fcb3afac83f1dc129e1c42",
+      "size": 2561
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/vyse.jpg",
+      "sha": "ba0b452fd1f4946b3612bfd2ac73edde449518a0",
+      "size": 2235
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/waylay.jpg",
+      "sha": "f257d40a1012833cb3f9476c8da4abb6079d660e",
+      "size": 2161
+    },
+    {
+      "path": "src/valoscribe/templates/active_round_agents/yoru.jpg",
+      "sha": "3f14b58cb2054d4679396f38d8001c9753bcbc21",
+      "size": 2215
+    },
+    {
+      "path": "src/valoscribe/templates/armor/0.png",
+      "sha": "129fc892341188bbce0800897d28766af9fbc05d",
+      "size": 3935
+    },
+    {
+      "path": "src/valoscribe/templates/armor/1.png",
+      "sha": "e130503069b7012d823137b361ebbc623ce5b4d5",
+      "size": 3924
+    },
+    {
+      "path": "src/valoscribe/templates/armor/2.png",
+      "sha": "110680504c2401575426733f880fefa97d06aed2",
+      "size": 3943
+    },
+    {
+      "path": "src/valoscribe/templates/armor/3.png",
+      "sha": "39e35e847f759e173da6bbf805eb12f385a92a91",
+      "size": 3954
+    },
+    {
+      "path": "src/valoscribe/templates/armor/4.png",
+      "sha": "fc8983bc97c6fad442bc81343ba93d34fae537d7",
+      "size": 3935
+    },
+    {
+      "path": "src/valoscribe/templates/armor/5.png",
+      "sha": "20d5f83aab6b6c9575116667d94ac684e56389be",
+      "size": 3941
+    },
+    {
+      "path": "src/valoscribe/templates/armor/6.png",
+      "sha": "a3df347c03f94e0bc63a9c1c701612cb9aa1881b",
+      "size": 3954
+    },
+    {
+      "path": "src/valoscribe/templates/armor/7.png",
+      "sha": "fdcd656b0604b9e6c1985987f8b417af06ef98c9",
+      "size": 3928
+    },
+    {
+      "path": "src/valoscribe/templates/armor/8.png",
+      "sha": "d460b3b2d342928519331669eb346ec22dbfffdf",
+      "size": 3945
+    },
+    {
+      "path": "src/valoscribe/templates/armor/9.png",
+      "sha": "6f258329af2fdb55aeb217efd5caba256c35b351",
+      "size": 3953
+    },
+    {
+      "path": "src/valoscribe/templates/credits/credits_icon.png",
+      "sha": "f1221fe994fe7d404a070cf98137a0c92462d42d",
+      "size": 4115
+    },
+    {
+      "path": "src/valoscribe/templates/credits/credits_icon_dead.png",
+      "sha": "be6eae0af1dda8c60b3b1338feaee107349faa1f",
+      "size": 4139
+    },
+    {
+      "path": "src/valoscribe/templates/credits/credits_icon_preround.png",
+      "sha": "387c35b3981586b7732fd0aa02531aa0f95159dd",
+      "size": 4233
+    },
+    {
+      "path": "src/valoscribe/templates/health_digits/0.png",
+      "sha": "649fa34f92ddbbd60a692c557405f7ae9fba5561",
+      "size": 4031
+    },
+    {
+      "path": "src/valoscribe/templates/health_digits/1.png",
+      "sha": "dcbf6eae71cb7276e787074ced00d531af88ac66",
+      "size": 3981
+    },
+    {
+      "path": "src/valoscribe/templates/health_digits/2.png",
+      "sha": "abde5bcd852e56ee47d323a4de22c2df8863d5b8",
+      "size": 4049
+    },
+    {
+      "path": "src/valoscribe/templates/health_digits/3.png",
+      "sha": "fdf7843a14a1c55b4cb79841b4945203b29ad633",
+      "size": 4089
+    },
+    {
+      "path": "src/valoscribe/templates/health_digits/4.png",
+      "sha": "04f69d4cbc807988bbc9ddb8017ef462ac88ad1f",
+      "size": 4029
+    },
+    {
+      "path": "src/valoscribe/templates/health_digits/5.png",
+      "sha": "f3fc770e7b2686422a0d96c3392c50927344886e",
+      "size": 4040
+    },
+    {
+      "path": "src/valoscribe/templates/health_digits/6.png",
+      "sha": "d8219bf4d8e861bcaebf351675a706be9f3d703c",
+      "size": 4057
+    },
+    {
+      "path": "src/valoscribe/templates/health_digits/7.png",
+      "sha": "32f2899e3fea46fc5a07446bc909852b06781dd9",
+      "size": 4025
+    },
+    {
+      "path": "src/valoscribe/templates/health_digits/8.png",
+      "sha": "b683fb9a013ce2e48e627817140aa497a03772ae",
+      "size": 4070
+    },
+    {
+      "path": "src/valoscribe/templates/health_digits/9.png",
+      "sha": "c82ea1c9478c7feaaa18bae49396509aa0afcaee",
+      "size": 4067
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/astra.png",
+      "sha": "3499dc7ab7e5824d632d91e76ffdf815e76c321e",
+      "size": 5072
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/breach.png",
+      "sha": "11ff0f4e8f9c35bf0da7a920ae45f3e371d33973",
+      "size": 4807
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/brimstone.png",
+      "sha": "ebcdb64732d1345d048b0fbac504b539a7bbf350",
+      "size": 5222
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/chamber.png",
+      "sha": "4ce7fe3b18c4065c501ecb8e10fb3ec19e103b3e",
+      "size": 4939
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/cypher.png",
+      "sha": "77ccff779445c739f3f5b76ea7baefec858c61d5",
+      "size": 5680
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/deadlock.png",
+      "sha": "712f83dbc11ff8cbedfe587b31895c8625be9f3d",
+      "size": 5839
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/fade.png",
+      "sha": "f9bd3c04e06151f44ea0b7628cc288cb6a088aed",
+      "size": 5482
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/gekko.png",
+      "sha": "6a2474375685fe94ce4831dcdf7094d4af154df0",
+      "size": 4724
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/harbor.png",
+      "sha": "5ea7bc4dd0c3375a5d9046ce5f6e5b6ac06511d4",
+      "size": 4731
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/jett.png",
+      "sha": "eac856e2a2ff61c65d71770160f475cf14d38603",
+      "size": 4748
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/kayo.png",
+      "sha": "54c87baa7bdaea44006fe46eca757776c109a656",
+      "size": 5338
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/killjoy.png",
+      "sha": "f9c2d459181f7741f88d98a5eb0daf529c335a04",
+      "size": 5434
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/neon.png",
+      "sha": "ef22e2b4779957f79b9ea63be4de580e68d68c9f",
+      "size": 5802
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/omen.png",
+      "sha": "191d93e6aceef7cdfc8b4c5d200ee00b07542cb3",
+      "size": 5059
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/raze.png",
+      "sha": "e4ebced24fb13a391cce81da7e7bdb375d46c460",
+      "size": 5205
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/sage.png",
+      "sha": "98ed5a3a7603c104a78d999c50436b3476b9fb14",
+      "size": 4837
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/skye.png",
+      "sha": "c83ab3613ced5724cebcf5df8deb1da4d7ce52ea",
+      "size": 5253
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/sova.png",
+      "sha": "c724d18396857784bc607ac009437a8f36c7e60b",
+      "size": 5014
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/tejo.png",
+      "sha": "c5970c44f80ddf9d2fe71767bdea7c35e4da30c3",
+      "size": 5059
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/viper.png",
+      "sha": "2e716e4bc3914ab62a5bf079f7160945155026a9",
+      "size": 5287
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/vyse.png",
+      "sha": "872fa127ae299e7d97e1fc49a422382b3b48e40d",
+      "size": 4983
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/waylay.png",
+      "sha": "f1450460e50cb2e40603302b857ed6cace8d9961",
+      "size": 5550
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/attack/yoru.png",
+      "sha": "ed3f239a5868ca8fb1fdc47388d75d1bdfd7723f",
+      "size": 5478
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/astra.png",
+      "sha": "5276dc864df14d1d1c0c627823dedfcc00a92648",
+      "size": 5138
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/breach.png",
+      "sha": "fd11bc8d561e4c1c057fc44d8afbe2ee126b63e9",
+      "size": 4790
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/brimstone.png",
+      "sha": "cad56da1c89b7ec136c515ccc5591256eaf1a2e8",
+      "size": 4729
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/chamber.png",
+      "sha": "30c8f2c2c8ae8444bb3178a757046c50de71ad01",
+      "size": 4862
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/cypher.png",
+      "sha": "33c83dda863492332676e4d78e564340c233bbcf",
+      "size": 5978
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/deadlock.png",
+      "sha": "c096a1d021638443eac0b44e973b2f633f9db2b8",
+      "size": 5575
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/fade.png",
+      "sha": "02d55ddc86fb61d80aff8a93de8cd0d3568d2202",
+      "size": 5653
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/gekko.png",
+      "sha": "8ba07a6016458db4eb98c7ed5baa5d8b4bf1be98",
+      "size": 4698
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/harbor.png",
+      "sha": "9916dc2c5642bc8cef893522e928e46dd5f7fad4",
+      "size": 4638
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/jett.png",
+      "sha": "a9623a4da480b6f4effcfa9b22a765754604881f",
+      "size": 5034
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/kayo.png",
+      "sha": "a644c863315cfab5fe3bf99274bf3f4cc896c442",
+      "size": 4803
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/killjoy.png",
+      "sha": "cc9ea9c52dd21bd2a2019117666c8c8684aad83c",
+      "size": 5833
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/neon.png",
+      "sha": "54d62d0b9d813145b2893d85dc35ce1aa012efe3",
+      "size": 6057
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/omen.png",
+      "sha": "645ce86d7af075c4266ea15d5ea10d1d246165c2",
+      "size": 5355
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/raze.png",
+      "sha": "5d59f8f544bd561e8475b80491a191577b4d51b0",
+      "size": 5178
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/sage.png",
+      "sha": "67bc7598c29ebcfc6ca6f903cfeec8e80db6d3b2",
+      "size": 5059
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/skye.png",
+      "sha": "05428e3523b03cc314158e51f49c53c005b026af",
+      "size": 5159
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/sova.png",
+      "sha": "4d55e28e04dcbf375e0dfe50eb7f9bd1a69d5cfb",
+      "size": 4713
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/tejo.png",
+      "sha": "d0fae5ec176062c878e8d096e322969780887fcc",
+      "size": 5667
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/viper.png",
+      "sha": "c0b6e09d0863ab982148b8ad0aee7c447eaffe4f",
+      "size": 5386
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/vyse.png",
+      "sha": "8bada552dc38d4746f57f5c3032e7ffdc7e4b873",
+      "size": 5260
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/waylay.png",
+      "sha": "abb822fdb2c3c923454172c42d91e876cc328c9b",
+      "size": 5789
+    },
+    {
+      "path": "src/valoscribe/templates/killfeed_agents/defense/yoru.png",
+      "sha": "e543bfcff0c08434aaadaecdde7d0017f13ffff8",
+      "size": 5186
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/astra_atk.jpg",
+      "sha": "6ec7adc4a7815d877cf5023ed1786f0c31a3010e",
+      "size": 3247
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/breach_atk.jpg",
+      "sha": "e4231f685c873a520449cdc90215e7eb03bc1a8c",
+      "size": 3573
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/brimstone_atk.jpg",
+      "sha": "4d0cdd7a106f5c9520eae3b4f7c0e47610bc9cbd",
+      "size": 3376
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/chamber_atk.jpg",
+      "sha": "c5acb1c1ba39ac6b554f835fb7d9822db22f0a13",
+      "size": 3293
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/cypher_atk.jpg",
+      "sha": "c3179300b3be46d6324ba68c00703e80432d9f8e",
+      "size": 3642
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/deadlock_atk.jpg",
+      "sha": "8f8ec0f646062e20505fbb817abd7c21859dbb15",
+      "size": 4025
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/fade_atk.jpg",
+      "sha": "85fb9e6396ff18f107910c3cf5aefc127cd13338",
+      "size": 3806
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/gekko_atk.jpg",
+      "sha": "e8e566c68bfc7eeb8871a973c95515e64a94008f",
+      "size": 3221
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/harbor_atk.jpg",
+      "sha": "0537105aeea19a11bc17c1bccd8898de5e37115a",
+      "size": 3143
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/jett_atk.jpg",
+      "sha": "ec35ad0ce48ba51ee7696c8010960841ec6f9bf4",
+      "size": 3631
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/kayo_atk.jpg",
+      "sha": "c3accf1e692592777c099f837f394942af2d432e",
+      "size": 3611
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/killjoy_atk.jpg",
+      "sha": "47f94bb7df3fa5299a8c7be3f8843bbefc366710",
+      "size": 3708
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/neon_atk.jpg",
+      "sha": "6542f314aa82e31b610f25941a300d4b145706a1",
+      "size": 4227
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/omen_atk.jpg",
+      "sha": "42e8399f16505a5ea3c1f5e96fe250c6b4274f98",
+      "size": 3306
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/raze_atk.jpg",
+      "sha": "5a473bd8d6441fd2436b6e65330976950f82dc67",
+      "size": 3572
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/sage_atk.jpg",
+      "sha": "98afa49e54593135a00df227e408da546736459c",
+      "size": 3451
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/skye_atk.jpg",
+      "sha": "5a98ef5a1fc2b163d9659b2bdefd96c13c532d86",
+      "size": 3474
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/sova_atk.jpg",
+      "sha": "7c72460985a25f3a24800db9e4ad2e72acd0be56",
+      "size": 3637
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/tejo_atk.jpg",
+      "sha": "958fad63597f9895c12bd49e375236a9b7dd89a4",
+      "size": 3684
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/viper_atk.jpg",
+      "sha": "3bfc9c5411e0276bbc32ab02c74f6f827dd70064",
+      "size": 3536
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/vyse_atk.jpg",
+      "sha": "adfd3e6b4e80cce8c8abb9c19af99c4fcde4efa0",
+      "size": 3304
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/waylay_atk.jpg",
+      "sha": "2537bc63b572580e738a9de62b7ca550f88fc914",
+      "size": 3778
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/attack/yoru_atk.jpg",
+      "sha": "772519d1d31736fa75526de529c9609f03612b4d",
+      "size": 3343
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/astra_def.jpg",
+      "sha": "bdf47f58967beec2259fc3628eab64f1506db528",
+      "size": 3308
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/breach_def.jpg",
+      "sha": "9a898fa85499e6277b05e4ef4c92774e54b5cb9f",
+      "size": 3492
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/brimstone_def.jpg",
+      "sha": "a25ca21ec0f7b7c0749fafeb13fcf896d1d77623",
+      "size": 3430
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/chamber_def.jpg",
+      "sha": "cb061b71ec9bc4e44439381c4399c261fc4f25f0",
+      "size": 3304
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/cypher_def.jpg",
+      "sha": "225f9e2c46f867e8d5495c03f25c4c5bb1df83ab",
+      "size": 3591
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/deadlock_def.jpg",
+      "sha": "0e6410e9a1c4afabf162b1ef8a3c35b661427eed",
+      "size": 3967
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/fade_def.jpg",
+      "sha": "9b2e644741d39fd20f0381d90ad4ed12aca6d33f",
+      "size": 3827
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/gekko_def.jpg",
+      "sha": "15c24a787c2ab0391eea26b6b4e3c4ad8b64c802",
+      "size": 3196
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/harbor_def.jpg",
+      "sha": "bb9e611878e5e1630fa0d9fc5b78ad11c9fa8677",
+      "size": 3254
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/jett_def.jpg",
+      "sha": "d4c3a34d118ac911ca85972c74d4694004dac6b1",
+      "size": 3640
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/kayo_def.jpg",
+      "sha": "ba7f84da3f3cf2e6228f5bcda61ec7258936334d",
+      "size": 3683
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/killjoy_def.jpg",
+      "sha": "182799127071b4354b8c3c42a42fc12ec9de4361",
+      "size": 3877
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/neon_def.jpg",
+      "sha": "4171059d7ff63e27517ebf6733776e0111c495f1",
+      "size": 4234
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/omen_def.jpg",
+      "sha": "9f08e84748c4d6e6696745db9e1c49a52fdfed2f",
+      "size": 3346
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/raze_def.jpg",
+      "sha": "365ca09a8ee5bcfce8949b92b8518a53f8d6eb41",
+      "size": 3625
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/sage_def.jpg",
+      "sha": "aff6f37c9b181fe0c90683c40a1dae5669c2a74f",
+      "size": 3451
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/skye_def.jpg",
+      "sha": "87a1241bfcabada6cc25b8f0c9e22ca46a2d6d89",
+      "size": 3421
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/sova_def.jpg",
+      "sha": "3c0d701ecfae88c75564f90f0bb96a4e99e02dda",
+      "size": 3669
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/tejo_def.jpg",
+      "sha": "8f4671d0b1d02bdc7cb1a8f017081884d4c33b04",
+      "size": 3692
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/viper_def.jpg",
+      "sha": "8ded63e32aba938f239da02d0653522246f10d20",
+      "size": 3671
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/vyse_def.jpg",
+      "sha": "dd555d95f5230e4dff6bc9e79be992ef85378135",
+      "size": 3365
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/waylay_def.jpg",
+      "sha": "9e275881b61444cb23458668b8ce999a30dbb6df",
+      "size": 3680
+    },
+    {
+      "path": "src/valoscribe/templates/preround_agents/defense/yoru_def.jpg",
+      "sha": "7710e6c2bebb7fc7d0102f767c8b32882e7bc960",
+      "size": 3334
+    },
+    {
+      "path": "src/valoscribe/templates/score_digits/0.png",
+      "sha": "084fe7882dfab3b0c9103896ba1a9a2d04ea8dd4",
+      "size": 4183
+    },
+    {
+      "path": "src/valoscribe/templates/score_digits/1.png",
+      "sha": "8309c70e3d74ac8199a4d4afd94dcdf6d323e1f2",
+      "size": 4194
+    },
+    {
+      "path": "src/valoscribe/templates/score_digits/2.png",
+      "sha": "035fd00789688bbc19c0b3d04775adde3dbcd2dd",
+      "size": 4385
+    },
+    {
+      "path": "src/valoscribe/templates/score_digits/3.png",
+      "sha": "edf2f229bbfb24513323671191223000a69101cf",
+      "size": 4442
+    },
+    {
+      "path": "src/valoscribe/templates/score_digits/4.png",
+      "sha": "6fcdb30f4073b36590da10517def9acc8c8a360f",
+      "size": 4239
+    },
+    {
+      "path": "src/valoscribe/templates/score_digits/5.png",
+      "sha": "34b5cfe4203598605a60707912819ccbc3cc263f",
+      "size": 4309
+    },
+    {
+      "path": "src/valoscribe/templates/score_digits/6.png",
+      "sha": "3af44d7fbc7a61b83a70bdfd4a2b566000be5ae8",
+      "size": 4382
+    },
+    {
+      "path": "src/valoscribe/templates/score_digits/7.png",
+      "sha": "ca03e81d733ccd5780dd85af9d4e819fa738e1ca",
+      "size": 4330
+    },
+    {
+      "path": "src/valoscribe/templates/score_digits/8.png",
+      "sha": "5da9e61efeff76070ef3fbd5e9c9e679456be732",
+      "size": 4368
+    },
+    {
+      "path": "src/valoscribe/templates/score_digits/9.png",
+      "sha": "5afeff6164e4bc7de973fd62190ece6e562696f4",
+      "size": 4387
+    },
+    {
+      "path": "src/valoscribe/templates/spike/spike.png",
+      "sha": "239ae91585df5d2fa07b3b43cee0f6503df7e733",
+      "size": 5303
+    },
+    {
+      "path": "src/valoscribe/templates/timer_digits/0.png",
+      "sha": "0b591fcde0b7a9d3acd24b045affa97ab5f5160f",
+      "size": 4118
+    },
+    {
+      "path": "src/valoscribe/templates/timer_digits/1.png",
+      "sha": "7ae3f547f4f507708d57588f8cafcdba607af588",
+      "size": 4016
+    },
+    {
+      "path": "src/valoscribe/templates/timer_digits/2.png",
+      "sha": "e9c2fa0e0e81f167945cb7c2495cdaba3b6e0ac3",
+      "size": 4279
+    },
+    {
+      "path": "src/valoscribe/templates/timer_digits/3.png",
+      "sha": "d2abe275ae586c4ac0f5161366b57c48f6d1d473",
+      "size": 4246
+    },
+    {
+      "path": "src/valoscribe/templates/timer_digits/4.png",
+      "sha": "403795e2d5b86bf93113468363d2233ace73665c",
+      "size": 4176
+    },
+    {
+      "path": "src/valoscribe/templates/timer_digits/5.png",
+      "sha": "c767c25793044db56146247d13d5e6207fe02995",
+      "size": 4208
+    },
+    {
+      "path": "src/valoscribe/templates/timer_digits/6.png",
+      "sha": "a2011b0b4490796c218d897bd30a7e5762a754c9",
+      "size": 4205
+    },
+    {
+      "path": "src/valoscribe/templates/timer_digits/7.png",
+      "sha": "da96c001f2624588a1c7ad0d86fe45e87bc267f8",
+      "size": 4145
+    },
+    {
+      "path": "src/valoscribe/templates/timer_digits/8.png",
+      "sha": "5d52916ce7d86c1cad1816589206480468c27217",
+      "size": 4232
+    },
+    {
+      "path": "src/valoscribe/templates/timer_digits/9.png",
+      "sha": "5b0ba8d7822c30b5ffd31d3969e873bac9a42756",
+      "size": 4205
+    },
+    {
+      "path": "src/valoscribe/types/__init__.py",
+      "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "size": 0
+    },
+    {
+      "path": "src/valoscribe/types/detections.py",
+      "sha": "d9e3bc3967b94ee4b1e36bef0ae63d80117ef24b",
+      "size": 5030
+    },
+    {
+      "path": "src/valoscribe/types/video.py",
+      "sha": "efc9e1c57f03254dd97f491d0c94d9ebff575d3a",
+      "size": 1705
+    },
+    {
+      "path": "src/valoscribe/utils/__init__.py",
+      "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "size": 0
+    },
+    {
+      "path": "src/valoscribe/utils/logger.py",
+      "sha": "625372d70296314b683a7ecfb3b3f033db671fef",
+      "size": 1349
+    },
+    {
+      "path": "src/valoscribe/utils/ocr.py",
+      "sha": "6cf9f44c85bbedb5aafa65ee8743ce905e559e7b",
+      "size": 10774
+    },
+    {
+      "path": "src/valoscribe/validation/__init__.py",
+      "sha": "715522f017e5ba971cd6c51a840f32407b087b64",
+      "size": 74
+    },
+    {
+      "path": "src/valoscribe/validation/events.py",
+      "sha": "05d392988483e84d2c556c9a8b60a496ee7018b7",
+      "size": 14433
+    },
+    {
+      "path": "src/valoscribe/validation/live.py",
+      "sha": "067f28b6f0bb5be38e39811c358966da34b79574",
+      "size": 4986
+    },
+    {
+      "path": "src/valoscribe/validation/outputs.py",
+      "sha": "6d1315b44c6da973f3757d82a424a34e07bc2e19",
+      "size": 4674
+    },
+    {
+      "path": "src/valoscribe/validation/pipeline.py",
+      "sha": "3281c13cea597bf72152990791c69a0daa65cb4f",
+      "size": 5913
+    }
+  ]
+}

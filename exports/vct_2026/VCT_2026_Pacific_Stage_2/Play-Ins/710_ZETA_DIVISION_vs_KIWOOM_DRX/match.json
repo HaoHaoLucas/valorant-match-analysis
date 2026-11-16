@@ -1,0 +1,36 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 710,
+  "match_name": "ZETA DIVISION vs KIWOOM DRX",
+  "teams": [
+    "ZETA DIVISION",
+    "KIWOOM DRX"
+  ],
+  "start_date": "2026-08-15",
+  "source_url": "https://rib.gg/matches/710",
+  "maps": [
+    {
+      "map_id": "710-m1",
+      "map_name": "lotus",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/710_ZETA_DIVISION_vs_KIWOOM_DRX/m1_lotus.json"
+    },
+    {
+      "map_id": "710-m2",
+      "map_name": "sunset",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/710_ZETA_DIVISION_vs_KIWOOM_DRX/m2_sunset.json"
+    },
+    {
+      "map_id": "710-m3",
+      "map_name": "haven",
+      "rounds": 19,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/710_ZETA_DIVISION_vs_KIWOOM_DRX/m3_haven.json"
+    }
+  ]
+}

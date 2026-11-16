@@ -1,0 +1,1128 @@
+{
+  "map_id": "272-m1",
+  "anchors": {
+    "1": {
+      "video_ms": 14005.316666666666,
+      "clock_anchor_spread_ms": 14.683333333328846,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "2": {
+      "video_ms": 120007.21666666666,
+      "clock_anchor_spread_ms": 5.999999999985448,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "3": {
+      "video_ms": 211012.8,
+      "clock_anchor_spread_ms": 12.683333333348855,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "4": {
+      "video_ms": 329014.01666666666,
+      "clock_anchor_spread_ms": 12.683333333348855,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "5": {
+      "video_ms": 488008.1833333333,
+      "clock_anchor_spread_ms": 6.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "6": {
+      "video_ms": 928012.4166666667,
+      "clock_anchor_spread_ms": 12.683333333348855,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "7": {
+      "video_ms": 983002.6833333333,
+      "clock_anchor_spread_ms": 5.999999999883585,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "8": {
+      "video_ms": 1115005.2166666668,
+      "clock_anchor_spread_ms": 14.683333333348855,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "9": {
+      "video_ms": 1185004.4833333334,
+      "clock_anchor_spread_ms": 6.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "10": {
+      "video_ms": 1368003.9666666666,
+      "clock_anchor_spread_ms": 5.999999999767169,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "11": {
+      "video_ms": 1536005.1333333333,
+      "clock_anchor_spread_ms": 6.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "12": {
+      "video_ms": 1634003.0333333334,
+      "clock_anchor_spread_ms": 6.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "13": {
+      "video_ms": 1889007.7833333332,
+      "clock_anchor_spread_ms": 6.000000000232831,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "14": {
+      "video_ms": 1967002.3666666667,
+      "clock_anchor_spread_ms": 6.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "15": {
+      "video_ms": 2080013.2666666668,
+      "clock_anchor_spread_ms": 12.683333333348855,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "16": {
+      "video_ms": 2224009.1166666667,
+      "clock_anchor_spread_ms": 6.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "17": {
+      "video_ms": 2303004.7,
+      "clock_anchor_spread_ms": 5.999999999534339,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "18": {
+      "video_ms": 2474008.8666666667,
+      "clock_anchor_spread_ms": 6.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "19": {
+      "video_ms": 2556007.45,
+      "clock_anchor_spread_ms": 6.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "20": {
+      "video_ms": 2628010.716666667,
+      "clock_anchor_spread_ms": 12.683333333581686,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "21": {
+      "video_ms": 2706007.3000000003,
+      "clock_anchor_spread_ms": 6.000000000465661,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "22": {
+      "video_ms": 2820004.516666667,
+      "clock_anchor_spread_ms": 6.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "23": {
+      "video_ms": 2925009.416666667,
+      "clock_anchor_spread_ms": 5.999999999534339,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "24": {
+      "video_ms": 3141008.533333333,
+      "clock_anchor_spread_ms": 6.000000000465661,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "25": {
+      "video_ms": 3255009.75,
+      "clock_anchor_spread_ms": 6.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "26": {
+      "video_ms": 3424007.9166666665,
+      "clock_anchor_spread_ms": 6.000000000465661,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "27": {
+      "video_ms": 3543010.1333333333,
+      "clock_anchor_spread_ms": 6.0,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    },
+    "28": {
+      "video_ms": 3622005.716666667,
+      "clock_anchor_spread_ms": 5.999999999534339,
+      "error_ms": 1500,
+      "status": "candidate",
+      "observations": 3
+    }
+  },
+  "readings": [
+    {
+      "requested_video_ms": 16000,
+      "video_ms": 16015.999999999998,
+      "round_num": 1,
+      "scores": {
+        "left": 0,
+        "right": 0
+      },
+      "clock_seconds": 98,
+      "text": "0 ROUND 1 0 1:38"
+    },
+    {
+      "requested_video_ms": 18000,
+      "video_ms": 18001.31666666667,
+      "round_num": 1,
+      "scores": {
+        "left": 0,
+        "right": 0
+      },
+      "clock_seconds": 96,
+      "text": "0 ROUND 1 0 1:36"
+    },
+    {
+      "requested_video_ms": 22000,
+      "video_ms": 22005.316666666666,
+      "round_num": 1,
+      "scores": {
+        "left": 0,
+        "right": 0
+      },
+      "clock_seconds": 92,
+      "text": "0 ROUND 1 0 1:32"
+    },
+    {
+      "requested_video_ms": 122000,
+      "video_ms": 122005.21666666667,
+      "round_num": 2,
+      "scores": {
+        "left": 1,
+        "right": 0
+      },
+      "clock_seconds": 98,
+      "text": "1 ROUND 2 0 1:38"
+    },
+    {
+      "requested_video_ms": 124000,
+      "video_ms": 124007.21666666666,
+      "round_num": 2,
+      "scores": {
+        "left": 1,
+        "right": 0
+      },
+      "clock_seconds": 96,
+      "text": "1 ROUND 2 0 1:36"
+    },
+    {
+      "requested_video_ms": 128000,
+      "video_ms": 128011.21666666666,
+      "round_num": 2,
+      "scores": {
+        "left": 1,
+        "right": 0
+      },
+      "clock_seconds": 92,
+      "text": "1 ROUND 2 0 1:32"
+    },
+    {
+      "requested_video_ms": 213000,
+      "video_ms": 213012.8,
+      "round_num": 3,
+      "scores": {
+        "left": 2,
+        "right": 0
+      },
+      "clock_seconds": 98,
+      "text": "2 ROUND 3 0 1:38"
+    },
+    {
+      "requested_video_ms": 215000,
+      "video_ms": 215014.80000000002,
+      "round_num": 3,
+      "scores": {
+        "left": 2,
+        "right": 0
+      },
+      "clock_seconds": 96,
+      "text": "2 ROUND 3 0 1:36"
+    },
+    {
+      "requested_video_ms": 219000,
+      "video_ms": 219002.11666666667,
+      "round_num": 3,
+      "scores": {
+        "left": 2,
+        "right": 0
+      },
+      "clock_seconds": 92,
+      "text": "2 ROUND 3 0 1:32"
+    },
+    {
+      "requested_video_ms": 331000,
+      "video_ms": 331014.01666666666,
+      "round_num": 4,
+      "scores": {
+        "left": 2,
+        "right": 1
+      },
+      "clock_seconds": 98,
+      "text": "2 ROUND 4 1 1:38"
+    },
+    {
+      "requested_video_ms": 333000,
+      "video_ms": 333016.01666666666,
+      "round_num": 4,
+      "scores": {
+        "left": 2,
+        "right": 1
+      },
+      "clock_seconds": 96,
+      "text": "2 ROUND 4 1 1:36"
+    },
+    {
+      "requested_video_ms": 337000,
+      "video_ms": 337003.3333333333,
+      "round_num": 4,
+      "scores": {
+        "left": 2,
+        "right": 1
+      },
+      "clock_seconds": 92,
+      "text": "2 ROUND 4 1 1:32"
+    },
+    {
+      "requested_video_ms": 490000,
+      "video_ms": 490006.18333333335,
+      "round_num": 5,
+      "scores": {
+        "left": 3,
+        "right": 1
+      },
+      "clock_seconds": 98,
+      "text": "3 ROUND 5 1 1:38"
+    },
+    {
+      "requested_video_ms": 492000,
+      "video_ms": 492008.1833333333,
+      "round_num": 5,
+      "scores": {
+        "left": 3,
+        "right": 1
+      },
+      "clock_seconds": 96,
+      "text": "3 ROUND 5 1 1:36"
+    },
+    {
+      "requested_video_ms": 496000,
+      "video_ms": 496012.18333333335,
+      "round_num": 5,
+      "scores": {
+        "left": 3,
+        "right": 1
+      },
+      "clock_seconds": 92,
+      "text": "3 ROUND 5 1 1:32"
+    },
+    {
+      "requested_video_ms": 930000,
+      "video_ms": 930012.4166666667,
+      "round_num": 6,
+      "scores": {
+        "left": 4,
+        "right": 1
+      },
+      "clock_seconds": 98,
+      "text": "4 ROUND 6 1 1:38"
+    },
+    {
+      "requested_video_ms": 932000,
+      "video_ms": 932014.4166666666,
+      "round_num": 6,
+      "scores": {
+        "left": 4,
+        "right": 1
+      },
+      "clock_seconds": 96,
+      "text": "4 ROUND 6 1 1:36"
+    },
+    {
+      "requested_video_ms": 936000,
+      "video_ms": 936001.7333333333,
+      "round_num": 6,
+      "scores": {
+        "left": 4,
+        "right": 1
+      },
+      "clock_seconds": 92,
+      "text": "4 ROUND 6 1 1:32"
+    },
+    {
+      "requested_video_ms": 985000,
+      "video_ms": 985000.6833333333,
+      "round_num": 7,
+      "scores": {
+        "left": 5,
+        "right": 1
+      },
+      "clock_seconds": 98,
+      "text": "5 ROUND 7 1 1:38"
+    },
+    {
+      "requested_video_ms": 987000,
+      "video_ms": 987002.6833333333,
+      "round_num": 7,
+      "scores": {
+        "left": 5,
+        "right": 1
+      },
+      "clock_seconds": 96,
+      "text": "5 ROUND 7 1 1:36"
+    },
+    {
+      "requested_video_ms": 991000,
+      "video_ms": 991006.6833333332,
+      "round_num": 7,
+      "scores": {
+        "left": 5,
+        "right": 1
+      },
+      "clock_seconds": 92,
+      "text": "5 ROUND 7 1 1:32"
+    },
+    {
+      "requested_video_ms": 1117000,
+      "video_ms": 1117015.9000000001,
+      "round_num": 8,
+      "scores": {
+        "left": 5,
+        "right": 2
+      },
+      "clock_seconds": 98,
+      "text": "5 ROUND 8 2 1:38"
+    },
+    {
+      "requested_video_ms": 1119000,
+      "video_ms": 1119001.2166666668,
+      "round_num": 8,
+      "scores": {
+        "left": 5,
+        "right": 2
+      },
+      "clock_seconds": 96,
+      "text": "5 ROUND 8 2 1:36"
+    },
+    {
+      "requested_video_ms": 1123000,
+      "video_ms": 1123005.2166666668,
+      "round_num": 8,
+      "scores": {
+        "left": 5,
+        "right": 2
+      },
+      "clock_seconds": 92,
+      "text": "5 ROUND 8 2 1:32"
+    },
+    {
+      "requested_video_ms": 1187000,
+      "video_ms": 1187002.4833333334,
+      "round_num": 9,
+      "scores": {
+        "left": 5,
+        "right": 3
+      },
+      "clock_seconds": 98,
+      "text": "5 ROUND 9 3 1:38"
+    },
+    {
+      "requested_video_ms": 1189000,
+      "video_ms": 1189004.4833333334,
+      "round_num": 9,
+      "scores": {
+        "left": 5,
+        "right": 3
+      },
+      "clock_seconds": 96,
+      "text": "5 ROUND 9 3 1:36"
+    },
+    {
+      "requested_video_ms": 1193000,
+      "video_ms": 1193008.4833333334,
+      "round_num": 9,
+      "scores": {
+        "left": 5,
+        "right": 3
+      },
+      "clock_seconds": 92,
+      "text": "5 ROUND 9 3 1:32"
+    },
+    {
+      "requested_video_ms": 1370000,
+      "video_ms": 1370001.9666666668,
+      "round_num": 10,
+      "scores": {
+        "left": 5,
+        "right": 4
+      },
+      "clock_seconds": 98,
+      "text": "5 ROUND 10 4 1:38"
+    },
+    {
+      "requested_video_ms": 1372000,
+      "video_ms": 1372003.9666666666,
+      "round_num": 10,
+      "scores": {
+        "left": 5,
+        "right": 4
+      },
+      "clock_seconds": 96,
+      "text": "5 ROUND 10 4 1:36"
+    },
+    {
+      "requested_video_ms": 1376000,
+      "video_ms": 1376007.9666666666,
+      "round_num": 10,
+      "scores": {
+        "left": 5,
+        "right": 4
+      },
+      "clock_seconds": 92,
+      "text": "5 ROUND 10 4 1:32"
+    },
+    {
+      "requested_video_ms": 1538000,
+      "video_ms": 1538003.1333333333,
+      "round_num": 11,
+      "scores": {
+        "left": 5,
+        "right": 5
+      },
+      "clock_seconds": 98,
+      "text": "5 ROUND 11 5 1:38"
+    },
+    {
+      "requested_video_ms": 1540000,
+      "video_ms": 1540005.1333333333,
+      "round_num": 11,
+      "scores": {
+        "left": 5,
+        "right": 5
+      },
+      "clock_seconds": 96,
+      "text": "5 ROUND 11 5 1:36"
+    },
+    {
+      "requested_video_ms": 1544000,
+      "video_ms": 1544009.1333333333,
+      "round_num": 11,
+      "scores": {
+        "left": 5,
+        "right": 5
+      },
+      "clock_seconds": 92,
+      "text": "5 ROUND 11 5 1:32"
+    },
+    {
+      "requested_video_ms": 1636000,
+      "video_ms": 1636001.0333333332,
+      "round_num": 12,
+      "scores": {
+        "left": 5,
+        "right": 6
+      },
+      "clock_seconds": 98,
+      "text": "5 ROUND 12 6 1:38"
+    },
+    {
+      "requested_video_ms": 1638000,
+      "video_ms": 1638003.0333333334,
+      "round_num": 12,
+      "scores": {
+        "left": 5,
+        "right": 6
+      },
+      "clock_seconds": 96,
+      "text": "5 ROUND 12 6 1:36"
+    },
+    {
+      "requested_video_ms": 1642000,
+      "video_ms": 1642007.0333333332,
+      "round_num": 12,
+      "scores": {
+        "left": 5,
+        "right": 6
+      },
+      "clock_seconds": 92,
+      "text": "5 ROUND 12 6 1:32"
+    },
+    {
+      "requested_video_ms": 1891000,
+      "video_ms": 1891005.7833333332,
+      "round_num": 13,
+      "scores": {
+        "left": 5,
+        "right": 7
+      },
+      "clock_seconds": 98,
+      "text": "5 ROUND 13 7 1:38"
+    },
+    {
+      "requested_video_ms": 1893000,
+      "video_ms": 1893007.7833333332,
+      "round_num": 13,
+      "scores": {
+        "left": 5,
+        "right": 7
+      },
+      "clock_seconds": 96,
+      "text": "5 ROUND 13 7 1:36"
+    },
+    {
+      "requested_video_ms": 1897000,
+      "video_ms": 1897011.7833333334,
+      "round_num": 13,
+      "scores": {
+        "left": 5,
+        "right": 7
+      },
+      "clock_seconds": 92,
+      "text": "5 ROUND 13 7 1:32"
+    },
+    {
+      "requested_video_ms": 1969000,
+      "video_ms": 1969000.3666666667,
+      "round_num": 14,
+      "scores": {
+        "left": 5,
+        "right": 8
+      },
+      "clock_seconds": 98,
+      "text": "5 ROUND 14 8 1:38"
+    },
+    {
+      "requested_video_ms": 1971000,
+      "video_ms": 1971002.3666666667,
+      "round_num": 14,
+      "scores": {
+        "left": 5,
+        "right": 8
+      },
+      "clock_seconds": 96,
+      "text": "5 ROUND 14 8 1:36"
+    },
+    {
+      "requested_video_ms": 1975000,
+      "video_ms": 1975006.3666666667,
+      "round_num": 14,
+      "scores": {
+        "left": 5,
+        "right": 8
+      },
+      "clock_seconds": 92,
+      "text": "5 ROUND 14 8 1:32"
+    },
+    {
+      "requested_video_ms": 2082000,
+      "video_ms": 2082013.2666666668,
+      "round_num": 15,
+      "scores": {
+        "left": 6,
+        "right": 8
+      },
+      "clock_seconds": 98,
+      "text": "6 ROUND 15 8 1:38"
+    },
+    {
+      "requested_video_ms": 2084000,
+      "video_ms": 2084015.2666666668,
+      "round_num": 15,
+      "scores": {
+        "left": 6,
+        "right": 8
+      },
+      "clock_seconds": 96,
+      "text": "6 ROUND 15 8 1:36"
+    },
+    {
+      "requested_video_ms": 2088000,
+      "video_ms": 2088002.5833333335,
+      "round_num": 15,
+      "scores": {
+        "left": 6,
+        "right": 8
+      },
+      "clock_seconds": 92,
+      "text": "6 ROUND 15 8 1:32"
+    },
+    {
+      "requested_video_ms": 2226000,
+      "video_ms": 2226007.1166666667,
+      "round_num": 16,
+      "scores": {
+        "left": 6,
+        "right": 9
+      },
+      "clock_seconds": 98,
+      "text": "6 ROUND 16 9 1:38"
+    },
+    {
+      "requested_video_ms": 2228000,
+      "video_ms": 2228009.1166666667,
+      "round_num": 16,
+      "scores": {
+        "left": 6,
+        "right": 9
+      },
+      "clock_seconds": 96,
+      "text": "6 ROUND 16 9 1:36"
+    },
+    {
+      "requested_video_ms": 2232000,
+      "video_ms": 2232013.1166666667,
+      "round_num": 16,
+      "scores": {
+        "left": 6,
+        "right": 9
+      },
+      "clock_seconds": 92,
+      "text": "6 ROUND 16 9 1:32"
+    },
+    {
+      "requested_video_ms": 2305000,
+      "video_ms": 2305002.7,
+      "round_num": 17,
+      "scores": {
+        "left": 7,
+        "right": 9
+      },
+      "clock_seconds": 98,
+      "text": "7 ROUND 17 9 1:38"
+    },
+    {
+      "requested_video_ms": 2307000,
+      "video_ms": 2307004.7,
+      "round_num": 17,
+      "scores": {
+        "left": 7,
+        "right": 9
+      },
+      "clock_seconds": 96,
+      "text": "7 ROUND 17 9 1:36"
+    },
+    {
+      "requested_video_ms": 2311000,
+      "video_ms": 2311008.6999999997,
+      "round_num": 17,
+      "scores": {
+        "left": 7,
+        "right": 9
+      },
+      "clock_seconds": 92,
+      "text": "7 ROUND 17 9 1:32"
+    },
+    {
+      "requested_video_ms": 2476000,
+      "video_ms": 2476006.8666666667,
+      "round_num": 18,
+      "scores": {
+        "left": 8,
+        "right": 9
+      },
+      "clock_seconds": 98,
+      "text": "8 ROUND 18 9 1:38"
+    },
+    {
+      "requested_video_ms": 2478000,
+      "video_ms": 2478008.8666666667,
+      "round_num": 18,
+      "scores": {
+        "left": 8,
+        "right": 9
+      },
+      "clock_seconds": 96,
+      "text": "8 ROUND 18 9 1:36"
+    },
+    {
+      "requested_video_ms": 2482000,
+      "video_ms": 2482012.8666666667,
+      "round_num": 18,
+      "scores": {
+        "left": 8,
+        "right": 9
+      },
+      "clock_seconds": 92,
+      "text": "8 ROUND 18 9 1:32"
+    },
+    {
+      "requested_video_ms": 2558000,
+      "video_ms": 2558005.45,
+      "round_num": 19,
+      "scores": {
+        "left": 9,
+        "right": 9
+      },
+      "clock_seconds": 98,
+      "text": "9 ROUND 19 9 1:38"
+    },
+    {
+      "requested_video_ms": 2560000,
+      "video_ms": 2560007.45,
+      "round_num": 19,
+      "scores": {
+        "left": 9,
+        "right": 9
+      },
+      "clock_seconds": 96,
+      "text": "9 ROUND 19 9 1:36"
+    },
+    {
+      "requested_video_ms": 2564000,
+      "video_ms": 2564011.45,
+      "round_num": 19,
+      "scores": {
+        "left": 9,
+        "right": 9
+      },
+      "clock_seconds": 92,
+      "text": "9 ROUND 19 9 1:32"
+    },
+    {
+      "requested_video_ms": 2630000,
+      "video_ms": 2630010.716666667,
+      "round_num": 20,
+      "scores": {
+        "left": 9,
+        "right": 10
+      },
+      "clock_seconds": 98,
+      "text": "9 ROUND 20 10 1:38"
+    },
+    {
+      "requested_video_ms": 2632000,
+      "video_ms": 2632012.716666667,
+      "round_num": 20,
+      "scores": {
+        "left": 9,
+        "right": 10
+      },
+      "clock_seconds": 96,
+      "text": "9 ROUND 20 10 1:36"
+    },
+    {
+      "requested_video_ms": 2636000,
+      "video_ms": 2636000.033333333,
+      "round_num": 20,
+      "scores": {
+        "left": 9,
+        "right": 10
+      },
+      "clock_seconds": 92,
+      "text": "9 ROUND 20 10 1:32"
+    },
+    {
+      "requested_video_ms": 2708000,
+      "video_ms": 2708005.3,
+      "round_num": 21,
+      "scores": {
+        "left": 10,
+        "right": 10
+      },
+      "clock_seconds": 98,
+      "text": "10 ROUND 21 10 1:38"
+    },
+    {
+      "requested_video_ms": 2710000,
+      "video_ms": 2710007.3000000003,
+      "round_num": 21,
+      "scores": {
+        "left": 10,
+        "right": 10
+      },
+      "clock_seconds": 96,
+      "text": "10 ROUND 21 10 1:36"
+    },
+    {
+      "requested_video_ms": 2714000,
+      "video_ms": 2714011.3000000003,
+      "round_num": 21,
+      "scores": {
+        "left": 10,
+        "right": 10
+      },
+      "clock_seconds": 92,
+      "text": "10 ROUND 21 10 1:32"
+    },
+    {
+      "requested_video_ms": 2822000,
+      "video_ms": 2822002.5166666666,
+      "round_num": 22,
+      "scores": {
+        "left": 11,
+        "right": 10
+      },
+      "clock_seconds": 98,
+      "text": "11 ROUND 22 10 1:38"
+    },
+    {
+      "requested_video_ms": 2824000,
+      "video_ms": 2824004.516666667,
+      "round_num": 22,
+      "scores": {
+        "left": 11,
+        "right": 10
+      },
+      "clock_seconds": 96,
+      "text": "11 ROUND 22 10 1:36"
+    },
+    {
+      "requested_video_ms": 2828000,
+      "video_ms": 2828008.5166666666,
+      "round_num": 22,
+      "scores": {
+        "left": 11,
+        "right": 10
+      },
+      "clock_seconds": 92,
+      "text": "11 ROUND 22 10 1:32"
+    },
+    {
+      "requested_video_ms": 2927000,
+      "video_ms": 2927007.416666667,
+      "round_num": 23,
+      "scores": {
+        "left": 12,
+        "right": 10
+      },
+      "clock_seconds": 98,
+      "text": "12 ROUND 23 10 1:38"
+    },
+    {
+      "requested_video_ms": 2929000,
+      "video_ms": 2929009.416666667,
+      "round_num": 23,
+      "scores": {
+        "left": 12,
+        "right": 10
+      },
+      "clock_seconds": 96,
+      "text": "12 ROUND 23 10 1:36"
+    },
+    {
+      "requested_video_ms": 2933000,
+      "video_ms": 2933013.4166666665,
+      "round_num": 23,
+      "scores": {
+        "left": 12,
+        "right": 10
+      },
+      "clock_seconds": 92,
+      "text": "12 ROUND 23 10 1:32"
+    },
+    {
+      "requested_video_ms": 3143000,
+      "video_ms": 3143006.533333333,
+      "round_num": 24,
+      "scores": {
+        "left": 12,
+        "right": 11
+      },
+      "clock_seconds": 98,
+      "text": "12 ROUND 24 11 1:38"
+    },
+    {
+      "requested_video_ms": 3145000,
+      "video_ms": 3145008.533333333,
+      "round_num": 24,
+      "scores": {
+        "left": 12,
+        "right": 11
+      },
+      "clock_seconds": 96,
+      "text": "12 ROUND 24 11 1:36"
+    },
+    {
+      "requested_video_ms": 3149000,
+      "video_ms": 3149012.5333333337,
+      "round_num": 24,
+      "scores": {
+        "left": 12,
+        "right": 11
+      },
+      "clock_seconds": 92,
+      "text": "12 ROUND 24 11 1:32"
+    },
+    {
+      "requested_video_ms": 3261000,
+      "video_ms": 3261007.75,
+      "round_num": 25,
+      "scores": {
+        "left": 12,
+        "right": 12
+      },
+      "clock_seconds": 94,
+      "text": "12 OVERTIME 12 1:34"
+    },
+    {
+      "requested_video_ms": 3263000,
+      "video_ms": 3263009.75,
+      "round_num": 25,
+      "scores": {
+        "left": 12,
+        "right": 12
+      },
+      "clock_seconds": 92,
+      "text": "12 OVERTIME 12 1:32"
+    },
+    {
+      "requested_video_ms": 3267000,
+      "video_ms": 3267013.75,
+      "round_num": 25,
+      "scores": {
+        "left": 12,
+        "right": 12
+      },
+      "clock_seconds": 88,
+      "text": "12 OVERTIME 12 1:28"
+    },
+    {
+      "requested_video_ms": 3426000,
+      "video_ms": 3426005.9166666665,
+      "round_num": 26,
+      "scores": {
+        "left": 12,
+        "right": 13
+      },
+      "clock_seconds": 98,
+      "text": "12 OVERTIME 13 1:38"
+    },
+    {
+      "requested_video_ms": 3428000,
+      "video_ms": 3428007.9166666665,
+      "round_num": 26,
+      "scores": {
+        "left": 12,
+        "right": 13
+      },
+      "clock_seconds": 96,
+      "text": "12 OVERTIME 13 1:36"
+    },
+    {
+      "requested_video_ms": 3432000,
+      "video_ms": 3432011.916666667,
+      "round_num": 26,
+      "scores": {
+        "left": 12,
+        "right": 13
+      },
+      "clock_seconds": 92,
+      "text": "12 OVERTIME 13 1:32"
+    },
+    {
+      "requested_video_ms": 3545000,
+      "video_ms": 3545008.1333333333,
+      "round_num": 27,
+      "scores": {
+        "left": 13,
+        "right": 13
+      },
+      "clock_seconds": 98,
+      "text": "13 OVERTIME 13 1:38"
+    },
+    {
+      "requested_video_ms": 3547000,
+      "video_ms": 3547010.1333333333,
+      "round_num": 27,
+      "scores": {
+        "left": 13,
+        "right": 13
+      },
+      "clock_seconds": 96,
+      "text": "13 OVERTIME 13 1:36"
+    },
+    {
+      "requested_video_ms": 3551000,
+      "video_ms": 3551014.1333333333,
+      "round_num": 27,
+      "scores": {
+        "left": 13,
+        "right": 13
+      },
+      "clock_seconds": 92,
+      "text": "13 OVERTIME 13 1:32"
+    },
+    {
+      "requested_video_ms": 3624000,
+      "video_ms": 3624003.716666667,
+      "round_num": 28,
+      "scores": {
+        "left": 13,
+        "right": 14
+      },
+      "clock_seconds": 98,
+      "text": "13 OVERTIME 14 1:38"
+    },
+    {
+      "requested_video_ms": 3626000,
+      "video_ms": 3626005.716666667,
+      "round_num": 28,
+      "scores": {
+        "left": 13,
+        "right": 14
+      },
+      "clock_seconds": 96,
+      "text": "13 OVERTIME 14 1:36"
+    },
+    {
+      "requested_video_ms": 3630000,
+      "video_ms": 3630009.7166666663,
+      "round_num": 28,
+      "scores": {
+        "left": 13,
+        "right": 14
+      },
+      "clock_seconds": 92,
+      "text": "13 OVERTIME 14 1:32"
+    }
+  ],
+  "reason": "Native source scoreboard OCR only; no independent subsecond alignment verification"
+}

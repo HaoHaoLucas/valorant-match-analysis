@@ -1,0 +1,36 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 711,
+  "match_name": "Sharper Esports vs DetonatioN FocusMe",
+  "teams": [
+    "Sharper Esports",
+    "DetonatioN FocusMe"
+  ],
+  "start_date": "2026-08-15",
+  "source_url": "https://rib.gg/matches/711",
+  "maps": [
+    {
+      "map_id": "711-m1",
+      "map_name": "ascent",
+      "rounds": 26,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/711_Sharper_Esports_vs_DetonatioN_FocusMe/m1_ascent.json"
+    },
+    {
+      "map_id": "711-m2",
+      "map_name": "sunset",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/711_Sharper_Esports_vs_DetonatioN_FocusMe/m2_sunset.json"
+    },
+    {
+      "map_id": "711-m3",
+      "map_name": "breeze",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/711_Sharper_Esports_vs_DetonatioN_FocusMe/m3_breeze.json"
+    }
+  ]
+}

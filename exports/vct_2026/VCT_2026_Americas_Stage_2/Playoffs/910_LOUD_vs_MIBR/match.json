@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 910,
+  "match_name": "LOUD vs MIBR",
+  "teams": [
+    "LOUD",
+    "MIBR"
+  ],
+  "start_date": "2026-08-31",
+  "source_url": "https://rib.gg/matches/910",
+  "maps": [
+    {
+      "map_id": "910-m1",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/910_LOUD_vs_MIBR/m1_lotus.json"
+    },
+    {
+      "map_id": "910-m2",
+      "map_name": "sunset",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/910_LOUD_vs_MIBR/m2_sunset.json"
+    }
+  ]
+}

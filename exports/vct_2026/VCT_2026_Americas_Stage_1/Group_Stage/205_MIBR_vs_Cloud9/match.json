@@ -1,0 +1,30 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Group Stage",
+  "match_id": 205,
+  "match_name": "MIBR vs Cloud9",
+  "teams": [
+    "MIBR",
+    "Cloud9"
+  ],
+  "start_date": "2026-04-26",
+  "source_url": "https://rib.gg/matches/205",
+  "maps": [
+    {
+      "map_id": "205-m1",
+      "map_name": "breeze",
+      "rounds": 26,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/205_MIBR_vs_Cloud9/m1_breeze.json"
+    },
+    {
+      "map_id": "205-m2",
+      "map_name": "split",
+      "rounds": 26,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/205_MIBR_vs_Cloud9/m2_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

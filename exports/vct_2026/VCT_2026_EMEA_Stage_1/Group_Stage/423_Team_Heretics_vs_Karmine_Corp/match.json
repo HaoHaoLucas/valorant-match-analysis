@@ -1,0 +1,36 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Group Stage",
+  "match_id": 423,
+  "match_name": "Team Heretics vs Karmine Corp",
+  "teams": [
+    "Team Heretics",
+    "Karmine Corp"
+  ],
+  "start_date": "2026-04-16",
+  "source_url": "https://rib.gg/matches/423",
+  "maps": [
+    {
+      "map_id": "423-m1",
+      "map_name": "haven",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/423_Team_Heretics_vs_Karmine_Corp/m1_haven.json"
+    },
+    {
+      "map_id": "423-m2",
+      "map_name": "lotus",
+      "rounds": 15,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/423_Team_Heretics_vs_Karmine_Corp/m2_lotus.json"
+    },
+    {
+      "map_id": "423-m3",
+      "map_name": "fracture",
+      "rounds": 20,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/423_Team_Heretics_vs_Karmine_Corp/m3_fracture.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

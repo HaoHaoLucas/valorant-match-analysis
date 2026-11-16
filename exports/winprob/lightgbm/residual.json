@@ -1,0 +1,52 @@
+{
+  "stage": "residual",
+  "mix": "alpha_0.25",
+  "gpu_smoke": false,
+  "mode": "full",
+  "enhanced_tree_nested_vct_brier": 0.15951,
+  "prefix_tree": ".\\exports\\winprob\\lightgbm\\oof\\prefix_tree.parquet",
+  "l0_mlp": {
+    "best_epochs": [
+      3,
+      3,
+      3,
+      3,
+      3
+    ],
+    "param_count": 26353,
+    "oof": ".\\exports\\winprob\\lightgbm\\oof\\residual_mlp.parquet",
+    "n_l3": 90,
+    "main_n": 348966,
+    "tree_only_n": 348966,
+    "residual_brier": 0.16388963587179384,
+    "tree_brier": 0.1595116285165232,
+    "mean_diff": 0.0043780073552706356,
+    "bootstrap": {
+      "n": 1000,
+      "seed": 42,
+      "label_zh": "开发期配对 bootstrap",
+      "mean_diff": 0.004400083932595933,
+      "ci_95": [
+        0.002831120111637962,
+        0.005892643091446223
+      ],
+      "ci_contains_0": false,
+      "deploy_residual": false
+    },
+    "deploy_residual": false,
+    "l0_residual_useful": false
+  },
+  "l1_tcn": null,
+  "skipped_tcn": true,
+  "deploy_residual": false,
+  "deploy_note": "deploy residual iff development paired bootstrap CI upper bound of (residual-tree) Brier < 0",
+  "holdout": {
+    "true_holdout": false,
+    "champions_maps": 0,
+    "holdout_manifest_rows": 0,
+    "scored": false,
+    "fitted": false,
+    "reason": "no Champions maps and no new harvest; locked_report_only / dev_future is not true holdout"
+  },
+  "confirmatory": false
+}

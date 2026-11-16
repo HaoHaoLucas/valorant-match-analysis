@@ -1,0 +1,30 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Playoffs",
+  "match_id": 396,
+  "match_name": "Team Vitality vs FNATIC",
+  "teams": [
+    "Team Vitality",
+    "FNATIC"
+  ],
+  "start_date": "2026-05-08",
+  "source_url": "https://rib.gg/matches/396",
+  "maps": [
+    {
+      "map_id": "396-m1",
+      "map_name": "breeze",
+      "rounds": 17,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/396_Team_Vitality_vs_FNATIC/m1_breeze.json"
+    },
+    {
+      "map_id": "396-m2",
+      "map_name": "haven",
+      "rounds": 28,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/396_Team_Vitality_vs_FNATIC/m2_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

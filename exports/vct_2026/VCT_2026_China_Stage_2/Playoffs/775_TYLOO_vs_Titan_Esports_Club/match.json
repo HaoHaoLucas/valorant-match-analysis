@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 775,
+  "match_name": "TYLOO vs Titan Esports Club",
+  "teams": [
+    "TYLOO",
+    "Titan Esports Club"
+  ],
+  "start_date": "2026-08-14",
+  "source_url": "https://rib.gg/matches/775",
+  "maps": [
+    {
+      "map_id": "775-m1",
+      "map_name": "sunset",
+      "rounds": 18,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/775_TYLOO_vs_Titan_Esports_Club/m1_sunset.json"
+    },
+    {
+      "map_id": "775-m2",
+      "map_name": "haven",
+      "rounds": 19,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/775_TYLOO_vs_Titan_Esports_Club/m2_haven.json"
+    }
+  ]
+}

@@ -1,0 +1,108 @@
+{
+  "status": "complete",
+  "mix": "alpha_0.25",
+  "feature_schema_version": 3,
+  "baseline": {
+    "name": "honest_l3",
+    "nested_vct_brier": 0.16009673799200713,
+    "oof": ".\\exports\\winprob\\lightgbm\\oof\\l3.parquet",
+    "protocol_brier": 0.1601
+  },
+  "keep_rule": "nested VCT Brier must drop, and 开发期配对 bootstrap mean(new-old) < 0; 95% CI containing 0 → drop (parsimony)",
+  "bootstrap_label": "开发期配对 bootstrap",
+  "groups": {
+    "vitality": {
+      "added_to": [],
+      "trial_groups": [
+        "vitality"
+      ],
+      "nested_vct_brier": 0.16032236674736008,
+      "baseline_brier": 0.16009673799200713,
+      "brier_drop": -0.00022562875535295235,
+      "kept": false,
+      "bootstrap": {
+        "label": "开发期配对 bootstrap",
+        "n_resamples": 1000,
+        "seed": 42,
+        "mean_diff": 0.00023470415221292962,
+        "ci95_lo": -0.0006326804171752083,
+        "ci95_hi": 0.0011029973292843926,
+        "ci_contains_0": true,
+        "n_series": 89,
+        "confirmatory": false
+      },
+      "oof_npz": ".\\exports\\winprob\\lightgbm\\oof\\enhanced_ablation_vitality.npz",
+      "oof_parquet": ".\\exports\\winprob\\lightgbm\\oof\\enhanced_ablation_vitality.parquet"
+    },
+    "motion": {
+      "added_to": [],
+      "trial_groups": [
+        "motion"
+      ],
+      "nested_vct_brier": 0.16089292714687498,
+      "baseline_brier": 0.16009673799200713,
+      "brier_drop": -0.0007961891548678435,
+      "kept": false,
+      "bootstrap": {
+        "label": "开发期配对 bootstrap",
+        "n_resamples": 1000,
+        "seed": 42,
+        "mean_diff": 0.0007875838668151645,
+        "ci95_lo": 0.00012999575692659445,
+        "ci95_hi": 0.001423550491664213,
+        "ci_contains_0": false,
+        "n_series": 89,
+        "confirmatory": false
+      },
+      "oof_npz": ".\\exports\\winprob\\lightgbm\\oof\\enhanced_ablation_motion.npz",
+      "oof_parquet": ".\\exports\\winprob\\lightgbm\\oof\\enhanced_ablation_motion.parquet"
+    },
+    "geometry": {
+      "added_to": [],
+      "trial_groups": [
+        "geometry"
+      ],
+      "nested_vct_brier": 0.16105364523170612,
+      "baseline_brier": 0.16009673799200713,
+      "brier_drop": -0.0009569072396989897,
+      "kept": false,
+      "bootstrap": {
+        "label": "开发期配对 bootstrap",
+        "n_resamples": 1000,
+        "seed": 42,
+        "mean_diff": 0.0009618505268684658,
+        "ci95_lo": 0.00028310476221892064,
+        "ci95_hi": 0.0016208039214332135,
+        "ci_contains_0": false,
+        "n_series": 89,
+        "confirmatory": false
+      },
+      "oof_npz": ".\\exports\\winprob\\lightgbm\\oof\\enhanced_ablation_geometry.npz",
+      "oof_parquet": ".\\exports\\winprob\\lightgbm\\oof\\enhanced_ablation_geometry.parquet"
+    },
+    "abilities": {
+      "added_to": [],
+      "trial_groups": [
+        "abilities"
+      ],
+      "nested_vct_brier": 0.16052992014769438,
+      "baseline_brier": 0.16009673799200713,
+      "brier_drop": -0.00043318215568724505,
+      "kept": false,
+      "bootstrap": {
+        "label": "开发期配对 bootstrap",
+        "n_resamples": 1000,
+        "seed": 42,
+        "mean_diff": 0.0004305211845125775,
+        "ci95_lo": -0.0002077563077905048,
+        "ci95_hi": 0.0010926166191752404,
+        "ci_contains_0": true,
+        "n_series": 89,
+        "confirmatory": false
+      },
+      "oof_npz": ".\\exports\\winprob\\lightgbm\\oof\\enhanced_ablation_abilities.npz",
+      "oof_parquet": ".\\exports\\winprob\\lightgbm\\oof\\enhanced_ablation_abilities.parquet"
+    }
+  },
+  "kept": []
+}

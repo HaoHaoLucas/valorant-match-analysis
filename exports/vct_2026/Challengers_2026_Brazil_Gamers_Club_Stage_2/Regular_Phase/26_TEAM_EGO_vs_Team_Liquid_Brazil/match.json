@@ -1,0 +1,30 @@
+{
+  "event_id": 7,
+  "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+  "stage": "Regular Phase",
+  "match_id": 26,
+  "match_name": "TEAM EGO vs Team Liquid Brazil",
+  "teams": [
+    "TEAM EGO",
+    "Team Liquid Brazil"
+  ],
+  "start_date": "2026-05-14",
+  "source_url": "https://rib.gg/matches/26",
+  "maps": [
+    {
+      "map_id": "26-m1",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/26_TEAM_EGO_vs_Team_Liquid_Brazil/m1_lotus.json"
+    },
+    {
+      "map_id": "26-m2",
+      "map_name": "fracture",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/26_TEAM_EGO_vs_Team_Liquid_Brazil/m2_fracture.json"
+    }
+  ]
+}

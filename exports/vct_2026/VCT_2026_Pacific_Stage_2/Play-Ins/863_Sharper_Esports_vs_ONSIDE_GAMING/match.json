@@ -1,0 +1,36 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 863,
+  "match_name": "Sharper Esports vs ONSIDE GAMING",
+  "teams": [
+    "Sharper Esports",
+    "ONSIDE GAMING"
+  ],
+  "start_date": "2026-08-23",
+  "source_url": "https://rib.gg/matches/863",
+  "maps": [
+    {
+      "map_id": "863-m1",
+      "map_name": "ascent",
+      "rounds": 15,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/863_Sharper_Esports_vs_ONSIDE_GAMING/m1_ascent.json"
+    },
+    {
+      "map_id": "863-m2",
+      "map_name": "haven",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/863_Sharper_Esports_vs_ONSIDE_GAMING/m2_haven.json"
+    },
+    {
+      "map_id": "863-m3",
+      "map_name": "breeze",
+      "rounds": 26,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/863_Sharper_Esports_vs_ONSIDE_GAMING/m3_breeze.json"
+    }
+  ]
+}

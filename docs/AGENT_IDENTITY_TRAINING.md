@@ -1,0 +1,185 @@
+# 29 特工身份训练与验收
+
+本实现新增独立的 29 类数据契约、训练/推理包和评估入口，不修改旧权重、`labels.json` 或 active 指针。模型身份输出仍不是玩家 UID 绑定结果。公开框不能证明圆心几何正确。
+
+## 已执行与当前阻塞
+
+`exports/vod_enrichment/trajectory/agent-identity/20261115/public-v7-audit-03/` 已实际审计 3,546 张公开图片、21,643 个有效候选框、1,211 个父帧和 17 组完全相同的解码图片。公开原始 split 不代表独立比赛隔离。类别规范化保留 Ally/Enemy 原类别、原框、来源、文件及像素 hash；无法证明来源的内容只能进入训练候选。
+
+当前公开候选全部保持 pending，未伪造人工标签或启动正式训练。所有 29 类已核验训练/验证/独立测试样本数均为 0。`evaluation-readiness-03.json` 是对该真实 manifest 的正式门槛检查：失败原因是 29 类样本门槛均未满足，准确率和正式验收为 null。
+
+`evaluation-smoke-01/` 实际执行了随机初始化 ResNet18 → 包导出 → CPU 图片推理 → 预测冻结 → artifact hash 核对 → 评估 JSON。未校准模型全部拒绝，accepted_count=0，formal_acceptance=null。该链路验证只说明接口可运行，没有真实训练或准确率证据。单元测试还覆盖错误类别/非玩家 FP、正确覆盖率与接受率区别、缺类 null、series bootstrap、泄漏和篡改拒绝。
+
+## 数据与人工清洗
+
+29 类顺序唯一来自 `src/vod_enrichment/agent_identity_data.py:MODEL_AGENTS`，模型另加 `non_player`，与检测器旧 54 类严格分开。每条记录保留 `sample_id`、source/series/group、父帧、原类别和框、来源 SHA256、裁剪像素 SHA256、split、readability、is_player、review_state、identity_eligible、geometry_eligible 和候选暴露状态。
+
+审核页展示原图红框和放大 crop，每项需明确确认/更正或拒绝；未操作保持 pending。导入绑定原记录 protected hash，不能修改来源、split、几何合格或已有参考。候选已展示必须保留 prediction_seen=true，不能重新包装为盲测。公开 player-minimap、翻转/旋转、HUD 和过小不可读图应分别标注；公开框即使身份确认，仍不能填补真实比赛圆心几何验收。
+
+正式每类训练至少 300 张，其中真实比赛至少 100 张且覆盖至少 3 个 series；首轮可执行门槛为每类 100 个已审阅唯一 crop，仍需验证集含全部类别、非玩家和可读性监督。正式验证每类至少 60 个未用真实 crop；独立测试每类至少 100 个未用真实 crop，至少两个保留 series。未知 series、父帧、source-family 或像素跨 split 一律阻塞。重复 crop 和增强副本不能填数量门槛，旧开发集不得重命名为独立测试。
+
+## 可运行命令
+
+以下在仓库根目录的 PowerShell 运行。输出目录使用新的名称，模型和证据保持在被忽略的 `exports/vod_enrichment/`；不要覆盖原数据。训练命令在当前 pending 数据上会明确阻塞，这是预期行为。
+
+```powershell
+$py = '.\.venv-smoke\Scripts\python.exe'
+$run = 'exports/vod_enrichment/trajectory/agent-identity/20261115'
+$manifest = "$run/public-v7-audit-03/manifest.json"
+& $py -m src.vod_enrichment.agent_identity_train readiness --manifest $manifest --output "$run/training-readiness-new.json"
+& $py -m src.vod_enrichment.agent_identity_evaluate readiness --manifest $manifest --output "$run/evaluation-readiness-new.json"
+
+# 导入逐项人工结果到新快照，保留原始manifest。
+& $py -m src.vod_enrichment.agent_identity_data import-review --manifest $manifest --review 'review-result.json' --out "$run/reviewed-new.json"
+
+# 以下使用真正清洗且分割隔离的新manifest；当前候选不满足训练门槛。
+$clean = "$run/clean-reviewed.json"
+& $py -m src.vod_enrichment.agent_identity_train train --manifest $clean --output "$run/resnet18-seed42-new" --architecture resnet18 --seed 42 --microbatch 16 --device cuda
+& $py -m src.vod_enrichment.agent_identity_train train --manifest $clean --output "$run/convnext-tiny-seed42-new" --architecture convnext_tiny --seed 42 --microbatch 8 --device cuda
+
+# 仅用validation拟合温度和拒识阈值，必须有全29类每类60个唯一crop及负例。
+$package = "$run/resnet18-seed42-new"
+$val = "$run/validation-predictions-new"
+& $py -m src.vod_enrichment.agent_identity_train predict --manifest $clean --package $package --split validation --output $val --device cpu
+& $py -m src.vod_enrichment.agent_identity_evaluate calibrate --predictions "$val/predictions.json" --metadata "$val/freeze.json" --manifest $clean --model "$package/model.pt" --output "$run/calibration-new.json"
+
+# 独立预测阶段只使用图片白名单字段；不读取agent/readability参考。
+$pred = "$run/predictions-new"
+& $py -m src.vod_enrichment.agent_identity_train predict --manifest $clean --package $package --split independent_test --output $pred --device cpu --calibration "$run/calibration-new.json"
+& $py -m src.vod_enrichment.agent_identity_evaluate freeze --predictions "$pred/predictions.json" --receipt "$pred/evaluation-receipt.json"
+& $py -m src.vod_enrichment.agent_identity_evaluate evaluate --predictions "$pred/predictions.json" --metadata "$pred/freeze.json" --receipt "$pred/evaluation-receipt.json" --manifest $clean --model "$package/model.pt" --classes "$package/package.json" --policy "$run/calibration-new.json" --output "$pred/evaluation.json" --seed 1729 --bootstrap 1000
+```
+
+`--policy` 也可传独立校准 JSON，与预测时 `--calibration` 指向相同内容。classes/calibration/preprocessing 按规范化 JSON hash 校验，权重、manifest、package 和 predictions 按文件 bytes hash 校验。预测或权重被修改会先于参考加载而报错。receipt 为独占新建，已经存在就拒绝重写。receipt 证明评估前绑定了预测 bytes，不能单独证明操作者或模型从未见过参考；需要独立的预注册和保留来源审阅证据。
+
+训练默认 ResNet18/ConvNeXt-Tiny ImageNet 初始化；预热 5 epoch、最多微调 60 epoch、patience10、AdamW、effective batch64，种子 42/43/44。身份与可读性为独立监督头，不可读玩家不能强行赋身份类别。
+
+当前预处理已升级 v2：玩家身份 crop 通过共享 `agent_identity_geometry.render_aligned_crop`，从下载图片的源像素圆心/直径做一次浮点 affine 采样，圆直径外每侧保留15%上下文，输出128×128 RGB，图外填127灰。不再把公开bbox拉伸到128。原框只用于搜索ROI与原crop展示。non_player/unreadable 的原框监督通过显式负例路由保比例处理，不能冒充已对齐的玩家身份 crop。训练/推理校验原始文件、原框crop和规范crop的像素 hash；旧预处理包与v2明确分开。
+
+YOLO 入口为 `prepare-yolo` 和 `train-yolo`，仅接受完整原帧、穷尽标注、已验证几何记录，不能把 crop 改当全图。缺少任一类或误用旧 54 类权重会阻塞。公开候选目前不能支持该正式检测训练。
+
+## 指标与验收解释
+
+| 指标 | 分母/含义 | 点估计目标 |
+|---|---|---|
+| clean macro top1 | 可读、已审阅玩家，每类 top1 recall 后对全部29类平均 | ≥97% |
+| 每类 recall | 该类所有可读参考，包括被拒绝样本 | ≥90% |
+| accepted precision | 所有接受输出，包括其他类别、非玩家和未支持标签造成的 FP | ≥99% |
+| reliable coverage | 正确且接受的可读身份 / 可读身份参考 | macro ≥85%，每类 ≥70% |
+| accepted coverage | 所有接受输出 / 所有评估记录；只表示接受率 | 不作为正确覆盖率 |
+| negative false accept | 被接受的已审阅非玩家 / 已审阅非玩家 | ≤1% |
+
+不存在的类别、无接受输出、无负例或未测层一律 null，不能记为 0 或通过。输出分别保留 readable/unreadable/unknown 分层。unknown/unsupported 接受尝试保留在精度分母并阻塞，不会偷偷删除错误。
+
+置信区间按 series 整组 bootstrap，固定 seed1729，保留组内全部相关帧，禁止 frame IID。点估计门槛、统计样本门槛与 95% 区间门槛分别报告。若某些 bootstrap draw 缺类，则相应区间 null；只有一个 series 或来源未知也无法生成有效区间。少量 series、全成功样本产生退化区间仍不是“99% 保证”。
+
+`evaluation_layer` 为 `gt_crop`、`detected_crop` 或 `trajectory_segment`。三层分别出报告，默认缺省字段只归入 gt_crop。detected-crop 需提供检测匹配和漏检记录；trajectory-segment 需要真实轨迹段、时间关联和身份连续性参考，不能把逐帧 crop 换个名字等价为轨迹能力。当前评估器计算身份聚合指标，尚不独立证明检测漏检、UID绑定或轨迹稳定性，formal_acceptance 始终保留 null 等待外部协议审阅。
+
+温度和阈值只允许使用 validation；独立测试不能参与拟合、超参选择或失败后原地调阈值。`calibrate` 固定温度 grid 为 0.5/0.75/1/1.5/2/3/5，用原始 softmax 的 log(p)/T 后重新 softmax，按 NLL 选温度；不能直接对概率除温度。置信阈值 grid 为 0.5/0.6/0.7/0.8/0.9/0.95/0.97/0.98/0.99，non_player 上限和 readability 下限固定 0.5。先满足 precision≥99%，再选 macro reliable coverage 和最弱类别覆盖率；跨候选时再比较运行成本。缺类、负例、完整验证预测或无可行阈值时不授予 calibrated policy。输出绑定模型、manifest、validation predictions hashes。
+
+当前候选默认 uncalibrated，会全部拒绝，尚无可用的实测校准阈值。测试只在选择和冻结后运行一次正式验收。开发结果、随机模型 smoke 和公开待清洗标签均不能宣称 independent test 通过。
+
+## 圆心对齐与人工校正（2026-11-16）
+
+`20261116/alignment-002/` 在原2475个审阅代表上实际提出圆/ellipse候选，仅6个通过当前保守启发规则，2469个拒绝。这6个仍是机器候选，未完成圆心/直径误差阈值校准，也没有人工确认；当前可用于身份训练的已确认圆心数量为0。邻居/头像内部小圆、框目标关联不明、圆弧不完整、多圆及非圆形拉伸必须继续隔离。统计只覆盖这2475个代表，不代表21643个公开框都已完成对齐。
+
+新审阅入口位于 `exports/vod_enrichment/trajectory/agent-identity/20261116/alignment-review-003/index.html`，基于002提案，保留旧页面和原始manifest。页面显示原框、机器ellipse、候选圆、原crop、共享renderer生成的规范crop以及修改预览。原crop保持源像素宽高比；共享规范crop具有精确pixel hash。浏览器修改预览明确标为候选，不能与后端OpenCV采样结果默认为逐像素相同。
+
+点击原图设置源像素圆心，浏览器以canvas原宽/显示宽还原坐标；直径输入单位为下载图片像素。人工需勾选“逐项确认当前像素圆心/直径”；修改坐标或直径会清除确认。可只确认几何而不修改身份：导出 `decision=alignment_only`，导入后身份仍pending。机器失败也可经此入口人工纠正，不能自动把bbox中点作为真圆心。
+
+导入核验protected hash、原图SHA256、坐标空间、有限圆心/正直径及圆半径不越过源图边界。圆本身合法但15%上下文越界时允许灰pad，并保留truncated=true。人工校正重新调用共享renderer并记录 `alignment.aligned_pixel_sha256`；原机器提案、置信度和拒绝原因放入 `review_provenance.original_machine_proposal`，不能混作人工几何属性。训练读取规范crop时校验同一hash。
+
+`human_confirmed=true` 仅表示审核者确认当前下载图像里的圆，不证明源视频原生分辨率、地图homography或真实比赛圆心误差。`geometry_verified`、`native_geometry_known` 和 `geometry_eligible` 仍为false，不能用人工像素对齐结果擅自打开检测器几何训练资格。机器accepted而无人确认时，正类训练与预测接受均需继续阻塞。
+
+```powershell
+$py = '.\.venv-smoke\Scripts\python.exe'
+$align = 'exports/vod_enrichment/trajectory/agent-identity/20261116'
+& $py -m src.vod_enrichment.agent_identity_data alignment-review --manifest "$align/alignment-002/manifest.json" --out "$align/alignment-review-new" --limit 30
+& $py -m src.vod_enrichment.agent_identity_data import-review --manifest "$align/alignment-review-003/manifest.json" --review 'agent-alignment-review.json' --out "$align/alignment-human-reviewed-new.json"
+```
+
+浏览器已实际验证003首屏、原crop以128容器contain放大、canvas从源640显示为420时点击换算到源坐标384/352、导出alignment_only并在内存导入。JS错误为0，导入后身份仍pending、几何资格仍false，规范crop像素与训练loader完全相同。证据在003目录下 `browser-protocol-fixture-02/`；导出的确认字段仅为自动交互fixture，没有保存成正式人工参考或训练manifest。
+
+待完成：真实人工校准和身份清洗；用独立实测圆心/直径参考建立机器接受误差门槛；补齐全29类真实比赛隔离训练/验证/独立测试；完成三层正式验收。浏览器自动测试中的人工确认字段只验证交互与数据导入，不属于人工标注或训练标签。
+
+## 现有数据清洗快照（2026-11-16）
+
+`20261116/public-clean-001/` 对21,643条公开候选实际校验原图、裁剪像素、类别映射和框范围，输出9,702条结构候选、31条优先复查、52条同像素身份冲突隔离，以及11,858条冗余记录。四个分区完整覆盖输入，原始标签不变。`manifest.json`保留每条分配原因；`candidate.json`是后续身份清洗的输入，仍不是已确认训练集。`index.html`可按类别和分区浏览全部非冗余裁剪，展开原图核对红框。
+
+对于已知文件名前缀、同父帧且类别多重集合一致的增强版本，按可保留框数和头像清晰度选择整张代表图，保留该图所有玩家，包括敌我相同特工。未知来源的帧号不用于自动合并。完全相同像素的不同类别全部隔离，不以多数标签决定身份。助手视觉检查覆盖216个样本，标记51个问题候选；观察标记不等于人工身份真值，未被标记也不意味着已验证。原下载36张空标签图未自动转为非玩家负例。
+
+```powershell
+.\.venv-smoke\Scripts\python.exe -m src.vod_enrichment.agent_identity_clean `
+  --manifest exports/vod_enrichment/trajectory/agent-identity/20261115/public-v7-audit-03/manifest.json `
+  --visual-review exports/vod_enrichment/trajectory/agent-identity/20261116/cleaning-visual-001/assistant_visual_review.jsonl `
+  --out exports/vod_enrichment/trajectory/agent-identity/20261116/public-clean-new
+```
+
+本地既有人审资料另存于`20261116/local-clean-inventory-001/`：170个唯一裁剪中，86个可读已知特工头像（81训练来源、5开发集），77个HUD任务，5个明确非玩家、1个不可读玩家、1个其他身份。历史九类训练75条的资格不变，额外6个Vyse标签保留供新契约适配；不能把旧数据“未接入新训练入口”误述成“没有人工身份标签”。原文件、原split及人审记录均保留。旧像素哈希按OpenCV BGR裸bytes验证，新精确去重哈希额外包含shape/dtype；详见本地快照的`hash-contract.json`。
+
+本轮未恢复公开图片的未知增强方向或原生比例，未补充Veto/Miks，未启动真实训练。下一步是对保留候选完成身份/方向清洗、对接现有圆心裁剪，并适配既有人审标签；不要将结构清洗状态或助手观察直接作为训练真值。
+
+## 已有圆心模型生成正方形裁剪
+
+`agent_identity_square.py`使用当前active `circle-center-v2` 权重，在每张完整源图上运行一次推理，保留并核对权重、源图和推理参数hash。模型中心必须落在原头像框内，与框中心的距离不超过短边的0.35倍，并且是唯一、一对一关联；模型漏检、多个中心或共享中心均不回退到原框中心。
+
+正方形以模型中心定位，边长至少为原框长边的1.3倍，并扩大到能包住整个原框。这里是依据原框范围确定裁剪尺度，不把检测器18像素位置代理框当成头像真实直径。中心取整每轴最多偏移0.5像素，源图内像素原样保存为RGB PNG，越界仅补127灰色。没有输出经插值放大的128图；图库的128尺寸只用于显示，默认最近邻，可切换平滑。
+
+模型分数>=0.75列为高置信候选，0.25–0.75的匹配裁剪另列待复查；这是未经独立校准的分数分层，不是准确率承诺。主manifest保留全部原字段，在`square_crop`记录衍生路径、大小、源像素方框、检测结果索引、置信分层和hash；失败记录没有伪造图片。原始身份、人审资格与未知增强方向不变。
+
+```powershell
+.\.venv-smoke\Scripts\python.exe -m src.vod_enrichment.agent_identity_square `
+  --manifest exports/vod_enrichment/trajectory/agent-identity/20261116/public-clean-001/candidate.json `
+  --out exports/vod_enrichment/trajectory/agent-identity/20261116/model-square-new `
+  --active exports/vod_enrichment/yolo/player-icons-finetune/active.json --device 0
+```
+
+`--limit-images N`可运行小批次；`--detections PATH`复用经过来源、模型及参数核对的检测缓存。该原像素正方形策略与前述ring直径归一化v2策略不同，未静默修改旧分类包的预处理；新分类训练必须显式接入本策略，才能保证训练和实际检测裁剪口径一致。
+
+完整实跑位于`20261116/model-square-001/`：1,545图、9,702候选全部处理，保存8,237个正方形（7,790高分候选、447低分待复查）；1,282歧义关联与183未匹配记录不生成裁剪。根代理独立核验全部8,237个文件与源图有效区域像素相同，差异0；边长26–72像素、中位43，中心取整每轴最大0.5像素。12项测试和浏览器筛选/分页/预览切换通过。详情见该目录`report.md`、`root-acceptance.json`和`gallery.html`。
+
+## 紧凑头像裁剪
+
+`agent_identity_compact.py`在原圆心模型产物上调整裁剪尺度，不重新推理。常规边长为原框短边的1.10倍向上取整，替代上一版长边1.3倍并包住整个标注框的宽裁剪。该短边是实用尺度候选，不是经过测量的头像圆盘直径。27类92个样例的四方案对照显示，短边1.00倍容易裁掉头发/圆环，1.10倍更合适；原图拉伸、遮挡、误框和错误圆心仍需单独处理。
+
+原框长宽比大于1.5或机器目视明确发现裁脸风险时，使用长边1.05倍的保守收紧版本，标记`geometry_review_required=true`，默认不列入图库主列表；疑似圆心偏移同样要求复查。原模型置信度分层保持不变，不能把高分等同于几何通过。长宽比大于1.3、较大偏心、邻近头像等另列风险标记。
+
+每个新PNG仍是源图整数像素的正方形切片，取整最多造成每轴0.5像素中心偏移，没有插值放大。原`model-square-001`及其所有字段/图像均保留；新metadata写入`compact_crop`，原检测receipt的哈希、模型、检测索引、圆心、置信度和源图均核对后才允许复用。
+
+```powershell
+.\.venv-smoke\Scripts\python.exe -m src.vod_enrichment.agent_identity_compact `
+  --manifest exports/vod_enrichment/trajectory/agent-identity/20261116/model-square-001/candidate.json `
+  --visual-flags exports/vod_enrichment/trajectory/agent-identity/20261116/compact-probe-001/visual-flags.json `
+  --out exports/vod_enrichment/trajectory/agent-identity/20261116/compact-square-new
+```
+
+新图库三列为原标注框、旧宽方图、紧凑方图，统一显示为128大小以比较头像占比；实际图片保留源像素尺寸。显示几何待复查项需启用对应开关。这个裁剪版本不等于已确认身份标签，也不代表已训练或已证明识别效果提升。
+
+完整输出为`20261116/compact-square-001/`：8,237张新PNG全部通过根代理独立逐像素核验，圆心和旧文件不变。8,073张常规紧裁、164张保守收紧，165项强制几何复查包含后者及1项疑似偏心。边长中位43→32像素，第一张Sova为51→32；默认图库显示7,640个高分且无需强制几何复查的候选，其他风险仍以标记保留。新增8项测试及原square12项回归通过。最终对照、限制和检查结果见该目录`report.md`、`gallery.html`、`root-acceptance.json`。
+
+## 统一数据包与实验读取入口（2026-11-16）
+
+当前整理入口为 `exports/vod_enrichment/trajectory/agent-identity/20261116/unified-bundle-001/manifest.json`，配套 `index.html`、`counts.json`、`labels.json`、`preprocessing.json` 和分区清单。它合并公开紧凑裁剪与已有人工数据，完整保留 21,643 条公开来源及 170 条本地记录的去向。旧导入批次的修订版不重复计算；77 条 HUD 标注单列为另一任务，保留原文件路径、哈希和人审记录。
+
+新范围为 28 名目标特工，排除 Miks 和 Hush（遐思）；当前实际有数据的为 27 名，Veto 缺失。`experimental_classes` 只包含有训练数据的特工及 `non_player`，`target_agents` 保留目标范围。旧训练器的 29 类定义与正式验收协议不在本轮修改。
+
+本地 93 条头像相关记录含 86 条可读特工标签（81 条训练、5 条开发，包括新增接入的 6 条 Vyse）、5 条明确非玩家、1 条不可读玩家、1 条可读但身份未知玩家。后两条只训练可辨认性，身份目标为 ignore；未知不能当非玩家。59 张用已确认圆心和直径从原帧紧裁，先核对原帧哈希并精确复现旧 patch 来验证坐标空间；34 张旧 patch 保留原像素，仅补成方图，标明尺度未经验证。
+
+每张已物化样本提供 `images/native/` 原生 RGB 方图，以及 `images/rgb128/` 标准输入。`compact-square-rgb128-v1` 只做一次 Pillow BILINEAR 缩放到 128×128，不额外裁剪、不拉伸宽高比、不灰度化。原生文件保留源像素；128 图是插值结果，不等于增加图像细节。这里的 `geometry_eligible` 只表示可用于此实验输入契约，不等于检测几何或正式验收通过。
+
+公开高分、无强制几何复查的候选可以显式用于弱监督实验，`trust=public_weak`、`review_state=pending` 保持不变；助手检查和圆心模型分数不产生人工真值。其余有裁剪的样本在 review，未物化、冲突、冗余等在 excluded，并保留原因。原始 public train/valid/test 划分不被宣称为独立比赛测试；既有人审开发集仍隔离。原生和标准输入的相同像素跨标签冲突隔离，同标签重复保留一个主样本及别名来源；来源组不得跨训练／开发。
+
+```python
+from torch.utils.data import DataLoader
+from src.vod_enrichment.agent_identity_bundle_loader import AgentIdentityBundleDataset
+
+manifest = "exports/vod_enrichment/trajectory/agent-identity/20261116/unified-bundle-001/manifest.json"
+human_train = AgentIdentityBundleDataset(manifest)  # 默认仅人审训练数据
+mixed_train = AgentIdentityBundleDataset(manifest, allow_weak=True)
+development = AgentIdentityBundleDataset(manifest, split="development")
+batch = next(iter(DataLoader(mixed_train, batch_size=32)))
+# image: N×3×128×128 RGB [0,1]
+# 分别使用 identity_mask / readability_mask；保留 label_trust。
+```
+
+读取器验证相对路径、文件与像素哈希、共享缩放结果、标签掩码、分区和来源组。没有自动启动训练、选择模型或改动 active 检测器。该包使实验数据可直接读取；Veto 缺样、公开标签噪声、真实比赛来源的独立评估缺口仍需后续解决，不能据此宣称全特工识别达标。

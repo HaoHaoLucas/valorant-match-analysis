@@ -1,0 +1,30 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Playoffs",
+  "match_id": 225,
+  "match_name": "100 Thieves vs LOUD",
+  "teams": [
+    "100 Thieves",
+    "LOUD"
+  ],
+  "start_date": "2026-05-16",
+  "source_url": "https://rib.gg/matches/225",
+  "maps": [
+    {
+      "map_id": "225-m1",
+      "map_name": "breeze",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/225_100_Thieves_vs_LOUD/m1_breeze.json"
+    },
+    {
+      "map_id": "225-m2",
+      "map_name": "split",
+      "rounds": 17,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/225_100_Thieves_vs_LOUD/m2_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

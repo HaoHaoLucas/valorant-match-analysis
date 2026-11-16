@@ -1,0 +1,36 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 825,
+  "match_name": "Team Vitality vs Fire Flux Esports",
+  "teams": [
+    "Team Vitality",
+    "Fire Flux Esports"
+  ],
+  "start_date": "2026-08-22",
+  "source_url": "https://rib.gg/matches/825",
+  "maps": [
+    {
+      "map_id": "825-m1",
+      "map_name": "abyss",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/825_Team_Vitality_vs_Fire_Flux_Esports/m1_abyss.json"
+    },
+    {
+      "map_id": "825-m2",
+      "map_name": "ascent",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/825_Team_Vitality_vs_Fire_Flux_Esports/m2_ascent.json"
+    },
+    {
+      "map_id": "825-m3",
+      "map_name": "split",
+      "rounds": 20,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/825_Team_Vitality_vs_Fire_Flux_Esports/m3_split.json"
+    }
+  ]
+}

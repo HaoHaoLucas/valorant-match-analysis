@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 749,
+  "match_name": "Titan Esports Club vs All Gamers",
+  "teams": [
+    "Titan Esports Club",
+    "All Gamers"
+  ],
+  "start_date": "2026-08-12",
+  "source_url": "https://rib.gg/matches/749",
+  "maps": [
+    {
+      "map_id": "749-m1",
+      "map_name": "sunset",
+      "rounds": 23,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/749_Titan_Esports_Club_vs_All_Gamers/m1_sunset.json"
+    },
+    {
+      "map_id": "749-m2",
+      "map_name": "ascent",
+      "rounds": 26,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/749_Titan_Esports_Club_vs_All_Gamers/m2_ascent.json"
+    },
+    {
+      "map_id": "749-m3",
+      "map_name": "summit",
+      "rounds": 22,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/749_Titan_Esports_Club_vs_All_Gamers/m3_summit.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

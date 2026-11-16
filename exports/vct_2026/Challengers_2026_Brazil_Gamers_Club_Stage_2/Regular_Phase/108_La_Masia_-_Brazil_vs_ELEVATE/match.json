@@ -1,0 +1,30 @@
+{
+  "event_id": 7,
+  "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+  "stage": "Regular Phase",
+  "match_id": 108,
+  "match_name": "La Masia - Brazil vs ELEVATE",
+  "teams": [
+    "La Masia - Brazil",
+    "ELEVATE"
+  ],
+  "start_date": "2026-06-02",
+  "source_url": "https://rib.gg/matches/108",
+  "maps": [
+    {
+      "map_id": "108-m1",
+      "map_name": "lotus",
+      "rounds": 16,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/108_La_Masia_-_Brazil_vs_ELEVATE/m1_lotus.json"
+    },
+    {
+      "map_id": "108-m2",
+      "map_name": "split",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/108_La_Masia_-_Brazil_vs_ELEVATE/m2_split.json"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "event_id": 16,
+  "event_name": "Challengers 2026: EMEA Last Chance Qualifier",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3018/challengers-2026-emea-last-chance-qualifier",
+  "stage": "Group Stage",
+  "match_id": 118,
+  "match_name": "Eintracht Frankfurt vs UCAM Esports Club",
+  "teams": [
+    "Eintracht Frankfurt",
+    "UCAM Esports Club"
+  ],
+  "start_date": "2026-07-07",
+  "source_url": "https://rib.gg/matches/118",
+  "maps": [
+    {
+      "map_id": "118-m1",
+      "map_name": "split",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/118_Eintracht_Frankfurt_vs_UCAM_Esports_Club/m1_split.json"
+    },
+    {
+      "map_id": "118-m2",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/118_Eintracht_Frankfurt_vs_UCAM_Esports_Club/m2_lotus.json"
+    },
+    {
+      "map_id": "118-m3",
+      "map_name": "haven",
+      "rounds": 17,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/118_Eintracht_Frankfurt_vs_UCAM_Esports_Club/m3_haven.json"
+    }
+  ]
+}

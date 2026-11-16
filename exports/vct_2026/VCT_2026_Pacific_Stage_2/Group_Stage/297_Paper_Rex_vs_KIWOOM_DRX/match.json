@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Group Stage",
+  "match_id": 297,
+  "match_name": "Paper Rex vs KIWOOM DRX",
+  "teams": [
+    "Paper Rex",
+    "KIWOOM DRX"
+  ],
+  "start_date": "2026-07-26",
+  "source_url": "https://rib.gg/matches/297",
+  "maps": [
+    {
+      "map_id": "297-m1",
+      "map_name": "summit",
+      "rounds": 14,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/297_Paper_Rex_vs_KIWOOM_DRX/m1_summit.json"
+    },
+    {
+      "map_id": "297-m2",
+      "map_name": "breeze",
+      "rounds": 19,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/297_Paper_Rex_vs_KIWOOM_DRX/m2_breeze.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

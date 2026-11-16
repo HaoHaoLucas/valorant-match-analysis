@@ -1,0 +1,36 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 845,
+  "match_name": "LOUD vs NRG",
+  "teams": [
+    "LOUD",
+    "NRG"
+  ],
+  "start_date": "2026-08-28",
+  "source_url": "https://rib.gg/matches/845",
+  "maps": [
+    {
+      "map_id": "845-m1",
+      "map_name": "ascent",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/845_LOUD_vs_NRG/m1_ascent.json"
+    },
+    {
+      "map_id": "845-m2",
+      "map_name": "abyss",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/845_LOUD_vs_NRG/m2_abyss.json"
+    },
+    {
+      "map_id": "845-m3",
+      "map_name": "lotus",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/845_LOUD_vs_NRG/m3_lotus.json"
+    }
+  ]
+}

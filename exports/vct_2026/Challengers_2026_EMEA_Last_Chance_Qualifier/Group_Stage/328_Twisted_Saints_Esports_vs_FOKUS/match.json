@@ -1,0 +1,36 @@
+{
+  "event_id": 16,
+  "event_name": "Challengers 2026: EMEA Last Chance Qualifier",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3018/challengers-2026-emea-last-chance-qualifier",
+  "stage": "Group Stage",
+  "match_id": 328,
+  "match_name": "Twisted Saints Esports vs FOKUS",
+  "teams": [
+    "Twisted Saints Esports",
+    "FOKUS"
+  ],
+  "start_date": "2026-07-09",
+  "source_url": "https://rib.gg/matches/328",
+  "maps": [
+    {
+      "map_id": "328-m1",
+      "map_name": "ascent",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/328_Twisted_Saints_Esports_vs_FOKUS/m1_ascent.json"
+    },
+    {
+      "map_id": "328-m2",
+      "map_name": "haven",
+      "rounds": 16,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/328_Twisted_Saints_Esports_vs_FOKUS/m2_haven.json"
+    },
+    {
+      "map_id": "328-m3",
+      "map_name": "lotus",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/328_Twisted_Saints_Esports_vs_FOKUS/m3_lotus.json"
+    }
+  ]
+}

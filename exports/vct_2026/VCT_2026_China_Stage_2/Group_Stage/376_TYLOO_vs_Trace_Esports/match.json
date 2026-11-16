@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Group Stage",
+  "match_id": 376,
+  "match_name": "TYLOO vs Trace Esports",
+  "teams": [
+    "TYLOO",
+    "Trace Esports"
+  ],
+  "start_date": "2026-07-12",
+  "source_url": "https://rib.gg/matches/376",
+  "maps": [
+    {
+      "map_id": "376-m1",
+      "map_name": "breeze",
+      "rounds": 16,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/376_TYLOO_vs_Trace_Esports/m1_breeze.json"
+    },
+    {
+      "map_id": "376-m2",
+      "map_name": "sunset",
+      "rounds": 18,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/376_TYLOO_vs_Trace_Esports/m2_sunset.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

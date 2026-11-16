@@ -1,0 +1,229 @@
+{
+  "version": "hud-weapon-classes-1",
+  "semantics": "weapon_icon_displayed_in_side_card_not_currently_held",
+  "classes": [
+    {
+      "id": "odin",
+      "name": "Odin",
+      "label_zh": "奥丁",
+      "category": "Heavy",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    },
+    {
+      "id": "ares",
+      "name": "Ares",
+      "label_zh": "战神",
+      "category": "Heavy",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    },
+    {
+      "id": "vandal",
+      "name": "Vandal",
+      "label_zh": "狂徒",
+      "category": "Rifle",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    },
+    {
+      "id": "warden",
+      "name": "Warden",
+      "label_zh": "Warden",
+      "category": "Rifle",
+      "introduced_on": "2026-09-22",
+      "sources": [
+        "https://playvalorant.com/en-gb/news/game-updates/valorant-patch-notes-13-06/"
+      ]
+    },
+    {
+      "id": "bulldog",
+      "name": "Bulldog",
+      "label_zh": "斗牛犬",
+      "category": "Rifle",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    },
+    {
+      "id": "phantom",
+      "name": "Phantom",
+      "label_zh": "幻影",
+      "category": "Rifle",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    },
+    {
+      "id": "judge",
+      "name": "Judge",
+      "label_zh": "判官",
+      "category": "Shotgun",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    },
+    {
+      "id": "bucky",
+      "name": "Bucky",
+      "label_zh": "雄鹿",
+      "category": "Shotgun",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    },
+    {
+      "id": "frenzy",
+      "name": "Frenzy",
+      "label_zh": "狂怒",
+      "category": "Sidearm",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    },
+    {
+      "id": "classic",
+      "name": "Classic",
+      "label_zh": "标配",
+      "category": "Sidearm",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    },
+    {
+      "id": "bandit",
+      "name": "Bandit",
+      "label_zh": "Bandit",
+      "category": "Sidearm",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    },
+    {
+      "id": "ghost",
+      "name": "Ghost",
+      "label_zh": "鬼魅",
+      "category": "Sidearm",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    },
+    {
+      "id": "sheriff",
+      "name": "Sheriff",
+      "label_zh": "正义",
+      "category": "Sidearm",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    },
+    {
+      "id": "shorty",
+      "name": "Shorty",
+      "label_zh": "短炮",
+      "category": "Sidearm",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    },
+    {
+      "id": "operator",
+      "name": "Operator",
+      "label_zh": "冥驹",
+      "category": "Sniper",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    },
+    {
+      "id": "guardian",
+      "name": "Guardian",
+      "label_zh": "戍卫",
+      "category": "Rifle",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    },
+    {
+      "id": "outlaw",
+      "name": "Outlaw",
+      "label_zh": "莽侠",
+      "category": "Sniper",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    },
+    {
+      "id": "marshal",
+      "name": "Marshal",
+      "label_zh": "飞将",
+      "category": "Sniper",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    },
+    {
+      "id": "spectre",
+      "name": "Spectre",
+      "label_zh": "骇灵",
+      "category": "SMG",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    },
+    {
+      "id": "stinger",
+      "name": "Stinger",
+      "label_zh": "蜂刺",
+      "category": "SMG",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    },
+    {
+      "id": "melee",
+      "name": "Melee",
+      "label_zh": "近战",
+      "category": "Melee",
+      "introduced_on": null,
+      "sources": [
+        "https://playvalorant.com/en-us/arsenal/"
+      ]
+    }
+  ],
+  "excluded_skill_weapons": [
+    "headhunter",
+    "tour_de_force"
+  ],
+  "unknown_states": [
+    "unreadable",
+    "not_displayed",
+    "unsupported_layout",
+    "version_incompatible",
+    "other_or_skill_icon"
+  ],
+  "rib_alias_policy": "Do not map replay bandit to visual Classic; namespaces are separate",
+  "threshold_policy": "Fixed development heuristic; not calibrated or independently accepted"
+}

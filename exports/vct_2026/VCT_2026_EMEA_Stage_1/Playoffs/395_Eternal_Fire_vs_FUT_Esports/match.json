@@ -1,0 +1,36 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Playoffs",
+  "match_id": 395,
+  "match_name": "Eternal Fire vs FUT Esports",
+  "teams": [
+    "Eternal Fire",
+    "FUT Esports"
+  ],
+  "start_date": "2026-05-08",
+  "source_url": "https://rib.gg/matches/395",
+  "maps": [
+    {
+      "map_id": "395-m1",
+      "map_name": "pearl",
+      "rounds": 18,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/395_Eternal_Fire_vs_FUT_Esports/m1_pearl.json"
+    },
+    {
+      "map_id": "395-m2",
+      "map_name": "ascent",
+      "rounds": 17,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/395_Eternal_Fire_vs_FUT_Esports/m2_ascent.json"
+    },
+    {
+      "map_id": "395-m3",
+      "map_name": "split",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/395_Eternal_Fire_vs_FUT_Esports/m3_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

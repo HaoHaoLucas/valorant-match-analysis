@@ -1,0 +1,48 @@
+{
+  "event_id": 95,
+  "event_name": "Challengers 2026: LATAM North ACE Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2779/challengers-2026-latam-north-ace-stage-2",
+  "stage": "Playoffs",
+  "match_id": 343,
+  "match_name": "Bon Bon Bum Contra vs FUEGO",
+  "teams": [
+    "Bon Bon Bum Contra",
+    "FUEGO"
+  ],
+  "start_date": "2026-07-12",
+  "source_url": "https://rib.gg/matches/343",
+  "maps": [
+    {
+      "map_id": "343-m1",
+      "map_name": "ascent",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_LATAM_North_ACE_Stage_2/Playoffs/343_Bon_Bon_Bum_Contra_vs_FUEGO/m1_ascent.json"
+    },
+    {
+      "map_id": "343-m2",
+      "map_name": "haven",
+      "rounds": 30,
+      "rel_path": "Challengers_2026_LATAM_North_ACE_Stage_2/Playoffs/343_Bon_Bon_Bum_Contra_vs_FUEGO/m2_haven.json"
+    },
+    {
+      "map_id": "343-m3",
+      "map_name": "split",
+      "rounds": 17,
+      "rel_path": "Challengers_2026_LATAM_North_ACE_Stage_2/Playoffs/343_Bon_Bon_Bum_Contra_vs_FUEGO/m3_split.json"
+    },
+    {
+      "map_id": "343-m4",
+      "map_name": "breeze",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_LATAM_North_ACE_Stage_2/Playoffs/343_Bon_Bon_Bum_Contra_vs_FUEGO/m4_breeze.json"
+    },
+    {
+      "map_id": "343-m5",
+      "map_name": "fracture",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_LATAM_North_ACE_Stage_2/Playoffs/343_Bon_Bon_Bum_Contra_vs_FUEGO/m5_fracture.json"
+    }
+  ]
+}

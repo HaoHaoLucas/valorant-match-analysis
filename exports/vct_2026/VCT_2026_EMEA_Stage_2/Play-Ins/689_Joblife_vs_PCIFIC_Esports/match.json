@@ -1,0 +1,36 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 689,
+  "match_name": "Joblife vs PCIFIC Esports",
+  "teams": [
+    "Joblife",
+    "PCIFIC Esports"
+  ],
+  "start_date": "2026-08-13",
+  "source_url": "https://rib.gg/matches/689",
+  "maps": [
+    {
+      "map_id": "689-m1",
+      "map_name": "lotus",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/689_Joblife_vs_PCIFIC_Esports/m1_lotus.json"
+    },
+    {
+      "map_id": "689-m2",
+      "map_name": "ascent",
+      "rounds": 21,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/689_Joblife_vs_PCIFIC_Esports/m2_ascent.json"
+    },
+    {
+      "map_id": "689-m3",
+      "map_name": "split",
+      "rounds": 23,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/689_Joblife_vs_PCIFIC_Esports/m3_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

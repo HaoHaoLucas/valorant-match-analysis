@@ -1,0 +1,36 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 912,
+  "match_name": "LEVIATÁN vs G2 Esports",
+  "teams": [
+    "LEVIATÁN",
+    "G2 Esports"
+  ],
+  "start_date": "2026-08-30",
+  "source_url": "https://rib.gg/matches/912",
+  "maps": [
+    {
+      "map_id": "912-m1",
+      "map_name": "split",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/912_LEVIATÁN_vs_G2_Esports/m1_split.json"
+    },
+    {
+      "map_id": "912-m2",
+      "map_name": "abyss",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/912_LEVIATÁN_vs_G2_Esports/m2_abyss.json"
+    },
+    {
+      "map_id": "912-m3",
+      "map_name": "summit",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/912_LEVIATÁN_vs_G2_Esports/m3_summit.json"
+    }
+  ]
+}

@@ -1,0 +1,190 @@
+/* Shared visual tokens for every workspace, chart, and map. */
+@import "tailwindcss" source(none);
+@source "./**/*.{ts,tsx}";
+@import "tw-animate-css";
+
+:root {
+  --fs-micro: 12px;
+  --fs-label: 12px;
+  --fs-body: 14px;
+  --fs-title: 16px;
+  --control-height: 36px;
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 8px;
+  --dur: 0.16s;
+  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --background: var(--bg-0);
+  --foreground: var(--text-0);
+  --card: var(--bg-1);
+  --card-foreground: var(--text-0);
+  --popover: var(--bg-1);
+  --popover-foreground: var(--text-0);
+  --primary: var(--brand);
+  --secondary: var(--bg-2);
+  --secondary-foreground: var(--text-0);
+  --muted: var(--bg-2);
+  --muted-foreground: var(--text-1);
+  --accent: var(--bg-3);
+  --accent-foreground: var(--text-0);
+  --destructive: var(--bad);
+  --destructive-foreground: #ffffff;
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--brand);
+  --radius: 0.375rem;
+}
+
+:root,[data-theme=light]{color-scheme:light;--bg-0:#f5f6f3;--bg-1:#ffffff;--bg-2:#edf0e9;--bg-3:#dfe7d9;--line:#d6dcd2;--line-2:#b4bfb0;--text-0:#252c26;--text-1:#53604f;--text-2:#626e5e;--brand:#244e3b;--brand-2:#31634c;--brand-deep:#193e2c;--brand-hot:#3e7058;--brand-soft:#e4ece0;--brand-line:#a9bca2;--good:#2e6750;--bad:#a04738;--warn:#805b21;--atk:#a36635;--def:#376b82;--primary-foreground:#ffffff;--font-display:"Segoe UI","Microsoft YaHei",sans-serif;--font-body:"Inter Variable","Segoe UI","Microsoft YaHei",sans-serif;--shell-h:64px;--sidebar:210px;--heat-0:#d7e4ce;--heat-1:#acc59b;--heat-2:#779c62;--heat-3:#497c45;--heat-4:#205531;--map-surface:#e9eee3;--map-blend:multiply;--map-opacity:.55;--map-label:#24352a;--map-mask:#f5f6f3e8;--map-grid:#66835d12;--scroll-thumb:#abb7a4;--chart-grid:var(--line);--chart-axis:var(--text-2);--chart-line:var(--brand);--chart-cursor:var(--text-0);--chart-tooltip:var(--bg-1);--chart-tooltip-text:var(--text-0)}
+[data-theme=dark]{color-scheme:dark;--bg-0:#171615;--bg-1:#201e1b;--bg-2:#2a2723;--bg-3:#383127;--line:#443f37;--line-2:#766958;--text-0:#eee8df;--text-1:#c8bdad;--text-2:#bcb1a3;--brand:#d7ae6c;--brand-2:#e6c389;--brand-deep:#c79b59;--brand-hot:#efce93;--brand-soft:#342b20;--brand-line:#806642;--good:#91bf98;--bad:#e59b8a;--warn:#e6c389;--atk:#dba573;--def:#92b8c7;--primary-foreground:#211b12;--heat-0:#403025;--heat-1:#6c482e;--heat-2:#9b673a;--heat-3:#cb9756;--heat-4:#f4d599;--map-surface:#24221e;--map-blend:screen;--map-opacity:.52;--map-label:#f0e6d5;--map-mask:#201e1bea;--map-grid:#d7ae6c0b;--scroll-thumb:#756754}
+
+@theme inline {
+  /* shadcn 语义 */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* 项目自定义 */
+  --color-bg-0: var(--bg-0);
+  --color-bg-1: var(--bg-1);
+  --color-bg-2: var(--bg-2);
+  --color-bg-3: var(--bg-3);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-text-0: var(--text-0);
+  --color-text-1: var(--text-1);
+  --color-text-2: var(--text-2);
+  --color-brand: var(--brand);
+  --color-brand-2: var(--brand-2);
+  --color-brand-deep: var(--brand-deep);
+  --color-brand-hot: var(--brand-hot);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-line: var(--brand-line);
+  --color-atk: var(--atk);
+  --color-def: var(--def);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+
+  /* 字体 */
+  --font-display: var(--font-display);
+  --font-body: var(--font-body);
+
+  /* 圆角：锐利 */
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  /* 动效 */
+  --ease-tactical: cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+/* ==========================================================================
+   Base 定制（Tailwind preflight 之上）
+   ========================================================================== */
+
+body {
+  background: var(--bg-0);
+  color: var(--text-0);
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+#root { min-height: 100vh; }
+
+/* 数字等宽 */
+.tnum,
+output,
+td {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: var(--brand);
+  color: var(--primary-foreground);
+}
+
+/* 滚动条 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: 4px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--text-2);
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ==========================================================================
+   少量全局工具类（跨视图复用、非 shadcn 组件的部分）
+   ========================================================================== */
+
+/* eyebrow 标签：红色 tick + 大写窄体 */
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--brand-2);
+  font-family: var(--font-display);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.eyebrow::before { display: none; }
+
+/* 骨架屏微光 */
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(100deg, var(--bg-1) 40%, var(--bg-2) 50%, var(--bg-1) 60%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@media (max-width: 760px) { :root { --control-height: 44px; } }

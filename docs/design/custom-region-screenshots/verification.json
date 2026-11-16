@@ -1,0 +1,22 @@
+{
+  "passed": [
+    "draw/save",
+    "rename",
+    "overlap",
+    "delete/undo",
+    "reload counts",
+    "cross-page and cross-tab sync",
+    "per-map isolation",
+    "cancel draft",
+    "keyboard bounds",
+    "six responsive theme screenshots",
+    "concave polygon save/reload",
+    "close by first point",
+    "undo vertex",
+    "reject unclosed and crossing edges",
+    "edit polygon vertex preserving ID",
+    "touchscreen triangle",
+    "four polygon theme screenshots"
+  ],
+  "errors": []
+}

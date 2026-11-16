@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Group Stage",
+  "match_id": 359,
+  "match_name": "FunPlus Phoenix vs Trace Esports",
+  "teams": [
+    "FunPlus Phoenix",
+    "Trace Esports"
+  ],
+  "source_url": "https://rib.gg/matches/359",
+  "maps": [
+    {
+      "map_id": "359-m1",
+      "map_name": "sunset",
+      "rounds": 16,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/359_FunPlus_Phoenix_vs_Trace_Esports/m1_sunset.json"
+    },
+    {
+      "map_id": "359-m2",
+      "map_name": "summit",
+      "rounds": 22,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/359_FunPlus_Phoenix_vs_Trace_Esports/m2_summit.json"
+    }
+  ],
+  "start_date": "2026-07-10",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null
+}

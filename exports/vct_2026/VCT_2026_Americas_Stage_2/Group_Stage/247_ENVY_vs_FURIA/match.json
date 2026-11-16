@@ -1,0 +1,36 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "stage": "Group Stage",
+  "match_id": 247,
+  "match_name": "ENVY vs FURIA",
+  "teams": [
+    "ENVY",
+    "FURIA"
+  ],
+  "start_date": "2026-08-01",
+  "source_url": "https://rib.gg/matches/247",
+  "maps": [
+    {
+      "map_id": "247-m1",
+      "map_name": "haven",
+      "rounds": 32,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/247_ENVY_vs_FURIA/m1_haven.json"
+    },
+    {
+      "map_id": "247-m2",
+      "map_name": "sunset",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/247_ENVY_vs_FURIA/m2_sunset.json"
+    },
+    {
+      "map_id": "247-m3",
+      "map_name": "ascent",
+      "rounds": 19,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/247_ENVY_vs_FURIA/m3_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

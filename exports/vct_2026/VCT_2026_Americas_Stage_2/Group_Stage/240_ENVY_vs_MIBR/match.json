@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "stage": "Group Stage",
+  "match_id": 240,
+  "match_name": "ENVY vs MIBR",
+  "teams": [
+    "ENVY",
+    "MIBR"
+  ],
+  "start_date": "2026-07-24",
+  "source_url": "https://rib.gg/matches/240",
+  "maps": [
+    {
+      "map_id": "240-m1",
+      "map_name": "haven",
+      "rounds": 17,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/240_ENVY_vs_MIBR/m1_haven.json"
+    },
+    {
+      "map_id": "240-m2",
+      "map_name": "sunset",
+      "rounds": 16,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/240_ENVY_vs_MIBR/m2_sunset.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

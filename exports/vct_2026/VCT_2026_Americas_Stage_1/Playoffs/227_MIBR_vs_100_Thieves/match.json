@@ -1,0 +1,30 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Playoffs",
+  "match_id": 227,
+  "match_name": "MIBR vs 100 Thieves",
+  "teams": [
+    "MIBR",
+    "100 Thieves"
+  ],
+  "start_date": "2026-05-17",
+  "source_url": "https://rib.gg/matches/227",
+  "maps": [
+    {
+      "map_id": "227-m1",
+      "map_name": "fracture",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/227_MIBR_vs_100_Thieves/m1_fracture.json"
+    },
+    {
+      "map_id": "227-m2",
+      "map_name": "breeze",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/227_MIBR_vs_100_Thieves/m2_breeze.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

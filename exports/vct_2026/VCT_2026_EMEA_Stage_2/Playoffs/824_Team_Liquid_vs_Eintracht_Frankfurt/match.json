@@ -1,0 +1,36 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 824,
+  "match_name": "Team Liquid vs Eintracht Frankfurt",
+  "teams": [
+    "Team Liquid",
+    "Eintracht Frankfurt"
+  ],
+  "start_date": "2026-08-22",
+  "source_url": "https://rib.gg/matches/824",
+  "maps": [
+    {
+      "map_id": "824-m1",
+      "map_name": "lotus",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/824_Team_Liquid_vs_Eintracht_Frankfurt/m1_lotus.json"
+    },
+    {
+      "map_id": "824-m2",
+      "map_name": "split",
+      "rounds": 14,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/824_Team_Liquid_vs_Eintracht_Frankfurt/m2_split.json"
+    },
+    {
+      "map_id": "824-m3",
+      "map_name": "ascent",
+      "rounds": 14,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/824_Team_Liquid_vs_Eintracht_Frankfurt/m3_ascent.json"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 487,
+  "match_name": "Team Liquid vs FNATIC",
+  "teams": [
+    "Team Liquid",
+    "FNATIC"
+  ],
+  "start_date": "2026-07-24",
+  "source_url": "https://rib.gg/matches/487",
+  "maps": [
+    {
+      "map_id": "487-m1",
+      "map_name": "summit",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/487_Team_Liquid_vs_FNATIC/m1_summit.json"
+    },
+    {
+      "map_id": "487-m2",
+      "map_name": "lotus",
+      "rounds": 18,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/487_Team_Liquid_vs_FNATIC/m2_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

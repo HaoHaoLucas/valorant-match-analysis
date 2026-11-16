@@ -1,0 +1,30 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Group Stage",
+  "match_id": 198,
+  "match_name": "NRG vs KRÜ Esports",
+  "teams": [
+    "NRG",
+    "KRÜ Esports"
+  ],
+  "start_date": "2026-04-19",
+  "source_url": "https://rib.gg/matches/198",
+  "maps": [
+    {
+      "map_id": "198-m1",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/198_NRG_vs_KR_Esports/m1_lotus.json"
+    },
+    {
+      "map_id": "198-m2",
+      "map_name": "split",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/198_NRG_vs_KR_Esports/m2_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

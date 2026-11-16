@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 787,
+  "match_name": "G2 Esports vs M80",
+  "teams": [
+    "G2 Esports",
+    "M80"
+  ],
+  "start_date": "2026-08-20",
+  "source_url": "https://rib.gg/matches/787",
+  "maps": [
+    {
+      "map_id": "787-m1",
+      "map_name": "breeze",
+      "rounds": 26,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/787_G2_Esports_vs_M80/m1_breeze.json"
+    },
+    {
+      "map_id": "787-m2",
+      "map_name": "sunset",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/787_G2_Esports_vs_M80/m2_sunset.json"
+    }
+  ]
+}

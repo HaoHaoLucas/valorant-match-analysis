@@ -1,0 +1,36 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 483,
+  "match_name": "FNATIC vs Karmine Corp",
+  "teams": [
+    "FNATIC",
+    "Karmine Corp"
+  ],
+  "start_date": "2026-07-22",
+  "source_url": "https://rib.gg/matches/483",
+  "maps": [
+    {
+      "map_id": "483-m1",
+      "map_name": "summit",
+      "rounds": 30,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/483_FNATIC_vs_Karmine_Corp/m1_summit.json"
+    },
+    {
+      "map_id": "483-m2",
+      "map_name": "ascent",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/483_FNATIC_vs_Karmine_Corp/m2_ascent.json"
+    },
+    {
+      "map_id": "483-m3",
+      "map_name": "split",
+      "rounds": 32,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/483_FNATIC_vs_Karmine_Corp/m3_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

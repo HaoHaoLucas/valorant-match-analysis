@@ -1,0 +1,19 @@
+{
+  "parquet": "exports/winprob/lightgbm/snapshots.parquet",
+  "rows": 2221199,
+  "main_eval_rows": 2194649,
+  "usable_rounds": 26572,
+  "dropped_rounds": 39,
+  "train_usable": 23244,
+  "china_usable": 3328,
+  "vct_usable": 15907,
+  "vcl_usable": 10665,
+  "train_attacker_rate": 0.5095508518327311,
+  "china_attacker_rate": 0.49368990384615385,
+  "pause_ms_removed": 596409706.0,
+  "rounds_snapped_to_45s": 5775,
+  "freeze_gt_45s_after": 0,
+  "geometry_version": "vct2026-minimap-1",
+  "ability_table_version": "vct2026-static-1",
+  "feature_schema_version": 4
+}

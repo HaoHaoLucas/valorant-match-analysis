@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 671,
+  "match_name": "A Team vs Wolves Esports",
+  "teams": [
+    "A Team",
+    "Wolves Esports"
+  ],
+  "start_date": "2026-08-08",
+  "source_url": "https://rib.gg/matches/671",
+  "maps": [
+    {
+      "map_id": "671-m1",
+      "map_name": "haven",
+      "rounds": 24,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/671_A_Team_vs_Wolves_Esports/m1_haven.json"
+    },
+    {
+      "map_id": "671-m2",
+      "map_name": "ascent",
+      "rounds": 21,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/671_A_Team_vs_Wolves_Esports/m2_ascent.json"
+    },
+    {
+      "map_id": "671-m3",
+      "map_name": "summit",
+      "rounds": 30,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/671_A_Team_vs_Wolves_Esports/m3_summit.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

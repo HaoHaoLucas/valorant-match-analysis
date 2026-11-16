@@ -1,0 +1,36 @@
+{
+  "event_id": 7,
+  "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+  "stage": "Playoffs",
+  "match_id": 19,
+  "match_name": "FURIA Academy vs La Masia - Brazil",
+  "teams": [
+    "FURIA Academy",
+    "La Masia - Brazil"
+  ],
+  "start_date": "2026-07-01",
+  "source_url": "https://rib.gg/matches/19",
+  "maps": [
+    {
+      "map_id": "19-m1",
+      "map_name": "split",
+      "rounds": 17,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Playoffs/19_FURIA_Academy_vs_La_Masia_-_Brazil/m1_split.json"
+    },
+    {
+      "map_id": "19-m2",
+      "map_name": "ascent",
+      "rounds": 26,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Playoffs/19_FURIA_Academy_vs_La_Masia_-_Brazil/m2_ascent.json"
+    },
+    {
+      "map_id": "19-m3",
+      "map_name": "pearl",
+      "rounds": 21,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Playoffs/19_FURIA_Academy_vs_La_Masia_-_Brazil/m3_pearl.json"
+    }
+  ]
+}

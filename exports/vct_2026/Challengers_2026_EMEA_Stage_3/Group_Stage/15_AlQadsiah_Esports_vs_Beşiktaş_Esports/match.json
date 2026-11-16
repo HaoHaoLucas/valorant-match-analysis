@@ -1,0 +1,36 @@
+{
+  "event_id": 13,
+  "event_name": "Challengers 2026: EMEA Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3016/challengers-2026-emea-stage-3",
+  "stage": "Group Stage",
+  "match_id": 15,
+  "match_name": "AlQadsiah Esports vs Beşiktaş Esports",
+  "teams": [
+    "AlQadsiah Esports",
+    "Beşiktaş Esports"
+  ],
+  "start_date": "2026-06-25",
+  "source_url": "https://rib.gg/matches/15",
+  "maps": [
+    {
+      "map_id": "15-m1",
+      "map_name": "ascent",
+      "rounds": 17,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Group_Stage/15_AlQadsiah_Esports_vs_Beşiktaş_Esports/m1_ascent.json"
+    },
+    {
+      "map_id": "15-m2",
+      "map_name": "lotus",
+      "rounds": 26,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Group_Stage/15_AlQadsiah_Esports_vs_Beşiktaş_Esports/m2_lotus.json"
+    },
+    {
+      "map_id": "15-m3",
+      "map_name": "haven",
+      "rounds": 26,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Group_Stage/15_AlQadsiah_Esports_vs_Beşiktaş_Esports/m3_haven.json"
+    }
+  ]
+}

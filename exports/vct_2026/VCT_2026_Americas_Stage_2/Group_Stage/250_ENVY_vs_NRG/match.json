@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "stage": "Group Stage",
+  "match_id": 250,
+  "match_name": "ENVY vs NRG",
+  "teams": [
+    "ENVY",
+    "NRG"
+  ],
+  "start_date": "2026-08-07",
+  "source_url": "https://rib.gg/matches/250",
+  "maps": [
+    {
+      "map_id": "250-m1",
+      "map_name": "breeze",
+      "rounds": 19,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/250_ENVY_vs_NRG/m1_breeze.json"
+    },
+    {
+      "map_id": "250-m2",
+      "map_name": "haven",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/250_ENVY_vs_NRG/m2_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

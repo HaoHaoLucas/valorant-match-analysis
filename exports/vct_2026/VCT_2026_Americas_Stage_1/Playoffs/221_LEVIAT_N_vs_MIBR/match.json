@@ -1,0 +1,36 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Playoffs",
+  "match_id": 221,
+  "match_name": "LEVIATÁN vs MIBR",
+  "teams": [
+    "LEVIATÁN",
+    "MIBR"
+  ],
+  "start_date": "2026-05-15",
+  "source_url": "https://rib.gg/matches/221",
+  "maps": [
+    {
+      "map_id": "221-m1",
+      "map_name": "split",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/221_LEVIAT_N_vs_MIBR/m1_split.json"
+    },
+    {
+      "map_id": "221-m2",
+      "map_name": "fracture",
+      "rounds": 17,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/221_LEVIAT_N_vs_MIBR/m2_fracture.json"
+    },
+    {
+      "map_id": "221-m3",
+      "map_name": "ascent",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Americas_Stage_1/Playoffs/221_LEVIAT_N_vs_MIBR/m3_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

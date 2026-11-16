@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 859,
+  "match_name": "Enterprise Esports vs Team Liquid",
+  "teams": [
+    "Enterprise Esports",
+    "Team Liquid"
+  ],
+  "start_date": "2026-08-23",
+  "source_url": "https://rib.gg/matches/859",
+  "maps": [
+    {
+      "map_id": "859-m1",
+      "map_name": "lotus",
+      "rounds": 17,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/859_Enterprise_Esports_vs_Team_Liquid/m1_lotus.json"
+    },
+    {
+      "map_id": "859-m2",
+      "map_name": "abyss",
+      "rounds": 26,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/859_Enterprise_Esports_vs_Team_Liquid/m2_abyss.json"
+    }
+  ]
+}

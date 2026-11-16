@@ -1,0 +1,36 @@
+{
+  "event_id": 7,
+  "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+  "stage": "Regular Phase",
+  "match_id": 5,
+  "match_name": "2Game Esports vs ELEVATE",
+  "teams": [
+    "2Game Esports",
+    "ELEVATE"
+  ],
+  "start_date": "2026-05-07",
+  "source_url": "https://rib.gg/matches/5",
+  "maps": [
+    {
+      "map_id": "5-m1",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/5_2Game_Esports_vs_ELEVATE/m1_lotus.json"
+    },
+    {
+      "map_id": "5-m2",
+      "map_name": "pearl",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/5_2Game_Esports_vs_ELEVATE/m2_pearl.json"
+    },
+    {
+      "map_id": "5-m3",
+      "map_name": "haven",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/5_2Game_Esports_vs_ELEVATE/m3_haven.json"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "event_id": 16,
+  "event_name": "Challengers 2026: EMEA Last Chance Qualifier",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3018/challengers-2026-emea-last-chance-qualifier",
+  "stage": "Playoffs",
+  "match_id": 356,
+  "match_name": "Çilekler vs CGN Esports",
+  "teams": [
+    "Çilekler",
+    "CGN Esports"
+  ],
+  "start_date": "2026-07-11",
+  "source_url": "https://rib.gg/matches/356",
+  "maps": [
+    {
+      "map_id": "356-m1",
+      "map_name": "breeze",
+      "rounds": 16,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Playoffs/356_Çilekler_vs_CGN_Esports/m1_breeze.json"
+    },
+    {
+      "map_id": "356-m2",
+      "map_name": "split",
+      "rounds": 30,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Playoffs/356_Çilekler_vs_CGN_Esports/m2_split.json"
+    },
+    {
+      "map_id": "356-m3",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Playoffs/356_Çilekler_vs_CGN_Esports/m3_haven.json"
+    }
+  ]
+}

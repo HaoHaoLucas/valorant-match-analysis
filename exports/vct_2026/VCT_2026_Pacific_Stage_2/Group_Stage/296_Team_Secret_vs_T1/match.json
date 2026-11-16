@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Group Stage",
+  "match_id": 296,
+  "match_name": "Team Secret vs T1",
+  "teams": [
+    "Team Secret",
+    "T1"
+  ],
+  "start_date": "2026-07-25",
+  "source_url": "https://rib.gg/matches/296",
+  "maps": [
+    {
+      "map_id": "296-m1",
+      "map_name": "ascent",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/296_Team_Secret_vs_T1/m1_ascent.json"
+    },
+    {
+      "map_id": "296-m2",
+      "map_name": "haven",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/296_Team_Secret_vs_T1/m2_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

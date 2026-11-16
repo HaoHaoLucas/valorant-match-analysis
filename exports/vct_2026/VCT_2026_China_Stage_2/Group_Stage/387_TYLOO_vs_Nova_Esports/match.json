@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Group Stage",
+  "match_id": 387,
+  "match_name": "TYLOO vs Nova Esports",
+  "teams": [
+    "TYLOO",
+    "Nova Esports"
+  ],
+  "start_date": "2026-07-23",
+  "source_url": "https://rib.gg/matches/387",
+  "maps": [
+    {
+      "map_id": "387-m1",
+      "map_name": "split",
+      "rounds": 26,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/387_TYLOO_vs_Nova_Esports/m1_split.json"
+    },
+    {
+      "map_id": "387-m2",
+      "map_name": "summit",
+      "rounds": 24,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/387_TYLOO_vs_Nova_Esports/m2_summit.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

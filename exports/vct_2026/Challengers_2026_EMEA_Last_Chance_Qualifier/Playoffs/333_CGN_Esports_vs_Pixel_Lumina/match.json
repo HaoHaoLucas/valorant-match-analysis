@@ -1,0 +1,30 @@
+{
+  "event_id": 16,
+  "event_name": "Challengers 2026: EMEA Last Chance Qualifier",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3018/challengers-2026-emea-last-chance-qualifier",
+  "stage": "Playoffs",
+  "match_id": 333,
+  "match_name": "CGN Esports vs Pixel Lumina",
+  "teams": [
+    "CGN Esports",
+    "Pixel Lumina"
+  ],
+  "start_date": "2026-07-10",
+  "source_url": "https://rib.gg/matches/333",
+  "maps": [
+    {
+      "map_id": "333-m1",
+      "map_name": "breeze",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Playoffs/333_CGN_Esports_vs_Pixel_Lumina/m1_breeze.json"
+    },
+    {
+      "map_id": "333-m2",
+      "map_name": "haven",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Playoffs/333_CGN_Esports_vs_Pixel_Lumina/m2_haven.json"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 872,
+  "match_name": "Nongshim RedForce vs Gen.G",
+  "teams": [
+    "Nongshim RedForce",
+    "Gen.G"
+  ],
+  "start_date": "2026-08-27",
+  "source_url": "https://rib.gg/matches/872",
+  "maps": [
+    {
+      "map_id": "872-m1",
+      "map_name": "ascent",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Playoffs/872_Nongshim_RedForce_vs_Gen.G/m1_ascent.json"
+    },
+    {
+      "map_id": "872-m2",
+      "map_name": "summit",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Playoffs/872_Nongshim_RedForce_vs_Gen.G/m2_summit.json"
+    },
+    {
+      "map_id": "872-m3",
+      "map_name": "sunset",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Playoffs/872_Nongshim_RedForce_vs_Gen.G/m3_sunset.json"
+    }
+  ]
+}

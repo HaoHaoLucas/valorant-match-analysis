@@ -1,0 +1,54 @@
+"""Interval mapping of visible colour to stable teams; scores are not probabilities."""
+import math
+
+
+class TeamBindings:
+    def __init__(self, recheck_ms=2000):
+        if not math.isfinite(recheck_ms) or recheck_ms <= 0:
+            raise ValueError('Positive recheck duration required')
+        self.recheck_ms = recheck_ms
+        self.last_check = None
+        self.layout = None
+        self.active = {}
+        self.intervals = []
+
+    def observe(self, pts, observations, *, layout, force=False):
+        """Observations must come from already verified named HUD team regions.
+
+        Missing observations do not fabricate a new mapping. Explicit conflicting
+        claims revoke mappings immediately, including between periodic checks.
+        """
+        if not isinstance(pts, (int, float)) or isinstance(pts, bool) or not math.isfinite(pts) or pts < 0:
+            raise ValueError('Invalid team-binding PTS')
+        if self.last_check is not None and pts < self.last_check:
+            raise ValueError('Team-binding PTS cannot rewind')
+        if layout != self.layout:
+            for item in self.active.values():
+                item.update(end_ms=pts, closed_reason='layout_changed')
+            self.active.clear()
+            self.layout = layout
+            force = True
+        claims = {}
+        for obs in observations:
+            if obs.get('identity_verified') is True and obs.get('colour') and obs.get('team_uid'):
+                claims.setdefault(obs['colour'], set()).add(obs['team_uid'])
+        combined = {c: {v['team_uid']} for c,v in self.active.items()}
+        for colour, teams in claims.items():
+            combined.setdefault(colour, set()).update(teams)
+        bad = {c for c,teams in combined.items() if len(teams) != 1}
+        for c, teams in combined.items():
+            if any(c != other and teams & more for other, more in combined.items()):
+                bad.add(c)
+        for colour in bad:
+            if colour in self.active:
+                self.active.pop(colour).update(end_ms=pts, closed_reason='colour_team_conflict')
+        if force or self.last_check is None or pts-self.last_check >= self.recheck_ms:
+            self.last_check = pts
+            for colour, teams in claims.items():
+                if colour not in bad and colour not in self.active:
+                    item = dict(schema_version='team-binding-1', colour=colour,
+                                team_uid=next(iter(teams)), start_ms=pts, end_ms=None,
+                                evidence=[dict(o) for o in observations if o.get('colour') == colour])
+                    self.active[colour] = item
+                    self.intervals.append(item)
+        return {colour: dict(item) for colour,item in self.active.items()}

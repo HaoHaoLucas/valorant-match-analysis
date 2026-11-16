@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 793,
+  "match_name": "Nova Esports vs Titan Esports Club",
+  "teams": [
+    "Nova Esports",
+    "Titan Esports Club"
+  ],
+  "start_date": "2026-08-16",
+  "source_url": "https://rib.gg/matches/793",
+  "maps": [
+    {
+      "map_id": "793-m1",
+      "map_name": "summit",
+      "rounds": 24,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/793_Nova_Esports_vs_Titan_Esports_Club/m1_summit.json"
+    },
+    {
+      "map_id": "793-m2",
+      "map_name": "sunset",
+      "rounds": 21,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/793_Nova_Esports_vs_Titan_Esports_Club/m2_sunset.json"
+    }
+  ]
+}

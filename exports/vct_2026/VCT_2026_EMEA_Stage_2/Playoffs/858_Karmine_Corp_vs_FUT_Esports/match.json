@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 858,
+  "match_name": "Karmine Corp vs FUT Esports",
+  "teams": [
+    "Karmine Corp",
+    "FUT Esports"
+  ],
+  "start_date": "2026-08-28",
+  "source_url": "https://rib.gg/matches/858",
+  "maps": [
+    {
+      "map_id": "858-m1",
+      "map_name": "lotus",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/858_Karmine_Corp_vs_FUT_Esports/m1_lotus.json"
+    },
+    {
+      "map_id": "858-m2",
+      "map_name": "haven",
+      "rounds": 21,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/858_Karmine_Corp_vs_FUT_Esports/m2_haven.json"
+    }
+  ]
+}

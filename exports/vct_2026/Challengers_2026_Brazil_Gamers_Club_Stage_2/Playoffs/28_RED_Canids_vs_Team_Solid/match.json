@@ -1,0 +1,30 @@
+{
+  "event_id": 7,
+  "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+  "stage": "Playoffs",
+  "match_id": 28,
+  "match_name": "RED Canids vs Team Solid",
+  "teams": [
+    "RED Canids",
+    "Team Solid"
+  ],
+  "start_date": "2026-07-01",
+  "source_url": "https://rib.gg/matches/28",
+  "maps": [
+    {
+      "map_id": "28-m1",
+      "map_name": "lotus",
+      "rounds": 19,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Playoffs/28_RED_Canids_vs_Team_Solid/m1_lotus.json"
+    },
+    {
+      "map_id": "28-m2",
+      "map_name": "split",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Playoffs/28_RED_Canids_vs_Team_Solid/m2_split.json"
+    }
+  ]
+}

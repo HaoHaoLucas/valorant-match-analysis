@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 778,
+  "match_name": "Nova Esports vs JD Gaming",
+  "teams": [
+    "Nova Esports",
+    "JD Gaming"
+  ],
+  "start_date": "2026-08-14",
+  "source_url": "https://rib.gg/matches/778",
+  "maps": [
+    {
+      "map_id": "778-m1",
+      "map_name": "summit",
+      "rounds": 22,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/778_Nova_Esports_vs_JD_Gaming/m1_summit.json"
+    },
+    {
+      "map_id": "778-m2",
+      "map_name": "split",
+      "rounds": 20,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/778_Nova_Esports_vs_JD_Gaming/m2_split.json"
+    }
+  ]
+}

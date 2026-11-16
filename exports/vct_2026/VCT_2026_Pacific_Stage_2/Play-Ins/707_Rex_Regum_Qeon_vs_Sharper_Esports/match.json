@@ -1,0 +1,36 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 707,
+  "match_name": "Rex Regum Qeon vs Sharper Esports",
+  "teams": [
+    "Rex Regum Qeon",
+    "Sharper Esports"
+  ],
+  "start_date": "2026-08-13",
+  "source_url": "https://rib.gg/matches/707",
+  "maps": [
+    {
+      "map_id": "707-m1",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/707_Rex_Regum_Qeon_vs_Sharper_Esports/m1_haven.json"
+    },
+    {
+      "map_id": "707-m2",
+      "map_name": "sunset",
+      "rounds": 14,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/707_Rex_Regum_Qeon_vs_Sharper_Esports/m2_sunset.json"
+    },
+    {
+      "map_id": "707-m3",
+      "map_name": "breeze",
+      "rounds": 19,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/707_Rex_Regum_Qeon_vs_Sharper_Esports/m3_breeze.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

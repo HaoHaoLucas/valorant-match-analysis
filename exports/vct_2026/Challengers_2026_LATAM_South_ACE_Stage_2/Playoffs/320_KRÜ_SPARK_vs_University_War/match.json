@@ -1,0 +1,30 @@
+{
+  "event_id": 4,
+  "event_name": "Challengers 2026: LATAM South ACE Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2780/challengers-2026-latam-south-ace-stage-2",
+  "stage": "Playoffs",
+  "match_id": 320,
+  "match_name": "KRÜ SPARK vs University War",
+  "teams": [
+    "KRÜ SPARK",
+    "University War"
+  ],
+  "start_date": "2026-07-03",
+  "source_url": "https://rib.gg/matches/320",
+  "maps": [
+    {
+      "map_id": "320-m1",
+      "map_name": "haven",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/320_KRÜ_SPARK_vs_University_War/m1_haven.json"
+    },
+    {
+      "map_id": "320-m2",
+      "map_name": "breeze",
+      "rounds": 19,
+      "rel_path": "Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/320_KRÜ_SPARK_vs_University_War/m2_breeze.json"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 348,
+  "match_name": "Gentle Mates vs FUT Esports",
+  "teams": [
+    "Gentle Mates",
+    "FUT Esports"
+  ],
+  "start_date": "2026-07-18",
+  "source_url": "https://rib.gg/matches/348",
+  "maps": [
+    {
+      "map_id": "348-m1",
+      "map_name": "sunset",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/348_Gentle_Mates_vs_FUT_Esports/m1_sunset.json"
+    },
+    {
+      "map_id": "348-m2",
+      "map_name": "haven",
+      "rounds": 26,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/348_Gentle_Mates_vs_FUT_Esports/m2_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 836,
+  "match_name": "Bilibili Gaming vs JD Gaming",
+  "teams": [
+    "Bilibili Gaming",
+    "JD Gaming"
+  ],
+  "start_date": "2026-08-21",
+  "source_url": "https://rib.gg/matches/836",
+  "maps": [
+    {
+      "map_id": "836-m1",
+      "map_name": "lotus",
+      "rounds": 20,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/836_Bilibili_Gaming_vs_JD_Gaming/m1_lotus.json"
+    },
+    {
+      "map_id": "836-m2",
+      "map_name": "split",
+      "rounds": 21,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/836_Bilibili_Gaming_vs_JD_Gaming/m2_split.json"
+    }
+  ]
+}

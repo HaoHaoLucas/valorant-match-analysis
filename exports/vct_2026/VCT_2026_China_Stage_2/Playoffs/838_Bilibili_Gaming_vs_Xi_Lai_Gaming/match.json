@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 838,
+  "match_name": "Bilibili Gaming vs Xi Lai Gaming",
+  "teams": [
+    "Bilibili Gaming",
+    "Xi Lai Gaming"
+  ],
+  "start_date": "2026-08-19",
+  "source_url": "https://rib.gg/matches/838",
+  "maps": [
+    {
+      "map_id": "838-m1",
+      "map_name": "lotus",
+      "rounds": 24,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/838_Bilibili_Gaming_vs_Xi_Lai_Gaming/m1_lotus.json"
+    },
+    {
+      "map_id": "838-m2",
+      "map_name": "split",
+      "rounds": 21,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/838_Bilibili_Gaming_vs_Xi_Lai_Gaming/m2_split.json"
+    },
+    {
+      "map_id": "838-m3",
+      "map_name": "haven",
+      "rounds": 18,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/838_Bilibili_Gaming_vs_Xi_Lai_Gaming/m3_haven.json"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 676,
+  "match_name": "Gentle Mates vs Eintracht Frankfurt",
+  "teams": [
+    "Gentle Mates",
+    "Eintracht Frankfurt"
+  ],
+  "start_date": "2026-08-12",
+  "source_url": "https://rib.gg/matches/676",
+  "maps": [
+    {
+      "map_id": "676-m1",
+      "map_name": "split",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/676_Gentle_Mates_vs_Eintracht_Frankfurt/m1_split.json"
+    },
+    {
+      "map_id": "676-m2",
+      "map_name": "haven",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/676_Gentle_Mates_vs_Eintracht_Frankfurt/m2_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

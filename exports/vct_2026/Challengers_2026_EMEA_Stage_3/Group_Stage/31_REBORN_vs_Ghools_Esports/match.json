@@ -1,0 +1,30 @@
+{
+  "event_id": 13,
+  "event_name": "Challengers 2026: EMEA Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3016/challengers-2026-emea-stage-3",
+  "stage": "Group Stage",
+  "match_id": 31,
+  "match_name": "REBORN vs Ghools Esports",
+  "teams": [
+    "REBORN",
+    "Ghools Esports"
+  ],
+  "start_date": "2026-06-22",
+  "source_url": "https://rib.gg/matches/31",
+  "maps": [
+    {
+      "map_id": "31-m1",
+      "map_name": "split",
+      "rounds": 16,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Group_Stage/31_REBORN_vs_Ghools_Esports/m1_split.json"
+    },
+    {
+      "map_id": "31-m2",
+      "map_name": "fracture",
+      "rounds": 16,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Group_Stage/31_REBORN_vs_Ghools_Esports/m2_fracture.json"
+    }
+  ]
+}

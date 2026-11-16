@@ -1,0 +1,36 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "stage": "Group Stage",
+  "match_id": 237,
+  "match_name": "NRG vs MIBR",
+  "teams": [
+    "NRG",
+    "MIBR"
+  ],
+  "start_date": "2026-07-19",
+  "source_url": "https://rib.gg/matches/237",
+  "maps": [
+    {
+      "map_id": "237-m1",
+      "map_name": "sunset",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/237_NRG_vs_MIBR/m1_sunset.json"
+    },
+    {
+      "map_id": "237-m2",
+      "map_name": "breeze",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/237_NRG_vs_MIBR/m2_breeze.json"
+    },
+    {
+      "map_id": "237-m3",
+      "map_name": "summit",
+      "rounds": 17,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/237_NRG_vs_MIBR/m3_summit.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

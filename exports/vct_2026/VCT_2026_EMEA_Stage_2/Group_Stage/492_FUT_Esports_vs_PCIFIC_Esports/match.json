@@ -1,0 +1,36 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 492,
+  "match_name": "FUT Esports vs PCIFIC Esports",
+  "teams": [
+    "FUT Esports",
+    "PCIFIC Esports"
+  ],
+  "start_date": "2026-07-22",
+  "source_url": "https://rib.gg/matches/492",
+  "maps": [
+    {
+      "map_id": "492-m1",
+      "map_name": "split",
+      "rounds": 23,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/492_FUT_Esports_vs_PCIFIC_Esports/m1_split.json"
+    },
+    {
+      "map_id": "492-m2",
+      "map_name": "lotus",
+      "rounds": 26,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/492_FUT_Esports_vs_PCIFIC_Esports/m2_lotus.json"
+    },
+    {
+      "map_id": "492-m3",
+      "map_name": "ascent",
+      "rounds": 14,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/492_FUT_Esports_vs_PCIFIC_Esports/m3_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

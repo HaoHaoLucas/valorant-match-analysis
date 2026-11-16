@@ -1,0 +1,32 @@
+{
+  "map_id": "272-m1",
+  "player_ids_top_to_bottom_left_then_right": [
+    "2347",
+    "1192",
+    "2349",
+    "2353",
+    "709",
+    "2704",
+    "32337",
+    "32729",
+    "43258",
+    "13678"
+  ],
+  "calibration_video_ms": 22005.316666666666,
+  "second_half_video_ms": 1892006.7833333332,
+  "same_americas_1080p_layout": true,
+  "second_half_name_checks": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+  ],
+  "detector_predictions_inspected": false,
+  "note": "Source HUD and minimap template registration only; no skill annotation or accuracy judgment."
+}

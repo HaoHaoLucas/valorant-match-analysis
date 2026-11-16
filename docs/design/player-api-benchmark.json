@@ -1,0 +1,28 @@
+{
+  "base": "http://127.0.0.1:8002",
+  "coverage": {
+    "players": 384,
+    "maps": 1502,
+    "matches": 588,
+    "date_min": "2026-01-15",
+    "date_max": "2026-09-06"
+  },
+  "requests": 400,
+  "concurrency": 32,
+  "distinct_paths": 29,
+  "warmup_path_latency_ms": {
+    "p50": 28.78,
+    "p95": 44.04
+  },
+  "elapsed_seconds": 0.507,
+  "requests_per_second": 788.7,
+  "latency_ms": {
+    "p50": 39.6,
+    "p95": 45.06,
+    "p99": 46.21
+  },
+  "max_response_bytes": 24325,
+  "errors": 0,
+  "error_examples": [],
+  "scope": "Local HTTP smoke test, warm cache, current dataset; not a production SLA"
+}

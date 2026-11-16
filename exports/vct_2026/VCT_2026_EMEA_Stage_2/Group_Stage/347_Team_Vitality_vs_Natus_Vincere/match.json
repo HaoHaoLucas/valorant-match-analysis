@@ -1,0 +1,36 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 347,
+  "match_name": "Team Vitality vs Natus Vincere",
+  "teams": [
+    "Team Vitality",
+    "Natus Vincere"
+  ],
+  "start_date": "2026-07-17",
+  "source_url": "https://rib.gg/matches/347",
+  "maps": [
+    {
+      "map_id": "347-m1",
+      "map_name": "sunset",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/347_Team_Vitality_vs_Natus_Vincere/m1_sunset.json"
+    },
+    {
+      "map_id": "347-m2",
+      "map_name": "breeze",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/347_Team_Vitality_vs_Natus_Vincere/m2_breeze.json"
+    },
+    {
+      "map_id": "347-m3",
+      "map_name": "split",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/347_Team_Vitality_vs_Natus_Vincere/m3_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

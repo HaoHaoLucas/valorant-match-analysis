@@ -1,0 +1,36 @@
+{
+  "event_id": 13,
+  "event_name": "Challengers 2026: EMEA Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3016/challengers-2026-emea-stage-3",
+  "stage": "Group Stage",
+  "match_id": 62,
+  "match_name": "UCAM Esports Club vs Pixel Lumina",
+  "teams": [
+    "UCAM Esports Club",
+    "Pixel Lumina"
+  ],
+  "start_date": "2026-06-22",
+  "source_url": "https://rib.gg/matches/62",
+  "maps": [
+    {
+      "map_id": "62-m1",
+      "map_name": "lotus",
+      "rounds": 19,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Group_Stage/62_UCAM_Esports_Club_vs_Pixel_Lumina/m1_lotus.json"
+    },
+    {
+      "map_id": "62-m2",
+      "map_name": "ascent",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Group_Stage/62_UCAM_Esports_Club_vs_Pixel_Lumina/m2_ascent.json"
+    },
+    {
+      "map_id": "62-m3",
+      "map_name": "pearl",
+      "rounds": 26,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Group_Stage/62_UCAM_Esports_Club_vs_Pixel_Lumina/m3_pearl.json"
+    }
+  ]
+}

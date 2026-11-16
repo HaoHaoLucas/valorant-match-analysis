@@ -1,0 +1,24 @@
+{
+  "status": "verified_partial_source_prefix",
+  "asset_id": "0b13e5b44161d2172660095d",
+  "source_url": "https://youtu.be/jYpSiMDLeP8",
+  "original_download_complete": false,
+  "original_path": ".\\exports\\vod_enrichment\\media\\jYpSiMDLeP8.mp4.part",
+  "original_size_bytes": 713345217,
+  "original_mtime_ns": 1791999200000000000,
+  "source_start_ms": 0,
+  "requested_end_ms": 3200000.0,
+  "output": ".\\exports\\vod_enrichment\\media\\jYpSiMDLeP8-prefix-3200000.mp4",
+  "output_sha256": "fe82fed6b5b7428b5ffd992528b3d97a0cf3624cf6f7bc323deb73a19d524f94",
+  "encoding": "video_stream_copy",
+  "validation": {
+    "decoded_frames": 191876,
+    "first_frame_ms": 0.0,
+    "last_frame_ms": 3201114.5833333335,
+    "max_frame_gap_ms": 16.683333334047347,
+    "width": 1920,
+    "height": 1080,
+    "fps": 59.94005994005994,
+    "validated_end_ms": 3201131.2666666666
+  }
+}

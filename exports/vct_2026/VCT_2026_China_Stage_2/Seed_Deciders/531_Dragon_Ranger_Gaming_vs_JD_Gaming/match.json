@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Seed Deciders",
+  "match_id": 531,
+  "match_name": "Dragon Ranger Gaming vs JD Gaming",
+  "teams": [
+    "Dragon Ranger Gaming",
+    "JD Gaming"
+  ],
+  "start_date": "2026-07-25",
+  "source_url": "https://rib.gg/matches/531",
+  "maps": [
+    {
+      "map_id": "531-m1",
+      "map_name": "split",
+      "rounds": 30,
+      "rel_path": "VCT_2026_China_Stage_2/Seed_Deciders/531_Dragon_Ranger_Gaming_vs_JD_Gaming/m1_split.json"
+    },
+    {
+      "map_id": "531-m2",
+      "map_name": "breeze",
+      "rounds": 23,
+      "rel_path": "VCT_2026_China_Stage_2/Seed_Deciders/531_Dragon_Ranger_Gaming_vs_JD_Gaming/m2_breeze.json"
+    },
+    {
+      "map_id": "531-m3",
+      "map_name": "ascent",
+      "rounds": 24,
+      "rel_path": "VCT_2026_China_Stage_2/Seed_Deciders/531_Dragon_Ranger_Gaming_vs_JD_Gaming/m3_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,36 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Group Stage",
+  "match_id": 428,
+  "match_name": "Eternal Fire vs PCIFIC Esports",
+  "teams": [
+    "Eternal Fire",
+    "PCIFIC Esports"
+  ],
+  "start_date": "2026-04-22",
+  "source_url": "https://rib.gg/matches/428",
+  "maps": [
+    {
+      "map_id": "428-m1",
+      "map_name": "split",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/428_Eternal_Fire_vs_PCIFIC_Esports/m1_split.json"
+    },
+    {
+      "map_id": "428-m2",
+      "map_name": "fracture",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/428_Eternal_Fire_vs_PCIFIC_Esports/m2_fracture.json"
+    },
+    {
+      "map_id": "428-m3",
+      "map_name": "lotus",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/428_Eternal_Fire_vs_PCIFIC_Esports/m3_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

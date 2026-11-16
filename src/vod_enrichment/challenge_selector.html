@@ -1,0 +1,825 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>阶段 0 · 困难窗口选择器</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;--bg:#0c141d;--panel:#16222f;--panel2:#1d2c3b;--line:#34495e;--text:#eef5fb;--muted:#a9bac9;--accent:#43d6b0;--accent2:#1c7867;--warn:#f2c76e;--bad:#ff8b8b;--good:#76e5a7}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}button,input,select,textarea{border:1px solid #51677d;border-radius:7px;background:#223447;padding:8px 10px;max-width:100%}
+button{cursor:pointer}button:hover{border-color:var(--accent)}button:disabled{cursor:not-allowed;opacity:.45}button.primary{background:var(--accent2);border-color:var(--accent)}button.danger{color:#ffd1d1}button.active{background:var(--accent2);border-color:var(--accent)}
+header{max-width:1450px;margin:auto;padding:20px}.hero{display:flex;gap:20px;justify-content:space-between;align-items:flex-start}.hero h1{margin:0 0 4px;font-size:26px}.muted{color:var(--muted)}
+.progress{display:flex;gap:8px;flex-wrap:wrap}.pill{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 12px;white-space:nowrap}.pill.complete{border-color:var(--good);color:var(--good)}
+.notice,.warning,.error,.ok{max-width:1450px;margin:10px auto;padding:11px 14px;border-radius:9px}.notice{background:#132d2a;border:1px solid #246f60}.warning{background:#332a17;border:1px solid #80672f}.error{background:#381d20;border:1px solid #8b4750;color:#ffd7d7}.ok{background:#163224;border:1px solid #347c52;color:#c9f7da}
+main{max-width:1450px;margin:auto;padding:0 20px 40px}.layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(360px,.85fr);gap:18px;align-items:start}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}.player{position:sticky;top:12px}.panel h2{font-size:18px;margin:0 0 10px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row>*{min-width:0}.row label{display:flex;align-items:center;gap:6px}
+video{display:block;width:100%;max-height:580px;background:#000;border-radius:9px}.range{font-variant-numeric:tabular-nums}.clock{font-size:20px;font-variant-numeric:tabular-nums;color:var(--accent)}.examples{padding-left:20px;margin:8px 0}.examples li{margin:3px 0}
+.rounds{display:flex;gap:8px;flex-wrap:wrap}.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}.field label{display:block;color:var(--muted);margin-bottom:4px}.field input,.field textarea{width:100%}.field.full{grid-column:1/-1}.reason{min-height:92px;resize:vertical}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:500}.actions{display:flex;gap:6px;flex-wrap:wrap}.actions button{padding:5px 8px}.small{font-size:13px}.mono{font-family:ui-monospace,Consolas,monospace}.overflow{overflow:auto}.list-panel{margin-top:18px}.status{min-height:24px}.hidden{display:none!important}
+@media(max-width:900px){header,main{padding-left:12px;padding-right:12px}.hero{display:block}.layout{grid-template-columns:1fr}.player{position:static}video{max-height:330px}.fields{grid-template-columns:1fr}.field.full{grid-column:auto}}
+</style>
+<header>
+  <div class="hero">
+    <div>
+      <h1>阶段 0 · 困难窗口选择器</h1>
+      <div class="muted">为每场原视频选择 10 段最值得人工核验的连续困难片段。</div>
+    </div>
+    <div class="progress" id="progress"></div>
+  </div>
+</header>
+<div class="notice">
+  <strong>困难片段示例：</strong>选手图标靠得很近或重叠、发生交战、被烟雾/ HUD 遮挡、小地图隐藏或布局失效。这里只举选择例子，<strong>不代表当前画面一定发生了这些情况</strong>；请只填写你在原视频中实际看到的现象。
+  <br>每场共 10 段，可以自由分布在已接受的回合 2、13、17，不要求每个回合数量相同。
+</div>
+<div class="warning">
+  这里只记录你在原视频里选出的片段。提交后还需后续核验，不代表阶段 0 已经完成。
+</div>
+<main>
+  <div class="layout">
+    <section class="panel player">
+      <div class="row">
+        <label>地图 <select id="source"></select></label>
+        <label>回合 <select id="round"></select></label>
+      </div>
+      <p class="muted" id="roundMeta"></p>
+      <video id="video" controls preload="metadata"></video>
+      <div class="row">
+        <span class="clock" id="clock">0:00.000</span>
+        <button id="back100" type="button">−0.1 秒</button>
+        <button id="back40" type="button">−0.04 秒</button>
+        <button id="forward40" type="button">+0.04 秒</button>
+        <button id="forward100" type="button">+0.1 秒</button>
+        <button id="roundStart" type="button">回到回合开始</button>
+      </div>
+      <div class="row">
+        <label>跳转到绝对 PTS（毫秒） <input id="seekMs" type="number" step="1"></label>
+        <button id="seek" type="button">跳转</button>
+      </div>
+      <p class="small muted" id="videoStatus">等待视频载入。</p>
+    </section>
+
+    <div>
+      <section class="panel">
+        <h2>标记一个困难窗口</h2>
+        <div class="row">
+          <button id="markStart" type="button">用播放头标记开始</button>
+          <button id="markEnd" type="button">用播放头标记结束</button>
+        </div>
+        <div class="fields" style="margin-top:12px">
+          <div class="field">
+            <label>开始绝对 PTS（ms）</label>
+            <input id="startMs" type="number" step="1">
+          </div>
+          <div class="field">
+            <label>结束绝对 PTS（ms）</label>
+            <input id="endMs" type="number" step="1">
+          </div>
+          <div class="field full">
+            <label>困难原因 / 原视频观察依据</label>
+            <textarea id="reason" class="reason" placeholder="例如：约 00:02:14.3 起两名选手图标在小通道重叠，随后进入交战；只写原视频里实际可见的现象。"></textarea>
+          </div>
+        </div>
+        <label style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input id="watched" type="checkbox"><span>我已对照原视频，确认这段画面的起止时间和说明。</span></label>
+        <div class="row">
+          <button id="add" class="primary" type="button">添加窗口</button>
+          <button id="cancelEdit" type="button" class="hidden">取消编辑</button>
+        </div>
+        <p id="formStatus" class="status muted" role="status"></p>
+      </section>
+
+      <section class="panel list-panel">
+        <h2>当前地图的窗口 <span id="listCount" class="muted"></span></h2>
+        <div class="overflow">
+          <table>
+            <thead><tr><th>回合</th><th>绝对 PTS</th><th>原因</th><th>操作</th></tr></thead>
+            <tbody id="windows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel list-panel">
+        <h2>保存、恢复与交付</h2>
+        <p class="small muted">未完成草稿只自动保存在当前浏览器中；如果浏览器不允许保存，可以随时导出备份。</p>
+        <p id="storageState" class="status muted" role="status">正在检查自动保存状态。</p>
+        <div class="row">
+          <button id="backup" type="button">导出可恢复草稿</button>
+          <label>导入草稿或已导出的完整记录 <input id="restore" type="file" accept=".json,application/json"></label>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button id="submit" class="primary" type="button" disabled>提交并导出完整记录</button>
+        </div>
+        <p id="exportStatus" class="status muted" role="status"></p>
+        <details style="margin-top:10px">
+          <summary>诊断信息（技术）</summary>
+          <dl class="small">
+            <dt>现行阶段 0 协议</dt><dd class="mono" id="protocol"></dd>
+            <dt>Selector ID</dt><dd class="mono" id="selectorId"></dd>
+            <dt>本地恢复 key</dt><dd class="mono" id="storageKey"></dd>
+            <dt>最近技术信息</dt><dd><pre id="diagnosticText" class="mono small"></pre></dd>
+          </dl>
+        </details>
+      </section>
+    </div>
+  </div>
+</main>
+<script>
+const DATA = __CHALLENGE_SELECTOR_DATA__;
+const TARGET = DATA.target_per_source;
+const STORAGE_KEY = `trajectory-stage0-challenge-selector:draft:v1:${DATA.selector_id}`;
+const $ = id => document.getElementById(id);
+const number = value => value === "" || value == null ? null : Number(value);
+const fmtMs = value => Number.isFinite(Number(value)) ? Number(value).toFixed(3) : "—";
+const fmtClock = milliseconds => {
+  if (!Number.isFinite(Number(milliseconds))) return "—";
+  const total = Math.max(0, Math.round(Number(milliseconds)));
+  const hours = Math.floor(total / 3600000);
+  const minutes = Math.floor((total % 3600000) / 60000);
+  const seconds = Math.floor((total % 60000) / 1000);
+  const millis = total % 1000;
+  return `${hours ? hours + ":" : ""}${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${String(millis).padStart(3, "0")}`;
+};
+const blankState = () => ({
+  schema_version: "trajectory-stage0-challenge-selector-draft-1",
+  selector_id: DATA.selector_id,
+  current_source: DATA.sources[0].map_id,
+  current_round: DATA.sources[0].rounds[0].round_num,
+  windows: Object.fromEntries(DATA.sources.map(source => [source.map_id, []])),
+  form: { start_ms: null, end_ms: null, reason: "", watched: false },
+  editing_index: null,
+  updated_at: null,
+});
+let state = blankState();
+let pendingOverlap = null;
+let storageIssue = null;
+
+function sourceById(mapId) { return DATA.sources.find(source => source.map_id === mapId); }
+function currentSource() { return sourceById(state.current_source); }
+function currentRound() { return currentSource().rounds.find(round => round.round_num === state.current_round); }
+function currentRows() { return state.windows[state.current_source] || []; }
+const WINDOW_FIELDS = ["round_num", "start_ms", "end_ms", "selection_source", "selection_evidence"];
+const ceilMs = value => Math.ceil(Number(value) - 1e-6);
+const floorMs = value => Math.floor(Number(value) + 1e-6);
+function fiveFields(row) {
+  return {
+    round_num: Number(row.round_num),
+    start_ms: row.start_ms == null ? null : Number(row.start_ms),
+    end_ms: row.end_ms == null ? null : Number(row.end_ms),
+    selection_source: row.selection_source === "original_video" ? "original_video" : null,
+    selection_evidence: String(row.selection_evidence || "").trim(),
+  };
+}
+function finite(value) { return typeof value === "number" && Number.isFinite(value); }
+function strictFiveFields(row) {
+  if (!row || typeof row !== "object" || Array.isArray(row)) throw new Error("窗口必须是对象");
+  const keys = Object.keys(row).sort();
+  const expected = [...WINDOW_FIELDS].sort();
+  if (JSON.stringify(keys) !== JSON.stringify(expected)) throw new Error("窗口必须恰好包含五个字段");
+  if (!Number.isInteger(row.round_num) || !Number.isInteger(row.start_ms) ||
+      !Number.isInteger(row.end_ms) || row.selection_source !== "original_video" ||
+      typeof row.selection_evidence !== "string" || !row.selection_evidence.trim()) {
+    throw new Error("窗口字段类型或内容无效");
+  }
+  return fiveFields(row);
+}
+function validateWindowForSource(candidate, source) {
+  const errors = [];
+  const round = source.rounds.find(item => item.round_num === candidate.round_num);
+  if (!round) errors.push("回合不是已接受的 2、13 或 17");
+  if (!Number.isInteger(candidate.start_ms) || !Number.isInteger(candidate.end_ms)) {
+    errors.push("开始和结束必须是整数毫秒");
+  }
+  if (!finite(candidate.start_ms) || !finite(candidate.end_ms)) {
+    errors.push("开始和结束必须是有限毫秒数");
+  } else if (candidate.start_ms >= candidate.end_ms) {
+    errors.push("取整后开始必须早于结束");
+  } else if (round && candidate.start_ms < round.start_ms) {
+    errors.push("开始早于该回合的已接受范围");
+  } else if (round && candidate.end_ms > round.end_ms) {
+    errors.push("结束晚于该回合的已接受范围");
+  }
+  if (candidate.selection_source !== "original_video") errors.push("缺少已观看原视频确认");
+  if (!String(candidate.selection_evidence || "").trim()) errors.push("困难原因不能为空");
+  return errors;
+}
+function inspectWindowRows(rows, source, expectedCount = null) {
+  const errors = [];
+  const normalized = [];
+  if (!Array.isArray(rows)) return { errors: ["缺少窗口数组"], rows: normalized };
+  if (expectedCount != null && rows.length !== expectedCount) {
+    errors.push(`应为 ${expectedCount} 条，实际 ${rows.length} 条`);
+  }
+  if (rows.length > TARGET) errors.push(`超过 ${TARGET} 条上限`);
+  rows.forEach((row, index) => {
+    let candidate;
+    try {
+      candidate = strictFiveFields(row);
+    } catch (error) {
+      errors.push(`第 ${index + 1} 条：${error.message}`);
+      return;
+    }
+    errors.push(...validateWindowForSource(candidate, source).map(error => `第 ${index + 1} 条：${error}`));
+    const duplicate = normalized.find(other => other.round_num === candidate.round_num &&
+      other.start_ms === candidate.start_ms && other.end_ms === candidate.end_ms);
+    if (duplicate) errors.push(`第 ${index + 1} 条：完全相同区间重复`);
+    normalized.push(candidate);
+  });
+  return { errors, rows: normalized };
+}
+function validateCandidate(candidate, editingIndex = null) {
+  const source = currentSource();
+  const errors = [...validateWindowForSource(candidate, source)];
+  const warnings = [];
+  const rows = currentRows();
+  const effectiveCount = rows.length - (editingIndex == null ? 0 : 1);
+  if (effectiveCount >= TARGET) errors.push(`当前地图已有 ${TARGET} 条，不能添加第 ${TARGET + 1} 条。`);
+  rows.forEach((row, index) => {
+    if (editingIndex != null && index === editingIndex) return;
+    const exact = row.round_num === candidate.round_num &&
+      row.start_ms === candidate.start_ms && row.end_ms === candidate.end_ms;
+    if (exact) errors.push("该回合的完全相同区间已经存在，未添加重复项。");
+    const overlap = row.round_num === candidate.round_num &&
+      Math.max(row.start_ms, candidate.start_ms) < Math.min(row.end_ms, candidate.end_ms);
+    if (overlap && !exact) warnings.push(`与第 ${index + 1} 条部分重叠；请确认确实需要两段。`);
+  });
+  return { errors, warnings };
+}
+function setStatus(element, text, kind = "") {
+  element.textContent = text;
+  element.className = `status ${kind}`.trim();
+}
+function setDiagnostic(message) {
+  $("diagnosticText").textContent = message ? String(message) : "";
+}
+function sameRounds(actual, expected) {
+  if (!Array.isArray(actual) || !Array.isArray(expected) || actual.length !== expected.length) return false;
+  const rows = new Map(actual.map(row => [row?.round_num, row]));
+  if (rows.size !== expected.length) return false;
+  return expected.every(want => {
+    const got = rows.get(want.round_num);
+    return got && finite(got.start_ms) && finite(got.end_ms) &&
+      got.start_ms === want.start_ms && got.end_ms === want.end_ms;
+  });
+}
+function validateImportHeader(value) {
+  if (!value || value.selector_id !== DATA.selector_id) throw new Error("selector_id 不匹配");
+  if (value.selector_version !== DATA.selector_version) throw new Error("selector 版本不匹配");
+  if (value.stage0_protocol !== DATA.stage0_protocol) throw new Error("阶段 0 协议不匹配");
+  if (value.input_schema_version !== DATA.input_schema_version) throw new Error("输入 schema 不匹配");
+  if (value.template_sha256 !== DATA.template_sha256) throw new Error("模板摘要不匹配");
+  if (value.accepted_plan_sha256 !== DATA.accepted_plan_sha256) throw new Error("accepted plan 摘要不匹配");
+  if (value.formal_acceptance !== false || value.formal_sampling_ready !== false ||
+      value.stage0_complete !== false || value.ready_for_stage1 !== false) {
+    throw new Error("导入文件包含不允许的正式完成状态");
+  }
+}
+function validateWindowRows(rows, source, expectedCount = null) {
+  const result = inspectWindowRows(rows, source, expectedCount);
+  if (result.errors.length) throw new Error(result.errors.join("；"));
+  return result.rows;
+}
+function buildDraftState(incoming) {
+  if (!incoming || incoming.schema_version !== blankState().schema_version) {
+    throw new Error("草稿 schema 不兼容");
+  }
+  const source = sourceById(incoming.current_source);
+  if (!source) throw new Error("current_source 不属于当前数据源");
+  if (!source.rounds.some(round => round.round_num === incoming.current_round)) {
+    throw new Error("current_round 不属于当前来源的已接受回合");
+  }
+  if (!incoming.windows || typeof incoming.windows !== "object") throw new Error("草稿缺少 windows");
+  const expectedMaps = DATA.sources.map(item => item.map_id).sort();
+  const actualMaps = Object.keys(incoming.windows).sort();
+  if (JSON.stringify(expectedMaps) !== JSON.stringify(actualMaps)) throw new Error("草稿来源集合不匹配");
+  const restored = blankState();
+  restored.current_source = incoming.current_source;
+  restored.current_round = incoming.current_round;
+  DATA.sources.forEach(item => {
+    restored.windows[item.map_id] = validateWindowRows(incoming.windows[item.map_id], item);
+  });
+  const form = incoming.form || {};
+  const start = form.start_ms == null ? null : form.start_ms;
+  const end = form.end_ms == null ? null : form.end_ms;
+  if ((start != null && !finite(start)) || (end != null && !finite(end)) ||
+      typeof form.reason !== "string" || typeof form.watched !== "boolean") {
+    throw new Error("草稿表单字段类型无效");
+  }
+  restored.form = { start_ms: start, end_ms: end, reason: form.reason, watched: form.watched };
+  if (incoming.editing_index != null) {
+    if (!Number.isInteger(incoming.editing_index) || incoming.editing_index < 0 ||
+        incoming.editing_index >= restored.windows[restored.current_source].length) {
+      throw new Error("editing_index 无效");
+    }
+    restored.editing_index = incoming.editing_index;
+  }
+  restored.updated_at = typeof incoming.updated_at === "string" ? incoming.updated_at : null;
+  return restored;
+}
+function buildRestoredFromBackup(value) {
+  validateImportHeader(value);
+  if (value.submission_status !== "draft_incomplete_restorable") {
+    throw new Error("备份状态无效");
+  }
+  if (!Array.isArray(value.source_bindings) || value.source_bindings.length !== DATA.sources.length) {
+    throw new Error("备份 source_bindings 数量不匹配");
+  }
+  const bindings = new Map(value.source_bindings.map(row => [row?.map_id, row]));
+  if (bindings.size !== DATA.sources.length) throw new Error("备份 source_bindings 重复");
+  DATA.sources.forEach(source => {
+    const binding = bindings.get(source.map_id);
+    const bindingFields = ["map_id", "asset_id", "source_video_id", "input_sha256", "rounds"];
+    if (!binding || JSON.stringify(Object.keys(binding).sort()) !== JSON.stringify([...bindingFields].sort()) ||
+        binding.asset_id !== source.asset_id ||
+        binding.source_video_id !== source.source_video_id ||
+        binding.input_sha256 !== source.input.sha256 ||
+        !sameRounds(binding.rounds, source.rounds)) {
+      throw new Error(`${source.map_id} 备份绑定不匹配`);
+    }
+  });
+  return buildDraftState(value.state);
+}
+function buildRestoredFromSubmission(value) {
+  validateImportHeader(value);
+  if (value.based_on_protocol !== DATA.stage0_protocol ||
+      value.official_target_protocol !== DATA.stage0_protocol ||
+      value.submission_status !== "challenge_windows_preflight_passed" ||
+      value.direct_prepare_supported !== false || value.direct_freeze_supported !== false) {
+    throw new Error("提交记录状态或目标协议不匹配");
+  }
+  if (!value.sources || typeof value.sources !== "object") throw new Error("提交记录缺少 sources");
+  const expectedMaps = DATA.sources.map(source => source.map_id).sort();
+  if (JSON.stringify(Object.keys(value.sources).sort()) !== JSON.stringify(expectedMaps)) {
+    throw new Error("提交记录来源集合不匹配");
+  }
+  const restored = blankState();
+  DATA.sources.forEach(source => {
+    const imported = value.sources[source.map_id];
+    if (!imported || imported.map_name !== source.map_name ||
+        imported.asset_id !== source.asset_id ||
+        imported.source_video_id !== source.source_video_id ||
+        imported.media_path !== source.media_path ||
+        imported.input_sha256 !== source.input.sha256 ||
+        !sameRounds(imported.accepted_round_ranges, source.rounds)) {
+      throw new Error(`${source.map_id} 提交来源绑定不匹配`);
+    }
+    restored.windows[source.map_id] = validateWindowRows(
+      imported.challenge_windows, source, TARGET
+    );
+  });
+  return restored;
+}
+function storeState(candidate) {
+  candidate.selector_id = DATA.selector_id;
+  candidate.updated_at = new Date().toISOString();
+  const serialized = JSON.stringify(candidate);
+  localStorage.setItem(STORAGE_KEY, serialized);
+  if (localStorage.getItem(STORAGE_KEY) !== serialized) throw new Error("浏览器保存校验失败");
+}
+function persist() {
+  try {
+    storeState(state);
+    storageIssue = null;
+    setStatus($("storageState"), "已自动保存到当前浏览器；刷新或重新打开后可以继续填写。", "ok");
+    return true;
+  } catch (error) {
+    storageIssue = error?.message || String(error);
+    setDiagnostic(storageIssue);
+    setStatus(
+      $("storageState"),
+      "浏览器无法自动保存；当前内容仍在页面中，刷新可能丢失。请立即点击“导出可恢复草稿”。",
+      "error",
+    );
+    return false;
+  }
+}
+function loadSavedState() {
+  let raw;
+  try {
+    raw = localStorage.getItem(STORAGE_KEY);
+  } catch (error) {
+    storageIssue = error?.message || String(error);
+    setDiagnostic(storageIssue);
+    setStatus(
+      $("storageState"),
+      "浏览器存储不可用；页面仍可操作，但刷新可能丢失修改。请随时导出可恢复草稿。",
+      "error",
+    );
+    return;
+  }
+  if (!raw) return;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || parsed.selector_id !== DATA.selector_id) throw new Error("selector_id 不匹配");
+    const candidate = buildDraftState(parsed);
+    state = candidate;
+    setStatus($("exportStatus"), "已恢复与本来源和六回合边界绑定的本地草稿。", "ok");
+  } catch (error) {
+    setDiagnostic(error.message);
+    setStatus($("exportStatus"), "未加载旧草稿，当前页面保持空白。", "error");
+  }
+}
+function sourceOptions() {
+  $("source").replaceChildren(...DATA.sources.map(source => {
+    const option = new Option(`${source.map_id} · ${source.map_name}`, source.map_id);
+    return option;
+  }));
+}
+function roundOptions() {
+  const source = currentSource();
+  $("round").replaceChildren(...source.rounds.map(round => new Option(
+    `回合 ${round.round_num}`, String(round.round_num)
+  )));
+}
+function updateProgress() {
+  const parts = DATA.sources.map(source => {
+    const count = state.windows[source.map_id]?.length || 0;
+    return `<span class="pill ${count === TARGET ? "complete" : ""}">${source.map_id} ${count}/${TARGET}</span>`;
+  });
+  const total = Object.values(state.windows).reduce((sum, rows) => sum + rows.length, 0);
+  parts.push(`<span class="pill">总计 ${total}/${TARGET * DATA.sources.length}</span>`);
+  $("progress").innerHTML = parts.join("");
+  $("listCount").textContent = `${currentRows().length}/${TARGET}`;
+  $("submit").disabled = total !== TARGET * DATA.sources.length;
+}
+function updateRoundMeta() {
+  const round = currentRound();
+  $("roundMeta").textContent = `${currentSource().map_id} · 回合 ${round.round_num} · 已接受绝对范围 ${fmtMs(round.start_ms)}–${fmtMs(round.end_ms)} ms`;
+  $("seekMs").value = ceilMs(round.start_ms);
+}
+function updateForm() {
+  $("startMs").value = state.form.start_ms == null ? "" : state.form.start_ms;
+  $("endMs").value = state.form.end_ms == null ? "" : state.form.end_ms;
+  $("reason").value = state.form.reason || "";
+  $("watched").checked = state.form.watched === true;
+  $("cancelEdit").classList.toggle("hidden", state.editing_index == null);
+}
+function renderList() {
+  const body = $("windows");
+  body.replaceChildren();
+  const rows = currentRows();
+  if (!rows.length) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 4;
+    td.className = "muted";
+    td.textContent = "当前地图还没有困难窗口。";
+    tr.append(td);
+    body.append(tr);
+    return;
+  }
+  rows.forEach((row, index) => {
+    const tr = document.createElement("tr");
+    const roundCell = document.createElement("td");
+    roundCell.textContent = String(row.round_num);
+    const timeCell = document.createElement("td");
+    timeCell.textContent = `${row.start_ms}–${row.end_ms} ms`;
+    const duration = document.createElement("div");
+    duration.className = "small muted";
+    duration.textContent = `${Math.round(row.end_ms - row.start_ms)} ms`;
+    timeCell.append(duration);
+    const reasonCell = document.createElement("td");
+    reasonCell.textContent = row.selection_evidence;
+    tr.append(roundCell, timeCell, reasonCell);
+    const actions = document.createElement("td");
+    actions.className = "actions";
+    const edit = document.createElement("button");
+    edit.textContent = "编辑";
+    edit.onclick = () => editWindow(index);
+    const remove = document.createElement("button");
+    remove.textContent = "删除";
+    remove.className = "danger";
+    remove.onclick = () => deleteWindow(index);
+    actions.append(edit, remove);
+    tr.append(actions);
+    body.append(tr);
+  });
+}
+function render() {
+  $("protocol").textContent = DATA.stage0_protocol;
+  $("selectorId").textContent = DATA.selector_id;
+  $("storageKey").textContent = STORAGE_KEY;
+  sourceOptions();
+  roundOptions();
+  $("source").value = state.current_source;
+  $("round").value = String(state.current_round);
+  if (!storageIssue) {
+    setStatus($("storageState"), "已自动保存到当前浏览器；刷新或重新打开后可以继续填写。", "ok");
+  }
+  updateRoundMeta();
+  updateProgress();
+  updateForm();
+  renderList();
+}
+function seekTo(milliseconds) {
+  const seconds = Number(milliseconds) / 1000;
+  if (!Number.isFinite(seconds) || seconds < 0) return;
+  $("video").currentTime = seconds;
+}
+function currentVideoMs() {
+  return Math.round($("video").currentTime * 1_000_000_000) / 1_000_000;
+}
+function markerStartMs() { return ceilMs(currentVideoMs()); }
+function markerEndMs() { return floorMs(currentVideoMs()); }
+function switchSource(mapId) {
+  state.current_source = mapId;
+  state.current_round = sourceById(mapId).rounds[0].round_num;
+  state.form = { start_ms: null, end_ms: null, reason: "", watched: false };
+  state.editing_index = null;
+  pendingOverlap = null;
+  persist();
+  render();
+  $("video").src = currentSource().video_url;
+  $("video").load();
+}
+function switchRound(roundNum) {
+  state.current_round = Number(roundNum);
+  state.form = { start_ms: null, end_ms: null, reason: "", watched: false };
+  state.editing_index = null;
+  pendingOverlap = null;
+  persist();
+  render();
+  seekTo(currentRound().start_ms);
+}
+function editWindow(index) {
+  const row = currentRows()[index];
+  state.form = { start_ms: row.start_ms, end_ms: row.end_ms, reason: row.selection_evidence, watched: false };
+  state.editing_index = index;
+  pendingOverlap = null;
+  persist();
+  updateForm();
+  setStatus($("formStatus"), "正在编辑。点击添加前需要重新勾选已观看确认。");
+  seekTo(row.start_ms);
+}
+function deleteWindow(index) {
+  if (!confirm("删除这个困难窗口？")) return;
+  currentRows().splice(index, 1);
+  if (state.editing_index === index) {
+    state.editing_index = null;
+    state.form = { start_ms: null, end_ms: null, reason: "", watched: false };
+  } else if (state.editing_index != null && state.editing_index > index) {
+    state.editing_index -= 1;
+  }
+  persist();
+  render();
+  setStatus($("formStatus"), "窗口已删除。");
+}
+function candidateFromForm() {
+  const start = finite(state.form.start_ms) ? ceilMs(state.form.start_ms) : state.form.start_ms;
+  const end = finite(state.form.end_ms) ? floorMs(state.form.end_ms) : state.form.end_ms;
+  return fiveFields({
+    round_num: state.current_round,
+    start_ms: start,
+    end_ms: end,
+    selection_source: state.form.watched ? "original_video" : null,
+    selection_evidence: state.form.reason,
+  });
+}
+function addWindow() {
+  const candidate = candidateFromForm();
+  const result = validateCandidate(candidate, state.editing_index);
+  if (result.errors.length) {
+    pendingOverlap = null;
+    setStatus($("formStatus"), result.errors.join(" "), "error");
+    return;
+  }
+  const signature = `${candidate.round_num}:${candidate.start_ms}:${candidate.end_ms}`;
+  if (result.warnings.length && pendingOverlap !== signature) {
+    pendingOverlap = signature;
+    setStatus($("formStatus"), `${result.warnings.join(" ")} 再点一次“添加窗口”确认重叠。`, "warning");
+    return;
+  }
+  const rows = currentRows();
+  if (state.editing_index == null) rows.push(candidate);
+  else rows[state.editing_index] = candidate;
+  state.form = { start_ms: null, end_ms: null, reason: "", watched: false };
+  state.editing_index = null;
+  pendingOverlap = null;
+  persist();
+  render();
+  setStatus($("formStatus"), `已添加。当前地图 ${currentRows().length}/${TARGET}。`, "ok");
+}
+function computePreflight() {
+  const errors = [];
+  const perSource = {};
+  DATA.sources.forEach(source => {
+    const rows = state.windows[source.map_id] || [];
+    const inspected = inspectWindowRows(rows, source, TARGET);
+    const sourceErrors = inspected.errors;
+    perSource[source.map_id] = { count: rows.length, target: TARGET, complete: sourceErrors.length === 0, errors: sourceErrors };
+    errors.push(...sourceErrors.map(error => `${source.map_id}：${error}`));
+  });
+  const total = Object.values(state.windows).reduce((sum, rows) => sum + rows.length, 0);
+  return {
+    stage0_protocol: DATA.stage0_protocol,
+    challenge_windows_preflight_passed: errors.length === 0 && total === TARGET * DATA.sources.length,
+    formal_sampling_ready: false,
+    stage0_complete: false,
+    ready_for_stage1: false,
+    total,
+    target_total: TARGET * DATA.sources.length,
+    per_source: perSource,
+    errors,
+    limitation: "仅预检 selector 的五字段与数量；未合并 canonical source plan，也未运行 prepare/report/check/freeze。",
+  };
+}
+function download(filename, value) {
+  const blob = new Blob([JSON.stringify(value, null, 2) + "\n"], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+function commonHeader() {
+  return {
+    selector_version: DATA.selector_version,
+    selector_id: DATA.selector_id,
+    stage0_protocol: DATA.stage0_protocol,
+    input_schema_version: DATA.input_schema_version,
+    template_sha256: DATA.template_sha256,
+    accepted_plan_sha256: DATA.accepted_plan_sha256,
+    formal_acceptance: false,
+    formal_sampling_ready: false,
+    stage0_complete: false,
+    ready_for_stage1: false,
+  };
+}
+function exportBackup() {
+  const value = {
+    schema_version: "trajectory-stage0-challenge-selector-backup-1",
+    submission_status: "draft_incomplete_restorable",
+    ...commonHeader(),
+    created_at: new Date().toISOString(),
+    source_bindings: DATA.sources.map(source => ({
+      map_id: source.map_id,
+      asset_id: source.asset_id,
+      source_video_id: source.source_video_id,
+      input_sha256: source.input.sha256,
+      rounds: source.rounds,
+    })),
+    state: JSON.parse(JSON.stringify(state)),
+    preflight: computePreflight(),
+  };
+  download(`challenge-selector-draft-${DATA.selector_id.slice(0, 12)}.json`, value);
+  setStatus($("exportStatus"), "已导出草稿备份；它只用于恢复当前填写，不代表选窗完成。", "ok");
+}
+function exportSubmission() {
+  const preflight = computePreflight();
+  if (!preflight.challenge_windows_preflight_passed) {
+    setStatus($("exportStatus"), `不能提交：${preflight.errors.join("；")}`, "error");
+    return;
+  }
+  const sources = {};
+  DATA.sources.forEach(source => {
+    sources[source.map_id] = {
+      map_name: source.map_name,
+      asset_id: source.asset_id,
+      source_video_id: source.source_video_id,
+      media_path: source.media_path,
+      input_sha256: source.input.sha256,
+      accepted_round_ranges: source.rounds,
+      challenge_windows: (state.windows[source.map_id] || []).map(fiveFields),
+      progress: { confirmed: state.windows[source.map_id].length, target: TARGET, complete: true },
+    };
+  });
+  const value = {
+    schema_version: "trajectory-stage0-challenge-windows-submission-1",
+    template_version: "trajectory-stage0-challenge-windows-selector-2",
+    based_on_protocol: DATA.stage0_protocol,
+    official_target_protocol: DATA.stage0_protocol,
+    ...commonHeader(),
+    submission_status: "challenge_windows_preflight_passed",
+    importable: false,
+    selector_reimport_supported: true,
+    direct_prepare_supported: false,
+    direct_freeze_supported: false,
+    created_at: new Date().toISOString(),
+    warning: "请由协调者预检并合并 canonical source plan；此文件不能直接交给 prepare 或 freeze。",
+    required_window_fields: {
+      round_num: "integer: accepted 2, 13, or 17",
+      start_ms: "absolute source-video PTS in milliseconds",
+      end_ms: "absolute source-video PTS; greater than start_ms",
+      selection_source: "original_video",
+      selection_evidence: "non-empty human original-video evidence",
+    },
+    preflight,
+    sources,
+  };
+  download(`challenge-windows-submission-${DATA.selector_id.slice(0, 12)}.json`, value);
+  setStatus($("exportStatus"), "已导出 20 段完整记录。请交给项目协调者预检；这不代表片段人工核验或阶段 0 完成。", "ok");
+}
+function importDocument(value) {
+  let restored;
+  if (value?.schema_version === "trajectory-stage0-challenge-selector-backup-1") {
+    restored = buildRestoredFromBackup(value);
+  } else if (value?.schema_version === "trajectory-stage0-challenge-windows-submission-1") {
+    restored = buildRestoredFromSubmission(value);
+  } else {
+    throw new Error("不支持的导入 schema");
+  }
+
+  const previousState = state;
+  let previousRaw;
+  let saved = false;
+  try {
+    previousRaw = localStorage.getItem(STORAGE_KEY);
+  } catch (error) {
+    setDiagnostic(error?.message || String(error));
+  }
+  state = restored;
+  saved = persist();
+  try {
+    render();
+  } catch (error) {
+    state = previousState;
+    try {
+      if (previousRaw == null) localStorage.removeItem(STORAGE_KEY);
+      else localStorage.setItem(STORAGE_KEY, previousRaw);
+    } catch {}
+    try { render(); } catch {}
+    throw error;
+  }
+  if (saved) {
+    setStatus($("exportStatus"), "导入成功；刷新或重新打开后可以继续填写。", "ok");
+  } else {
+    setStatus($("exportStatus"), "已导入，但浏览器无法自动保存；请立即导出草稿备份。", "warning");
+  }
+}
+function bindEvents() {
+  $("source").onchange = event => switchSource(event.target.value);
+  $("round").onchange = event => switchRound(event.target.value);
+  $("back100").onclick = () => $("video").currentTime -= .1;
+  $("back40").onclick = () => $("video").currentTime -= .04;
+  $("forward40").onclick = () => $("video").currentTime += .04;
+  $("forward100").onclick = () => $("video").currentTime += .1;
+  $("roundStart").onclick = () => seekTo(currentRound().start_ms);
+  $("seek").onclick = () => seekTo(number($("seekMs").value));
+  $("markStart").onclick = () => {
+    state.form.start_ms = markerStartMs();
+    persist(); updateForm(); setStatus($("formStatus"), `开始已设为 ${state.form.start_ms} ms。`);
+  };
+  $("markEnd").onclick = () => {
+    state.form.end_ms = markerEndMs();
+    persist(); updateForm(); setStatus($("formStatus"), `结束已设为 ${state.form.end_ms} ms。`);
+  };
+  $("startMs").oninput = event => { state.form.start_ms = number(event.target.value); persist(); };
+  $("endMs").oninput = event => { state.form.end_ms = number(event.target.value); persist(); };
+  $("startMs").onchange = () => {
+    if (finite(state.form.start_ms)) state.form.start_ms = ceilMs(state.form.start_ms);
+    persist(); updateForm();
+  };
+  $("endMs").onchange = () => {
+    if (finite(state.form.end_ms)) state.form.end_ms = floorMs(state.form.end_ms);
+    persist(); updateForm();
+  };
+  $("reason").oninput = event => { state.form.reason = event.target.value; persist(); };
+  $("watched").onchange = event => { state.form.watched = event.target.checked; persist(); };
+  $("add").onclick = addWindow;
+  $("cancelEdit").onclick = () => {
+    state.form = { start_ms: null, end_ms: null, reason: "", watched: false };
+    state.editing_index = null;
+    pendingOverlap = null;
+    persist(); render();
+    setStatus($("formStatus"), "已取消编辑。");
+  };
+  $("backup").onclick = exportBackup;
+  $("submit").onclick = exportSubmission;
+  $("restore").onchange = async event => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      importDocument(parsed);
+    } catch (error) {
+      setDiagnostic(error.message);
+      setStatus($("exportStatus"), "导入失败，当前草稿未改动。", "error");
+    }
+    event.target.value = "";
+  };
+  $("video").addEventListener("timeupdate", () => {
+    const ms = currentVideoMs();
+    $("clock").textContent = fmtClock(ms);
+    const round = currentRound();
+    if (ms > round.end_ms) {
+      $("video").pause();
+      setStatus($("formStatus"), "播放头已越过本回合接受范围；请回到范围内再标记。", "error");
+    }
+  });
+  $("video").addEventListener("loadedmetadata", () => {
+    $("videoStatus").textContent = `视频已载入 · ${fmtMs($("video").duration * 1000)} ms · 可拖动`;
+    seekTo(currentRound().start_ms);
+  });
+  $("video").addEventListener("error", () => {
+    $("videoStatus").textContent = "视频加载失败。请确认页面由本地服务打开。";
+    $("videoStatus").className = "small error";
+  });
+}
+loadSavedState();
+bindEvents();
+render();
+$("video").src = currentSource().video_url;
+$("video").load();
+</script>
+</html>

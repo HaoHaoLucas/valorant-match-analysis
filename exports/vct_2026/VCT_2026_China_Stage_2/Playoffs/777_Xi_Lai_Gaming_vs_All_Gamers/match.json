@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 777,
+  "match_name": "Xi Lai Gaming vs All Gamers",
+  "teams": [
+    "Xi Lai Gaming",
+    "All Gamers"
+  ],
+  "start_date": "2026-08-15",
+  "source_url": "https://rib.gg/matches/777",
+  "maps": [
+    {
+      "map_id": "777-m1",
+      "map_name": "split",
+      "rounds": 16,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/777_Xi_Lai_Gaming_vs_All_Gamers/m1_split.json"
+    },
+    {
+      "map_id": "777-m2",
+      "map_name": "lotus",
+      "rounds": 18,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/777_Xi_Lai_Gaming_vs_All_Gamers/m2_lotus.json"
+    },
+    {
+      "map_id": "777-m3",
+      "map_name": "sunset",
+      "rounds": 23,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/777_Xi_Lai_Gaming_vs_All_Gamers/m3_sunset.json"
+    }
+  ]
+}

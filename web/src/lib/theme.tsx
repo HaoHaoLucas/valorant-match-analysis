@@ -1,0 +1,38 @@
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+
+import { parseTheme, type ThemePreference } from "./workspace";
+export type { ThemePreference } from "./workspace";
+export const THEME_KEY = "fieldwork.theme";
+const ThemeContext = createContext({ preference: "light" as ThemePreference, resolved: "light" as "light" | "dark", setPreference: (_: ThemePreference) => {} });
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const [preference, setPreference] = useState<ThemePreference>(() => { try { return parseTheme(localStorage.getItem(THEME_KEY)); } catch { return "light"; } });
+  const [systemDark, setSystemDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
+  const resolved = preference === "system" ? (systemDark ? "dark" : "light") : preference;
+  useLayoutEffect(() => {
+    const media = matchMedia("(prefers-color-scheme: dark)");
+    const changed = () => setSystemDark(media.matches);
+    const storage = (event: StorageEvent) => { if (event.key === THEME_KEY) setPreference(parseTheme(event.newValue)); };
+    media.addEventListener("change", changed); window.addEventListener("storage", storage);
+    return () => { media.removeEventListener("change", changed); window.removeEventListener("storage", storage); };
+  }, []);
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = resolved;
+    document.documentElement.style.colorScheme = resolved;
+    try { localStorage.setItem(THEME_KEY, preference); } catch { /* Session preference remains usable. */ }
+  }, [preference, resolved]);
+  return <ThemeContext.Provider value={useMemo(() => ({ preference, resolved, setPreference }), [preference, resolved])}>{children}</ThemeContext.Provider>;
+}
+export const useTheme = () => useContext(ThemeContext);
+
+export function useMapPalette() {
+  const { resolved } = useTheme();
+  const read = () => {
+    const colors = getComputedStyle(document.documentElement);
+    const stops = Array.from({ length: 5 }, (_, i) => colors.getPropertyValue(`--heat-${i}`).trim());
+    return { id: document.documentElement.dataset.theme || "light", stops: stops.map(hex => [1, 3, 5].map(n => parseInt(hex.slice(n, n + 2), 16))),
+      stroke: colors.getPropertyValue("--bg-0").trim(), dot: colors.getPropertyValue("--brand").trim() };
+  };
+  const [palette, setPalette] = useState(read);
+  useEffect(() => { setPalette(read()); }, [resolved]);
+  return palette;
+}

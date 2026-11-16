@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 577,
+  "match_name": "FUT Esports vs Team Liquid",
+  "teams": [
+    "FUT Esports",
+    "Team Liquid"
+  ],
+  "start_date": "2026-08-20",
+  "source_url": "https://rib.gg/matches/577",
+  "maps": [
+    {
+      "map_id": "577-m1",
+      "map_name": "haven",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/577_FUT_Esports_vs_Team_Liquid/m1_haven.json"
+    },
+    {
+      "map_id": "577-m2",
+      "map_name": "summit",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/577_FUT_Esports_vs_Team_Liquid/m2_summit.json"
+    }
+  ]
+}

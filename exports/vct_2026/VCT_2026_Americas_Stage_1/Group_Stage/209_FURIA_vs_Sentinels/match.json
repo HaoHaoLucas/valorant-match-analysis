@@ -1,0 +1,36 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Group Stage",
+  "match_id": 209,
+  "match_name": "FURIA vs Sentinels",
+  "teams": [
+    "FURIA",
+    "Sentinels"
+  ],
+  "start_date": "2026-05-02",
+  "source_url": "https://rib.gg/matches/209",
+  "maps": [
+    {
+      "map_id": "209-m1",
+      "map_name": "split",
+      "rounds": 17,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/209_FURIA_vs_Sentinels/m1_split.json"
+    },
+    {
+      "map_id": "209-m2",
+      "map_name": "breeze",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/209_FURIA_vs_Sentinels/m2_breeze.json"
+    },
+    {
+      "map_id": "209-m3",
+      "map_name": "haven",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/209_FURIA_vs_Sentinels/m3_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

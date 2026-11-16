@@ -1,0 +1,36 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 807,
+  "match_name": "Sharper Esports vs KIWOOM DRX",
+  "teams": [
+    "Sharper Esports",
+    "KIWOOM DRX"
+  ],
+  "start_date": "2026-08-21",
+  "source_url": "https://rib.gg/matches/807",
+  "maps": [
+    {
+      "map_id": "807-m1",
+      "map_name": "haven",
+      "rounds": 15,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/807_Sharper_Esports_vs_KIWOOM_DRX/m1_haven.json"
+    },
+    {
+      "map_id": "807-m2",
+      "map_name": "ascent",
+      "rounds": 30,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/807_Sharper_Esports_vs_KIWOOM_DRX/m2_ascent.json"
+    },
+    {
+      "map_id": "807-m3",
+      "map_name": "sunset",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/807_Sharper_Esports_vs_KIWOOM_DRX/m3_sunset.json"
+    }
+  ]
+}

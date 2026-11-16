@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 345,
+  "match_name": "FUT Esports vs Natus Vincere",
+  "teams": [
+    "FUT Esports",
+    "Natus Vincere"
+  ],
+  "start_date": "2026-07-15",
+  "source_url": "https://rib.gg/matches/345",
+  "maps": [
+    {
+      "map_id": "345-m1",
+      "map_name": "split",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/345_FUT_Esports_vs_Natus_Vincere/m1_split.json"
+    },
+    {
+      "map_id": "345-m2",
+      "map_name": "ascent",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/345_FUT_Esports_vs_Natus_Vincere/m2_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

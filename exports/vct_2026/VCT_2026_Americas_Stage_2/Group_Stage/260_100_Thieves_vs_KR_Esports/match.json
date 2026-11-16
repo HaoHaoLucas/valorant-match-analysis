@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "stage": "Group Stage",
+  "match_id": 260,
+  "match_name": "100 Thieves vs KRÜ Esports",
+  "teams": [
+    "100 Thieves",
+    "KRÜ Esports"
+  ],
+  "start_date": "2026-07-25",
+  "source_url": "https://rib.gg/matches/260",
+  "maps": [
+    {
+      "map_id": "260-m1",
+      "map_name": "split",
+      "rounds": 13,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/260_100_Thieves_vs_KR_Esports/m1_split.json"
+    },
+    {
+      "map_id": "260-m2",
+      "map_name": "ascent",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/260_100_Thieves_vs_KR_Esports/m2_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

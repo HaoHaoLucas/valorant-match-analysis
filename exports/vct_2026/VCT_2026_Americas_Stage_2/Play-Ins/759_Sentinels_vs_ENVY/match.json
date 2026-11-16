@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 759,
+  "match_name": "Sentinels vs ENVY",
+  "teams": [
+    "Sentinels",
+    "ENVY"
+  ],
+  "start_date": "2026-08-16",
+  "source_url": "https://rib.gg/matches/759",
+  "maps": [
+    {
+      "map_id": "759-m1",
+      "map_name": "ascent",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/759_Sentinels_vs_ENVY/m1_ascent.json"
+    },
+    {
+      "map_id": "759-m2",
+      "map_name": "summit",
+      "rounds": 16,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/759_Sentinels_vs_ENVY/m2_summit.json"
+    }
+  ]
+}

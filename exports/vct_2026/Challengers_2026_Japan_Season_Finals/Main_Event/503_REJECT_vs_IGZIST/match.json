@@ -1,0 +1,30 @@
+{
+  "event_id": 165,
+  "event_name": "Challengers 2026: Japan Season Finals",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2991/challengers-2026-japan-season-finals",
+  "stage": "Main Event",
+  "match_id": 503,
+  "match_name": "REJECT vs IGZIST",
+  "teams": [
+    "REJECT",
+    "IGZIST"
+  ],
+  "start_date": "2026-07-25",
+  "source_url": "https://rib.gg/matches/503",
+  "maps": [
+    {
+      "map_id": "503-m1",
+      "map_name": "haven",
+      "rounds": 16,
+      "rel_path": "Challengers_2026_Japan_Season_Finals/Main_Event/503_REJECT_vs_IGZIST/m1_haven.json"
+    },
+    {
+      "map_id": "503-m2",
+      "map_name": "sunset",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_Japan_Season_Finals/Main_Event/503_REJECT_vs_IGZIST/m2_sunset.json"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 843,
+  "match_name": "LOUD vs FURIA",
+  "teams": [
+    "LOUD",
+    "FURIA"
+  ],
+  "start_date": "2026-08-27",
+  "source_url": "https://rib.gg/matches/843",
+  "maps": [
+    {
+      "map_id": "843-m1",
+      "map_name": "haven",
+      "rounds": 17,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/843_LOUD_vs_FURIA/m1_haven.json"
+    },
+    {
+      "map_id": "843-m2",
+      "map_name": "summit",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/843_LOUD_vs_FURIA/m2_summit.json"
+    }
+  ]
+}

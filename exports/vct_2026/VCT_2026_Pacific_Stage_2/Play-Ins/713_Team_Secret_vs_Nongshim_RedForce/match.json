@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 713,
+  "match_name": "Team Secret vs Nongshim RedForce",
+  "teams": [
+    "Team Secret",
+    "Nongshim RedForce"
+  ],
+  "start_date": "2026-08-16",
+  "source_url": "https://rib.gg/matches/713",
+  "maps": [
+    {
+      "map_id": "713-m1",
+      "map_name": "summit",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/713_Team_Secret_vs_Nongshim_RedForce/m1_summit.json"
+    },
+    {
+      "map_id": "713-m2",
+      "map_name": "breeze",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/713_Team_Secret_vs_Nongshim_RedForce/m2_breeze.json"
+    }
+  ]
+}

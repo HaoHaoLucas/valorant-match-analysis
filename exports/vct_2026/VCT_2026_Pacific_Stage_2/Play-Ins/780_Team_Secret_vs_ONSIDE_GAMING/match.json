@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 780,
+  "match_name": "Team Secret vs ONSIDE GAMING",
+  "teams": [
+    "Team Secret",
+    "ONSIDE GAMING"
+  ],
+  "start_date": "2026-08-19",
+  "source_url": "https://rib.gg/matches/780",
+  "maps": [
+    {
+      "map_id": "780-m1",
+      "map_name": "ascent",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/780_Team_Secret_vs_ONSIDE_GAMING/m1_ascent.json"
+    },
+    {
+      "map_id": "780-m2",
+      "map_name": "split",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/780_Team_Secret_vs_ONSIDE_GAMING/m2_split.json"
+    }
+  ]
+}

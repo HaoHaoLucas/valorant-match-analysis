@@ -1,0 +1,30 @@
+{
+  "event_id": 165,
+  "event_name": "Challengers 2026: Japan Season Finals",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2991/challengers-2026-japan-season-finals",
+  "stage": "Main Event",
+  "match_id": 504,
+  "match_name": "QT DIG∞ vs FENNEL",
+  "teams": [
+    "QT DIG∞",
+    "FENNEL"
+  ],
+  "start_date": "2026-07-25",
+  "source_url": "https://rib.gg/matches/504",
+  "maps": [
+    {
+      "map_id": "504-m1",
+      "map_name": "ascent",
+      "rounds": 26,
+      "rel_path": "Challengers_2026_Japan_Season_Finals/Main_Event/504_QT_DIG_vs_FENNEL/m1_ascent.json"
+    },
+    {
+      "map_id": "504-m2",
+      "map_name": "haven",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_Japan_Season_Finals/Main_Event/504_QT_DIG_vs_FENNEL/m2_haven.json"
+    }
+  ]
+}

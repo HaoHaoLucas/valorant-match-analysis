@@ -1,0 +1,30 @@
+{
+  "event_id": 7,
+  "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+  "stage": "Play In",
+  "match_id": 2,
+  "match_name": "INTZ vs ELEVATE",
+  "teams": [
+    "INTZ",
+    "ELEVATE"
+  ],
+  "start_date": "2026-06-26",
+  "source_url": "https://rib.gg/matches/2",
+  "maps": [
+    {
+      "map_id": "2-m1",
+      "map_name": "breeze",
+      "rounds": 15,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Play_In/2_INTZ_vs_ELEVATE/m1_breeze.json"
+    },
+    {
+      "map_id": "2-m2",
+      "map_name": "lotus",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Play_In/2_INTZ_vs_ELEVATE/m2_lotus.json"
+    }
+  ]
+}

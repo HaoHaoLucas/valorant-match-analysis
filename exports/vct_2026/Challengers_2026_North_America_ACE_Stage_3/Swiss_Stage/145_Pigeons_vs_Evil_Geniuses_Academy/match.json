@@ -1,0 +1,36 @@
+{
+  "event_id": 27,
+  "event_name": "Challengers 2026: North America ACE Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2858/challengers-2026-north-america-ace-stage-3",
+  "stage": "Swiss Stage",
+  "match_id": 145,
+  "match_name": "Pigeons vs Evil Geniuses Academy",
+  "teams": [
+    "Pigeons",
+    "Evil Geniuses Academy"
+  ],
+  "start_date": "2026-05-27",
+  "source_url": "https://rib.gg/matches/145",
+  "maps": [
+    {
+      "map_id": "145-m1",
+      "map_name": "haven",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/145_Pigeons_vs_Evil_Geniuses_Academy/m1_haven.json"
+    },
+    {
+      "map_id": "145-m2",
+      "map_name": "ascent",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/145_Pigeons_vs_Evil_Geniuses_Academy/m2_ascent.json"
+    },
+    {
+      "map_id": "145-m3",
+      "map_name": "split",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Swiss_Stage/145_Pigeons_vs_Evil_Geniuses_Academy/m3_split.json"
+    }
+  ]
+}

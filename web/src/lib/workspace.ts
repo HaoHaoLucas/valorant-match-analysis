@@ -1,0 +1,67 @@
+export type View = "home" | "team" | "player" | "replay";
+export type ResearchQuery = Record<string, string>;
+export type QueryChangeOptions = {
+  history?: "push" | "replace";
+  scroll?: "top" | "preserve";
+  returnToDirectory?: boolean;
+};
+export type QueryChangeHandler = (query: ResearchQuery, options?: QueryChangeOptions) => void;
+export type TeamPanel = "overview" | "spatial" | "tempo" | "situations" | "samples";
+export const panels: { id: TeamPanel; label: string }[] = [
+  { id: "overview", label: "表现概览" }, { id: "spatial", label: "空间观察" },
+  { id: "tempo", label: "进攻节奏" }, { id: "situations", label: "关键局面" }, { id: "samples", label: "回合样本" },
+];
+export function readQuery(search = location.search): ResearchQuery {
+  const q = Object.fromEntries(new URLSearchParams(search));
+  if (!["home", "team", "player", "replay"].includes(q.view)) q.view = q.team ? "team" : "home";
+  if (q.view === "team" && !panels.some(p => p.id === q.panel)) q.panel = "overview";
+  delete q.mode;
+  if (q.view === "player") {
+    const declaredSource = q.source || q.player_source;
+    q.source = declaredSource === "rib" || (!declaredSource && q.player) ? "rib" : "vlr";
+    delete q.player_source;
+    if (q.source === "rib") delete q.vlr_player;
+    else delete q.player;
+    if (q.profile_tab && !["recent", "agents"].includes(q.profile_tab)) q.profile_tab = "recent";
+  }
+  const bound = (key: string, min: number, max: number) => {
+    if (!(key in q)) return;
+    const n = Number(q[key]); if (!Number.isFinite(n)) delete q[key]; else q[key] = String(Math.min(max, Math.max(min, n)));
+  };
+  bound("radius", 1, 5); bound("t", 0, 86400); bound("event_t", q.view === "replay" ? -86400 : 0, 86400); bound("round", 1, 1000);
+  for (const key of ["event_from","event_to","tempo_bin"]) bound(key,0,86400);
+  bound("event_radius",1,5);
+  if (q.space_mode && !["stance","combat"].includes(q.space_mode)) delete q.space_mode;
+  for (const key of ["event_position","tempo_position"]) if (q[key] && !["actor","target"].includes(q[key])) delete q[key];
+  if (q.event_layer && !["heat","dots"].includes(q.event_layer)) delete q.event_layer;
+  if (q.event_from && q.event_to && Number(q.event_from)>Number(q.event_to)) [q.event_from,q.event_to]=[q.event_to,q.event_from];
+  if (q.alive && !/^[0-5]$/.test(q.alive)) delete q.alive;
+  if (q.side && !["all", "atk", "def"].includes(q.side)) delete q.side;
+  if (q.layer && !["heat", "dots"].includes(q.layer)) delete q.layer;
+  if (q.perspective && !["atk", "def"].includes(q.perspective)) delete q.perspective;
+  if (q.require_alive && !["true", "false"].includes(q.require_alive)) delete q.require_alive;
+  if (q.last_n && !["5", "10", "20", "all"].includes(q.last_n)) q.last_n = q.last_n === "0" ? "all" : "10";
+  return q;
+}
+export function queryUrl(q: ResearchQuery) { return "?" + new URLSearchParams(Object.entries(q).filter(([k, v]) => v !== "" || ["players","tempo_players"].includes(k))).toString(); }
+export type Source = { query: ResearchQuery; scroll: number; focus?: string; scrolls?: { selector: string; top: number; left: number }[] };
+export type RecentResearch = { query: ResearchQuery; at: number; title?: string; summary?: string };
+export function sourceFromUrl(value: string | undefined): Source | null {
+  if (!value || !value.startsWith("?") || value.length > 8000) return null;
+  const q = readQuery(value);
+  if (!["home", "team", "player"].includes(q.view)) return null;
+  delete q.return;
+  return { query: q, scroll: 0 };
+}
+export type ThemePreference = "light" | "dark" | "system";
+export function parseTheme(value: string | null): ThemePreference {
+  return value === "dark" || value === "system" ? value : "light";
+}
+export function readRecent(): RecentResearch[] {
+  try { const data = JSON.parse(localStorage.getItem("fieldwork.recent") || "[]"); return Array.isArray(data) ? data.filter(x => x?.query && typeof x.at === "number").slice(0, 3) : []; } catch { return []; }
+}
+export function rememberResearch(query: ResearchQuery, display?: { title?: string; summary?: string }) {
+  if (query.view === "home") return;
+  const records = readRecent().filter(r => !(r.query.view === query.view && r.query.team === query.team && r.query.map === query.map && r.query.player === query.player && r.query.vlr_player === query.vlr_player && r.query.source === query.source));
+  try { localStorage.setItem("fieldwork.recent", JSON.stringify([{ query, at: Date.now(), ...display }, ...records].slice(0, 3))); } catch { /* Optional local history. */ }
+}

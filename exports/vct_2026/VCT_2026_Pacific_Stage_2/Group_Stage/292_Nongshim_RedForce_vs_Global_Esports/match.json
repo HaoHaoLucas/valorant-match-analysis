@@ -1,0 +1,36 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Group Stage",
+  "match_id": 292,
+  "match_name": "Nongshim RedForce vs Global Esports",
+  "teams": [
+    "Nongshim RedForce",
+    "Global Esports"
+  ],
+  "start_date": "2026-07-25",
+  "source_url": "https://rib.gg/matches/292",
+  "maps": [
+    {
+      "map_id": "292-m1",
+      "map_name": "ascent",
+      "rounds": 19,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/292_Nongshim_RedForce_vs_Global_Esports/m1_ascent.json"
+    },
+    {
+      "map_id": "292-m2",
+      "map_name": "breeze",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/292_Nongshim_RedForce_vs_Global_Esports/m2_breeze.json"
+    },
+    {
+      "map_id": "292-m3",
+      "map_name": "sunset",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/292_Nongshim_RedForce_vs_Global_Esports/m3_sunset.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

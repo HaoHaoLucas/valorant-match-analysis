@@ -1,0 +1,36 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Playoffs",
+  "match_id": 399,
+  "match_name": "Team Liquid vs Gentle Mates",
+  "teams": [
+    "Team Liquid",
+    "Gentle Mates"
+  ],
+  "start_date": "2026-05-09",
+  "source_url": "https://rib.gg/matches/399",
+  "maps": [
+    {
+      "map_id": "399-m1",
+      "map_name": "split",
+      "rounds": 17,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/399_Team_Liquid_vs_Gentle_Mates/m1_split.json"
+    },
+    {
+      "map_id": "399-m2",
+      "map_name": "ascent",
+      "rounds": 23,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/399_Team_Liquid_vs_Gentle_Mates/m2_ascent.json"
+    },
+    {
+      "map_id": "399-m3",
+      "map_name": "fracture",
+      "rounds": 15,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/399_Team_Liquid_vs_Gentle_Mates/m3_fracture.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

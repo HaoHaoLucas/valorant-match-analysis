@@ -1,0 +1,242 @@
+[
+  {
+    "id": "1722",
+    "date": "2026-08-08",
+    "region": "emea",
+    "tournament": "VCT 2026: EMEA Stage 2 Play-Ins: Upper Quarterfinals",
+    "teamA": {
+      "id": "1184",
+      "name": "FUT Esports",
+      "slug": "FE",
+      "color": "hsl(81 45% 42%)",
+      "logoUrl": "https://pub-4e7afdeb278e4a129f76c92d3c11261a.r2.dev/teams/riot/105720659034682989.png"
+    },
+    "teamB": {
+      "id": "14419",
+      "name": "GIANTX",
+      "slug": "GIAN",
+      "color": "hsl(277 45% 42%)",
+      "logoUrl": "https://pub-4e7afdeb278e4a129f76c92d3c11261a.r2.dev/teams/riot/105830904252954968.png"
+    },
+    "scoreA": 2,
+    "scoreB": 0,
+    "maps": [
+      "Split",
+      "Sunset",
+      "Lotus"
+    ],
+    "mapResults": [
+      {
+        "name": "Split",
+        "scoreA": 13,
+        "scoreB": 6,
+        "played": true
+      },
+      {
+        "name": "Sunset",
+        "scoreA": 13,
+        "scoreB": 10,
+        "played": true
+      },
+      {
+        "name": "Lotus",
+        "scoreA": null,
+        "scoreB": null,
+        "played": false
+      }
+    ],
+    "hasVods": true,
+    "hasTimestamps": true,
+    "timestampedMaps": [
+      true,
+      true
+    ],
+    "vodLinks": [
+      "https://youtu.be/tEjwsuT4-is?t=2090",
+      "https://youtu.be/tEjwsuT4-is?t=5171"
+    ],
+    "timestamps": [
+      [
+        {
+          "duration": 48,
+          "start_time": 2102
+        },
+        {
+          "duration": 74,
+          "start_time": 2176
+        },
+        {
+          "duration": 40,
+          "start_time": 2280
+        },
+        {
+          "duration": 88,
+          "start_time": 2402
+        },
+        {
+          "duration": 64,
+          "start_time": 2566
+        },
+        {
+          "duration": 30,
+          "start_time": 2680
+        },
+        {
+          "duration": 63,
+          "start_time": 2787
+        },
+        {
+          "duration": 93,
+          "start_time": 2897
+        },
+        {
+          "duration": 62,
+          "start_time": 3038
+        },
+        {
+          "duration": 138,
+          "start_time": 3126
+        },
+        {
+          "duration": 26,
+          "start_time": 3274
+        },
+        {
+          "duration": 75,
+          "start_time": 3355
+        },
+        {
+          "duration": 63,
+          "start_time": 3587
+        },
+        {
+          "duration": 85,
+          "start_time": 3755
+        },
+        {
+          "duration": 49,
+          "start_time": 3911
+        },
+        {
+          "duration": 92,
+          "start_time": 4088
+        },
+        {
+          "duration": 42,
+          "start_time": 4238
+        },
+        {
+          "duration": 43,
+          "start_time": 4337
+        },
+        {
+          "duration": 50,
+          "start_time": 4410
+        }
+      ],
+      [
+        {
+          "duration": 46,
+          "start_time": 5195
+        },
+        {
+          "duration": 36,
+          "start_time": 5305
+        },
+        {
+          "duration": 76,
+          "start_time": 5370
+        },
+        {
+          "duration": 14,
+          "start_time": 5456
+        },
+        {
+          "duration": 61,
+          "start_time": 5480
+        },
+        {
+          "duration": 30,
+          "start_time": 5571
+        },
+        {
+          "duration": 96,
+          "start_time": 5655
+        },
+        {
+          "duration": 68,
+          "start_time": 5773
+        },
+        {
+          "duration": 63,
+          "start_time": 5868
+        },
+        {
+          "duration": 89,
+          "start_time": 6002
+        },
+        {
+          "duration": 50,
+          "start_time": 6101
+        },
+        {
+          "duration": 56,
+          "start_time": 6195
+        },
+        {
+          "duration": 32,
+          "start_time": 6309
+        },
+        {
+          "duration": 23,
+          "start_time": 6498
+        },
+        {
+          "duration": 48,
+          "start_time": 6593
+        },
+        {
+          "duration": 59,
+          "start_time": 6672
+        },
+        {
+          "duration": 26,
+          "start_time": 6775
+        },
+        {
+          "duration": 14,
+          "start_time": 6814
+        },
+        {
+          "duration": 53,
+          "start_time": 6838
+        },
+        {
+          "duration": 72,
+          "start_time": 6949
+        },
+        {
+          "duration": 87,
+          "start_time": 7154
+        },
+        {
+          "duration": 40,
+          "start_time": 7291
+        },
+        {
+          "duration": 50,
+          "start_time": 7381
+        },
+        {
+          "duration": 42,
+          "start_time": 7499
+        },
+        {
+          "duration": 38,
+          "start_time": 7603
+        }
+      ]
+    ],
+    "matchUrl": "https://www.vlr.gg/729668/fut-esports-vs-giantx-vct-2026-emea-stage-2-ubqf"
+  }
+]

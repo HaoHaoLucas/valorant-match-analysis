@@ -1,0 +1,30 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Group Stage",
+  "match_id": 217,
+  "match_name": "G2 Esports vs Cloud9",
+  "teams": [
+    "G2 Esports",
+    "Cloud9"
+  ],
+  "start_date": "2026-05-09",
+  "source_url": "https://rib.gg/matches/217",
+  "maps": [
+    {
+      "map_id": "217-m1",
+      "map_name": "lotus",
+      "rounds": 19,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/217_G2_Esports_vs_Cloud9/m1_lotus.json"
+    },
+    {
+      "map_id": "217-m2",
+      "map_name": "split",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/217_G2_Esports_vs_Cloud9/m2_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

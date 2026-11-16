@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Group Stage",
+  "match_id": 379,
+  "match_name": "Dragon Ranger Gaming vs Wolves Esports",
+  "teams": [
+    "Dragon Ranger Gaming",
+    "Wolves Esports"
+  ],
+  "start_date": "2026-07-19",
+  "source_url": "https://rib.gg/matches/379",
+  "maps": [
+    {
+      "map_id": "379-m1",
+      "map_name": "sunset",
+      "rounds": 22,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/379_Dragon_Ranger_Gaming_vs_Wolves_Esports/m1_sunset.json"
+    },
+    {
+      "map_id": "379-m2",
+      "map_name": "haven",
+      "rounds": 22,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/379_Dragon_Ranger_Gaming_vs_Wolves_Esports/m2_haven.json"
+    },
+    {
+      "map_id": "379-m3",
+      "map_name": "lotus",
+      "rounds": 21,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/379_Dragon_Ranger_Gaming_vs_Wolves_Esports/m3_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

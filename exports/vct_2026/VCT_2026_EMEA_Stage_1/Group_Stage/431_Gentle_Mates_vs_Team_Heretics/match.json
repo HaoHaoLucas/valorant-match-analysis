@@ -1,0 +1,30 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Group Stage",
+  "match_id": 431,
+  "match_name": "Gentle Mates vs Team Heretics",
+  "teams": [
+    "Gentle Mates",
+    "Team Heretics"
+  ],
+  "start_date": "2026-04-24",
+  "source_url": "https://rib.gg/matches/431",
+  "maps": [
+    {
+      "map_id": "431-m1",
+      "map_name": "fracture",
+      "rounds": 17,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/431_Gentle_Mates_vs_Team_Heretics/m1_fracture.json"
+    },
+    {
+      "map_id": "431-m2",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/431_Gentle_Mates_vs_Team_Heretics/m2_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

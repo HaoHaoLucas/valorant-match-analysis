@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 846,
+  "match_name": "LEVIATÁN vs 100 Thieves",
+  "teams": [
+    "LEVIATÁN",
+    "100 Thieves"
+  ],
+  "start_date": "2026-08-29",
+  "source_url": "https://rib.gg/matches/846",
+  "maps": [
+    {
+      "map_id": "846-m1",
+      "map_name": "lotus",
+      "rounds": 15,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/846_LEVIATÁN_vs_100_Thieves/m1_lotus.json"
+    },
+    {
+      "map_id": "846-m2",
+      "map_name": "summit",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/846_LEVIATÁN_vs_100_Thieves/m2_summit.json"
+    }
+  ]
+}

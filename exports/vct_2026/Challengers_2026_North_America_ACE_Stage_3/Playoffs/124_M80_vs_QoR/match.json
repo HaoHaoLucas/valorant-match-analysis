@@ -1,0 +1,30 @@
+{
+  "event_id": 27,
+  "event_name": "Challengers 2026: North America ACE Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2858/challengers-2026-north-america-ace-stage-3",
+  "stage": "Playoffs",
+  "match_id": 124,
+  "match_name": "M80 vs QoR",
+  "teams": [
+    "M80",
+    "QoR"
+  ],
+  "start_date": "2026-07-02",
+  "source_url": "https://rib.gg/matches/124",
+  "maps": [
+    {
+      "map_id": "124-m1",
+      "map_name": "split",
+      "rounds": 17,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/124_M80_vs_QoR/m1_split.json"
+    },
+    {
+      "map_id": "124-m2",
+      "map_name": "fracture",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/124_M80_vs_QoR/m2_fracture.json"
+    }
+  ]
+}

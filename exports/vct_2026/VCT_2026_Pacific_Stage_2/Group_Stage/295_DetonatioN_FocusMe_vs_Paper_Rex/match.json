@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Group Stage",
+  "match_id": 295,
+  "match_name": "DetonatioN FocusMe vs Paper Rex",
+  "teams": [
+    "DetonatioN FocusMe",
+    "Paper Rex"
+  ],
+  "start_date": "2026-07-24",
+  "source_url": "https://rib.gg/matches/295",
+  "maps": [
+    {
+      "map_id": "295-m1",
+      "map_name": "summit",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/295_DetonatioN_FocusMe_vs_Paper_Rex/m1_summit.json"
+    },
+    {
+      "map_id": "295-m2",
+      "map_name": "ascent",
+      "rounds": 32,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/295_DetonatioN_FocusMe_vs_Paper_Rex/m2_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

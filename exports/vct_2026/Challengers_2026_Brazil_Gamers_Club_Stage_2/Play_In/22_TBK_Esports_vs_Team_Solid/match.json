@@ -1,0 +1,30 @@
+{
+  "event_id": 7,
+  "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+  "stage": "Play In",
+  "match_id": 22,
+  "match_name": "TBK Esports vs Team Solid",
+  "teams": [
+    "TBK Esports",
+    "Team Solid"
+  ],
+  "start_date": "2026-06-26",
+  "source_url": "https://rib.gg/matches/22",
+  "maps": [
+    {
+      "map_id": "22-m1",
+      "map_name": "ascent",
+      "rounds": 26,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Play_In/22_TBK_Esports_vs_Team_Solid/m1_ascent.json"
+    },
+    {
+      "map_id": "22-m2",
+      "map_name": "lotus",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Play_In/22_TBK_Esports_vs_Team_Solid/m2_lotus.json"
+    }
+  ]
+}

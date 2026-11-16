@@ -1,0 +1,36 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 677,
+  "match_name": "Team Heretics vs Natus Vincere",
+  "teams": [
+    "Team Heretics",
+    "Natus Vincere"
+  ],
+  "start_date": "2026-08-12",
+  "source_url": "https://rib.gg/matches/677",
+  "maps": [
+    {
+      "map_id": "677-m1",
+      "map_name": "sunset",
+      "rounds": 28,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/677_Team_Heretics_vs_Natus_Vincere/m1_sunset.json"
+    },
+    {
+      "map_id": "677-m2",
+      "map_name": "haven",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/677_Team_Heretics_vs_Natus_Vincere/m2_haven.json"
+    },
+    {
+      "map_id": "677-m3",
+      "map_name": "summit",
+      "rounds": 20,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Play-Ins/677_Team_Heretics_vs_Natus_Vincere/m3_summit.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

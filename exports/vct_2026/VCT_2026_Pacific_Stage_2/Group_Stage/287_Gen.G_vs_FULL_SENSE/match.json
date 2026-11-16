@@ -1,0 +1,36 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Group Stage",
+  "match_id": 287,
+  "match_name": "Gen.G vs FULL SENSE",
+  "teams": [
+    "Gen.G",
+    "FULL SENSE"
+  ],
+  "start_date": "2026-08-07",
+  "source_url": "https://rib.gg/matches/287",
+  "maps": [
+    {
+      "map_id": "287-m1",
+      "map_name": "lotus",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/287_Gen.G_vs_FULL_SENSE/m1_lotus.json"
+    },
+    {
+      "map_id": "287-m2",
+      "map_name": "sunset",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/287_Gen.G_vs_FULL_SENSE/m2_sunset.json"
+    },
+    {
+      "map_id": "287-m3",
+      "map_name": "split",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/287_Gen.G_vs_FULL_SENSE/m3_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

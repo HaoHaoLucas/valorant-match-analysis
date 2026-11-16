@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Group Stage",
+  "match_id": 282,
+  "match_name": "KIWOOM DRX vs Team Secret",
+  "teams": [
+    "KIWOOM DRX",
+    "Team Secret"
+  ],
+  "start_date": "2026-07-19",
+  "source_url": "https://rib.gg/matches/282",
+  "maps": [
+    {
+      "map_id": "282-m1",
+      "map_name": "sunset",
+      "rounds": 17,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/282_KIWOOM_DRX_vs_Team_Secret/m1_sunset.json"
+    },
+    {
+      "map_id": "282-m2",
+      "map_name": "haven",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/282_KIWOOM_DRX_vs_Team_Secret/m2_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

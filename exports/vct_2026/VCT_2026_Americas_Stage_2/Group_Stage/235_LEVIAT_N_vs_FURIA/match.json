@@ -1,0 +1,36 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "stage": "Group Stage",
+  "match_id": 235,
+  "match_name": "LEVIATÁN vs FURIA",
+  "teams": [
+    "LEVIATÁN",
+    "FURIA"
+  ],
+  "start_date": "2026-07-16",
+  "source_url": "https://rib.gg/matches/235",
+  "maps": [
+    {
+      "map_id": "235-m1",
+      "map_name": "haven",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/235_LEVIAT_N_vs_FURIA/m1_haven.json"
+    },
+    {
+      "map_id": "235-m2",
+      "map_name": "sunset",
+      "rounds": 14,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/235_LEVIAT_N_vs_FURIA/m2_sunset.json"
+    },
+    {
+      "map_id": "235-m3",
+      "map_name": "split",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/235_LEVIAT_N_vs_FURIA/m3_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

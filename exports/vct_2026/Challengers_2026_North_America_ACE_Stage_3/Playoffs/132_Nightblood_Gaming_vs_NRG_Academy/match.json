@@ -1,0 +1,36 @@
+{
+  "event_id": 27,
+  "event_name": "Challengers 2026: North America ACE Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2858/challengers-2026-north-america-ace-stage-3",
+  "stage": "Playoffs",
+  "match_id": 132,
+  "match_name": "Nightblood Gaming vs NRG Academy",
+  "teams": [
+    "Nightblood Gaming",
+    "NRG Academy"
+  ],
+  "start_date": "2026-07-09",
+  "source_url": "https://rib.gg/matches/132",
+  "maps": [
+    {
+      "map_id": "132-m1",
+      "map_name": "split",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/132_Nightblood_Gaming_vs_NRG_Academy/m1_split.json"
+    },
+    {
+      "map_id": "132-m2",
+      "map_name": "lotus",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/132_Nightblood_Gaming_vs_NRG_Academy/m2_lotus.json"
+    },
+    {
+      "map_id": "132-m3",
+      "map_name": "fracture",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/132_Nightblood_Gaming_vs_NRG_Academy/m3_fracture.json"
+    }
+  ]
+}

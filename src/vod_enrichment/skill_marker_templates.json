@@ -1,0 +1,32 @@
+{
+  "version": "native-marker-calibration-1",
+  "calibration_role": "270 development match only; not independent validation",
+  "templates": [
+    {
+      "id": "americas-2026-guiding-light-red",
+      "ability_id": "guiding-light",
+      "map_id": "270-m1",
+      "round_num": 3,
+      "cast_id": "270-m1-r3-e318",
+      "source_video_ms": 217867.65,
+      "crop_center": [52, 214],
+      "half_size": 8,
+      "min_score": 0.62,
+      "max_speed_px_s": 180,
+      "description": "Native white hawk glyph in a red-rimmed black minimap marker"
+    },
+    {
+      "id": "americas-2026-owl-drone-red",
+      "ability_id": "owl-drone",
+      "map_id": "270-m2",
+      "round_num": 3,
+      "cast_id": "270-m2-r3-e602",
+      "source_video_ms": 4197660.133333334,
+      "crop_center": [246, 230],
+      "half_size": 8,
+      "min_score": 0.55,
+      "max_speed_px_s": 100,
+      "description": "Native white drone glyph in a red-rimmed black minimap marker"
+    }
+  ]
+}

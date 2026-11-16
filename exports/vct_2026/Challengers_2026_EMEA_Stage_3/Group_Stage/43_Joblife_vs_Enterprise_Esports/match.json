@@ -1,0 +1,36 @@
+{
+  "event_id": 13,
+  "event_name": "Challengers 2026: EMEA Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3016/challengers-2026-emea-stage-3",
+  "stage": "Group Stage",
+  "match_id": 43,
+  "match_name": "Joblife vs Enterprise Esports",
+  "teams": [
+    "Joblife",
+    "Enterprise Esports"
+  ],
+  "start_date": "2026-06-24",
+  "source_url": "https://rib.gg/matches/43",
+  "maps": [
+    {
+      "map_id": "43-m1",
+      "map_name": "pearl",
+      "rounds": 30,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Group_Stage/43_Joblife_vs_Enterprise_Esports/m1_pearl.json"
+    },
+    {
+      "map_id": "43-m2",
+      "map_name": "lotus",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Group_Stage/43_Joblife_vs_Enterprise_Esports/m2_lotus.json"
+    },
+    {
+      "map_id": "43-m3",
+      "map_name": "fracture",
+      "rounds": 14,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Group_Stage/43_Joblife_vs_Enterprise_Esports/m3_fracture.json"
+    }
+  ]
+}

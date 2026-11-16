@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 833,
+  "match_name": "FULL SENSE vs ONSIDE GAMING",
+  "teams": [
+    "FULL SENSE",
+    "ONSIDE GAMING"
+  ],
+  "start_date": "2026-08-22",
+  "source_url": "https://rib.gg/matches/833",
+  "maps": [
+    {
+      "map_id": "833-m1",
+      "map_name": "sunset",
+      "rounds": 19,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/833_FULL_SENSE_vs_ONSIDE_GAMING/m1_sunset.json"
+    },
+    {
+      "map_id": "833-m2",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/833_FULL_SENSE_vs_ONSIDE_GAMING/m2_haven.json"
+    }
+  ]
+}

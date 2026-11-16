@@ -1,0 +1,30 @@
+{
+  "event_id": 7,
+  "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+  "stage": "Regular Phase",
+  "match_id": 99,
+  "match_name": "TEAM EGO vs RED Canids",
+  "teams": [
+    "TEAM EGO",
+    "RED Canids"
+  ],
+  "start_date": "2026-05-27",
+  "source_url": "https://rib.gg/matches/99",
+  "maps": [
+    {
+      "map_id": "99-m1",
+      "map_name": "pearl",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/99_TEAM_EGO_vs_RED_Canids/m1_pearl.json"
+    },
+    {
+      "map_id": "99-m2",
+      "map_name": "ascent",
+      "rounds": 21,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/99_TEAM_EGO_vs_RED_Canids/m2_ascent.json"
+    }
+  ]
+}

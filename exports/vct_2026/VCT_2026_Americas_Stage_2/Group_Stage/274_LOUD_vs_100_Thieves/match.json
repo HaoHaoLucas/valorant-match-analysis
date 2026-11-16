@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "stage": "Group Stage",
+  "match_id": 274,
+  "match_name": "LOUD vs 100 Thieves",
+  "teams": [
+    "LOUD",
+    "100 Thieves"
+  ],
+  "start_date": "2026-08-10",
+  "source_url": "https://rib.gg/matches/274",
+  "maps": [
+    {
+      "map_id": "274-m1",
+      "map_name": "summit",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/274_LOUD_vs_100_Thieves/m1_summit.json"
+    },
+    {
+      "map_id": "274-m2",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/274_LOUD_vs_100_Thieves/m2_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

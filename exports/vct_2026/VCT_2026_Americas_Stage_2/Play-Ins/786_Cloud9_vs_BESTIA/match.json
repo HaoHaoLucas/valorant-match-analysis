@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 786,
+  "match_name": "Cloud9 vs BESTIA",
+  "teams": [
+    "Cloud9",
+    "BESTIA"
+  ],
+  "start_date": "2026-08-19",
+  "source_url": "https://rib.gg/matches/786",
+  "maps": [
+    {
+      "map_id": "786-m1",
+      "map_name": "lotus",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/786_Cloud9_vs_BESTIA/m1_lotus.json"
+    },
+    {
+      "map_id": "786-m2",
+      "map_name": "breeze",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/786_Cloud9_vs_BESTIA/m2_breeze.json"
+    }
+  ]
+}

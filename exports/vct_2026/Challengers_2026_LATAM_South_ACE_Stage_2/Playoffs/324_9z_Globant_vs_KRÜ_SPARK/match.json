@@ -1,0 +1,36 @@
+{
+  "event_id": 4,
+  "event_name": "Challengers 2026: LATAM South ACE Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2780/challengers-2026-latam-south-ace-stage-2",
+  "stage": "Playoffs",
+  "match_id": 324,
+  "match_name": "9z Globant vs KRÜ SPARK",
+  "teams": [
+    "9z Globant",
+    "KRÜ SPARK"
+  ],
+  "start_date": "2026-07-10",
+  "source_url": "https://rib.gg/matches/324",
+  "maps": [
+    {
+      "map_id": "324-m1",
+      "map_name": "breeze",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/324_9z_Globant_vs_KRÜ_SPARK/m1_breeze.json"
+    },
+    {
+      "map_id": "324-m2",
+      "map_name": "lotus",
+      "rounds": 16,
+      "rel_path": "Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/324_9z_Globant_vs_KRÜ_SPARK/m2_lotus.json"
+    },
+    {
+      "map_id": "324-m3",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/324_9z_Globant_vs_KRÜ_SPARK/m3_haven.json"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Group Stage",
+  "match_id": 192,
+  "match_name": "Cloud9 vs LEVIATÁN",
+  "teams": [
+    "Cloud9",
+    "LEVIATÁN"
+  ],
+  "start_date": "2026-04-12",
+  "source_url": "https://rib.gg/matches/192",
+  "maps": [
+    {
+      "map_id": "192-m1",
+      "map_name": "pearl",
+      "rounds": 19,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/192_Cloud9_vs_LEVIAT_N/m1_pearl.json"
+    },
+    {
+      "map_id": "192-m2",
+      "map_name": "haven",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/192_Cloud9_vs_LEVIAT_N/m2_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

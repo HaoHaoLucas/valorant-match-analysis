@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Group Stage",
+  "match_id": 288,
+  "match_name": "Global Esports vs ZETA DIVISION",
+  "teams": [
+    "Global Esports",
+    "ZETA DIVISION"
+  ],
+  "start_date": "2026-08-08",
+  "source_url": "https://rib.gg/matches/288",
+  "maps": [
+    {
+      "map_id": "288-m1",
+      "map_name": "breeze",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/288_Global_Esports_vs_ZETA_DIVISION/m1_breeze.json"
+    },
+    {
+      "map_id": "288-m2",
+      "map_name": "split",
+      "rounds": 26,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/288_Global_Esports_vs_ZETA_DIVISION/m2_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "stage": "Group Stage",
+  "match_id": 236,
+  "match_name": "ENVY vs Evil Geniuses",
+  "teams": [
+    "ENVY",
+    "Evil Geniuses"
+  ],
+  "start_date": "2026-07-17",
+  "source_url": "https://rib.gg/matches/236",
+  "maps": [
+    {
+      "map_id": "236-m1",
+      "map_name": "ascent",
+      "rounds": 17,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/236_ENVY_vs_Evil_Geniuses/m1_ascent.json"
+    },
+    {
+      "map_id": "236-m2",
+      "map_name": "breeze",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/236_ENVY_vs_Evil_Geniuses/m2_breeze.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

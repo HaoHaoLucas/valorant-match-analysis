@@ -1,0 +1,36 @@
+{
+  "event_id": 13,
+  "event_name": "Challengers 2026: EMEA Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3016/challengers-2026-emea-stage-3",
+  "stage": "Playoffs",
+  "match_id": 4,
+  "match_name": "Natus Vincere Junior vs FOKUS",
+  "teams": [
+    "Natus Vincere Junior",
+    "FOKUS"
+  ],
+  "start_date": "2026-06-30",
+  "source_url": "https://rib.gg/matches/4",
+  "maps": [
+    {
+      "map_id": "4-m1",
+      "map_name": "haven",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/4_Natus_Vincere_Junior_vs_FOKUS/m1_haven.json"
+    },
+    {
+      "map_id": "4-m2",
+      "map_name": "breeze",
+      "rounds": 30,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/4_Natus_Vincere_Junior_vs_FOKUS/m2_breeze.json"
+    },
+    {
+      "map_id": "4-m3",
+      "map_name": "split",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/4_Natus_Vincere_Junior_vs_FOKUS/m3_split.json"
+    }
+  ]
+}

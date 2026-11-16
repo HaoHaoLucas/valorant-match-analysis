@@ -1,0 +1,36 @@
+{
+  "event_id": 16,
+  "event_name": "Challengers 2026: EMEA Last Chance Qualifier",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3018/challengers-2026-emea-last-chance-qualifier",
+  "stage": "Group Stage",
+  "match_id": 313,
+  "match_name": "UCAM Esports Club vs La Masia",
+  "teams": [
+    "UCAM Esports Club",
+    "La Masia"
+  ],
+  "start_date": "2026-07-08",
+  "source_url": "https://rib.gg/matches/313",
+  "maps": [
+    {
+      "map_id": "313-m1",
+      "map_name": "haven",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/313_UCAM_Esports_Club_vs_La_Masia/m1_haven.json"
+    },
+    {
+      "map_id": "313-m2",
+      "map_name": "lotus",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/313_UCAM_Esports_Club_vs_La_Masia/m2_lotus.json"
+    },
+    {
+      "map_id": "313-m3",
+      "map_name": "ascent",
+      "rounds": 19,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/313_UCAM_Esports_Club_vs_La_Masia/m3_ascent.json"
+    }
+  ]
+}

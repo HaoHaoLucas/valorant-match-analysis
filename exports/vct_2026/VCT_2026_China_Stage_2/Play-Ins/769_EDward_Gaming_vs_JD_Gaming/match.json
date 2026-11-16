@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 769,
+  "match_name": "EDward Gaming vs JD Gaming",
+  "teams": [
+    "EDward Gaming",
+    "JD Gaming"
+  ],
+  "start_date": "2026-08-11",
+  "source_url": "https://rib.gg/matches/769",
+  "maps": [
+    {
+      "map_id": "769-m1",
+      "map_name": "breeze",
+      "rounds": 19,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/769_EDward_Gaming_vs_JD_Gaming/m1_breeze.json"
+    },
+    {
+      "map_id": "769-m2",
+      "map_name": "summit",
+      "rounds": 22,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/769_EDward_Gaming_vs_JD_Gaming/m2_summit.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

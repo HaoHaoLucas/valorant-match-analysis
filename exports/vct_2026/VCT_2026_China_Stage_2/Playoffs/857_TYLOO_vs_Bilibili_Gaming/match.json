@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 857,
+  "match_name": "TYLOO vs Bilibili Gaming",
+  "teams": [
+    "TYLOO",
+    "Bilibili Gaming"
+  ],
+  "start_date": "2026-08-22",
+  "source_url": "https://rib.gg/matches/857",
+  "maps": [
+    {
+      "map_id": "857-m1",
+      "map_name": "sunset",
+      "rounds": 26,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/857_TYLOO_vs_Bilibili_Gaming/m1_sunset.json"
+    },
+    {
+      "map_id": "857-m2",
+      "map_name": "summit",
+      "rounds": 19,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/857_TYLOO_vs_Bilibili_Gaming/m2_summit.json"
+    },
+    {
+      "map_id": "857-m3",
+      "map_name": "split",
+      "rounds": 32,
+      "rel_path": "VCT_2026_China_Stage_2/Playoffs/857_TYLOO_vs_Bilibili_Gaming/m3_split.json"
+    }
+  ]
+}

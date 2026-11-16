@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 512,
+  "match_name": "Eternal Fire vs FNATIC",
+  "teams": [
+    "Eternal Fire",
+    "FNATIC"
+  ],
+  "start_date": "2026-07-30",
+  "source_url": "https://rib.gg/matches/512",
+  "maps": [
+    {
+      "map_id": "512-m1",
+      "map_name": "summit",
+      "rounds": 30,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/512_Eternal_Fire_vs_FNATIC/m1_summit.json"
+    },
+    {
+      "map_id": "512-m2",
+      "map_name": "split",
+      "rounds": 17,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/512_Eternal_Fire_vs_FNATIC/m2_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

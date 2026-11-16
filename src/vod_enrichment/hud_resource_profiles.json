@@ -1,0 +1,1374 @@
+{
+  "version": "hud-resource-profiles-1",
+  "policy": "Unknown match patch and mappings must not inherit current live-game costs.",
+  "profiles": [
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "omen",
+      "phase": "active",
+      "side": "left",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "omen",
+      "phase": "active",
+      "side": "right",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "omen",
+      "phase": "preround",
+      "side": "left",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "omen",
+      "phase": "preround",
+      "side": "right",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "sova",
+      "phase": "active",
+      "side": "left",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "sova",
+      "phase": "active",
+      "side": "right",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "sova",
+      "phase": "preround",
+      "side": "left",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "sova",
+      "phase": "preround",
+      "side": "right",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "cypher",
+      "phase": "active",
+      "side": "left",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "cypher",
+      "phase": "active",
+      "side": "right",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "cypher",
+      "phase": "preround",
+      "side": "left",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "cypher",
+      "phase": "preround",
+      "side": "right",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "fade",
+      "phase": "active",
+      "side": "left",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "fade",
+      "phase": "active",
+      "side": "right",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "fade",
+      "phase": "preround",
+      "side": "left",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "fade",
+      "phase": "preround",
+      "side": "right",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "neon",
+      "phase": "active",
+      "side": "left",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "neon",
+      "phase": "active",
+      "side": "right",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "neon",
+      "phase": "preround",
+      "side": "left",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "neon",
+      "phase": "preround",
+      "side": "right",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "phoenix",
+      "phase": "active",
+      "side": "left",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "phoenix",
+      "phase": "active",
+      "side": "right",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "phoenix",
+      "phase": "preround",
+      "side": "left",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "phoenix",
+      "phase": "preround",
+      "side": "right",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "skye",
+      "phase": "active",
+      "side": "left",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "skye",
+      "phase": "active",
+      "side": "right",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "skye",
+      "phase": "preround",
+      "side": "left",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "skye",
+      "phase": "preround",
+      "side": "right",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "viper",
+      "phase": "active",
+      "side": "left",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "viper",
+      "phase": "active",
+      "side": "right",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "viper",
+      "phase": "preround",
+      "side": "left",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "viper",
+      "phase": "preround",
+      "side": "right",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "chamber",
+      "phase": "active",
+      "side": "left",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "chamber",
+      "phase": "active",
+      "side": "right",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "chamber",
+      "phase": "preround",
+      "side": "left",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    },
+    {
+      "layout_sha256": "5eb7f8f6855314dae5c6cc7530b6b3ac4b7105146aa8fcdbcb6a4c86e96948eb",
+      "game_version": "unverified",
+      "agent": "chamber",
+      "phase": "preround",
+      "side": "right",
+      "abilities": {
+        "1": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "2": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        },
+        "3": {
+          "ability_id": null,
+          "resource_type": null,
+          "maximum": null,
+          "verified": false,
+          "sources": [],
+          "reason": "physical_to_semantic_mapping_pending_visual_review"
+        }
+      },
+      "ultimate": {
+        "required": null,
+        "verified": false,
+        "sources": []
+      }
+    }
+  ]
+}

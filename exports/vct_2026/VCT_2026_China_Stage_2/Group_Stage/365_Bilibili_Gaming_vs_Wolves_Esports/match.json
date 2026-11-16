@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Group Stage",
+  "match_id": 365,
+  "match_name": "Bilibili Gaming vs Wolves Esports",
+  "teams": [
+    "Bilibili Gaming",
+    "Wolves Esports"
+  ],
+  "start_date": "2026-07-11",
+  "source_url": "https://rib.gg/matches/365",
+  "maps": [
+    {
+      "map_id": "365-m1",
+      "map_name": "summit",
+      "rounds": 22,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/365_Bilibili_Gaming_vs_Wolves_Esports/m1_summit.json"
+    },
+    {
+      "map_id": "365-m2",
+      "map_name": "split",
+      "rounds": 17,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/365_Bilibili_Gaming_vs_Wolves_Esports/m2_split.json"
+    },
+    {
+      "map_id": "365-m3",
+      "map_name": "lotus",
+      "rounds": 18,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/365_Bilibili_Gaming_vs_Wolves_Esports/m3_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "stage": "Group Stage",
+  "match_id": 238,
+  "match_name": "Evil Geniuses vs LEVIATÁN",
+  "teams": [
+    "Evil Geniuses",
+    "LEVIATÁN"
+  ],
+  "start_date": "2026-07-23",
+  "source_url": "https://rib.gg/matches/238",
+  "maps": [
+    {
+      "map_id": "238-m1",
+      "map_name": "split",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/238_Evil_Geniuses_vs_LEVIAT_N/m1_split.json"
+    },
+    {
+      "map_id": "238-m2",
+      "map_name": "sunset",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/238_Evil_Geniuses_vs_LEVIAT_N/m2_sunset.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

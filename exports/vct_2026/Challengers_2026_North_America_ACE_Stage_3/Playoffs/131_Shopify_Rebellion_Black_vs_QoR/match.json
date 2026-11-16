@@ -1,0 +1,36 @@
+{
+  "event_id": 27,
+  "event_name": "Challengers 2026: North America ACE Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2858/challengers-2026-north-america-ace-stage-3",
+  "stage": "Playoffs",
+  "match_id": 131,
+  "match_name": "Shopify Rebellion Black vs QoR",
+  "teams": [
+    "Shopify Rebellion Black",
+    "QoR"
+  ],
+  "start_date": "2026-07-09",
+  "source_url": "https://rib.gg/matches/131",
+  "maps": [
+    {
+      "map_id": "131-m1",
+      "map_name": "split",
+      "rounds": 21,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/131_Shopify_Rebellion_Black_vs_QoR/m1_split.json"
+    },
+    {
+      "map_id": "131-m2",
+      "map_name": "breeze",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/131_Shopify_Rebellion_Black_vs_QoR/m2_breeze.json"
+    },
+    {
+      "map_id": "131-m3",
+      "map_name": "lotus",
+      "rounds": 21,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/131_Shopify_Rebellion_Black_vs_QoR/m3_lotus.json"
+    }
+  ]
+}

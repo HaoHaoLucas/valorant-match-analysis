@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Group Stage",
+  "match_id": 385,
+  "match_name": "JD Gaming vs Trace Esports",
+  "teams": [
+    "JD Gaming",
+    "Trace Esports"
+  ],
+  "start_date": "2026-07-21",
+  "source_url": "https://rib.gg/matches/385",
+  "maps": [
+    {
+      "map_id": "385-m1",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/385_JD_Gaming_vs_Trace_Esports/m1_lotus.json"
+    },
+    {
+      "map_id": "385-m2",
+      "map_name": "ascent",
+      "rounds": 21,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/385_JD_Gaming_vs_Trace_Esports/m2_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

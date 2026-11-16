@@ -1,0 +1,120 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+.venv-vod/
+.venv-smoke/
+.venv-tracking/
+.venv-reconstruction-opt/
+.venv-reconstruction/
+/.cache/
+/.pytest-*/
+/.pytest_*/
+/exports/vod_enrichment/yolo/
+exports/vod_enrichment/media/
+exports/vod_enrichment/research/
+exports/vod_enrichment/cache/
+exports/vod_enrichment/storage.local.json
+# Generated observations, video evidence and revision archives stay local.
+/exports/vod_enrichment/maps/
+/exports/vod_enrichment/review-index/
+/exports/vod_enrichment/trajectory/
+/exports/vod_enrichment/reports/
+/exports/vod_enrichment/validation/
+/exports/vod_enrichment/dependencies/
+/exports/vod_enrichment/source-recovery/
+/exports/vod_enrichment/asset_registry/
+/exports/vod_enrichment/calibration/mechanics/
+/exports/vod_enrichment/calibration/map-scales/
+/exports/vod_enrichment/calibration/smoke-rounds/
+/exports/vod_enrichment/agent-identity-*-test-*/
+/exports/vod_enrichment/agent-identity-pytest-temp*/
+/exports/vod_enrichment/tmp/
+/exports/agent_identity/
+/exports/_pytest*/
+/exports/pytest_*/
+/exports/bundle-tests-*/
+/exports/square-pytest-*/
+/exports/winprob/lightgbm/models/mix/
+/_scratch_*.py
+/exports/**/*.mp4
+/exports/**/*.mkv
+/exports/**/*.webm
+/exports/**/*.mov
+/exports/**/*.parquet
+/exports/**/*.npy
+/exports/**/*.npz
+/exports/**/*.pkl
+/exports/**/*.onnx
+/exports/**/*.pt
+/exports/**/*.pth
+/exports/**/*.joblib
+/exports/**/*.sqlite
+/exports/**/*.sqlite3
+/exports/**/*.sqlite-wal
+/exports/**/*.sqlite-shm
+
+# Existing deployment inputs are intentional versioned exceptions.
+# Keep map_meta.parquet in LFS; new training outputs remain local.
+/artifacts/*.joblib
+!/artifacts/match_winprob_v1.joblib
+!/artifacts/round_winprob_v1.joblib
+!/exports/winprob/lightgbm/map_meta.parquet
+/exports/winprob/lightgbm/artifacts/
+/exports/winprob/lightgbm/oof/
+/exports/winprob/lightgbm/phase2/
+/exports/winprob/lightgbm/.snapshots-build-*/
+/yolo*.pt
+
+# JavaScript
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local configuration and secrets
+AGENTS.md
+AGENTS.override.md
+.codex/
+.env
+.env.*
+!.env.example
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.swp
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+/Ultralytics/
+
+exports/vlr/raw/
+
+# Generated snapshot; keep locally and publish separately from source code.
+/exports/winprob/lightgbm/snapshots.parquet
+
+# Publishing: non-final generated data and model candidates stay local.
+/exports/winprob/lightgbm/models/
+/exports/winprob/lightgbm/ability_cds.jsonl
+
+# Obsolete browser injection payloads and API-discovery scratch exports.
+/exports/_app_chunk.js
+/exports/_job.b64
+/exports/_job_chunk*.txt
+/exports/_rib_api_discovery.json
+/exports/_rib_pages_dump.json
+/exports/_static_api_scan.json
+/exports/_wayback_*

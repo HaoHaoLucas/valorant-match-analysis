@@ -1,0 +1,36 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 760,
+  "match_name": "FURIA vs G2 Esports",
+  "teams": [
+    "FURIA",
+    "G2 Esports"
+  ],
+  "start_date": "2026-08-16",
+  "source_url": "https://rib.gg/matches/760",
+  "maps": [
+    {
+      "map_id": "760-m1",
+      "map_name": "split",
+      "rounds": 26,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/760_FURIA_vs_G2_Esports/m1_split.json"
+    },
+    {
+      "map_id": "760-m2",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/760_FURIA_vs_G2_Esports/m2_haven.json"
+    },
+    {
+      "map_id": "760-m3",
+      "map_name": "breeze",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/760_FURIA_vs_G2_Esports/m3_breeze.json"
+    }
+  ]
+}

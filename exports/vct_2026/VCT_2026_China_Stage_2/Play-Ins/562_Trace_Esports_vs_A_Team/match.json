@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Play-Ins",
+  "match_id": 562,
+  "match_name": "Trace Esports vs A Team",
+  "teams": [
+    "Trace Esports",
+    "A Team"
+  ],
+  "start_date": "2026-08-05",
+  "source_url": "https://rib.gg/matches/562",
+  "maps": [
+    {
+      "map_id": "562-m1",
+      "map_name": "sunset",
+      "rounds": 24,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/562_Trace_Esports_vs_A_Team/m1_sunset.json"
+    },
+    {
+      "map_id": "562-m2",
+      "map_name": "lotus",
+      "rounds": 19,
+      "rel_path": "VCT_2026_China_Stage_2/Play-Ins/562_Trace_Esports_vs_A_Team/m2_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

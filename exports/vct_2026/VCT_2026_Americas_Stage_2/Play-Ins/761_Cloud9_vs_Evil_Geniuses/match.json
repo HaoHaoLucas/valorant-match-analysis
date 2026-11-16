@@ -1,0 +1,36 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 761,
+  "match_name": "Cloud9 vs Evil Geniuses",
+  "teams": [
+    "Cloud9",
+    "Evil Geniuses"
+  ],
+  "start_date": "2026-08-17",
+  "source_url": "https://rib.gg/matches/761",
+  "maps": [
+    {
+      "map_id": "761-m1",
+      "map_name": "breeze",
+      "rounds": 19,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/761_Cloud9_vs_Evil_Geniuses/m1_breeze.json"
+    },
+    {
+      "map_id": "761-m2",
+      "map_name": "haven",
+      "rounds": 19,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/761_Cloud9_vs_Evil_Geniuses/m2_haven.json"
+    },
+    {
+      "map_id": "761-m3",
+      "map_name": "sunset",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/761_Cloud9_vs_Evil_Geniuses/m3_sunset.json"
+    }
+  ]
+}

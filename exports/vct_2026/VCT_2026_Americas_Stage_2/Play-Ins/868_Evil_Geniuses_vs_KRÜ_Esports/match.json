@@ -1,0 +1,36 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 868,
+  "match_name": "Evil Geniuses vs KRÜ Esports",
+  "teams": [
+    "Evil Geniuses",
+    "KRÜ Esports"
+  ],
+  "start_date": "2026-08-24",
+  "source_url": "https://rib.gg/matches/868",
+  "maps": [
+    {
+      "map_id": "868-m1",
+      "map_name": "lotus",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/868_Evil_Geniuses_vs_KRÜ_Esports/m1_lotus.json"
+    },
+    {
+      "map_id": "868-m2",
+      "map_name": "sunset",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/868_Evil_Geniuses_vs_KRÜ_Esports/m2_sunset.json"
+    },
+    {
+      "map_id": "868-m3",
+      "map_name": "summit",
+      "rounds": 16,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/868_Evil_Geniuses_vs_KRÜ_Esports/m3_summit.json"
+    }
+  ]
+}

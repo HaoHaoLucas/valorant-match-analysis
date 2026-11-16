@@ -1,0 +1,133 @@
+{
+  "gain_groups": {
+    "L1": 0.3190405526088775,
+    "L2": 0.5036069562651909,
+    "L3_agents": 0.17268672677093475,
+    "L3_recency": 0.0025007577296442553,
+    "L3_cd": 0.002165006625352599
+  },
+  "top_l3": [
+    {
+      "feature": "atk_alive_id_2",
+      "group": "L3_agents",
+      "gain": 90178.20164489746,
+      "share": 0.02980140490865625
+    },
+    {
+      "feature": "def_alive_id_2",
+      "group": "L3_agents",
+      "gain": 86883.63315887451,
+      "share": 0.028712641020484125
+    },
+    {
+      "feature": "atk_alive_id_3",
+      "group": "L3_agents",
+      "gain": 68695.65759887695,
+      "share": 0.022702017452422535
+    },
+    {
+      "feature": "atk_alive_id_1",
+      "group": "L3_agents",
+      "gain": 60522.07238311767,
+      "share": 0.020000873294220844
+    },
+    {
+      "feature": "def_alive_id_1",
+      "group": "L3_agents",
+      "gain": 58344.33103179932,
+      "share": 0.019281189927141472
+    },
+    {
+      "feature": "def_alive_id_3",
+      "group": "L3_agents",
+      "gain": 55036.40163879395,
+      "share": 0.01818801062824184
+    },
+    {
+      "feature": "def_alive_id_4",
+      "group": "L3_agents",
+      "gain": 34672.872590637206,
+      "share": 0.011458426721445886
+    },
+    {
+      "feature": "atk_alive_id_4",
+      "group": "L3_agents",
+      "gain": 30986.505828857422,
+      "share": 0.010240184324661214
+    },
+    {
+      "feature": "def_alive_id_5",
+      "group": "L3_agents",
+      "gain": 21777.086016845704,
+      "share": 0.007196725442299576
+    },
+    {
+      "feature": "atk_alive_id_5",
+      "group": "L3_agents",
+      "gain": 15448.350187683105,
+      "share": 0.005105253051360997
+    },
+    {
+      "feature": "ms_since_kill",
+      "group": "L3_recency",
+      "gain": 7147.615396118164,
+      "share": 0.002362089470245224
+    },
+    {
+      "feature": "def_flash_cd_ready_n",
+      "group": "L3_cd",
+      "gain": 1186.7175979614258,
+      "share": 0.000392177388814423
+    },
+    {
+      "feature": "atk_flash_ms_since_cast",
+      "group": "L3_cd",
+      "gain": 682.3958587646484,
+      "share": 0.0002255129834493232
+    },
+    {
+      "feature": "def_flash_ms_since_cast",
+      "group": "L3_cd",
+      "gain": 626.4749984741211,
+      "share": 0.00020703268366555947
+    },
+    {
+      "feature": "def_recon_cd_ready_n",
+      "group": "L3_cd",
+      "gain": 481.4563934326172,
+      "share": 0.0001591080401342045
+    }
+  ],
+  "ablation": {
+    "L1+L2": {
+      "test_brier": 0.16142097878531644,
+      "test_logloss": 0.4897285769803719,
+      "train_oof_brier": 0.15690316880204855
+    },
+    "L1+L2+recency": {
+      "test_brier": 0.16133864407273696,
+      "test_logloss": 0.48925480799585297,
+      "train_oof_brier": 0.15650250324260712,
+      "delta_vs_l1l2": -8.233471257948488e-05
+    },
+    "L1+L2+cd": {
+      "test_brier": 0.16107275024745127,
+      "test_logloss": 0.4886291933799397,
+      "train_oof_brier": 0.15686070798408733,
+      "delta_vs_l1l2": -0.00034822853786517505
+    },
+    "L1+L2+agents": {
+      "test_brier": 0.16223508088290547,
+      "test_logloss": 0.4897391439403106,
+      "train_oof_brier": 0.1570509903688874,
+      "delta_vs_l1l2": 0.0008141020975890312
+    },
+    "L1+L2+recency+agents": {
+      "test_brier": 0.16196320822822938,
+      "test_logloss": 0.4892391244421271,
+      "train_oof_brier": 0.15673214754310927,
+      "delta_vs_l1l2": 0.0005422294429129337
+    }
+  },
+  "full_l3_test_brier": 0.1616943986116556
+}

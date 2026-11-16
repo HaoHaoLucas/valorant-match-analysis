@@ -1,0 +1,36 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 756,
+  "match_name": "FURIA vs 2Game Esports",
+  "teams": [
+    "FURIA",
+    "2Game Esports"
+  ],
+  "start_date": "2026-08-14",
+  "source_url": "https://rib.gg/matches/756",
+  "maps": [
+    {
+      "map_id": "756-m1",
+      "map_name": "ascent",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/756_FURIA_vs_2Game_Esports/m1_ascent.json"
+    },
+    {
+      "map_id": "756-m2",
+      "map_name": "split",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/756_FURIA_vs_2Game_Esports/m2_split.json"
+    },
+    {
+      "map_id": "756-m3",
+      "map_name": "sunset",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/756_FURIA_vs_2Game_Esports/m3_sunset.json"
+    }
+  ]
+}

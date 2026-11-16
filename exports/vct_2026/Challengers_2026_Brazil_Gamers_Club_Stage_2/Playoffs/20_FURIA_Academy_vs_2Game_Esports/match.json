@@ -1,0 +1,36 @@
+{
+  "event_id": 7,
+  "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+  "stage": "Playoffs",
+  "match_id": 20,
+  "match_name": "FURIA Academy vs 2Game Esports",
+  "teams": [
+    "FURIA Academy",
+    "2Game Esports"
+  ],
+  "start_date": "2026-07-02",
+  "source_url": "https://rib.gg/matches/20",
+  "maps": [
+    {
+      "map_id": "20-m1",
+      "map_name": "fracture",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Playoffs/20_FURIA_Academy_vs_2Game_Esports/m1_fracture.json"
+    },
+    {
+      "map_id": "20-m2",
+      "map_name": "lotus",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Playoffs/20_FURIA_Academy_vs_2Game_Esports/m2_lotus.json"
+    },
+    {
+      "map_id": "20-m3",
+      "map_name": "pearl",
+      "rounds": 19,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Playoffs/20_FURIA_Academy_vs_2Game_Esports/m3_pearl.json"
+    }
+  ]
+}

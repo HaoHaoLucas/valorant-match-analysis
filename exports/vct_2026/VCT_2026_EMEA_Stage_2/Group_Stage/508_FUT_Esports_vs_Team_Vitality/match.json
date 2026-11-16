@@ -1,0 +1,36 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 508,
+  "match_name": "FUT Esports vs Team Vitality",
+  "teams": [
+    "FUT Esports",
+    "Team Vitality"
+  ],
+  "start_date": "2026-08-01",
+  "source_url": "https://rib.gg/matches/508",
+  "maps": [
+    {
+      "map_id": "508-m1",
+      "map_name": "lotus",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/508_FUT_Esports_vs_Team_Vitality/m1_lotus.json"
+    },
+    {
+      "map_id": "508-m2",
+      "map_name": "haven",
+      "rounds": 26,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/508_FUT_Esports_vs_Team_Vitality/m2_haven.json"
+    },
+    {
+      "map_id": "508-m3",
+      "map_name": "split",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/508_FUT_Esports_vs_Team_Vitality/m3_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Group Stage",
+  "match_id": 384,
+  "match_name": "All Gamers vs Dragon Ranger Gaming",
+  "teams": [
+    "All Gamers",
+    "Dragon Ranger Gaming"
+  ],
+  "start_date": "2026-07-22",
+  "source_url": "https://rib.gg/matches/384",
+  "maps": [
+    {
+      "map_id": "384-m1",
+      "map_name": "split",
+      "rounds": 15,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/384_All_Gamers_vs_Dragon_Ranger_Gaming/m1_split.json"
+    },
+    {
+      "map_id": "384-m2",
+      "map_name": "haven",
+      "rounds": 20,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/384_All_Gamers_vs_Dragon_Ranger_Gaming/m2_haven.json"
+    },
+    {
+      "map_id": "384-m3",
+      "map_name": "lotus",
+      "rounds": 26,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/384_All_Gamers_vs_Dragon_Ranger_Gaming/m3_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

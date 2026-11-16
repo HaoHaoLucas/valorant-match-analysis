@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Group Stage",
+  "match_id": 361,
+  "match_name": "Dragon Ranger Gaming vs Bilibili Gaming",
+  "teams": [
+    "Dragon Ranger Gaming",
+    "Bilibili Gaming"
+  ],
+  "start_date": "2026-07-09",
+  "source_url": "https://rib.gg/matches/361",
+  "maps": [
+    {
+      "map_id": "361-m1",
+      "map_name": "haven",
+      "rounds": 28,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/361_Dragon_Ranger_Gaming_vs_Bilibili_Gaming/m1_haven.json"
+    },
+    {
+      "map_id": "361-m2",
+      "map_name": "lotus",
+      "rounds": 20,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/361_Dragon_Ranger_Gaming_vs_Bilibili_Gaming/m2_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

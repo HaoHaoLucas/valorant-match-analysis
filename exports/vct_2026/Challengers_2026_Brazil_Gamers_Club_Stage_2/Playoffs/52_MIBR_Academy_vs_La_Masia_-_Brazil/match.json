@@ -1,0 +1,30 @@
+{
+  "event_id": 7,
+  "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+  "stage": "Playoffs",
+  "match_id": 52,
+  "match_name": "MIBR Academy vs La Masia - Brazil",
+  "teams": [
+    "MIBR Academy",
+    "La Masia - Brazil"
+  ],
+  "start_date": "2026-07-03",
+  "source_url": "https://rib.gg/matches/52",
+  "maps": [
+    {
+      "map_id": "52-m1",
+      "map_name": "split",
+      "rounds": 16,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Playoffs/52_MIBR_Academy_vs_La_Masia_-_Brazil/m1_split.json"
+    },
+    {
+      "map_id": "52-m2",
+      "map_name": "lotus",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Playoffs/52_MIBR_Academy_vs_La_Masia_-_Brazil/m2_lotus.json"
+    }
+  ]
+}

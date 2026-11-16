@@ -1,0 +1,30 @@
+{
+  "event_id": 7,
+  "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+  "stage": "Regular Phase",
+  "match_id": 103,
+  "match_name": "La Masia - Brazil vs Team Liquid Brazil",
+  "teams": [
+    "La Masia - Brazil",
+    "Team Liquid Brazil"
+  ],
+  "start_date": "2026-05-29",
+  "source_url": "https://rib.gg/matches/103",
+  "maps": [
+    {
+      "map_id": "103-m1",
+      "map_name": "breeze",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/103_La_Masia_-_Brazil_vs_Team_Liquid_Brazil/m1_breeze.json"
+    },
+    {
+      "map_id": "103-m2",
+      "map_name": "ascent",
+      "rounds": 16,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/103_La_Masia_-_Brazil_vs_Team_Liquid_Brazil/m2_ascent.json"
+    }
+  ]
+}

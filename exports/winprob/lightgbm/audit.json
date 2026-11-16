@@ -1,0 +1,1504 @@
+{
+  "catalog_unique_maps": 1256,
+  "catalog_duplicate_map_ids": [
+    "231-m2"
+  ],
+  "maps_read": 1256,
+  "usable_rounds": 26572,
+  "train_usable": 23244,
+  "china_usable": 3328,
+  "dropped_rounds": 39,
+  "train_attacker_wins": 11844,
+  "china_attacker_wins": 1643,
+  "vct_usable": 15907,
+  "vcl_usable": 10665,
+  "win_type_counts": {
+    "opponentEliminated": 17588,
+    "timeExpired": 804,
+    "bombDefused": 5341,
+    "bombExploded": 2841,
+    "None": 37
+  },
+  "playerstates_not_10": 280,
+  "playerstates_11": 246,
+  "roster_11_maps": 20,
+  "all_maps_ten_agents": true,
+  "long_freeze_rounds": 6338,
+  "freeze_gt_90s": 4571,
+  "freeze_max_ms": 2433929.0,
+  "freeze_max_map_round": "855-m1 r1",
+  "pause_ms_removed": 596409706.0,
+  "rounds_snapped_to_45s": 5775,
+  "freeze_gt_45s_after": 0,
+  "dropped": [
+    {
+      "map_id": "102-m1",
+      "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+      "rel_path": "exports/vct_2026/Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/102_TEAM_EGO_vs_2Game_Esports/m1_haven.json",
+      "round_num": 16,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "102-m1",
+      "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+      "rel_path": "exports/vct_2026/Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/102_TEAM_EGO_vs_2Game_Esports/m1_haven.json",
+      "round_num": 17,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "102-m1",
+      "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+      "rel_path": "exports/vct_2026/Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/102_TEAM_EGO_vs_2Game_Esports/m1_haven.json",
+      "round_num": 18,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "102-m1",
+      "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+      "rel_path": "exports/vct_2026/Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/102_TEAM_EGO_vs_2Game_Esports/m1_haven.json",
+      "round_num": 19,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "102-m1",
+      "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+      "rel_path": "exports/vct_2026/Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/102_TEAM_EGO_vs_2Game_Esports/m1_haven.json",
+      "round_num": 20,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "102-m1",
+      "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+      "rel_path": "exports/vct_2026/Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/102_TEAM_EGO_vs_2Game_Esports/m1_haven.json",
+      "round_num": 21,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "111-m2",
+      "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+      "rel_path": "exports/vct_2026/Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/111_La_Masia_-_Brazil_vs_RED_Canids/m2_split.json",
+      "round_num": 24,
+      "reasons": [
+        "attacker_not_ab",
+        "missing_freezetimeEndT"
+      ],
+      "winner": "B",
+      "winType": "opponentEliminated",
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "124-m2",
+      "event_name": "Challengers 2026: North America ACE Stage 3",
+      "rel_path": "exports/vct_2026/Challengers_2026_North_America_ACE_Stage_3/Playoffs/124_M80_vs_QoR/m2_fracture.json",
+      "round_num": 18,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "206-m1",
+      "event_name": "VCT 2026: Americas Stage 1",
+      "rel_path": "exports/vct_2026/VCT_2026_Americas_Stage_1/Group_Stage/206_Evil_Geniuses_vs_NRG/m1_fracture.json",
+      "round_num": 17,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "206-m1",
+      "event_name": "VCT 2026: Americas Stage 1",
+      "rel_path": "exports/vct_2026/VCT_2026_Americas_Stage_1/Group_Stage/206_Evil_Geniuses_vs_NRG/m1_fracture.json",
+      "round_num": 18,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "206-m1",
+      "event_name": "VCT 2026: Americas Stage 1",
+      "rel_path": "exports/vct_2026/VCT_2026_Americas_Stage_1/Group_Stage/206_Evil_Geniuses_vs_NRG/m1_fracture.json",
+      "round_num": 19,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "206-m1",
+      "event_name": "VCT 2026: Americas Stage 1",
+      "rel_path": "exports/vct_2026/VCT_2026_Americas_Stage_1/Group_Stage/206_Evil_Geniuses_vs_NRG/m1_fracture.json",
+      "round_num": 20,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "206-m1",
+      "event_name": "VCT 2026: Americas Stage 1",
+      "rel_path": "exports/vct_2026/VCT_2026_Americas_Stage_1/Group_Stage/206_Evil_Geniuses_vs_NRG/m1_fracture.json",
+      "round_num": 21,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "206-m2",
+      "event_name": "VCT 2026: Americas Stage 1",
+      "rel_path": "exports/vct_2026/VCT_2026_Americas_Stage_1/Group_Stage/206_Evil_Geniuses_vs_NRG/m2_pearl.json",
+      "round_num": 22,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "325-m5",
+      "event_name": "Challengers 2026: LATAM South ACE Stage 2",
+      "rel_path": "exports/vct_2026/Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/325_KRÜ_SPARK_vs_BESTIA/m5_split.json",
+      "round_num": 17,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "325-m5",
+      "event_name": "Challengers 2026: LATAM South ACE Stage 2",
+      "rel_path": "exports/vct_2026/Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/325_KRÜ_SPARK_vs_BESTIA/m5_split.json",
+      "round_num": 18,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "325-m5",
+      "event_name": "Challengers 2026: LATAM South ACE Stage 2",
+      "rel_path": "exports/vct_2026/Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/325_KRÜ_SPARK_vs_BESTIA/m5_split.json",
+      "round_num": 19,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "325-m5",
+      "event_name": "Challengers 2026: LATAM South ACE Stage 2",
+      "rel_path": "exports/vct_2026/Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/325_KRÜ_SPARK_vs_BESTIA/m5_split.json",
+      "round_num": 20,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "325-m5",
+      "event_name": "Challengers 2026: LATAM South ACE Stage 2",
+      "rel_path": "exports/vct_2026/Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/325_KRÜ_SPARK_vs_BESTIA/m5_split.json",
+      "round_num": 21,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "325-m5",
+      "event_name": "Challengers 2026: LATAM South ACE Stage 2",
+      "rel_path": "exports/vct_2026/Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/325_KRÜ_SPARK_vs_BESTIA/m5_split.json",
+      "round_num": 22,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "325-m5",
+      "event_name": "Challengers 2026: LATAM South ACE Stage 2",
+      "rel_path": "exports/vct_2026/Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/325_KRÜ_SPARK_vs_BESTIA/m5_split.json",
+      "round_num": 23,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "325-m5",
+      "event_name": "Challengers 2026: LATAM South ACE Stage 2",
+      "rel_path": "exports/vct_2026/Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/325_KRÜ_SPARK_vs_BESTIA/m5_split.json",
+      "round_num": 24,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "385-m1",
+      "event_name": "VCT 2026: China Stage 2",
+      "rel_path": "exports/vct_2026/VCT_2026_China_Stage_2/Group_Stage/385_JD_Gaming_vs_Trace_Esports/m1_lotus.json",
+      "round_num": 16,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": 98966
+    },
+    {
+      "map_id": "385-m1",
+      "event_name": "VCT 2026: China Stage 2",
+      "rel_path": "exports/vct_2026/VCT_2026_China_Stage_2/Group_Stage/385_JD_Gaming_vs_Trace_Esports/m1_lotus.json",
+      "round_num": 17,
+      "reasons": [
+        "winner_not_ab",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": "A",
+      "freezetimeEndT": 28356
+    },
+    {
+      "map_id": "385-m2",
+      "event_name": "VCT 2026: China Stage 2",
+      "rel_path": "exports/vct_2026/VCT_2026_China_Stage_2/Group_Stage/385_JD_Gaming_vs_Trace_Esports/m2_ascent.json",
+      "round_num": 10,
+      "reasons": [
+        "attacker_not_ab",
+        "missing_freezetimeEndT"
+      ],
+      "winner": "A",
+      "winType": "bombDefused",
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "385-m2",
+      "event_name": "VCT 2026: China Stage 2",
+      "rel_path": "exports/vct_2026/VCT_2026_China_Stage_2/Group_Stage/385_JD_Gaming_vs_Trace_Esports/m2_ascent.json",
+      "round_num": 11,
+      "reasons": [
+        "winner_not_ab",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": "B",
+      "freezetimeEndT": 28628
+    },
+    {
+      "map_id": "385-m2",
+      "event_name": "VCT 2026: China Stage 2",
+      "rel_path": "exports/vct_2026/VCT_2026_China_Stage_2/Group_Stage/385_JD_Gaming_vs_Trace_Esports/m2_ascent.json",
+      "round_num": 20,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "385-m2",
+      "event_name": "VCT 2026: China Stage 2",
+      "rel_path": "exports/vct_2026/VCT_2026_China_Stage_2/Group_Stage/385_JD_Gaming_vs_Trace_Esports/m2_ascent.json",
+      "round_num": 21,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "507-m3",
+      "event_name": "VCT 2026: EMEA Stage 2",
+      "rel_path": "exports/vct_2026/VCT_2026_EMEA_Stage_2/Group_Stage/507_BBL_Esports_vs_Gentle_Mates/m3_sunset.json",
+      "round_num": 19,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "507-m3",
+      "event_name": "VCT 2026: EMEA Stage 2",
+      "rel_path": "exports/vct_2026/VCT_2026_EMEA_Stage_2/Group_Stage/507_BBL_Esports_vs_Gentle_Mates/m3_sunset.json",
+      "round_num": 20,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "507-m3",
+      "event_name": "VCT 2026: EMEA Stage 2",
+      "rel_path": "exports/vct_2026/VCT_2026_EMEA_Stage_2/Group_Stage/507_BBL_Esports_vs_Gentle_Mates/m3_sunset.json",
+      "round_num": 21,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "507-m3",
+      "event_name": "VCT 2026: EMEA Stage 2",
+      "rel_path": "exports/vct_2026/VCT_2026_EMEA_Stage_2/Group_Stage/507_BBL_Esports_vs_Gentle_Mates/m3_sunset.json",
+      "round_num": 22,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "507-m3",
+      "event_name": "VCT 2026: EMEA Stage 2",
+      "rel_path": "exports/vct_2026/VCT_2026_EMEA_Stage_2/Group_Stage/507_BBL_Esports_vs_Gentle_Mates/m3_sunset.json",
+      "round_num": 23,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "518-m1",
+      "event_name": "VCL 26: Americas Last Chance Qualifier",
+      "rel_path": "exports/vct_2026/VCL_26_Americas_Last_Chance_Qualifier/Group_Stage/518_Bon_Bon_Bum_Contra_vs_Shopify_Rebellion_Black/m1_ascent.json",
+      "round_num": 10,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "518-m1",
+      "event_name": "VCL 26: Americas Last Chance Qualifier",
+      "rel_path": "exports/vct_2026/VCL_26_Americas_Last_Chance_Qualifier/Group_Stage/518_Bon_Bon_Bum_Contra_vs_Shopify_Rebellion_Black/m1_ascent.json",
+      "round_num": 11,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "518-m1",
+      "event_name": "VCL 26: Americas Last Chance Qualifier",
+      "rel_path": "exports/vct_2026/VCL_26_Americas_Last_Chance_Qualifier/Group_Stage/518_Bon_Bon_Bum_Contra_vs_Shopify_Rebellion_Black/m1_ascent.json",
+      "round_num": 12,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "518-m1",
+      "event_name": "VCL 26: Americas Last Chance Qualifier",
+      "rel_path": "exports/vct_2026/VCL_26_Americas_Last_Chance_Qualifier/Group_Stage/518_Bon_Bon_Bum_Contra_vs_Shopify_Rebellion_Black/m1_ascent.json",
+      "round_num": 13,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "518-m1",
+      "event_name": "VCL 26: Americas Last Chance Qualifier",
+      "rel_path": "exports/vct_2026/VCL_26_Americas_Last_Chance_Qualifier/Group_Stage/518_Bon_Bon_Bum_Contra_vs_Shopify_Rebellion_Black/m1_ascent.json",
+      "round_num": 14,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    },
+    {
+      "map_id": "82-m1",
+      "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+      "rel_path": "exports/vct_2026/Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/82_PEEK_vs_TBK_Esports/m1_haven.json",
+      "round_num": 17,
+      "reasons": [
+        "winner_not_ab",
+        "attacker_not_ab",
+        "missing_freezetimeEndT",
+        "winType_null"
+      ],
+      "winner": null,
+      "winType": null,
+      "attackerTeam": null,
+      "freezetimeEndT": null
+    }
+  ],
+  "eleven_playerstate_rounds": [
+    {
+      "map_id": "140-m3",
+      "round_num": 1,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "140-m3",
+      "round_num": 2,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "140-m3",
+      "round_num": 3,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "140-m3",
+      "round_num": 4,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "140-m3",
+      "round_num": 5,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "140-m3",
+      "round_num": 6,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "140-m3",
+      "round_num": 7,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "140-m3",
+      "round_num": 8,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "140-m3",
+      "round_num": 9,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "140-m3",
+      "round_num": 10,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "140-m3",
+      "round_num": 11,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "140-m3",
+      "round_num": 12,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "140-m3",
+      "round_num": 13,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "140-m3",
+      "round_num": 14,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "140-m3",
+      "round_num": 15,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "140-m3",
+      "round_num": 16,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "140-m3",
+      "round_num": 17,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "140-m3",
+      "round_num": 18,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "140-m3",
+      "round_num": 19,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 1,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 2,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 3,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 4,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 5,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 6,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 7,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 8,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 9,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 10,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 11,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 12,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 13,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 14,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 15,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 16,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 17,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 18,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 19,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "181-m2",
+      "round_num": 20,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 1,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 2,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 3,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 4,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 5,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 6,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 7,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 8,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 9,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 10,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 11,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 12,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 13,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 14,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 15,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 16,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 17,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 18,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 19,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 20,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 21,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 22,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "294-m2",
+      "round_num": 23,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m2",
+      "round_num": 1,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m2",
+      "round_num": 2,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m2",
+      "round_num": 3,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m2",
+      "round_num": 4,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m2",
+      "round_num": 5,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m2",
+      "round_num": 6,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m2",
+      "round_num": 7,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m2",
+      "round_num": 8,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m2",
+      "round_num": 9,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m2",
+      "round_num": 10,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m2",
+      "round_num": 11,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m2",
+      "round_num": 12,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m2",
+      "round_num": 13,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m2",
+      "round_num": 14,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m2",
+      "round_num": 15,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m2",
+      "round_num": 16,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 1,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 2,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 3,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 4,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 5,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 6,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 7,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 8,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 9,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 10,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 11,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 12,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 13,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 14,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 15,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 16,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 17,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 18,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 19,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 20,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 21,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 22,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 23,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 24,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 25,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 26,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 27,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "298-m3",
+      "round_num": 28,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "304-m2",
+      "round_num": 1,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "304-m2",
+      "round_num": 2,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "304-m2",
+      "round_num": 3,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "304-m2",
+      "round_num": 4,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "304-m2",
+      "round_num": 5,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "304-m2",
+      "round_num": 6,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "304-m2",
+      "round_num": 7,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "304-m2",
+      "round_num": 8,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "304-m2",
+      "round_num": 9,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "304-m2",
+      "round_num": 10,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "304-m2",
+      "round_num": 11,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "304-m2",
+      "round_num": 12,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "304-m2",
+      "round_num": 13,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    },
+    {
+      "map_id": "304-m2",
+      "round_num": 14,
+      "playerstates": 11,
+      "agents": 10,
+      "roster": 11
+    }
+  ],
+  "agent_counts": {
+    "10": 1256
+  },
+  "roster_counts": {
+    "10": 1236,
+    "11": 20
+  },
+  "snapshot_rows": 2221199,
+  "main_eval_rows": 2194649,
+  "train_attacker_rate": 0.5095508518327311,
+  "china_attacker_rate": 0.49368990384615385,
+  "parquet": "exports/winprob/lightgbm/snapshots.parquet"
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "stage": "Group Stage",
+  "match_id": 264,
+  "match_name": "KRÜ Esports vs G2 Esports",
+  "teams": [
+    "KRÜ Esports",
+    "G2 Esports"
+  ],
+  "start_date": "2026-07-30",
+  "source_url": "https://rib.gg/matches/264",
+  "maps": [
+    {
+      "map_id": "264-m1",
+      "map_name": "breeze",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/264_KR_Esports_vs_G2_Esports/m1_breeze.json"
+    },
+    {
+      "map_id": "264-m2",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/264_KR_Esports_vs_G2_Esports/m2_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

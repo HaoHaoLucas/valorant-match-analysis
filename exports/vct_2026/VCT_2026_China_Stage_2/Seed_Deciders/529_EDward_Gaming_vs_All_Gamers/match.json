@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Seed Deciders",
+  "match_id": 529,
+  "match_name": "EDward Gaming vs All Gamers",
+  "teams": [
+    "EDward Gaming",
+    "All Gamers"
+  ],
+  "start_date": "2026-07-24",
+  "source_url": "https://rib.gg/matches/529",
+  "maps": [
+    {
+      "map_id": "529-m1",
+      "map_name": "sunset",
+      "rounds": 21,
+      "rel_path": "VCT_2026_China_Stage_2/Seed_Deciders/529_EDward_Gaming_vs_All_Gamers/m1_sunset.json"
+    },
+    {
+      "map_id": "529-m2",
+      "map_name": "haven",
+      "rounds": 21,
+      "rel_path": "VCT_2026_China_Stage_2/Seed_Deciders/529_EDward_Gaming_vs_All_Gamers/m2_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Group Stage",
+  "match_id": 383,
+  "match_name": "Xi Lai Gaming vs Wolves Esports",
+  "teams": [
+    "Xi Lai Gaming",
+    "Wolves Esports"
+  ],
+  "start_date": "2026-07-22",
+  "source_url": "https://rib.gg/matches/383",
+  "maps": [
+    {
+      "map_id": "383-m1",
+      "map_name": "summit",
+      "rounds": 28,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/383_Xi_Lai_Gaming_vs_Wolves_Esports/m1_summit.json"
+    },
+    {
+      "map_id": "383-m2",
+      "map_name": "lotus",
+      "rounds": 16,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/383_Xi_Lai_Gaming_vs_Wolves_Esports/m2_lotus.json"
+    },
+    {
+      "map_id": "383-m3",
+      "map_name": "split",
+      "rounds": 16,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/383_Xi_Lai_Gaming_vs_Wolves_Esports/m3_split.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

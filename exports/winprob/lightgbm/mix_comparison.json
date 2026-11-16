@@ -1,0 +1,308 @@
+{
+  "status": "complete",
+  "split": "date_atomic_manifest_group_cv",
+  "selection_rule": "nested beta, fold 2-5, tier==VCT, round-macro Brier; tie-break 开发期配对 bootstrap 95% CI contains 0 -> simpler (vct > smaller alpha > pretrain)",
+  "bootstrap_label": "开发期配对 bootstrap",
+  "bootstrap_confirmatory": false,
+  "simplicity_order": [
+    "vct",
+    "alpha_0.25",
+    "alpha_0.5",
+    "alpha_1.0",
+    "vcl_pretrain_vct"
+  ],
+  "alias": {
+    "vct_vcl": "alpha_1.0"
+  },
+  "candidates": {
+    "vct": {
+      "mix": "vct",
+      "vcl_alpha": 0.0,
+      "nested_vct_brier": 0.1620922219887974,
+      "oof_parquet": ".\\exports\\winprob\\lightgbm\\oof\\mix_vct_l3.parquet",
+      "oof_npz": ".\\exports\\winprob\\lightgbm\\oof\\mix_vct_l3.npz",
+      "model_pkl": ".\\exports\\winprob\\lightgbm\\models\\mix\\vct_l3.pkl",
+      "deploy_calibrated_p_for_selection": false
+    },
+    "alpha_0.25": {
+      "mix": "alpha",
+      "vcl_alpha": 0.25,
+      "nested_vct_brier": 0.16009673799200713,
+      "oof_parquet": ".\\exports\\winprob\\lightgbm\\oof\\mix_alpha_0.25_l3.parquet",
+      "oof_npz": ".\\exports\\winprob\\lightgbm\\oof\\mix_alpha_0.25_l3.npz",
+      "model_pkl": ".\\exports\\winprob\\lightgbm\\models\\mix\\alpha_0.25_l3.pkl",
+      "deploy_calibrated_p_for_selection": false
+    },
+    "alpha_0.5": {
+      "mix": "alpha",
+      "vcl_alpha": 0.5,
+      "nested_vct_brier": 0.16071682990668168,
+      "oof_parquet": ".\\exports\\winprob\\lightgbm\\oof\\mix_alpha_0.5_l3.parquet",
+      "oof_npz": ".\\exports\\winprob\\lightgbm\\oof\\mix_alpha_0.5_l3.npz",
+      "model_pkl": ".\\exports\\winprob\\lightgbm\\models\\mix\\alpha_0.5_l3.pkl",
+      "deploy_calibrated_p_for_selection": false
+    },
+    "alpha_1.0": {
+      "mix": "alpha",
+      "vcl_alpha": 1.0,
+      "nested_vct_brier": 0.15997233776978975,
+      "oof_parquet": ".\\exports\\winprob\\lightgbm\\oof\\mix_alpha_1.0_l3.parquet",
+      "oof_npz": ".\\exports\\winprob\\lightgbm\\oof\\mix_alpha_1.0_l3.npz",
+      "model_pkl": ".\\exports\\winprob\\lightgbm\\models\\mix\\alpha_1.0_l3.pkl",
+      "deploy_calibrated_p_for_selection": false
+    },
+    "vcl_pretrain_vct": {
+      "mix": "vcl_pretrain_vct",
+      "vcl_alpha": 1.0,
+      "nested_vct_brier": 0.16320078361780765,
+      "oof_parquet": ".\\exports\\winprob\\lightgbm\\oof\\mix_vcl_pretrain_vct_l3.parquet",
+      "oof_npz": ".\\exports\\winprob\\lightgbm\\oof\\mix_vcl_pretrain_vct_l3.npz",
+      "model_pkl": ".\\exports\\winprob\\lightgbm\\models\\mix\\vcl_pretrain_vct_l3.pkl",
+      "deploy_calibrated_p_for_selection": false
+    }
+  },
+  "split_info": {
+    "split_manifest": ".\\exports\\winprob\\lightgbm\\split_manifest.json",
+    "split_manifest_version": 2,
+    "n_folds": 5,
+    "cutoff_date": "2026-07-26",
+    "n_series": 421,
+    "n_series_dev": 340,
+    "n_series_dev_future": 81,
+    "n_series_train": 340,
+    "n_series_test": 81,
+    "agent_pool": [
+      "astra",
+      "breach",
+      "brimstone",
+      "chamber",
+      "clove",
+      "cypher",
+      "deadlock",
+      "fade",
+      "gekko",
+      "harbor",
+      "iso",
+      "jett",
+      "kay/o",
+      "killjoy",
+      "miks",
+      "neon",
+      "omen",
+      "phoenix",
+      "raze",
+      "reyna",
+      "sage",
+      "skye",
+      "sova",
+      "tejo",
+      "veto",
+      "viper",
+      "vyse",
+      "waylay",
+      "yoru"
+    ],
+    "agent_ids": {
+      "astra": 2,
+      "breach": 3,
+      "brimstone": 4,
+      "chamber": 5,
+      "clove": 6,
+      "cypher": 7,
+      "deadlock": 8,
+      "fade": 9,
+      "gekko": 10,
+      "harbor": 11,
+      "iso": 12,
+      "jett": 13,
+      "kay/o": 14,
+      "killjoy": 15,
+      "miks": 16,
+      "neon": 17,
+      "omen": 18,
+      "phoenix": 19,
+      "raze": 20,
+      "reyna": 21,
+      "sage": 22,
+      "skye": 23,
+      "sova": 24,
+      "tejo": 25,
+      "veto": 26,
+      "viper": 27,
+      "vyse": 28,
+      "waylay": 29,
+      "yoru": 30
+    },
+    "agent_unk_id": 1,
+    "agent_feature_cols": [
+      "atk_alive_id_1",
+      "def_alive_id_1",
+      "atk_alive_id_2",
+      "def_alive_id_2",
+      "atk_alive_id_3",
+      "def_alive_id_3",
+      "atk_alive_id_4",
+      "def_alive_id_4",
+      "atk_alive_id_5",
+      "def_alive_id_5"
+    ],
+    "weapon_pool": [
+      "ares",
+      "bandit",
+      "bucky",
+      "bulldog",
+      "guardian",
+      "judge",
+      "marshal",
+      "odin",
+      "operator",
+      "outlaw",
+      "phantom",
+      "spectre",
+      "stinger",
+      "vandal"
+    ],
+    "weapon_ids": {
+      "ares": 2,
+      "bandit": 3,
+      "bucky": 4,
+      "bulldog": 5,
+      "guardian": 6,
+      "judge": 7,
+      "marshal": 8,
+      "odin": 9,
+      "operator": 10,
+      "outlaw": 11,
+      "phantom": 12,
+      "spectre": 13,
+      "stinger": 14,
+      "vandal": 15
+    },
+    "weapon_unk_id": 1,
+    "weapon_other_id": 1,
+    "train_date_min": "2026-04-10",
+    "train_date_max": "2026-07-25",
+    "test_date_min": "2026-07-26",
+    "test_date_max": "2026-08-13",
+    "holdout_policy": {
+      "model_selection": "frozen_manifest_rolling_group_cv",
+      "dev_future_split": "locked_report_only; excluded from fitting, calibration, selection, and routine metrics",
+      "true_holdout": "future Champions or next harvest; currently empty",
+      "vocab": "frozen on first successful split_manifest write from development series; unseen -> UNK"
+    }
+  },
+  "n_rows": 1299449,
+  "chosen": "alpha_0.25",
+  "point_best": "alpha_1.0",
+  "equivalent_to_point_best": [
+    "alpha_0.25",
+    "alpha_1.0"
+  ],
+  "shared_selection_n": 348966,
+  "bootstrap": {
+    "label": "开发期配对 bootstrap",
+    "confirmatory": false,
+    "n_resamples": 1000,
+    "seed": 42,
+    "scope": "fold 2-5, tier==VCT, nested beta, round-macro Brier",
+    "vs_winner": {
+      "vct": {
+        "label": "开发期配对 bootstrap",
+        "n_resamples": 1000,
+        "seed": 42,
+        "mean_diff": 0.0019738530971456416,
+        "ci95_lo": 0.0011101129938536972,
+        "ci95_hi": 0.002845075483911116,
+        "ci_contains_0": false,
+        "n_series": 89,
+        "confirmatory": false
+      },
+      "alpha_0.25": {
+        "label": "开发期配对 bootstrap",
+        "n_resamples": 1000,
+        "seed": 42,
+        "mean_diff": 0.0,
+        "ci95_lo": 0.0,
+        "ci95_hi": 0.0,
+        "ci_contains_0": true,
+        "n_series": 89,
+        "confirmatory": false
+      },
+      "alpha_0.5": {
+        "label": "开发期配对 bootstrap",
+        "n_resamples": 1000,
+        "seed": 42,
+        "mean_diff": 0.0006421296882600255,
+        "ci95_lo": 4.6550334826397115e-07,
+        "ci95_hi": 0.0013011804597003289,
+        "ci_contains_0": false,
+        "n_series": 89,
+        "confirmatory": false
+      },
+      "alpha_1.0": {
+        "label": "开发期配对 bootstrap",
+        "n_resamples": 1000,
+        "seed": 42,
+        "mean_diff": -8.785213855787527e-05,
+        "ci95_lo": -0.0009534890266438501,
+        "ci95_hi": 0.0008441724579525931,
+        "ci_contains_0": true,
+        "n_series": 89,
+        "confirmatory": false
+      },
+      "vcl_pretrain_vct": {
+        "label": "开发期配对 bootstrap",
+        "n_resamples": 1000,
+        "seed": 42,
+        "mean_diff": 0.003111462486897949,
+        "ci95_lo": 0.0009725142700979753,
+        "ci95_hi": 0.005757074744677222,
+        "ci_contains_0": false,
+        "n_series": 89,
+        "confirmatory": false
+      }
+    }
+  },
+  "table": [
+    {
+      "mix": "vct",
+      "nested_vct_brier": 0.1620922219887974,
+      "diff_vs_winner_mean": 0.0019738530971456416,
+      "ci95_lo": 0.0011101129938536972,
+      "ci95_hi": 0.002845075483911116,
+      "ci_contains_0": false
+    },
+    {
+      "mix": "alpha_0.25",
+      "nested_vct_brier": 0.16009673799200713,
+      "diff_vs_winner_mean": 0.0,
+      "ci95_lo": 0.0,
+      "ci95_hi": 0.0,
+      "ci_contains_0": true
+    },
+    {
+      "mix": "alpha_0.5",
+      "nested_vct_brier": 0.16071682990668168,
+      "diff_vs_winner_mean": 0.0006421296882600255,
+      "ci95_lo": 4.6550334826397115e-07,
+      "ci95_hi": 0.0013011804597003289,
+      "ci_contains_0": false
+    },
+    {
+      "mix": "alpha_1.0",
+      "nested_vct_brier": 0.15997233776978975,
+      "diff_vs_winner_mean": -8.785213855787527e-05,
+      "ci95_lo": -0.0009534890266438501,
+      "ci95_hi": 0.0008441724579525931,
+      "ci_contains_0": true
+    },
+    {
+      "mix": "vcl_pretrain_vct",
+      "nested_vct_brier": 0.16320078361780765,
+      "diff_vs_winner_mean": 0.003111462486897949,
+      "ci95_lo": 0.0009725142700979753,
+      "ci95_hi": 0.005757074744677222,
+      "ci_contains_0": false
+    }
+  ]
+}

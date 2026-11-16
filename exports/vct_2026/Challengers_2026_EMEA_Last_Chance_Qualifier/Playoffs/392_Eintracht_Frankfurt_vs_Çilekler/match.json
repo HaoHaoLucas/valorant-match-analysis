@@ -1,0 +1,36 @@
+{
+  "event_id": 16,
+  "event_name": "Challengers 2026: EMEA Last Chance Qualifier",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3018/challengers-2026-emea-last-chance-qualifier",
+  "stage": "Playoffs",
+  "match_id": 392,
+  "match_name": "Eintracht Frankfurt vs Çilekler",
+  "teams": [
+    "Eintracht Frankfurt",
+    "Çilekler"
+  ],
+  "start_date": "2026-07-12",
+  "source_url": "https://rib.gg/matches/392",
+  "maps": [
+    {
+      "map_id": "392-m1",
+      "map_name": "lotus",
+      "rounds": 17,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Playoffs/392_Eintracht_Frankfurt_vs_Çilekler/m1_lotus.json"
+    },
+    {
+      "map_id": "392-m2",
+      "map_name": "ascent",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Playoffs/392_Eintracht_Frankfurt_vs_Çilekler/m2_ascent.json"
+    },
+    {
+      "map_id": "392-m3",
+      "map_name": "haven",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Playoffs/392_Eintracht_Frankfurt_vs_Çilekler/m3_haven.json"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "version": "hud-assisted-sources-1",
+  "maps": {
+    "270-m1": {
+      "vlr_url": "https://www.vlr.gg/706374/100-thieves-vs-cloud9-vct-2026-americas-stage-2-w4",
+      "map_number": 1,
+      "map_name": "split"
+    },
+    "274-m2": {
+      "vlr_url": "https://www.vlr.gg/706379/loud-vs-100-thieves-vct-2026-americas-stage-2-w4",
+      "map_number": 2,
+      "map_name": "haven"
+    }
+  },
+  "name_aliases": {
+    "cryo": {
+      "canonical": "Cryocells",
+      "evidence": "HUD 270-m1-frame-003 shows Cryo; both linked match rosters list Cryocells. Viper on Split and Cypher on Haven agree with the HUD."
+    }
+  }
+}

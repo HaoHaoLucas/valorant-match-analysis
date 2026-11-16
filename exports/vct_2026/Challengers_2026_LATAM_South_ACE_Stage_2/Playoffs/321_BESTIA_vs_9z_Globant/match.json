@@ -1,0 +1,30 @@
+{
+  "event_id": 4,
+  "event_name": "Challengers 2026: LATAM South ACE Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2780/challengers-2026-latam-south-ace-stage-2",
+  "stage": "Playoffs",
+  "match_id": 321,
+  "match_name": "BESTIA vs 9z Globant",
+  "teams": [
+    "BESTIA",
+    "9z Globant"
+  ],
+  "start_date": "2026-07-03",
+  "source_url": "https://rib.gg/matches/321",
+  "maps": [
+    {
+      "map_id": "321-m1",
+      "map_name": "fracture",
+      "rounds": 16,
+      "rel_path": "Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/321_BESTIA_vs_9z_Globant/m1_fracture.json"
+    },
+    {
+      "map_id": "321-m2",
+      "map_name": "breeze",
+      "rounds": 17,
+      "rel_path": "Challengers_2026_LATAM_South_ACE_Stage_2/Playoffs/321_BESTIA_vs_9z_Globant/m2_breeze.json"
+    }
+  ]
+}

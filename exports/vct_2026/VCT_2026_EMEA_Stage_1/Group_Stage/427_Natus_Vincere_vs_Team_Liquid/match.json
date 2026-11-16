@@ -1,0 +1,36 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Group Stage",
+  "match_id": 427,
+  "match_name": "Natus Vincere vs Team Liquid",
+  "teams": [
+    "Natus Vincere",
+    "Team Liquid"
+  ],
+  "start_date": "2026-04-22",
+  "source_url": "https://rib.gg/matches/427",
+  "maps": [
+    {
+      "map_id": "427-m1",
+      "map_name": "bind",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/427_Natus_Vincere_vs_Team_Liquid/m1_bind.json"
+    },
+    {
+      "map_id": "427-m2",
+      "map_name": "split",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/427_Natus_Vincere_vs_Team_Liquid/m2_split.json"
+    },
+    {
+      "map_id": "427-m3",
+      "map_name": "lotus",
+      "rounds": 20,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Group_Stage/427_Natus_Vincere_vs_Team_Liquid/m3_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,30 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Group Stage",
+  "match_id": 366,
+  "match_name": "Wolves Esports vs All Gamers",
+  "teams": [
+    "Wolves Esports",
+    "All Gamers"
+  ],
+  "start_date": "2026-07-14",
+  "source_url": "https://rib.gg/matches/366",
+  "maps": [
+    {
+      "map_id": "366-m1",
+      "map_name": "lotus",
+      "rounds": 24,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/366_Wolves_Esports_vs_All_Gamers/m1_lotus.json"
+    },
+    {
+      "map_id": "366-m2",
+      "map_name": "ascent",
+      "rounds": 17,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/366_Wolves_Esports_vs_All_Gamers/m2_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

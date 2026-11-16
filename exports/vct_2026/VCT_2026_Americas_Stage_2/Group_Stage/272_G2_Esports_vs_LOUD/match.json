@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "stage": "Group Stage",
+  "match_id": 272,
+  "match_name": "G2 Esports vs LOUD",
+  "teams": [
+    "G2 Esports",
+    "LOUD"
+  ],
+  "start_date": "2026-08-08",
+  "source_url": "https://rib.gg/matches/272",
+  "maps": [
+    {
+      "map_id": "272-m1",
+      "map_name": "sunset",
+      "rounds": 28,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/272_G2_Esports_vs_LOUD/m1_sunset.json"
+    },
+    {
+      "map_id": "272-m2",
+      "map_name": "lotus",
+      "rounds": 14,
+      "rel_path": "VCT_2026_Americas_Stage_2/Group_Stage/272_G2_Esports_vs_LOUD/m2_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

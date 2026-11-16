@@ -1,0 +1,36 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Playoffs",
+  "match_id": 400,
+  "match_name": "FNATIC vs Team Heretics",
+  "teams": [
+    "FNATIC",
+    "Team Heretics"
+  ],
+  "start_date": "2026-05-10",
+  "source_url": "https://rib.gg/matches/400",
+  "maps": [
+    {
+      "map_id": "400-m1",
+      "map_name": "fracture",
+      "rounds": 23,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/400_FNATIC_vs_Team_Heretics/m1_fracture.json"
+    },
+    {
+      "map_id": "400-m2",
+      "map_name": "lotus",
+      "rounds": 15,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/400_FNATIC_vs_Team_Heretics/m2_lotus.json"
+    },
+    {
+      "map_id": "400-m3",
+      "map_name": "ascent",
+      "rounds": 28,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/400_FNATIC_vs_Team_Heretics/m3_ascent.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,9 @@
+{
+  "catalog_maps": 1056,
+  "maps_read": 1056,
+  "rounds": 22326,
+  "position_rows": 521000,
+  "dropped_rounds": 39,
+  "rounds_path": ".\\exports\\team_analysis\\rounds.parquet",
+  "positions_path": ".\\exports\\team_analysis\\positions.parquet"
+}

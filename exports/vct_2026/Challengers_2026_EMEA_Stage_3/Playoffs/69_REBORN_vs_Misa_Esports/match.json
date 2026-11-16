@@ -1,0 +1,30 @@
+{
+  "event_id": 13,
+  "event_name": "Challengers 2026: EMEA Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3016/challengers-2026-emea-stage-3",
+  "stage": "Playoffs",
+  "match_id": 69,
+  "match_name": "REBORN vs Misa Esports",
+  "teams": [
+    "REBORN",
+    "Misa Esports"
+  ],
+  "start_date": "2026-07-01",
+  "source_url": "https://rib.gg/matches/69",
+  "maps": [
+    {
+      "map_id": "69-m1",
+      "map_name": "ascent",
+      "rounds": 18,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/69_REBORN_vs_Misa_Esports/m1_ascent.json"
+    },
+    {
+      "map_id": "69-m2",
+      "map_name": "fracture",
+      "rounds": 16,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/69_REBORN_vs_Misa_Esports/m2_fracture.json"
+    }
+  ]
+}

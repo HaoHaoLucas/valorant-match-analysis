@@ -1,0 +1,30 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 886,
+  "match_name": "Fire Flux Esports vs Team Liquid",
+  "teams": [
+    "Fire Flux Esports",
+    "Team Liquid"
+  ],
+  "start_date": "2026-08-28",
+  "source_url": "https://rib.gg/matches/886",
+  "maps": [
+    {
+      "map_id": "886-m1",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/886_Fire_Flux_Esports_vs_Team_Liquid/m1_haven.json"
+    },
+    {
+      "map_id": "886-m2",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/886_Fire_Flux_Esports_vs_Team_Liquid/m2_lotus.json"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+# Windows Python 3.12. Torch wheels: https://download.pytorch.org/whl/cu124
+torch==2.6.0+cu124
+torchvision==0.21.0+cu124
+numpy==2.2.6
+einops==0.8.1
+opencv-python==4.10.0.84
+pytest==8.3.5

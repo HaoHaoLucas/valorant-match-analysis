@@ -1,0 +1,30 @@
+{
+  "event_id": 13,
+  "event_name": "Challengers 2026: EMEA Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3016/challengers-2026-emea-stage-3",
+  "stage": "Playoffs",
+  "match_id": 67,
+  "match_name": "Mandatory vs FOKUS",
+  "teams": [
+    "Mandatory",
+    "FOKUS"
+  ],
+  "start_date": "2026-07-01",
+  "source_url": "https://rib.gg/matches/67",
+  "maps": [
+    {
+      "map_id": "67-m1",
+      "map_name": "lotus",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/67_Mandatory_vs_FOKUS/m1_lotus.json"
+    },
+    {
+      "map_id": "67-m2",
+      "map_name": "pearl",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/67_Mandatory_vs_FOKUS/m2_pearl.json"
+    }
+  ]
+}

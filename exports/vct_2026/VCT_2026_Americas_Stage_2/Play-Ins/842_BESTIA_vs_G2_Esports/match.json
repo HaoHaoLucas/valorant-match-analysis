@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 842,
+  "match_name": "BESTIA vs G2 Esports",
+  "teams": [
+    "BESTIA",
+    "G2 Esports"
+  ],
+  "start_date": "2026-08-22",
+  "source_url": "https://rib.gg/matches/842",
+  "maps": [
+    {
+      "map_id": "842-m1",
+      "map_name": "breeze",
+      "rounds": 21,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/842_BESTIA_vs_G2_Esports/m1_breeze.json"
+    },
+    {
+      "map_id": "842-m2",
+      "map_name": "ascent",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Americas_Stage_2/Play-Ins/842_BESTIA_vs_G2_Esports/m2_ascent.json"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 888,
+  "match_name": "MIBR vs Evil Geniuses",
+  "teams": [
+    "MIBR",
+    "Evil Geniuses"
+  ],
+  "start_date": "2026-08-30",
+  "source_url": "https://rib.gg/matches/888",
+  "maps": [
+    {
+      "map_id": "888-m1",
+      "map_name": "lotus",
+      "rounds": 34,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/888_MIBR_vs_Evil_Geniuses/m1_lotus.json"
+    },
+    {
+      "map_id": "888-m2",
+      "map_name": "sunset",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/888_MIBR_vs_Evil_Geniuses/m2_sunset.json"
+    },
+    {
+      "map_id": "888-m3",
+      "map_name": "haven",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/888_MIBR_vs_Evil_Geniuses/m3_haven.json"
+    }
+  ]
+}

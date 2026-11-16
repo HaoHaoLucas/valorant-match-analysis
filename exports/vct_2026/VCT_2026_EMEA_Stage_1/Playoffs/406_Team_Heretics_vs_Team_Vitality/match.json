@@ -1,0 +1,48 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Playoffs",
+  "match_id": 406,
+  "match_name": "Team Heretics vs Team Vitality",
+  "teams": [
+    "Team Heretics",
+    "Team Vitality"
+  ],
+  "start_date": "2026-05-17",
+  "source_url": "https://rib.gg/matches/406",
+  "maps": [
+    {
+      "map_id": "406-m1",
+      "map_name": "breeze",
+      "rounds": 23,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/406_Team_Heretics_vs_Team_Vitality/m1_breeze.json"
+    },
+    {
+      "map_id": "406-m2",
+      "map_name": "lotus",
+      "rounds": 28,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/406_Team_Heretics_vs_Team_Vitality/m2_lotus.json"
+    },
+    {
+      "map_id": "406-m3",
+      "map_name": "pearl",
+      "rounds": 20,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/406_Team_Heretics_vs_Team_Vitality/m3_pearl.json"
+    },
+    {
+      "map_id": "406-m4",
+      "map_name": "split",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/406_Team_Heretics_vs_Team_Vitality/m4_split.json"
+    },
+    {
+      "map_id": "406-m5",
+      "map_name": "haven",
+      "rounds": 28,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/406_Team_Heretics_vs_Team_Vitality/m5_haven.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

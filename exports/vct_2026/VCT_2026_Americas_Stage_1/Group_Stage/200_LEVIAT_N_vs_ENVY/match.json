@@ -1,0 +1,27 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Group Stage",
+  "match_id": 200,
+  "match_name": "LEVIATÁN vs ENVY",
+  "teams": [
+    "LEVIATÁN",
+    "ENVY"
+  ],
+  "start_date": "2026-05-24",
+  "source_url": "https://rib.gg/matches/200",
+  "maps": [
+    {
+      "map_id": "200-m1",
+      "map_name": "bind",
+      "rounds": 17,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/200_LEVIAT_N_vs_ENVY/m1_bind.json"
+    },
+    {
+      "map_id": "200-m2",
+      "map_name": "fracture",
+      "rounds": 17,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/200_LEVIAT_N_vs_ENVY/m2_fracture.json"
+    }
+  ]
+}

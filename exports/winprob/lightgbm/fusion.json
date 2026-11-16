@@ -1,0 +1,183 @@
+{
+  "stage": "fusion",
+  "second_calibrator": false,
+  "mix": "alpha_0.25",
+  "gpu_smoke": false,
+  "enhanced_tree_nested_vct_brier": 0.15951,
+  "tree_only_fold_2_5": {
+    "n": 348966,
+    "brier_time_micro": 0.1665445018139323,
+    "brier_round_macro": 0.1595116285165232,
+    "brier_round_weighted": 0.1665445018139323,
+    "logloss": 0.4937905795617286,
+    "ece": 0.03286905738676424,
+    "p_mean": 0.5350412528044166,
+    "y_mean": 0.5262432443275276
+  },
+  "main_comparison": {
+    "n": 348966,
+    "n_series": 89,
+    "fusion": {
+      "n": 348966,
+      "brier_time_micro": 0.166559483537056,
+      "brier_round_macro": 0.1598260122401261,
+      "brier_round_weighted": 0.166559483537056,
+      "logloss": 0.49345715079399705,
+      "ece": 0.033455538716556064,
+      "p_mean": 0.546984847452578,
+      "y_mean": 0.5262432443275276
+    },
+    "tree": {
+      "n": 348966,
+      "brier_time_micro": 0.1665445018139323,
+      "brier_round_macro": 0.1595116285165232,
+      "brier_round_weighted": 0.1665445018139323,
+      "logloss": 0.4937905795617286,
+      "ece": 0.03286905738676424,
+      "p_mean": 0.5350412528044166,
+      "y_mean": 0.5262432443275276
+    }
+  },
+  "bootstrap": {
+    "n": 1000,
+    "seed": 42,
+    "label": "development_paired_bootstrap",
+    "label_zh": "开发期配对 bootstrap",
+    "diff_mean_fusion_minus_tree": 0.00031919972069983596,
+    "ci_95": [
+      -5.0496903757927394e-05,
+      0.0006786912420620023
+    ],
+    "deploy_fusion": false
+  },
+  "deploy_fusion": false,
+  "deploy_note": "deploy fusion iff development paired bootstrap CI upper bound of (fusion-tree) Brier < 0",
+  "complexity_note_brier": 0.0005,
+  "oof": {
+    "tree": ".\\exports\\winprob\\lightgbm\\oof\\enhanced.parquet",
+    "tcn": ".\\exports\\winprob\\lightgbm\\oof\\tcn.parquet",
+    "fusion": ".\\exports\\winprob\\lightgbm\\oof\\fusion.parquet"
+  },
+  "n_aligned": 1187316,
+  "fusion_minus_tree_point": 0.00031438372360290123,
+  "traces": [
+    {
+      "fold": 1,
+      "n_train": 0,
+      "n_val": 124215,
+      "coef": null,
+      "intercept": null
+    },
+    {
+      "fold": 2,
+      "n_train": 93461,
+      "n_val": 146322,
+      "coef": [
+        1.1688757458473802,
+        0.05157425994101986
+      ],
+      "intercept": 0.18254791160022057
+    },
+    {
+      "fold": 3,
+      "n_train": 171484,
+      "n_val": 249546,
+      "coef": [
+        1.1364121736812234,
+        0.04271401734394919
+      ],
+      "intercept": 0.13393661455225603
+    },
+    {
+      "fold": 4,
+      "n_train": 171484,
+      "n_val": 349708,
+      "coef": [
+        1.1364121736812234,
+        0.04271401734394919
+      ],
+      "intercept": 0.13393661455225603
+    },
+    {
+      "fold": 5,
+      "n_train": 183102,
+      "n_val": 317525,
+      "coef": [
+        1.1286714064531593,
+        0.05535699428670223
+      ],
+      "intercept": 0.1571121919240441
+    }
+  ],
+  "c": 1.0,
+  "label": "开发期配对 bootstrap",
+  "confirmatory": false,
+  "tree_fit_column": "raw_p",
+  "tree_compare_column": "nested_calibrated_p",
+  "holdout": {
+    "true_holdout": false,
+    "champions_maps": 0,
+    "holdout_manifest_rows": 0,
+    "scored": false,
+    "fitted": false,
+    "reason": "no Champions maps and no new harvest; locked_report_only / dev_future is not true holdout"
+  },
+  "sequence": {
+    "gpu": true,
+    "gpu_smoke": false,
+    "mode": "full",
+    "mix": "alpha_0.25",
+    "n_rows": 1299449,
+    "device": "cuda:0 NVIDIA GeForce RTX 4060 Laptop GPU"
+  },
+  "sequence_models": {
+    "set_tcn": {
+      "oof": ".\\\\exports\\\\winprob\\\\lightgbm\\\\oof\\\\tcn.parquet",
+      "reused": false,
+      "backend": "torch",
+      "param_count": 106737,
+      "best_epochs": [
+        2,
+        1,
+        2,
+        2,
+        2
+      ],
+      "n_train_windows": [
+        48022,
+        102432,
+        166146,
+        275510,
+        428693
+      ],
+      "nested_vct_brier": 0.1925789435469369,
+      "raw_fold_2_5_vct_brier": 0.1912203368139913,
+      "gpu_smoke": false,
+      "mode": "full"
+    },
+    "set_gru": {
+      "oof": ".\\\\exports\\\\winprob\\\\lightgbm\\\\oof\\\\gru.parquet",
+      "reused": false,
+      "backend": "torch",
+      "param_count": 107249,
+      "best_epochs": [
+        1,
+        1,
+        2,
+        5,
+        6
+      ],
+      "n_train_windows": [
+        48022,
+        102432,
+        166146,
+        275510,
+        428693
+      ],
+      "nested_vct_brier": 0.18853700735200785,
+      "raw_fold_2_5_vct_brier": 0.1912168669215723,
+      "gpu_smoke": false,
+      "mode": "full"
+    }
+  }
+}

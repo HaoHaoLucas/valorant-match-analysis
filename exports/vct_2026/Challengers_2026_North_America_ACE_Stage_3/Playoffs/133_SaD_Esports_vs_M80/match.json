@@ -1,0 +1,30 @@
+{
+  "event_id": 27,
+  "event_name": "Challengers 2026: North America ACE Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2858/challengers-2026-north-america-ace-stage-3",
+  "stage": "Playoffs",
+  "match_id": 133,
+  "match_name": "SaD Esports vs M80",
+  "teams": [
+    "SaD Esports",
+    "M80"
+  ],
+  "start_date": "2026-07-10",
+  "source_url": "https://rib.gg/matches/133",
+  "maps": [
+    {
+      "map_id": "133-m1",
+      "map_name": "pearl",
+      "rounds": 22,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/133_SaD_Esports_vs_M80/m1_pearl.json"
+    },
+    {
+      "map_id": "133-m2",
+      "map_name": "fracture",
+      "rounds": 19,
+      "rel_path": "Challengers_2026_North_America_ACE_Stage_3/Playoffs/133_SaD_Esports_vs_M80/m2_fracture.json"
+    }
+  ]
+}

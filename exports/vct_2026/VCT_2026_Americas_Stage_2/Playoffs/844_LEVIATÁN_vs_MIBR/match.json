@@ -1,0 +1,30 @@
+{
+  "event_id": 43,
+  "event_name": "VCT 2026: Americas Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 844,
+  "match_name": "LEVIATÁN vs MIBR",
+  "teams": [
+    "LEVIATÁN",
+    "MIBR"
+  ],
+  "start_date": "2026-08-28",
+  "source_url": "https://rib.gg/matches/844",
+  "maps": [
+    {
+      "map_id": "844-m1",
+      "map_name": "abyss",
+      "rounds": 20,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/844_LEVIATÁN_vs_MIBR/m1_abyss.json"
+    },
+    {
+      "map_id": "844-m2",
+      "map_name": "haven",
+      "rounds": 16,
+      "rel_path": "VCT_2026_Americas_Stage_2/Playoffs/844_LEVIATÁN_vs_MIBR/m2_haven.json"
+    }
+  ]
+}

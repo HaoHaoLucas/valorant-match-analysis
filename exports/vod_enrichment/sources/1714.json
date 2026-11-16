@@ -1,0 +1,231 @@
+[
+  {
+    "id": "1714",
+    "date": "2026-08-07",
+    "region": "americas",
+    "tournament": "VCT 2026: Americas Stage 2 Group Stage: Week 4",
+    "teamA": {
+      "id": "105748037960121143",
+      "name": "100 Thieves",
+      "slug": "1T",
+      "color": "hsl(285 45% 42%)",
+      "logoUrl": "https://pub-4e7afdeb278e4a129f76c92d3c11261a.r2.dev/teams/riot/105748037960121143.png"
+    },
+    "teamB": {
+      "id": "106013968992887532",
+      "name": "Cloud9",
+      "slug": "CLOU",
+      "color": "hsl(20 45% 42%)",
+      "logoUrl": "https://pub-4e7afdeb278e4a129f76c92d3c11261a.r2.dev/teams/riot/106013968992887532.png"
+    },
+    "scoreA": 0,
+    "scoreB": 2,
+    "maps": [
+      "Split",
+      "Breeze",
+      "Haven"
+    ],
+    "mapResults": [],
+    "hasVods": true,
+    "hasTimestamps": true,
+    "timestampedMaps": [
+      true,
+      true
+    ],
+    "vodLinks": [
+      "https://youtu.be/lp-IlWP2raQ?t=13",
+      "https://youtu.be/lp-IlWP2raQ?t=3950"
+    ],
+    "timestamps": [
+      [
+        {
+          "duration": 17,
+          "start_time": 16
+        },
+        {
+          "duration": 58,
+          "start_time": 105
+        },
+        {
+          "duration": 146,
+          "start_time": 216
+        },
+        {
+          "duration": 123,
+          "start_time": 362
+        },
+        {
+          "duration": 88,
+          "start_time": 485
+        },
+        {
+          "duration": 31,
+          "start_time": 622
+        },
+        {
+          "duration": 14,
+          "start_time": 759
+        },
+        {
+          "duration": 29,
+          "start_time": 854
+        },
+        {
+          "duration": 97,
+          "start_time": 996
+        },
+        {
+          "duration": 98,
+          "start_time": 1185
+        },
+        {
+          "duration": 69,
+          "start_time": 1304
+        },
+        {
+          "duration": 45,
+          "start_time": 1438
+        },
+        {
+          "duration": 32,
+          "start_time": 1691
+        },
+        {
+          "duration": 70,
+          "start_time": 1788
+        },
+        {
+          "duration": 85,
+          "start_time": 1868
+        },
+        {
+          "duration": 99,
+          "start_time": 2034
+        },
+        {
+          "duration": 64,
+          "start_time": 2159
+        },
+        {
+          "duration": 92,
+          "start_time": 2251
+        },
+        {
+          "duration": 38,
+          "start_time": 2465
+        },
+        {
+          "duration": 90,
+          "start_time": 2533
+        },
+        {
+          "duration": 93,
+          "start_time": 2670
+        },
+        {
+          "duration": 94,
+          "start_time": 2859
+        },
+        {
+          "duration": 86,
+          "start_time": 3027
+        }
+      ],
+      [
+        {
+          "duration": 79,
+          "start_time": 3951
+        },
+        {
+          "duration": 80,
+          "start_time": 4050
+        },
+        {
+          "duration": 69,
+          "start_time": 4161
+        },
+        {
+          "duration": 45,
+          "start_time": 4455
+        },
+        {
+          "duration": 81,
+          "start_time": 4579
+        },
+        {
+          "duration": 91,
+          "start_time": 4809
+        },
+        {
+          "duration": 70,
+          "start_time": 4980
+        },
+        {
+          "duration": 39,
+          "start_time": 5081
+        },
+        {
+          "duration": 16,
+          "start_time": 5174
+        },
+        {
+          "duration": 68,
+          "start_time": 5272
+        },
+        {
+          "duration": 30,
+          "start_time": 5420
+        },
+        {
+          "duration": 59,
+          "start_time": 5651
+        },
+        {
+          "duration": 76,
+          "start_time": 5764
+        },
+        {
+          "duration": 31,
+          "start_time": 5919
+        },
+        {
+          "duration": 31,
+          "start_time": 6019
+        },
+        {
+          "duration": 97,
+          "start_time": 6123
+        },
+        {
+          "duration": 70,
+          "start_time": 6270
+        },
+        {
+          "duration": 53,
+          "start_time": 6447
+        },
+        {
+          "duration": 48,
+          "start_time": 6532
+        },
+        {
+          "duration": 52,
+          "start_time": 6648
+        },
+        {
+          "duration": 106,
+          "start_time": 6852
+        },
+        {
+          "duration": 82,
+          "start_time": 6968
+        },
+        {
+          "duration": 80,
+          "start_time": 7100
+        }
+      ]
+    ],
+    "matchUrl": "https://www.vlr.gg/706374/100-thieves-vs-cloud9-vct-2026-americas-stage-2-w4"
+  }
+]

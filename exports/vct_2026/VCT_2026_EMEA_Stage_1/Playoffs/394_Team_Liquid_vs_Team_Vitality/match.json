@@ -1,0 +1,36 @@
+{
+  "event_id": 115,
+  "event_name": "VCT 2026: EMEA Stage 1",
+  "stage": "Playoffs",
+  "match_id": 394,
+  "match_name": "Team Liquid vs Team Vitality",
+  "teams": [
+    "Team Liquid",
+    "Team Vitality"
+  ],
+  "start_date": "2026-05-07",
+  "source_url": "https://rib.gg/matches/394",
+  "maps": [
+    {
+      "map_id": "394-m1",
+      "map_name": "pearl",
+      "rounds": 16,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/394_Team_Liquid_vs_Team_Vitality/m1_pearl.json"
+    },
+    {
+      "map_id": "394-m2",
+      "map_name": "ascent",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/394_Team_Liquid_vs_Team_Vitality/m2_ascent.json"
+    },
+    {
+      "map_id": "394-m3",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "VCT_2026_EMEA_Stage_1/Playoffs/394_Team_Liquid_vs_Team_Vitality/m3_lotus.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

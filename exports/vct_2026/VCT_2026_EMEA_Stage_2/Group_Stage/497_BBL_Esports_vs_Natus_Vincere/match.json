@@ -1,0 +1,36 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "stage": "Group Stage",
+  "match_id": 497,
+  "match_name": "BBL Esports vs Natus Vincere",
+  "teams": [
+    "BBL Esports",
+    "Natus Vincere"
+  ],
+  "start_date": "2026-07-26",
+  "source_url": "https://rib.gg/matches/497",
+  "maps": [
+    {
+      "map_id": "497-m1",
+      "map_name": "haven",
+      "rounds": 24,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/497_BBL_Esports_vs_Natus_Vincere/m1_haven.json"
+    },
+    {
+      "map_id": "497-m2",
+      "map_name": "ascent",
+      "rounds": 22,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/497_BBL_Esports_vs_Natus_Vincere/m2_ascent.json"
+    },
+    {
+      "map_id": "497-m3",
+      "map_name": "sunset",
+      "rounds": 16,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Group_Stage/497_BBL_Esports_vs_Natus_Vincere/m3_sunset.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

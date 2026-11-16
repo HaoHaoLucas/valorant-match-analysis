@@ -1,0 +1,30 @@
+{
+  "event_id": 16,
+  "event_name": "Challengers 2026: EMEA Last Chance Qualifier",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3018/challengers-2026-emea-last-chance-qualifier",
+  "stage": "Group Stage",
+  "match_id": 117,
+  "match_name": "La Masia vs Mandatory",
+  "teams": [
+    "La Masia",
+    "Mandatory"
+  ],
+  "start_date": "2026-07-07",
+  "source_url": "https://rib.gg/matches/117",
+  "maps": [
+    {
+      "map_id": "117-m1",
+      "map_name": "ascent",
+      "rounds": 19,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/117_La_Masia_vs_Mandatory/m1_ascent.json"
+    },
+    {
+      "map_id": "117-m2",
+      "map_name": "breeze",
+      "rounds": 14,
+      "rel_path": "Challengers_2026_EMEA_Last_Chance_Qualifier/Group_Stage/117_La_Masia_vs_Mandatory/m2_breeze.json"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Play-Ins",
+  "match_id": 795,
+  "match_name": "ZETA DIVISION vs Xipto Esports",
+  "teams": [
+    "ZETA DIVISION",
+    "Xipto Esports"
+  ],
+  "start_date": "2026-08-20",
+  "source_url": "https://rib.gg/matches/795",
+  "maps": [
+    {
+      "map_id": "795-m1",
+      "map_name": "haven",
+      "rounds": 24,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/795_ZETA_DIVISION_vs_Xipto_Esports/m1_haven.json"
+    },
+    {
+      "map_id": "795-m2",
+      "map_name": "split",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/795_ZETA_DIVISION_vs_Xipto_Esports/m2_split.json"
+    },
+    {
+      "map_id": "795-m3",
+      "map_name": "sunset",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Play-Ins/795_ZETA_DIVISION_vs_Xipto_Esports/m3_sunset.json"
+    }
+  ]
+}

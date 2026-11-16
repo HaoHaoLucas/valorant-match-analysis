@@ -1,0 +1,36 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 898,
+  "match_name": "VARREL vs Paper Rex",
+  "teams": [
+    "VARREL",
+    "Paper Rex"
+  ],
+  "start_date": "2026-08-29",
+  "source_url": "https://rib.gg/matches/898",
+  "maps": [
+    {
+      "map_id": "898-m1",
+      "map_name": "lotus",
+      "rounds": 19,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Playoffs/898_VARREL_vs_Paper_Rex/m1_lotus.json"
+    },
+    {
+      "map_id": "898-m2",
+      "map_name": "split",
+      "rounds": 28,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Playoffs/898_VARREL_vs_Paper_Rex/m2_split.json"
+    },
+    {
+      "map_id": "898-m3",
+      "map_name": "sunset",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Playoffs/898_VARREL_vs_Paper_Rex/m3_sunset.json"
+    }
+  ]
+}

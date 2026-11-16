@@ -1,0 +1,30 @@
+{
+  "event_id": 85,
+  "event_name": "VCT 2026: Pacific Stage 2",
+  "stage": "Group Stage",
+  "match_id": 303,
+  "match_name": "KIWOOM DRX vs T1",
+  "teams": [
+    "KIWOOM DRX",
+    "T1"
+  ],
+  "start_date": "2026-08-08",
+  "source_url": "https://rib.gg/matches/303",
+  "maps": [
+    {
+      "map_id": "303-m1",
+      "map_name": "lotus",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/303_KIWOOM_DRX_vs_T1/m1_lotus.json"
+    },
+    {
+      "map_id": "303-m2",
+      "map_name": "breeze",
+      "rounds": 18,
+      "rel_path": "VCT_2026_Pacific_Stage_2/Group_Stage/303_KIWOOM_DRX_vs_T1/m2_breeze.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,36 @@
+{
+  "event_id": 104,
+  "event_name": "VCT 2026: China Stage 2",
+  "stage": "Group Stage",
+  "match_id": 370,
+  "match_name": "All Gamers vs Bilibili Gaming",
+  "teams": [
+    "All Gamers",
+    "Bilibili Gaming"
+  ],
+  "start_date": "2026-07-16",
+  "source_url": "https://rib.gg/matches/370",
+  "maps": [
+    {
+      "map_id": "370-m1",
+      "map_name": "summit",
+      "rounds": 22,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/370_All_Gamers_vs_Bilibili_Gaming/m1_summit.json"
+    },
+    {
+      "map_id": "370-m2",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/370_All_Gamers_vs_Bilibili_Gaming/m2_haven.json"
+    },
+    {
+      "map_id": "370-m3",
+      "map_name": "sunset",
+      "rounds": 22,
+      "rel_path": "VCT_2026_China_Stage_2/Group_Stage/370_All_Gamers_vs_Bilibili_Gaming/m3_sunset.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,36 @@
+{
+  "event_id": 35,
+  "event_name": "VCT 2026: Americas Stage 1",
+  "stage": "Group Stage",
+  "match_id": 203,
+  "match_name": "NRG vs 100 Thieves",
+  "teams": [
+    "NRG",
+    "100 Thieves"
+  ],
+  "start_date": "2026-04-25",
+  "source_url": "https://rib.gg/matches/203",
+  "maps": [
+    {
+      "map_id": "203-m1",
+      "map_name": "pearl",
+      "rounds": 22,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/203_NRG_vs_100_Thieves/m1_pearl.json"
+    },
+    {
+      "map_id": "203-m2",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/203_NRG_vs_100_Thieves/m2_lotus.json"
+    },
+    {
+      "map_id": "203-m3",
+      "map_name": "breeze",
+      "rounds": 15,
+      "rel_path": "VCT_2026_Americas_Stage_1/Group_Stage/203_NRG_vs_100_Thieves/m3_breeze.json"
+    }
+  ],
+  "circuit": null,
+  "tier": null,
+  "vlr_url": null
+}

@@ -1,0 +1,48 @@
+{
+  "event_id": 165,
+  "event_name": "Challengers 2026: Japan Season Finals",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2991/challengers-2026-japan-season-finals",
+  "stage": "Main Event",
+  "match_id": 541,
+  "match_name": "QT DIG∞ vs REJECT",
+  "teams": [
+    "QT DIG∞",
+    "REJECT"
+  ],
+  "start_date": "2026-07-26",
+  "source_url": "https://rib.gg/matches/541",
+  "maps": [
+    {
+      "map_id": "541-m1",
+      "map_name": "split",
+      "rounds": 17,
+      "rel_path": "Challengers_2026_Japan_Season_Finals/Main_Event/541_QT_DIG_vs_REJECT/m1_split.json"
+    },
+    {
+      "map_id": "541-m2",
+      "map_name": "lotus",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_Japan_Season_Finals/Main_Event/541_QT_DIG_vs_REJECT/m2_lotus.json"
+    },
+    {
+      "map_id": "541-m3",
+      "map_name": "haven",
+      "rounds": 19,
+      "rel_path": "Challengers_2026_Japan_Season_Finals/Main_Event/541_QT_DIG_vs_REJECT/m3_haven.json"
+    },
+    {
+      "map_id": "541-m4",
+      "map_name": "breeze",
+      "rounds": 19,
+      "rel_path": "Challengers_2026_Japan_Season_Finals/Main_Event/541_QT_DIG_vs_REJECT/m4_breeze.json"
+    },
+    {
+      "map_id": "541-m5",
+      "map_name": "ascent",
+      "rounds": 24,
+      "rel_path": "Challengers_2026_Japan_Season_Finals/Main_Event/541_QT_DIG_vs_REJECT/m5_ascent.json"
+    }
+  ]
+}

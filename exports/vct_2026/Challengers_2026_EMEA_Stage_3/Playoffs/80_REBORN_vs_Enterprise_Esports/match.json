@@ -1,0 +1,36 @@
+{
+  "event_id": 13,
+  "event_name": "Challengers 2026: EMEA Stage 3",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/3016/challengers-2026-emea-stage-3",
+  "stage": "Playoffs",
+  "match_id": 80,
+  "match_name": "REBORN vs Enterprise Esports",
+  "teams": [
+    "REBORN",
+    "Enterprise Esports"
+  ],
+  "start_date": "2026-07-05",
+  "source_url": "https://rib.gg/matches/80",
+  "maps": [
+    {
+      "map_id": "80-m1",
+      "map_name": "pearl",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/80_REBORN_vs_Enterprise_Esports/m1_pearl.json"
+    },
+    {
+      "map_id": "80-m2",
+      "map_name": "haven",
+      "rounds": 23,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/80_REBORN_vs_Enterprise_Esports/m2_haven.json"
+    },
+    {
+      "map_id": "80-m3",
+      "map_name": "fracture",
+      "rounds": 20,
+      "rel_path": "Challengers_2026_EMEA_Stage_3/Playoffs/80_REBORN_vs_Enterprise_Esports/m3_fracture.json"
+    }
+  ]
+}

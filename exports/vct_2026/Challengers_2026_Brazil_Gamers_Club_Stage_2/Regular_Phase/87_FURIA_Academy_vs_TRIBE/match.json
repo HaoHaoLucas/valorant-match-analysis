@@ -1,0 +1,30 @@
+{
+  "event_id": 7,
+  "event_name": "Challengers 2026: Brazil Gamers Club Stage 2",
+  "circuit": "Valorant Challengers League 2026",
+  "tier": "VCL",
+  "vlr_url": "https://www.vlr.gg/event/2962/challengers-2026-brazil-gamers-club-stage-2",
+  "stage": "Regular Phase",
+  "match_id": 87,
+  "match_name": "FURIA Academy vs TRIBE",
+  "teams": [
+    "FURIA Academy",
+    "TRIBE"
+  ],
+  "start_date": "2026-05-28",
+  "source_url": "https://rib.gg/matches/87",
+  "maps": [
+    {
+      "map_id": "87-m1",
+      "map_name": "breeze",
+      "rounds": 19,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/87_FURIA_Academy_vs_TRIBE/m1_breeze.json"
+    },
+    {
+      "map_id": "87-m2",
+      "map_name": "lotus",
+      "rounds": 21,
+      "rel_path": "Challengers_2026_Brazil_Gamers_Club_Stage_2/Regular_Phase/87_FURIA_Academy_vs_TRIBE/m2_lotus.json"
+    }
+  ]
+}

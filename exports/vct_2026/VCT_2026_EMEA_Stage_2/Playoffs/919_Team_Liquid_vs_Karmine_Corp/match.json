@@ -1,0 +1,42 @@
+{
+  "event_id": 76,
+  "event_name": "VCT 2026: EMEA Stage 2",
+  "circuit": "Valorant Champions Tour 2026",
+  "tier": "VCT",
+  "vlr_url": null,
+  "stage": "Playoffs",
+  "match_id": 919,
+  "match_name": "Team Liquid vs Karmine Corp",
+  "teams": [
+    "Team Liquid",
+    "Karmine Corp"
+  ],
+  "start_date": "2026-08-30",
+  "source_url": "https://rib.gg/matches/919",
+  "maps": [
+    {
+      "map_id": "919-m1",
+      "map_name": "sunset",
+      "rounds": 20,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/919_Team_Liquid_vs_Karmine_Corp/m1_sunset.json"
+    },
+    {
+      "map_id": "919-m2",
+      "map_name": "ascent",
+      "rounds": 19,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/919_Team_Liquid_vs_Karmine_Corp/m2_ascent.json"
+    },
+    {
+      "map_id": "919-m3",
+      "map_name": "lotus",
+      "rounds": 20,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/919_Team_Liquid_vs_Karmine_Corp/m3_lotus.json"
+    },
+    {
+      "map_id": "919-m4",
+      "map_name": "summit",
+      "rounds": 23,
+      "rel_path": "VCT_2026_EMEA_Stage_2/Playoffs/919_Team_Liquid_vs_Karmine_Corp/m4_summit.json"
+    }
+  ]
+}
