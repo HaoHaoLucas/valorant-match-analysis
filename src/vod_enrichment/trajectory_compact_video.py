@@ -68,7 +68,25 @@ def states_with_identity(bundle, bindings):
     return result
 
 
-def classify_frame(model, roi, obs, detail, source, policy):
+def apply_team_color(pred, color, obs, teams):
+    """A visual color never implies an organization without named HUD evidence."""
+    for field in ('team_uid', 'team_binding_independent', 'team_binding_evidence_ids',
+                  'team_binding_provenance'):
+        pred.pop(field, None)
+    pred['color_evidence'] = color
+    label = color.get('label')
+    team = teams.get(label) if label in ('red', 'teal') else None
+    if (isinstance(team, dict) and team.get('team_uid') and team.get('evidence')
+            and all(e.get('identity_verified') is True for e in team['evidence'])):
+        opposite = [v for k,v in teams.items() if k != label and isinstance(v,dict)]
+        if not any(v.get('team_uid') == team['team_uid'] for v in opposite):
+            pred.update(team_uid=team['team_uid'], team_binding_independent=True,
+                team_binding_evidence_ids=[f'hud:{obs["round_uid"]}:{obs["video_ms"]}:{e["slot_index"]}' for e in team['evidence']],
+                team_binding_provenance=team)
+    return pred
+
+
+def classify_frame(model, roi, obs, detail, source, policy, team_color_model=None):
     crops, geometry, colors = [], [], []
     for det in obs['detections']:
         crop, meta = native_square_crop(roi, det['center_px'],
@@ -76,6 +94,12 @@ def classify_frame(model, roi, obs, detail, source, policy):
             measurement_id=source['measurement_id'])
         crops.append(crop); geometry.append(meta); colors.append(_colour_evidence(crop, ring=True))
     predictions = model.predict_batch(crops)
+    if team_color_model is not None:
+        learned = team_color_model.predict_batch(crops)
+        if len(learned) != len(crops):
+            raise ValueError('Team color predictions do not match crop count')
+        colors = [dict(row, label=row['color'], method='learned_team_color',
+                       rule_comparison=rule) for row,rule in zip(learned,colors)]
     frame_hash = hashlib.sha256(roi.tobytes()).hexdigest()
     rows, direct = {}, {}
     teams = detail.get('team_bindings', {})
@@ -86,15 +110,7 @@ def classify_frame(model, roi, obs, detail, source, policy):
                     source_pixel_hash_contract='native_minimap_bgr_bytes', geometry=meta,
                     geometry_eligible=meta['geometry_eligible'] and obs['view_valid'],
                     center_px=det['center_px'], color_evidence=color)
-        team = teams.get(color['label']) if color['label'] else None
-        if (isinstance(team, dict) and team.get('team_uid') and team.get('evidence')
-                and all(e.get('identity_verified') is True for e in team['evidence'])):
-            # Keep original named-HUD evidence, not classifier-derived team guesses.
-            opposite = [v for k,v in teams.items() if k != color['label'] and isinstance(v,dict)]
-            if not any(v.get('team_uid') == team['team_uid'] for v in opposite):
-                pred.update(team_uid=team['team_uid'], team_binding_independent=True,
-                    team_binding_evidence_ids=[f'hud:{obs["round_uid"]}:{obs["video_ms"]}:{e["slot_index"]}' for e in team['evidence']],
-                    team_binding_provenance=team)
+        apply_team_color(pred, color, obs, teams)
         rows[did] = pred
         direct[did] = bind_frame_identity(pred, source['roster'], policy)
     return rows, direct
@@ -148,6 +164,12 @@ def run(config_path, output, *, device='cuda'):
     inputs = {str(config_path): file_sha256(config_path)}
     model = CompactIdentity(config['checkpoint'], config['checkpoint_sha256'], device)
     inputs[config['checkpoint']] = config['checkpoint_sha256']
+    team_color_model = None
+    if config.get('team_color_checkpoint'):
+        from .agent_team_color import TeamColor
+        team_color_model = TeamColor(config['team_color_checkpoint'],
+            config['team_color_checkpoint_sha256'], device=device)
+        inputs[config['team_color_checkpoint']] = config['team_color_checkpoint_sha256']
     baseline = read(config['baseline_predictions'])
     inputs[config['baseline_predictions']] = file_sha256(config['baseline_predictions'])
     policy = config['identity_policy']
@@ -178,7 +200,7 @@ def run(config_path, output, *, device='cuda'):
             if index >= len(observations) or abs(pts-observations[index]['video_ms']) > .001:
                 raise ValueError('Decoded native PTS differ from frozen observations')
             obs = observations[index]; x,y,w,h = obs['roi_px']; roi = full[y:y+h,x:x+w]
-            rows, bindings = classify_frame(model, roi, obs, details[pts], source, policy)
+            rows, bindings = classify_frame(model, roi, obs, details[pts], source, policy, team_color_model)
             classifications.update(rows); direct.update(bindings)
             image_path = directory/'frames'/f'{index:05d}.png'
             if not cv2.imwrite(str(image_path), roi):
@@ -213,7 +235,7 @@ def run(config_path, output, *, device='cuda'):
             if native is None or abs(native[0]-pts)>.001:
                 raise ValueError('Diagnostic exact native frame unavailable')
             x,y,w,h = obs['roi_px']; roi = native[1][y:y+h,x:x+w]
-            classified, bound = classify_frame(model,roi,obs,detail,source,policy)
+            classified, bound = classify_frame(model,roi,obs,detail,source,policy,team_color_model)
             bound = reject_duplicate_uids([obs],bound)
             propagated = temporal_at_diagnostic(obs,tracklets,temporal['bindings'],bound)
             diagnostic_rows.append(dict(map_id=entry['map_id'],round_uid=obs['round_uid'],video_ms=pts,
@@ -246,10 +268,14 @@ def run(config_path, output, *, device='cuda'):
     for path,digest in inputs.items():
         if file_sha256(path)!=digest:
             raise ValueError('Input changed during full-clip replay: '+path)
+    code_paths = [Path(__file__),Path(__file__).with_name('trajectory_compact_identity.py')]
+    if team_color_model is not None:
+        code_paths.append(Path(__file__).with_name('agent_team_color.py'))
     frozen=dict(version='compact-full-video-1',inputs=inputs,
         predictions_sha256=file_sha256(output/'predictions.json'),
         diagnostics_sha256=file_sha256(output/'diagnostic-predictions.json'),
-        source_code_sha256={p.name:file_sha256(p) for p in [Path(__file__),Path(__file__).with_name('trajectory_compact_identity.py')]},
+        source_code_sha256={p.name:file_sha256(p) for p in code_paths},
+        color_method='learned_team_color' if team_color_model is not None else 'legacy_rule',
         policy=policy,rounds=rounds,seconds=time.monotonic()-started,
         reference_labels_read=False,baseline_machine_predictions_read_for_comparison=True,
         life_source='unchanged_frozen_video_HUD',training_performed=False,active_enabled=False,accuracy_accepted=False)

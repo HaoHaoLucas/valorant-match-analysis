@@ -24,6 +24,10 @@ def build(run, config_path):
                 detections.append(dict(xy=d['center_px'],agent=r['candidate_agent'],score=r['score'],
                     old=old_predictions[did].get('player_uid'),raw=raw[did].get('player_uid'),
                     temporal=preview['bindings'][did].get('player_uid'),
+                    color=r.get('color_evidence',{}).get('label'),
+                    color_score=r.get('color_evidence',{}).get('score'),
+                    color_method=r.get('color_evidence',{}).get('method','legacy_rule'),
+                    team=r.get('team_uid'),
                     reason=preview['bindings'][did].get('reason')))
             frames.append(dict(t=f['video_ms'],image=f['image'],valid=f['view_valid'],detections=detections))
         clips.append(dict(name=entry['key'],roster=preview['roster'],frames=frames))
@@ -39,7 +43,7 @@ clips.forEach((c,i)=>{$('clip').add(new Option(c.name,i));});
 function current(){return clips[+$('clip').value]}
 function setup(){let c=current();$('seek').max=c.frames.length-1;$('seek').value=0;$('player').replaceChildren(new Option('全部',''));c.roster.forEach(p=>$('player').add(new Option(p.name+' / '+p.agent,p.player_uid)));draw()}
 function draw(){const c=current(),i=+$('seek').value,f=c.frames[i],mode=$('mode').value,filter=$('player').value,names=Object.fromEntries(c.roster.map(p=>[p.player_uid,p.name]));$('time').textContent=`${i+1}/${c.frames.length} · ${(f.t/1000).toFixed(3)} s`;
-let text=[`布局有效：${f.valid}；归属候选 ${f.detections.filter(d=>d[mode]).length}/${f.detections.length}`];f.detections.forEach(d=>text.push(`${d.agent} ${(d.score*100).toFixed(1)}% → ${names[d[mode]]||'未知'}\n${d.reason||''}`));$('detail').textContent=text.join('\n\n');
+let text=[`布局有效：${f.valid}；归属候选 ${f.detections.filter(d=>d[mode]).length}/${f.detections.length}`];f.detections.forEach(d=>text.push(`${d.agent} ${(d.score*100).toFixed(1)}% → ${names[d[mode]]||'未知'}\n颜色：${d.color||'未知'}${d.color_score==null?'':` ${(d.color_score*100).toFixed(1)}%`}；队伍：${d.team||'未绑定'}\n${d.reason||''}`));$('detail').textContent=text.join('\n\n');
 const img=new Image();img.onload=()=>{if(+$('seek').value!==i||current()!==c)return;const canvas=$('map'),ctx=canvas.getContext('2d');canvas.width=img.width*2;canvas.height=img.height*2;ctx.imageSmoothingEnabled=false;ctx.drawImage(img,0,0,canvas.width,canvas.height);canvas.dataset.renderedFrame=String(i);canvas.dataset.renderedClip=$('clip').value;
 if(filter){ctx.strokeStyle='#ffd84d';ctx.lineWidth=2;ctx.beginPath();let last=null;for(let j=Math.max(0,i-25);j<=i;j++){let det=c.frames[j].detections.filter(d=>d[mode]===filter);if(det.length!==1){last=null;continue}let xy=det[0].xy;if(last&&c.frames[j].t-last.t<=250)ctx.lineTo(xy[0]*2,xy[1]*2);else ctx.moveTo(xy[0]*2,xy[1]*2);last={t:c.frames[j].t}}ctx.stroke()}
 ctx.font='13px system-ui';for(const d of f.detections){if(filter&&d[mode]!==filter)continue;let x=d.xy[0]*2,y=d.xy[1]*2;ctx.strokeStyle=d[mode]?'#58ef9d':'#ed86ff';ctx.lineWidth=2;ctx.strokeRect(x-20,y-20,40,40);let label=names[d[mode]]||d.agent+' ?';ctx.fillStyle='#000c';ctx.fillRect(x-20,y-37,Math.min(170,ctx.measureText(label).width+8),17);ctx.fillStyle='#fff';ctx.fillText(label,x-16,y-24)}};img.src=f.image}

@@ -30,7 +30,7 @@ def evaluate(run, selection, reference, config_path, output):
     lookup = {(r['map_id'],r['video_ms']):r for r in selected['rows'] if r['kind']=='frame'}
     if len(diagnostics) != len(lookup) or len({(d['map_id'],d['video_ms']) for d in diagnostics}) != len(lookup):
         raise ValueError('Missing or duplicate exact-frame diagnostics')
-    counters = defaultdict(Counter); findings=[]; natural=[]
+    counters = defaultdict(Counter); team_counters = defaultdict(Counter); findings=[]; natural=[]
     box=lambda c:{'box':[c[0]-.5,c[1]-.5,c[0]+.5,c[1]+.5]}
     for frame in diagnostics:
         item=lookup[frame['map_id'],frame['video_ms']]
@@ -87,9 +87,14 @@ def evaluate(run, selection, reference, config_path, output):
                     c['uid_on_detector_false_positive']+=bool(uid and not player)
                 if name=='compact_frame' and player:
                     raw=frame['classifications'][d['detection_id']]
+                    predicted_team=raw.get('team_uid') if raw.get('team_binding_independent') else None
                     for scope in ('all',frame['map_id']):
                         c=counters[scope,'raw_agent_top1'];c['matched_named_centers']+=1
                         c['agent_correct']+=raw['candidate_agent']==player['agent']
+                        tc=team_counters[scope];tc['matched_named_centers']+=1
+                        tc['team_outputs']+=bool(predicted_team)
+                        tc['team_correct']+=bool(predicted_team and predicted_team==player.get('team_uid'))
+                        tc['color_abstentions']+=raw.get('color_evidence',{}).get('label') is None
                 if player and name=='compact_temporal':
                     raw=frame['classifications'][d['detection_id']]
                     row=dict(reference_id=item['id'],map_id=frame['map_id'],round_uid=frame['round_uid'],
@@ -115,7 +120,12 @@ def evaluate(run, selection, reference, config_path, output):
         reference_frames=len(diagnostics),predictions_sha256=frozen['diagnostics_sha256'],
         reference_sha256=file_sha256(reference),selection_sha256=file_sha256(selection),
         match_radius_px=POLICY['match_center_px'],nearest_frame_scoring=False,
-        summaries=summaries,findings=findings,limitations=[
+        summaries=summaries,findings=findings,
+        team_binding_on_matched_references=[dict(scope=scope,**dict(c),
+            precision=ratio(c['team_correct'],c['team_outputs']),
+            coverage=ratio(c['team_correct'],c['matched_named_centers']),
+            scope_note='Matched readable human player identities joined to roster teams; not independent color gold.')
+            for scope,c in sorted(team_counters.items())],limitations=[
             'Some source events were used for training; historical development frames are exposed.',
             'Scoring is limited to readable human centers at exact native PTS, not all continuous frames.',
             'Invisible positions, continuous identity switches and arbitrary new broadcasts remain unassessed.',

@@ -235,3 +235,19 @@ $py = '.\.venv-smoke\Scripts\python.exe'
 全局关联先去除旧追踪中的身份/种子提示，再以当前模型清晰的逐帧结果作为机器身份依据；已传播的结果不能重新成为身份锚点。没有当前身份依据的求解路径不作为已归属追踪结果发布。原生逐帧位置、未知生死条件、推测位置和实测观测保持区分；求解器得到可行解不等于身份正确或遮挡位置准确。当前桥接拒绝含旧 UID 成员的群组输入，不能声称已解决三人完全重叠。
 
 评估必须在 `frozen.json` 生成后执行，采用准确 PTS 下的一对一圆心匹配。分别报告特工分类、选手 UID 输出精度（含检测假阳性）、正确 UID 覆盖率及各来源结果；漏检保留在覆盖率分母，不可辨参考不当成负例。现有参考是已暴露的开发资料，部分来源也参与过训练。连续身份切换、真实不可见位置和全部 28 类的独立表现仍需另外核验；完整片段覆盖哪些特工由本场阵容决定。
+
+## 独立阵营颜色模型与队伍绑定
+
+`agent_team_color` 训练独立的轻量 RGB 卷积网络，输出 `red` / `teal`，低分或边际不足时拒识。缺失颜色标签不被训练成第三个 `unknown` 类；二分类高分也不保证能识别所有分布外输入。原特工分类权重保持不变，颜色与身份分开记录。
+
+公开数据的 `Ally_` / `Enemy_` 原始类别经分来源视觉抽查后映射为青／红弱标签；不是具体组织名称，也不是攻防方的永久定义。当前固定实验按文件来源族留出 `public-v7:KruvsEG`，未知来源仅进入训练；文件族并非已验证的比赛标识，因此结果不能称为独立跨比赛泛化。新增助手颜色标签单列外部弱标签诊断，不参与训练；旧人工身份确认不能自动升级为人工颜色确认。原生及 RGB128 文件/像素哈希和二者单次缩放等价必须全部通过。
+
+```powershell
+& $py -m src.vod_enrichment.agent_team_color prepare --bundle $identityManifest --out $colorData
+& $py -m src.vod_enrichment.agent_team_color train --manifest "$colorData/manifest.json" --out $colorTrain --epochs 20 --device cuda
+& $py -m src.vod_enrichment.agent_team_color evaluate --manifest "$colorData/manifest.json" --checkpoint "$colorTrain/epoch-020.pt" --out $colorEvaluation --device cuda
+```
+
+固定最后一轮，不用开发集选轮次或阈值。完整片段配置显式添加 `team_color_checkpoint` 和 `team_color_checkpoint_sha256` 后，`trajectory_compact_video` 将颜色规则替换为模型读取，保留规则输出供比较。仍须经过具名 HUD 提供的颜色到队伍映射，才可绑定到具体选手；换边使用当前映射，缺映射、冲突或拒识不会沿用旧队伍。已有身份、几何、重复 UID 和轨迹冲突保护继续生效。
+
+评估同时报告匹配人工选手参考上的队伍绑定正确率及覆盖率，并最终检查选手 UID 精度与覆盖率。模型颜色输出增多本身不算成功；与同一特工模型加旧颜色规则对照时，要验证原生裁剪和身份概率不变。六回合参考仍是已暴露开发资料，默认部署切换与独立验收另行判断。

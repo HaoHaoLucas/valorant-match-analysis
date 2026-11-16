@@ -1,5 +1,5 @@
 from src.vod_enrichment.trajectory_compact_video import (
-    reject_duplicate_uids, states_with_identity, temporal_at_diagnostic,
+    reject_duplicate_uids, states_with_identity, temporal_at_diagnostic, apply_team_color,
 )
 
 
@@ -52,3 +52,27 @@ def test_diagnostic_transfer_does_not_override_strong_identity_or_negative():
     assert out['a']['player_uid'] is None and out['a']['reason']=='diagnostic_path_identity_conflict'
     negative={'a':dict(player_uid=None,strong_agent='non_player')}
     assert temporal_at_diagnostic(observation(),tracks(),bindings,negative)['a']['player_uid'] is None
+
+
+def test_color_requires_named_mapping_and_can_follow_side_swap():
+    def mapping(team):
+        return dict(team_uid=team,evidence=[dict(identity_verified=True,slot_index=0)])
+    pred=dict(identity_probabilities={'sova':.99},team_uid='stale',
+              team_binding_independent=True,team_binding_evidence_ids=['stale'])
+    apply_team_color(pred,dict(label='red'),observation(),{})
+    assert 'team_uid' not in pred
+    apply_team_color(pred,dict(label='red'),observation(),{'red':mapping('A'),'teal':mapping('B')})
+    assert pred['team_uid']=='A'
+    apply_team_color(pred,dict(label='red'),observation(200),{'red':mapping('B'),'teal':mapping('A')})
+    assert pred['team_uid']=='B' and ':200:' in pred['team_binding_evidence_ids'][0]
+    assert pred['identity_probabilities']=={'sova':.99}
+    apply_team_color(pred,dict(label=None),observation(),{'red':mapping('A')})
+    assert 'team_uid' not in pred and 'team_binding_evidence_ids' not in pred
+
+
+def test_conflicting_or_unverified_hud_never_creates_team_binding():
+    good=dict(team_uid='A',evidence=[dict(identity_verified=True,slot_index=0)])
+    for teams in ({'red':good,'teal':good},
+                  {'red':dict(team_uid='A',evidence=[dict(identity_verified=False)])},
+                  {'red':dict(team_uid='A',evidence=[])}):
+        assert 'team_uid' not in apply_team_color({},dict(label='red'),observation(),teams)
