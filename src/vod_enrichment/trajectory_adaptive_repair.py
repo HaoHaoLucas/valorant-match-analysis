@@ -246,11 +246,13 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
             counts['validated_roster_completion_anchor']+=1
     for key in reliable:
         reliable[key].sort(key=lambda a:(a['video_ms'],a['id']))
-    by_anchor_id={a['id']:a for rows in reliable.values() for a in rows
-                  if not resolve_identity_collisions or a.get('provider') == 'roster_completion'}
+    by_anchor_id={a['id']:a for rows in reliable.values() for a in rows}
+    tracking_roots={eid: a for eid, a in by_anchor_id.items()
+                    if not resolve_identity_collisions or a.get('provider') == 'roster_completion'}
     # Frozen tracking keeps its original root meaning even when a new pass
     # chooses a different physical alias. New winners do not re-seed old tracks.
     by_anchor_id.update(legacy_anchors)
+    tracking_roots.update(legacy_anchors)
     native_keys={(f['round_uid'],f['video_ms']) for f in result['frames']}
     tracked=defaultdict(list)
     seen_tracking={}
@@ -258,7 +260,7 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
         rid,uid,t=sample.get('round_uid'),sample.get('player_uid'),sample.get('video_ms')
         prov=sample.get('provenance',{})
         ids=sample.get('root_evidence_ids') or prov.get('identity_machine_evidence_ids',[])
-        roots=[by_anchor_id.get(eid) for eid in ids]
+        roots=[tracking_roots.get(eid) for eid in ids]
         epoch=scope(rid,uid,t) if uid in roster_ids and isinstance(t,(int,float)) else None
         valid=(sample.get('visible') is True and sample.get('usable_for_position') is True
             and _point(sample.get('position')) and bool(sample.get('path_id'))
