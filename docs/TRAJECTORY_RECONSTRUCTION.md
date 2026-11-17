@@ -38,8 +38,9 @@ diagnostics; independent position/identity accuracy remains unaccepted.
 
 CP-SAT is optional at import time. Inspect the actual association backend/status;
 greedy fallback does not demonstrate CP-SAT execution. No complete map corridor
-graph, obstacle-aware route search, calibrated uncertainty, independent true
-occlusion ground truth or full native-rate six-round visual acceptance is claimed.
+graph, obstacle-aware route search, calibrated uncertainty or independent true
+occlusion ground truth is claimed. The newer six-round development replay checks
+described below do not establish independent accuracy.
 
 ## Occlusion and missing detections
 
@@ -97,3 +98,14 @@ not evaluated without explicit gold member sets. Controlled detector dropout
 does not count as a visual-mask experiment: that requires modified pixels and
 rerun tracking. Native completeness and passing unit/browser checks do not
 establish independent video accuracy or authorize a default policy switch.
+
+The first complete development run covers six Split/Haven rounds: 21,817 native
+frames and 218,170 stable player slots. Actual-video browser checks pass for all
+six rounds, with unchanged numeric artifact receipts. On the 395 original
+reference cells that remain individually scoreable before and after recovery,
+three rounds have higher P95 position error and three tie. Shared-region cells
+are counted separately; no reference labels are rewritten. Four controlled
+detector-record dropout scenarios preserve the source pixels and provide only
+one or two paired reference cells each. They are diagnostics, not a hidden-player
+accuracy benchmark. The implementation therefore remains experimental and has
+not passed accuracy acceptance or changed the default policy.

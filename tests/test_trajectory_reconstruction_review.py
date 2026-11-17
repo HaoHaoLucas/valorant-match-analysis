@@ -156,3 +156,61 @@ const results=[100,200,300].map(t=>{current.video_ms=t;return activeGroups()[0].
 process.stdout.write(JSON.stringify(results));'''
     result = subprocess.run(['node', '-e', script], capture_output=True, text=True, check=True)
     assert json.loads(result.stdout) == [['0', '1', '2'], ['0', '1'], ['0', '1', '2']]
+
+
+@pytest.mark.parametrize('candidate_only', [False, True])
+def test_canvas_short_names_and_shared_counts_keep_full_evidence_and_one_marker(tmp_path, candidate_only):
+    import copy
+    import shutil
+    import subprocess
+    from test_trajectory_reconstruction_schema import v3_bundle
+
+    if not shutil.which('node'):
+        pytest.skip('Node needed for actual canvas text regression')
+    b = v3_bundle()
+    uid = {str(i): f'video-asset-round-player-{i:02d}' for i in range(10)}
+    for i, roster in enumerate(b['roster']):
+        roster.update(player_uid=uid[str(i)], name=['Alice', 'Bob', 'Cleo', 'Dante'][i] if i < 4 else f'Name{i}')
+    group = b['groups'][0]
+    group['group_id'] = 'internal-overlap-round-1234567890'
+    for field in ('member_uids', 'candidate_member_uids'):
+        group[field] = [uid[u] for u in group[field]]
+    group['membership_hypotheses'] = [[uid[u] for u in h] for h in group['membership_hypotheses']]
+    if candidate_only:
+        group.update(member_uids=[], candidate_member_uids=[uid[str(i)] for i in range(3)])
+    for i, player in enumerate(b['frames'][0]['players']):
+        player.update(player_uid=uid[str(i)], life_state='alive', conditional_alive=False,
+                      identity_status='assigned', position=[50+i*2, 60])
+        if i < 2:
+            player.update(position=[50, 50], position_source='group_shared', group_id=group['group_id'],
+                          group_evidence_ids=['source-123'], identity_status='ambiguous')
+    b['frames'][0]['players'][2]['identity_status'] = 'ambiguous'
+    before = copy.deepcopy(b)
+    page = review(b, tmp_path/'short-labels.html').read_text(encoding='utf-8')
+    assert b == before
+    payload = json.loads(re.search(r'type="application/json">(.*?)</script>', page, re.S)[1])
+    script = re.search(r'<script>\s*(.*?)</script>', page, re.S)[1]
+    harness = r'''
+const vm=require('vm'),fs=require('fs'),data=JSON.parse(fs.readFileSync(0,'utf8'));
+const texts=[],arcs=[],ctx=new Proxy({measureText:()=>({width:0}),
+fillText:(text)=>texts.push(text),arc:(x,y,r)=>{if(r===5)arcs.push([x,y]);}},
+{get:(o,k)=>k in o?o[k]:(()=>{}),set:(o,k,v)=>(o[k]=v,true)});
+const els={};function el(id){return els[id]||(els[id]={value:id==='player'?data.payload.bundle.roster[0].player_uid:'reconstruction',
+checked:id==='uncertainty',textContent:id==='reconstruction-data'?JSON.stringify(data.payload):'',
+width:660,height:660,dataset:{},append:()=>{},getContext:()=>ctx});}
+const sandbox={document:{getElementById:el,createElement:()=>({style:{}})},Image:class{constructor(){this.complete=false;}},console};
+vm.createContext(sandbox);vm.runInContext(data.script,sandbox);
+process.stdout.write(JSON.stringify({texts,arcs,detail:JSON.parse(el('detail').textContent)}));
+'''
+    result = subprocess.run(['node', '-e', harness], input=json.dumps(dict(payload=payload, script=script)),
+                            capture_output=True, text=True, check=True)
+    rendered = json.loads(result.stdout)
+    expected = '重叠候选 ?3 人' if candidate_only else '重叠 1 人 + ?2'
+    assert expected in rendered['texts']
+    assert 'Cleo?' in rendered['texts'] and 'Dante' in rendered['texts']
+    assert all('internal-overlap' not in text and 'video-asset-round-player' not in text for text in rendered['texts'])
+    assert rendered['arcs'] == [[330, 330]]
+    assert rendered['detail']['player']['player_uid'] == uid['0']
+    assert rendered['detail']['groups'][0]['group_id'] == group['group_id']
+    assert rendered['detail']['groups'][0]['membership_hypotheses'] == group['membership_hypotheses']
+    assert payload['bundle']['frames'][0]['players'][0]['position'] == before['frames'][0]['players'][0]['position']
