@@ -90,8 +90,26 @@ def consistent_samples(forward,returned,roots,root_indices,endpoint_index):
     return accepted,root_ok
 
 
-def run_rooted(manifest,config,seeds,scope_by_round,inputs,output,checkpoint,source_root,sources,*,plan_only=False):
-    plan=rooted_plan(manifest,seeds,scope_by_round);atomic_write(output/'rooted-plan.json',plan)
+def verifiable_endpoint(task,forward,known_seeds):
+    """Pick the farthest verifiable target, keeping occluded targets missing."""
+    choices=[];targets={round(t,3) for t in task['null_pts']}
+    for i,row in enumerate(forward):
+        t=task['native_pts'][i]
+        if round(t,3) not in targets or not all(row.visible) or math.dist(*row.xy)>POLICY['agreement_px']:
+            continue
+        point=[sum(p[j] for p in row.xy)/2 for j in (0,1)]
+        conflicts=[s for (rid,uid),rows in known_seeds.items() if rid==task['round_uid'] and uid!=task['player_uid'] for s in rows
+            if abs(s['video_ms']-t)<.001 and math.dist(s['center_px'],point)<=POLICY['agreement_px']]
+        own=[s for s in known_seeds.get((task['round_uid'],task['player_uid']),[]) if abs(s['video_ms']-t)<.001]
+        if conflicts or any(math.dist(s['center_px'],point)>POLICY['agreement_px'] for s in own):continue
+        choices.append(i)
+    return max(choices,key=lambda i:min(abs(task['native_pts'][i]-s['video_ms']) for s in task['roots'])) if choices else None
+
+
+def run_rooted(manifest,config,seeds,scope_by_round,inputs,output,checkpoint,source_root,sources,*,plan_only=False,root_source=None,conflict_seeds=None):
+    root_source=root_source or POLICY['root_source'];known_seeds=conflict_seeds if conflict_seeds is not None else seeds
+    policy=dict(POLICY,root_source=root_source)
+    plan=rooted_plan(manifest,seeds,scope_by_round);plan['policy']=policy;atomic_write(output/'rooted-plan.json',plan)
     print(json.dumps({k:v for k,v in plan.items() if k!='tasks'}),flush=True)
     if plan_only:return plan
     for w in manifest['windows']:inputs[w['baseline']]=w['baseline_sha256']
@@ -105,7 +123,7 @@ def run_rooted(manifest,config,seeds,scope_by_round,inputs,output,checkpoint,sou
         target=capture/Path(path).name
         if target.exists() and file_sha256(target)!=sha:raise ValueError('Captured source drift')
         target.write_bytes(Path(path).read_bytes())
-    launch=dict(inputs=inputs,sources=sources,tracker_sources=tracker_sources,policy=POLICY,
+    launch=dict(inputs=inputs,sources=sources,tracker_sources=tracker_sources,policy=policy,
         plan_sha256=file_sha256(output/'rooted-plan.json'),gold_opened=False)
     launchpath=output/'launch-receipt.json'
     if launchpath.exists() and read(launchpath)!=launch:raise ValueError('Launch drift; choose fresh output')
@@ -133,10 +151,10 @@ def run_rooted(manifest,config,seeds,scope_by_round,inputs,output,checkpoint,sou
             queries.append(PointQuery(root['evidence_id'],tuple(root['center_px']),i,'fresh_raw_native_identity',task['player_uid']))
         print(task['path_id'],'BEGIN',len(native),'frames',task['covered_null_cells'],'null cells',flush=True)
         forward=tracker.track_window([f for t,f in decoded],queries,backward_tracking=True)
-        endpoint=max((task['null_pts'][0],task['null_pts'][-1]),key=lambda t:min(abs(t-s['video_ms']) for s in task['roots']))
-        ei=next(i for i,t in enumerate(native) if abs(t-endpoint)<.001)
-        return_queries=[PointQuery(q.query_id,tuple(forward[ei].xy[j]),ei,'continuation_of_original_root_path',q.player_uid) for j,q in enumerate(queries)]
-        if all(forward[ei].visible) and math.dist(*forward[ei].xy)<=POLICY['agreement_px']:
+        ei=verifiable_endpoint(task,forward,known_seeds)
+        return_queries=[]
+        if ei is not None:
+            return_queries=[PointQuery(q.query_id,tuple(forward[ei].xy[j]),ei,'continuation_of_original_root_path',q.player_uid) for j,q in enumerate(queries)]
             returned=tracker.track_window([f for t,f in decoded],return_queries,backward_tracking=True)
             accepted,root_ok=consistent_samples(forward,returned,task['roots'],indices,ei)
         else:
@@ -144,9 +162,9 @@ def run_rooted(manifest,config,seeds,scope_by_round,inputs,output,checkpoint,sou
         candidates=[];rejections=Counter()
         for i,point in enumerate(accepted):
             if point is None:rejections['visibility_root_return_or_path_disagreement']+=1;continue
-            conflicts=[s for (rid,uid),rows in seeds.items() if rid==task['round_uid'] and uid!=task['player_uid'] for s in rows
+            conflicts=[s for (rid,uid),rows in known_seeds.items() if rid==task['round_uid'] and uid!=task['player_uid'] for s in rows
                 if abs(s['video_ms']-native[i])<.001 and math.dist(s['center_px'],point)<=POLICY['agreement_px']]
-            own=[s for s in seeds.get((task['round_uid'],task['player_uid']),[]) if abs(s['video_ms']-native[i])<.001]
+            own=[s for s in known_seeds.get((task['round_uid'],task['player_uid']),[]) if abs(s['video_ms']-native[i])<.001]
             if conflicts or any(math.dist(s['center_px'],point)>POLICY['agreement_px'] for s in own):
                 rejections['known_uid_raw_conflict']+=1;continue
             if not all(math.isfinite(v) and 0<=v<bound for v,bound in zip(point,(w,h))):rejections['out_of_crop']+=1;continue
@@ -154,14 +172,15 @@ def run_rooted(manifest,config,seeds,scope_by_round,inputs,output,checkpoint,sou
             candidates.append(dict(candidate_id=f"{task['path_id']}:{i}",path_id=task['path_id'],root_evidence_ids=root_ids,
                 round_uid=task['round_uid'],video_ms=native[i],player_uid=task['player_uid'],position=transform(point,source['registration']),center_px=point,
                 visible=True,usable_for_position=True,provenance=dict(independent_direction_agreement=True,independent_seed_paths=True,
-                    round_trip_root_consistency=True,observation_status='model_estimate',root_source=POLICY['root_source'],
+                    round_trip_root_consistency=True,observation_status='model_estimate',root_source=root_source,
                     identity_machine_evidence_ids=root_ids,anchor_pts_ms=[s['video_ms'] for s in task['roots']],
+                    agreement_contract='two_real_root_paths_and_root_return_consistency_not_statistical_independence',
                     visibility_is_life_state=False,estimates_used_as_new_identity_anchors=False,confidence_calibrated=False)))
         atomic_write(path,dict(task=task,queries=[q.__dict__ for q in queries],return_queries=[q.__dict__ for q in return_queries],
             raw_tracks=[r.to_dict() for r in forward],return_tracks=[r.to_dict() for r in returned],root_return_passed=root_ok,native_samples=candidates,rejections=dict(rejections)))
-        receipt=dict(input_signature=signature,output=str(path.resolve()),output_sha256=file_sha256(path),samples=len(candidates),covered_null_cells=task['covered_null_cells'],root_return_passed=root_ok)
+        receipt=dict(input_signature=signature,output=str(path.resolve()),output_sha256=file_sha256(path),samples=len(candidates),covered_null_cells=task['covered_null_cells'],root_return_passed=root_ok,model_calls=1+bool(returned))
         atomic_write(receiptpath,receipt);completed.append(receipt);atomic_write(output/'progress.json',dict(chunks=completed))
         print(task['path_id'],'DONE',len(candidates),dict(rejections),flush=True)
         del forward,returned,decoded;torch.cuda.empty_cache()
     if any(file_sha256(p)!=sha for p,sha in {**sources,**tracker_sources}.items()):raise ValueError('Source changed during inference')
-    atomic_write(output/'summary.json',dict(chunks=completed,launch_sha256=file_sha256(launchpath),gold_opened=False))
+    atomic_write(output/'summary.json',dict(chunks=completed,launch_sha256=file_sha256(launchpath),estimated_model_calls=plan['estimated_model_calls'],actual_model_calls=sum(c['model_calls'] for c in completed),gold_opened=False))

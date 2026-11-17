@@ -55,6 +55,7 @@ def seed_pair(rows):
             dt=right['video_ms']-left['video_ms']
             if (dt>=POLICY['min_seed_separation_ms'] and left['crop_sha256']!=right['crop_sha256']
                 and left.get('epoch')==right.get('epoch')
+                and left.get('provider','raw_direct')==right.get('provider','raw_direct')
                 and math.dist(left['position'],right['position']) <=
                     POLICY['max_speed_percent_s']*dt/1000+POLICY['observation_radius_percent']):
                 return [left,right]
@@ -147,7 +148,7 @@ def remote_null_coverage(manifest,seeds,scope_by_round):
         limitation='Same-scope root existence only; path visibility, propagation, overlap/round-trip consistency and UID conflicts remain untested.')
 
 
-def run(manifest_path,vision_summary,output,checkpoint,source_root,*,plan_only=False,original_run=None,rooted=False):
+def run(manifest_path,vision_summary,output,checkpoint,source_root,*,plan_only=False,original_run=None,rooted=False,roster_provider=None,high_risk=False):
     sources_at_entry={str(p):file_sha256(p) for p in sorted(Path(__file__).parent.glob('*.py'))}
     output=Path(output);output.mkdir(parents=True,exist_ok=True)
     m=read(manifest_path);config=read(m['config']);summary=read(vision_summary)
@@ -162,7 +163,13 @@ def run(manifest_path,vision_summary,output,checkpoint,source_root,*,plan_only=F
     record_pts=defaultdict(set)
     for r in records:record_pts[r['round_uid']].add(r['video_ms'])
     from .trajectory_occlusion_recovery import _identity_scope_lookup
-    seeds=defaultdict(list);scope_by_round={}
+    seeds=defaultdict(list);scope_by_round={};completion_seeds=defaultdict(list)
+    provider=read(roster_provider) if roster_provider else None
+    if provider:
+        inputs[roster_provider]=file_sha256(roster_provider)
+        for path,sha in provider['inputs_sha256'].items():
+            if file_sha256(path)!=sha:raise ValueError('Roster provider input drift')
+            inputs[path]=sha
     for rid in {w['round_uid'] for w in m['windows']}:
         window=next(w for w in m['windows'] if w['round_uid']==rid)
         baseline=read(window['baseline'])
@@ -193,10 +200,30 @@ def run(manifest_path,vision_summary,output,checkpoint,source_root,*,plan_only=F
         for (round_uid,uid,epoch),anchors in reliable.items():
             seeds[round_uid,uid].extend(dict(evidence_id=a['id'],player_uid=uid,video_ms=a['video_ms'],center_px=a['center_px'],
                 position=a['position'],crop_sha256=a['digest'],source_frame_sha256=a.get('source_frame_sha256'),support_ids=a['support_ids'],epoch=epoch) for a in anchors)
+        if provider:
+            from .trajectory_roster_completion import validate_candidates
+            validated=validate_candidates(provider,[r for r in records if r['round_uid']==rid],baseline['roster'],baseline['frames'],
+                avatar_diameter_px=config['sources'][window['map_uid']]['avatar_diameter_px'],identity_policy=config['identity_policy'])
+            groups={g['group_id']:g for g in provider['groups']}
+            for candidate in validated:
+                uid=candidate['player_uid'];t=candidate['video_ms'];epoch=scope_by_round[rid](rid,uid,t)
+                if epoch is None:continue
+                group=groups[candidate['provenance']['group_id']]
+                center=next(c for f in group['frames'] if f['video_ms']==t for c in f['centers'] if c['detection_id']==candidate['detection_id'])
+                completion_seeds[rid,uid].append(dict(evidence_id=candidate['evidence_id'],player_uid=uid,video_ms=t,
+                    center_px=center['center_px'],position=center['position'],crop_sha256=center['native_pixel_sha256'],
+                    source_frame_sha256=center['source_frame_sha256'],epoch=epoch,provider='roster_completion',
+                    completion_group=group,completion_provenance=candidate['provenance']))
     del records
+    if high_risk:
+        from .trajectory_high_risk_tracking import run_high_risk
+        planning_seeds={key:list(rows) for key,rows in seeds.items()}
+        for key,rows in completion_seeds.items():planning_seeds.setdefault(key,[]).extend(rows)
+        return run_high_risk(m,config,planning_seeds,seeds,record_pts,scope_by_round,inputs,output,checkpoint,source_root,sources_at_entry,plan_only=plan_only)
     if rooted:
         from .trajectory_rooted_tracking import run_rooted
-        return run_rooted(m,config,seeds,scope_by_round,inputs,output,checkpoint,source_root,sources_at_entry,plan_only=plan_only)
+        return run_rooted(m,config,completion_seeds if provider else seeds,scope_by_round,inputs,output,checkpoint,source_root,sources_at_entry,
+            plan_only=plan_only,root_source='validated_roster_completion' if provider else None,conflict_seeds=seeds)
     remote=remote_null_coverage(m,seeds,scope_by_round)
     atomic_write(output/'remote-null-coverage.json',remote)
     print(json.dumps(dict(remote_scope_null_coverage=remote['totals'])),flush=True)
@@ -270,8 +297,10 @@ def main():
     for name in ('manifest','vision-summary','output','checkpoint','source-root'):p.add_argument('--'+name,required=True)
     p.add_argument('--original-run')
     p.add_argument('--rooted',action='store_true')
+    p.add_argument('--roster-provider')
+    p.add_argument('--high-risk',action='store_true')
     p.add_argument('--plan-only',action='store_true');a=p.parse_args()
-    run(a.manifest,a.vision_summary,a.output,a.checkpoint,a.source_root,plan_only=a.plan_only,original_run=a.original_run,rooted=a.rooted)
+    run(a.manifest,a.vision_summary,a.output,a.checkpoint,a.source_root,plan_only=a.plan_only,original_run=a.original_run,rooted=a.rooted,roster_provider=a.roster_provider,high_risk=a.high_risk)
 
 
 if __name__=='__main__':main()
