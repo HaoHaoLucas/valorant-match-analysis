@@ -108,7 +108,6 @@ def complete(records, roster, frames, *, avatar_diameter_px, identity_policy=Non
     for row in eligible:
         previous=chains[-1][-1] if chains else None
         can=(previous and row['round_uid']==previous['round_uid'] and row['player_uid']==previous['player_uid']
-             and row['life_segment_id']==previous['life_segment_id']
              and 0<row['video_ms']-previous['video_ms']<=POLICY['max_gap_ms'])
         if can:
             # The cumulative scope key includes every intervening native

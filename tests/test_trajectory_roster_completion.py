@@ -75,6 +75,7 @@ def test_all_ten_scopes_include_ineligible_intermediate_native_frames(barrier):
         middle['players'][0]['life_state']='dead'
         frames[2]['players'][0]['life_state']='alive'
     if barrier=='new_segment':
+        for f in frames:f['players'][0]['life_segment_id']='first'
         middle['players'][0]['life_segment_id']='second'
         for f in frames[2:]:f['players'][0]['life_segment_id']='second'
     frames.insert(2,middle)
@@ -86,3 +87,10 @@ def test_top_level_geometry_rejection_cannot_be_overridden_by_nested_flag():
     for row in data[2]:
         for raw in row['classifications'].values():raw['geometry_eligible']=False
     assert not run(data)['candidates']
+
+
+@pytest.mark.parametrize('uid',[0,9])
+def test_first_named_life_initializes_without_breaking_valid_native_scope(uid):
+    data=inputs()
+    for f in data[1][2:]:f['players'][uid]['life_segment_id']='first'
+    assert len(run(data)['candidates'])==4
