@@ -385,6 +385,29 @@ def test_new_collision_winner_cannot_reinterpret_previously_frozen_tracking_root
     assert out['frames'][3]['players'][0]['position_source']=='interpolated'
 
 
+def test_accepted_collision_is_a_generic_trigger_outside_the_old_schedule():
+    baseline, _, records = collision_records_for_repair()
+    original = copy.deepcopy(baseline)
+    out, audit = repair_reconstruction(baseline, [], records, resolve_identity_collisions=True)
+    assert baseline == original
+    assert out['frames'][2]['players'][0]['position_source'] == 'observed'
+    assert out['frames'][3]['players'][0]['provenance']['adaptive_repair']['anchor_pts_ms'] == [400, 600]
+    intervals = audit['collision_target_intervals']
+    assert len(intervals) == 1
+    assert (intervals[0]['start_video_ms'], intervals[0]['end_video_ms']) == (200, 600)
+    assert intervals[0]['end_exclusive']
+    assert intervals[0]['root_ids'] == ['d200p0', 'd600p0']
+    assert audit['diagnostics']['accepted_collision_trigger_brackets'] == 1
+
+
+def test_unresolved_collision_does_not_expand_the_repair_schedule():
+    baseline, _, records = collision_records_for_repair()
+    records = [r for r in records if r['video_ms'] == 400]
+    _, audit = repair_reconstruction(baseline, [], records, resolve_identity_collisions=True)
+    assert audit['collision_target_intervals'] == []
+    assert audit['diagnostics']['accepted_collision_trigger_brackets'] == 0
+
+
 def test_offline_compact_uses_shared_optin_resolver_but_single_frame_abstains():
     from src.vod_enrichment.trajectory_compact_video import reject_duplicate_uids
     baseline,windows,records=collision_records_for_repair()

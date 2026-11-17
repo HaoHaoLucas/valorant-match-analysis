@@ -34,6 +34,7 @@ def policy_receipt(identity_policy=None, *, resolve_identity_collisions=False):
     if resolve_identity_collisions:
         from .trajectory_identity_conflicts import policy_receipt as collision_policy
         policy['identity_collisions'] = collision_policy()
+        policy['identity_collision_targets'] = 'accepted_winner_independent_root_bracket_half_open'
     return dict(policy=policy, sha256=hashlib.sha256(
         json.dumps(policy, sort_keys=True).encode()).hexdigest(),
         reference_coordinates_used=False, estimates_used_as_anchors=False)
@@ -204,6 +205,23 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
     reliable, evidence, counts = collect_reliable_visual_anchors(roster, result['frames'], records,
         source_bundle=source_bundle, original_records=original_records, identity_policy=policy, **collector_options)
     evidence.update({eid: row for eid, row in legacy_evidence.items() if eid not in evidence})
+    collision_targets = []
+    if collision_resolution:
+        accepted = {a['id'] for rows in reliable.values() for a in rows}
+        for decision in collision_resolution['audit']:
+            if not decision.get('resolved') or decision['winner_detection_id'] not in accepted:
+                continue
+            # A newly resolved raw collision is itself a repair trigger. Old
+            # schedules cannot know about it. Only its independently validated
+            # root bracket is eligible; existing strong outputs stay protected.
+            lo, hi = decision['before_root_pts'], decision['after_root_pts']
+            rid, uid = decision['round_uid'], decision['player_uid']
+            targets[rid, uid].append((lo, hi))
+            collision_targets.append(dict(round_uid=rid, player_uid=uid,
+                start_video_ms=lo, end_video_ms=hi, end_exclusive=True,
+                collision_audit_id=decision['audit_id'], winner_detection_id=decision['winner_detection_id'],
+                root_ids=[decision['before_root_id'], decision['after_root_id']]))
+        counts['accepted_collision_trigger_brackets'] = len(collision_targets)
     visual_at=defaultdict(list)
     for rows in reliable.values():
         for a in rows:visual_at[a['round_uid'],a['video_ms']].append(a)
@@ -468,6 +486,7 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
         unknown_non_dead_positions=unknown, coordinate_complete=unknown == 0,
         reliable_anchor_count=sum(map(len, reliable.values())),
         identity_conflicts=collision_resolution,
+        collision_target_intervals=collision_targets,
         policy=policy_receipt(policy, resolve_identity_collisions=resolve_identity_collisions))
 
 
