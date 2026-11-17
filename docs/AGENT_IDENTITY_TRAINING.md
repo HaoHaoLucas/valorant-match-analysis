@@ -243,6 +243,22 @@ $py = '.\.venv-smoke\Scripts\python.exe'
 
 原身份、可读性标签、分区和文件保持不变；人工可读标签与自动筛选冲突单独报告。输出是可撤回的质量排除覆盖清单，仍不能直接替代训练 bundle，不启动重训或默认模型切换。未触发模糊筛选不代表图片已清晰、身份正确或几何验收通过。
 
+## 将清洗覆盖清单合并为训练数据包
+
+`agent_identity_clean_bundle` 将原训练 bundle 与最终质量覆盖清单合并，校验重裁清单的父级哈希以及原训练样本的完整覆盖。只替换仍可训练的公开候选原生图，并从新原生图生成一次 RGB128；既有人工/新来源图和开发图保持原字节。用户拒绝模糊、几何隔离和视觉过裁待查记录均不得重新进入训练，边界清晰度提示本身不排除样本。
+
+```powershell
+& $py -m src.vod_enrichment.agent_identity_clean_bundle `
+  --parent $originalBundleManifest --quality $reviewedQualityManifest --out $cleanBundleDirectory
+& $py -m src.vod_enrichment.agent_identity_bundle_train train `
+  --manifest "$cleanBundleDirectory/manifest.json" --out $candidateTrainDirectory `
+  --epochs 20 --batch-size 64 --device cuda --allow-assistant-weak
+```
+
+新数据包保留完整样本台账；排除项的有效 `split` 置空、`pool` 设为 `excluded`、监督掩码关闭，原分配保存在 `cleaning_parent_allocation`。原身份、可读性、信任等级和来源组保留；训练与开发之间不迁移样本。新旧原生像素及 RGB128 像素分别检查重复、冲突和开发集泄漏，开发记录优先保留。训练器的严格 loader 验证通过且全部目标类别仍有训练样本后才可开训。少量类别覆盖不代表该类别效果已达标。
+
+如目标是验证排除坏数据后的重新学习，应从通用 ImageNet 权重开始，不传入旧身份 checkpoint 进行 warm start；否则旧身份权重仍可能包含被排除数据的训练影响。预先固定轮数，比较同一开发样本和完整视频片段，不按这些开发结果反复选轮次或阈值，也不自动激活新模型。
+
 ## 完整片段接入与轨迹归属对照
 
 `trajectory_compact_video` 重读完整回合视频的原生帧，校验媒体与已有圆心检测/HUD 证据哈希及逐帧 PTS，用明确测量的头像直径生成原生紧凑方图，再调用共享 RGB128 模型。缓存复用范围为同一圆心模型的中心、布局检查、具名 HUD 队伍色证据及匿名几何短轨迹；不会重训检测器或读取 RIB 位置。配置明确列出模型哈希、`baseline_predictions`、`center_model_sha256`、`sources`（媒体、配准、阵容、头像直径/测量记录）、`clips`（键、证据路径/哈希）及 `identity_policy`。
