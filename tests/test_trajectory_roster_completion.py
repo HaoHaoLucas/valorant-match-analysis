@@ -61,3 +61,28 @@ def test_positive_alive_clears_death_but_unknown_never_revives():
     assert not run(data)['candidates']
     data[1][1]['players'][0]['life_state']='alive'
     assert len(run(data)['candidates'])==3
+
+
+@pytest.mark.parametrize('barrier',['cut','invalid','death_revival','new_segment'])
+def test_all_ten_scopes_include_ineligible_intermediate_native_frames(barrier):
+    data=inputs();roster,frames,records=data
+    # Two eligible samples on each side cannot borrow the other side to
+    # satisfy the 200ms confirmation span across an unseen middle barrier.
+    middle=copy.deepcopy(frames[1]);middle['video_ms']=150
+    if barrier=='cut':middle['validity']={'cut':True}
+    if barrier=='invalid':middle['view_valid']=False
+    if barrier=='death_revival':
+        middle['players'][0]['life_state']='dead'
+        frames[2]['players'][0]['life_state']='alive'
+    if barrier=='new_segment':
+        middle['players'][0]['life_segment_id']='second'
+        for f in frames[2:]:f['players'][0]['life_segment_id']='second'
+    frames.insert(2,middle)
+    assert not run(data)['candidates']
+
+
+def test_top_level_geometry_rejection_cannot_be_overridden_by_nested_flag():
+    data=inputs()
+    for row in data[2]:
+        for raw in row['classifications'].values():raw['geometry_eligible']=False
+    assert not run(data)['candidates']

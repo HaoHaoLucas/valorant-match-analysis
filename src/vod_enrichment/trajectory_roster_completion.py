@@ -16,6 +16,7 @@ from pathlib import Path
 from .trajectory_adaptive_schedule import valid
 from .trajectory_compact_identity import bind_frame_identity
 from .trajectory_experiment_audit import point, read, sha256
+from .trajectory_occlusion_recovery import _identity_scope_lookup
 
 
 POLICY=dict(detector_min=.75,nonplayer_max=.1,near_duplicate_avatar_fraction=.5,
@@ -27,6 +28,7 @@ def complete(records, roster, frames, *, avatar_diameter_px, identity_policy=Non
     ids={p['player_uid'] for p in roster}; agents={p['player_uid']:p['agent'] for p in roster}
     if len(ids)!=10 or not math.isfinite(avatar_diameter_px) or avatar_diameter_px<=0:
         raise ValueError('Ten unique roster slots and measured avatar geometry required')
+    scope=_identity_scope_lookup(frames,{})
     native={};latched=defaultdict(bool);last={}
     for frame in frames:
         rid,t=frame['round_uid'],frame['video_ms']
@@ -57,6 +59,7 @@ def complete(records, roster, frames, *, avatar_diameter_px, identity_policy=Non
             if (det.get('detector_score',0)<POLICY['detector_min']
                     or raw.get('identity_probabilities',{}).get('non_player',1)>POLICY['nonplayer_max']
                     or not raw.get('geometry',{}).get('geometry_eligible')
+                    or raw.get('geometry_eligible') is False
                     or not raw.get('native_pixel_sha256') or not raw.get('source_frame_sha256')
                     or raw.get('video_ms')!=t or raw.get('detection_id')!=det['detection_id']
                     or raw.get('source_pixel_hash_contract')!='native_minimap_bgr_bytes'
@@ -108,6 +111,13 @@ def complete(records, roster, frames, *, avatar_diameter_px, identity_policy=Non
              and row['life_segment_id']==previous['life_segment_id']
              and 0<row['video_ms']-previous['video_ms']<=POLICY['max_gap_ms'])
         if can:
+            # The cumulative scope key includes every intervening native
+            # frame, even when its raw detections were not eligible here.
+            if any(scope(row['round_uid'],u,row['video_ms']) is None or
+                   scope(row['round_uid'],u,row['video_ms'])!=scope(previous['round_uid'],u,previous['video_ms'])
+                   for u in ids):
+                counts['intervening_scope_barrier']+=1;can=False
+        if can:
             current={p['player_uid']:p for p in row['centers']};old={p['player_uid']:p for p in previous['centers']}
             # Nine directly recognized centers still require mutually unique
             # geometry, so full-roster correspondence cannot hide a crossing.
@@ -132,6 +142,7 @@ def complete(records, roster, frames, *, avatar_diameter_px, identity_policy=Non
         group=dict(group_id=gid,round_uid=chain[0]['round_uid'],player_uid=chain[0]['player_uid'],
             frames=chain,ten_centers_each_frame=True,nine_unique_direct_uids=True,
             all_ten_independent_pixels=True,mutually_unique_continuity=True,
+            all_ten_same_native_scope=True,
             no_latched_dead=True,no_strong_identity_or_nonplayer_contradiction=True)
         groups.append(group)
         for row in chain:
@@ -169,12 +180,24 @@ def run(manifest_path, vision_summary_path, output):
     if output.exists():raise ValueError('Use a fresh output')
     manifest=read(manifest_path);summary=read(vision_summary_path);config=read(manifest['config'])
     if sha256(manifest['config'])!=manifest['config_sha256']:raise ValueError('Config drift')
-    inputs={str(Path(p).resolve()):sha256(p) for p in (manifest_path,vision_summary_path,manifest['config'],__file__)}
+    launch_path=Path(vision_summary_path).with_name('launch-receipt.json')
+    if sha256(launch_path)!=summary.get('launch_sha256'):raise ValueError('Vision launch receipt drift')
+    launch=read(launch_path)
+    launch_inputs={str(Path(p).resolve()):digest for p,digest in launch['inputs'].items()}
+    if launch_inputs.get(str(Path(manifest['config']).resolve()))!=manifest['config_sha256']:
+        raise ValueError('Vision launch config mismatch')
+    modules=[Path(__file__).with_name(name+'.py') for name in
+             ('trajectory_occlusion_recovery','trajectory_compact_identity','trajectory_adaptive_schedule')]
+    inputs={str(Path(p).resolve()):sha256(p) for p in
+            (manifest_path,vision_summary_path,manifest['config'],launch_path,__file__,*modules)}
     by_round=defaultdict(list)
     for w in summary['windows']:
         if sha256(w['output'])!=w['output_sha256']:raise ValueError('Vision output drift')
         inputs[str(Path(w['output']).resolve())]=w['output_sha256']
-        for row in read(w['output']):by_round[row['round_uid']].append(row)
+        for row in read(w['output']):
+            if any(raw.get('checkpoint_sha256')!=config['checkpoint_sha256'] for raw in row['classifications'].values()):
+                raise ValueError('Raw classifier checkpoint mismatch')
+            by_round[row['round_uid']].append(row)
     rounds=[];groups=[];candidates=[];counts=Counter();seen=set()
     for w in manifest['windows']:
         rid=w['round_uid']
