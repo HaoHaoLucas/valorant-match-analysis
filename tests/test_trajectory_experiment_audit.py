@@ -23,6 +23,12 @@ def test_all_representatives_and_missing_retained():
     assert s['after']['missing']==1
     assert s['after']['within3_fraction']==.5
     assert s['after']['fixed_denominator_mean_error'] is None
+    assert s['after']['fixed_denominator_p95_error'] is None
+    assert s['after']['fixed_denominator_max_error'] is None
+    assert s['after']['threshold_counts']['3']['total_failures']==1
+    assert s['after']['threshold_counts']['3']['missing_failures']==1
+    assert s['finite_paired_subset']['reference_cells']==1
+    assert s['finite_paired_subset']['excluded_missing_cells']==1
 
 
 @pytest.mark.parametrize('mutation',['pts','uid','duplicate_frame','duplicate_uid'])

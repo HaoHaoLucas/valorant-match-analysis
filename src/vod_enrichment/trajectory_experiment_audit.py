@@ -88,7 +88,15 @@ def metrics(rows, side):
                 coverage=len(errors)/len(rows) if rows else None,
                 mean_error=sum(errors)/len(errors) if errors else None,
                 fixed_denominator_mean_error=None if missing else sum(errors)/len(rows) if rows else None,
+                fixed_denominator_p95_error=None if missing else quantile(errors,.95),
+                fixed_denominator_max_error=None if missing else max(errors,default=None),
                 median_error=quantile(errors,.5),p95_error=quantile(errors,.95),
+                max_error=max(errors,default=None),
+                threshold_counts={str(threshold): dict(
+                    above=sum(e>threshold for e in errors),missing_failures=missing,
+                    total_failures=sum(e>threshold for e in errors)+missing,
+                    failure_fraction=(sum(e>threshold for e in errors)+missing)/len(rows) if rows else None)
+                    for threshold in (3,5,10,20)},
                 within3=sum(e<=3 for e in errors),
                 within3_fraction=sum(e<=3 for e in errors)/len(rows) if rows else None)
 
@@ -97,7 +105,12 @@ def summarize(rows):
     groups = defaultdict(list)
     for r in rows:
         groups[r['before_source'],r['after_source']].append(r)
+    paired=[r for r in rows if r['before_error'] is not None and r['after_error'] is not None]
     return dict(before=metrics(rows,'before'),after=metrics(rows,'after'),
+                finite_paired_subset=dict(reference_cells=len(paired),
+                    excluded_missing_cells=len(rows)-len(paired),
+                    before=metrics(paired,'before'),after=metrics(paired,'after')),
+                fixed_denominator_verdict='missing_is_failure_no_abstention_gain',
                 per_source_transition=[dict(before_source=a,after_source=b,
                     before=metrics(rs,'before'),after=metrics(rs,'after'))
                     for (a,b),rs in sorted(groups.items(),key=lambda x:str(x[0]))])
