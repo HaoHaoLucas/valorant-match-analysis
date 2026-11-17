@@ -110,6 +110,10 @@ def schedule_bundle(bundle, source, policy=Policy(), *, expand_missing_anchors=F
     if not math.isfinite(diameter) or diameter <= 0:
         raise ValueError('Positive avatar/registration geometry required')
     step = (pts[-1]-pts[0])/(len(pts)-1) if len(pts)>1 else 1.
+    def exclusive_end(i):
+        # A half-open interval ends at the next actual native boundary. Mean
+        # frame periods can accidentally include a following life/cut frame.
+        return pts[i+1] if i+1<len(pts) else pts[i]+(pts[i]-pts[i-1] if i else 1.)
     by_uid = {p['player_uid']: [] for p in frames[0]['players']}
     for f in frames:
         if {p['player_uid'] for p in f['players']} != set(by_uid):
@@ -191,9 +195,9 @@ def schedule_bundle(bundle, source, policy=Policy(), *, expand_missing_anchors=F
                 reasons = sorted(set().union(*(flagged[i] for i in run)))
                 counts.update(reasons)
                 actions.append(dict(player_uid=uid,round_uid=frames[a]['round_uid'],
-                    start_video_ms=pts[a],end_video_ms=pts[b]+step,
-                    context_start_video_ms=pts[left],context_end_video_ms=pts[right]+step,
-                    segment_start_video_ms=pts[lo],segment_end_video_ms=pts[hi]+step,
+                    start_video_ms=pts[a],end_video_ms=exclusive_end(b),
+                    context_start_video_ms=pts[left],context_end_video_ms=exclusive_end(right),
+                    segment_start_video_ms=pts[lo],segment_end_video_ms=exclusive_end(hi),
                     life_segment_id=players[a].get('life_segment_id'),
                     scope_segment_ids=sorted({players[i]['life_segment_id'] for i in range(lo,hi+1)
                                               if players[i].get('life_segment_id') is not None}),

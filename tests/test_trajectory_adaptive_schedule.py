@@ -126,3 +126,14 @@ def test_stage2_absent_id_does_not_erase_explicit_scope():
     ws,_=schedule_bundle(b,SOURCE,expand_missing_anchors=True,bridge_initial_unknown=True)
     actions=[a for w in ws for a in w['action_ranges']]
     assert [(a['segment_start_video_ms'],a['segment_end_video_ms']) for a in actions]==[(0,4000),(4000,10000)]
+
+
+def test_halfopen_end_is_actual_next_pts_with_variable_intervals():
+    b=bundle(5)
+    for f,t in zip(b['frames'],[0,10,20,21,100]):f['video_ms']=t
+    b['frames'][2]['players'][0].update(position=None,position_source=None)
+    b['frames'][3]['players'][0]['life_segment_id']='different'
+    ws,_=schedule_bundle(b,SOURCE,expand_missing_anchors=True)
+    a=ws[0]['action_ranges'][0]
+    assert a['end_video_ms']==a['segment_end_video_ms']==21
+    assert 21 not in ws[0]['native_pts']
