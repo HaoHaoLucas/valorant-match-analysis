@@ -159,7 +159,8 @@ process.stdout.write(JSON.stringify(results));'''
 
 
 @pytest.mark.parametrize('candidate_only', [False, True])
-def test_canvas_short_names_and_shared_counts_keep_full_evidence_and_one_marker(tmp_path, candidate_only):
+@pytest.mark.parametrize('anchored', [False, True])
+def test_canvas_short_names_and_shared_counts_keep_full_evidence_and_one_marker(tmp_path, candidate_only, anchored):
     import copy
     import shutil
     import subprocess
@@ -185,6 +186,10 @@ def test_canvas_short_names_and_shared_counts_keep_full_evidence_and_one_marker(
             player.update(position=[50, 50], position_source='group_shared', group_id=group['group_id'],
                           group_evidence_ids=['source-123'], identity_status='ambiguous')
     b['frames'][0]['players'][2]['identity_status'] = 'ambiguous'
+    if anchored:
+        for p in b['frames'][0]['players'][:2]:
+            p.setdefault('provenance', {})['occlusion_anchor'] = {'applied': True}
+        b['frames'][0]['players'][1]['position'] = [53, 50]
     before = copy.deepcopy(b)
     page = review(b, tmp_path/'short-labels.html').read_text(encoding='utf-8')
     assert b == before
@@ -206,10 +211,14 @@ process.stdout.write(JSON.stringify({texts,arcs,detail:JSON.parse(el('detail').t
                             capture_output=True, text=True, check=True)
     rendered = json.loads(result.stdout)
     expected = '重叠候选 ?3 人' if candidate_only else '重叠 1 人 + ?2'
-    assert expected in rendered['texts']
+    if anchored:
+        assert 'Alice?' in rendered['texts'] and 'Bob?' in rendered['texts']
+        assert rendered['arcs'] == [[330, 330], [349.8, 330]]
+    else:
+        assert expected in rendered['texts']
+        assert rendered['arcs'] == [[330, 330]]
     assert 'Cleo?' in rendered['texts'] and 'Dante' in rendered['texts']
     assert all('internal-overlap' not in text and 'video-asset-round-player' not in text for text in rendered['texts'])
-    assert rendered['arcs'] == [[330, 330]]
     assert rendered['detail']['player']['player_uid'] == uid['0']
     assert rendered['detail']['groups'][0]['group_id'] == group['group_id']
     assert rendered['detail']['groups'][0]['membership_hypotheses'] == group['membership_hypotheses']

@@ -161,7 +161,8 @@ for(let i=Math.max(0,selected-120);i<=selected;i++){const f=F[i],q=f.players.fin
 function marker(ctx,x,y,r,source,conditional){ctx.save();ctx.setLineDash(DASH[source]||[]);ctx.beginPath();if(source==='prior_only'){ctx.rect(x-r,y-r,r*2,r*2);}else if(source==='interpolated'){ctx.moveTo(x,y-r);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r,y);ctx.closePath();}else if(source==='extrapolated'){ctx.moveTo(x,y-r);ctx.lineTo(x+r,y+r);ctx.lineTo(x-r,y+r);ctx.closePath();}else ctx.arc(x,y,r,0,Math.PI*2);conditional?ctx.stroke():ctx.fill();ctx.restore();}
 function marks(ctx,video){const labels=new Map(),renderedGroups=new Set(),groups=new Map(activeGroups().map(g=>[g.group_id,g]));ctx.font=(video?Math.max(13,O.width/100):13)+'px sans-serif';ctx.lineWidth=video?Math.max(1,O.width/960):1.5;
 for(const p of current.players){if(!shown(p)){if(!video&&p.life_state==='dead'&&p.last_known&&$('lastKnown').checked){const [x,y]=xy(p.last_known.position,false);ctx.fillStyle='#9ca3af';ctx.fillText('x '+p.player_uid+' (last known)',x,y);}continue;}
-const group=p.position_source==='group_shared'?groups.get(p.group_id):null,key=group?.group_id||p.group_id||p.position.join(',');
+const anchored=p.provenance?.occlusion_anchor?.applied===true;
+const group=p.position_source==='group_shared'&&!anchored?groups.get(p.group_id):null,key=anchored?p.player_uid:group?.group_id||p.group_id||p.position.join(',');
 const display=group?{...p,position:p.position||group.position,uncertainty:p.uncertainty||group.uncertainty}:p;
 const pt=xy(display.position,video);if(!pt||!pt.every(Number.isFinite))continue;const [x,y]=pt,r=video?Math.max(4,O.width/300):5;
 if(!video)hit.push({x,y,uid:p.player_uid});

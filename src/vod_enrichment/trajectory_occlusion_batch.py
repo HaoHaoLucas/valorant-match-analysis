@@ -147,7 +147,7 @@ def current_machine_anchors(bundle, candidates, *, radius=2., separation=.5):
     return anchors
 
 
-def run_round(bundle, source, cfg, classifications, direct, raw, validity, *, key, time_limit=30., clear_tracks=()):
+def run_round(bundle, source, cfg, classifications, direct, raw, validity, *, key, time_limit=30., clear_tracks=(), anchor_refinement=False):
     validity = flatten_native_validity(validity)
     anonymous = anonymize_candidates(raw)
     barriers = apply_native_barriers(anonymous, [*validity, *bundle['observations']],
@@ -201,6 +201,12 @@ def run_round(bundle, source, cfg, classifications, direct, raw, validity, *, ke
             frame_validity=validity, initialization_anchors=[], association_backend='cp_sat'))
     recovered, audit = recover_reconstruction(candidate, bundle, classifications, direct, source['roster'],
         native_samples=anonymous, policy=cfg['identity_policy'], clear_tracks=clear_tracks)
+    if anchor_refinement:
+        from .trajectory_occlusion_anchors import refine_overlap_anchors
+        recovered, anchor_audit = refine_overlap_anchors(recovered, bundle, classifications, direct,
+            audit['groups'], registration=source['registration'], native_samples=anonymous,
+            policy=cfg['identity_policy'], avatar_diameter_px=source.get('avatar_diameter_px', 18.))
+        audit['center_anchor_refinement'] = anchor_audit
     # Solvers return a feasible machine path, not evidence of unique identity.
     # Actual shared membership comes from independent raw entry/exit evidence.
     graph_audit = dict(nodes=len(graph['nodes']), edges=len(graph['edges']),
@@ -226,7 +232,8 @@ def run(args):
         'trajectory_occlusion_batch.py', 'trajectory_occlusion_recovery.py', 'trajectory_occlusion_groups.py',
         'trajectory_gap_recovery.py', 'trajectory_compact_identity.py', 'trajectory_compact_association.py',
         'trajectory_association_graph.py', 'trajectory_reconstruction_solver.py',
-        'trajectory_reconstruction_schema.py', 'trajectory_reconstruction_review.py', 'trajectory_occlusion_evaluate.py')}
+        'trajectory_reconstruction_schema.py', 'trajectory_reconstruction_review.py', 'trajectory_occlusion_evaluate.py',
+        'trajectory_occlusion_anchors.py')}
     classification_inputs, calibration_tracks = {}, {}
     for candidate_key, candidate_bundle in predictions.items():
         candidate_mid, candidate_rid, _ = candidate_key.split(':')
@@ -242,7 +249,7 @@ def run(args):
                     predictions_sha256=file_sha256(args.predictions), config_sha256=file_sha256(args.config),
                     classifications_sha256=classification_inputs,
                     references_sha256=file_sha256(args.references) if args.references else None,
-                    time_limit_s=args.time_limit)
+                    time_limit_s=args.time_limit, anchor_refinement=getattr(args, 'anchor_refinement', False))
     if summary.get('identity') and summary['identity'] != identity:
         raise ValueError('Recovery code or inputs changed; use a new output directory')
     summary['identity'] = identity
@@ -269,7 +276,8 @@ def run(args):
         baseline, recovered, audit, graph = run_round(predictions[key], source, cfg, read(cls_path),
             read(direct_path), read(path)[key], read(native['native_validity_path']), key=key, time_limit=args.time_limit,
             clear_tracks=[track for other_key, tracks in calibration_tracks.items()
-                          if other_key != key and other_key.split(':')[0] == mid for track in tracks])
+                          if other_key != key and other_key.split(':')[0] == mid for track in tracks],
+            anchor_refinement=getattr(args, 'anchor_refinement', False))
         write(directory/'baseline.json', baseline)
         write(directory/'reconstruction.json', recovered)
         write(directory/'group-audit.json', audit.pop('groups'))
@@ -304,6 +312,7 @@ def main():
     parser.add_argument('--bundle', action='append')
     parser.add_argument('--references')
     parser.add_argument('--time-limit', type=float, default=30.)
+    parser.add_argument('--anchor-refinement', action='store_true', help='Experimental per-member visible-center constraints')
     run(parser.parse_args())
 
 

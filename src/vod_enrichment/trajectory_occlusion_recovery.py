@@ -121,8 +121,17 @@ def display_occlusion_reconstruction(reconstruction):
     """
     display = display_reconstruction(reconstruction)
     player_ids_before = revision_ids_before = 0
-    for frame in display['frames']:
-        for player in frame['players']:
+    for frame, original_frame in zip(display['frames'], reconstruction['frames']):
+        for player, original in zip(frame['players'], original_frame['players']):
+            anchor = original.get('provenance', {}).get('occlusion_anchor')
+            if anchor:
+                # Regions already live in uncertainty; retain per-member drawing
+                # and evidence semantics while avoiding duplicate polygon arrays.
+                compact = {k: copy.deepcopy(v) for k, v in anchor.items() if k not in ('before', 'alternatives')}
+                compact['alternatives'] = [{k: copy.deepcopy(v) for k, v in row.items() if k != 'region'}
+                                           for row in anchor.get('alternatives', [])]
+                compact['canonical_evidence_file'] = 'reconstruction.json'
+                player['provenance']['occlusion_anchor'] = compact
             ids = player.get('group_evidence_ids', [])
             if ids:
                 player_ids_before += len(ids)

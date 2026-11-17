@@ -109,3 +109,39 @@ detector-record dropout scenarios preserve the source pixels and provide only
 one or two paired reference cells each. They are diagnostics, not a hidden-player
 accuracy benchmark. The implementation therefore remains experimental and has
 not passed accuracy acceptance or changed the default policy.
+
+## Visible-center constraints (experimental)
+
+`trajectory_occlusion_batch --anchor-refinement` optionally refines existing
+`group_shared` cells. Reliable current detector centers, or independently agreed
+bidirectional tracker positions, remain separate geometric anchors. For each
+existing member, their neighborhoods intersect same-life/same-view reachable
+regions from corroborated raw identities before and after the frame. Multiple
+anchor explanations remain separate polygons; no average of their centers is
+used. An empty intersection records a conflict and preserves the original
+estimate. Identity, membership, source categories and all non-shared cells stay
+unchanged. The viewer draws individually constrained estimates separately and
+retains full member/anchor evidence in the canonical sidecar.
+
+The registered avatar diameter and detector-center error define the local
+overlap neighborhood. Temporal bounds include a conservative margin of three
+fitted residual standard deviations plus the registered detector error. Fitted
+residuals alone are not localization-error bounds; this margin is still a
+heuristic, not calibrated probability. Group membership can be wrong, and a
+shared estimate compatible with a visible reference does not establish the
+true location of a completely hidden player.
+
+To compare against immutable completed sidecars without rerunning models or
+the association solver, use:
+
+```text
+python -m src.vod_enrichment.trajectory_occlusion_anchor_batch \
+  --predictions PREDICTIONS --config CONFIG --asset-root ASSETS \
+  --source-root COMPLETED_RECOVERY --native-root COMPLETED_TRACKING \
+  --references REFERENCES --output NEW_OUTPUT
+```
+
+Repeat `--source-root` / `--native-root` for separately frozen batches. The runner
+checks input and output receipts, preserves native timestamps and source labels,
+and reports individual error separately from shared-region containment and
+representative-point diagnostics. References are used only after reconstruction.
