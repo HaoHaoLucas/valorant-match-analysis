@@ -25,19 +25,22 @@ TRACK_POLICY = dict(max_resample_ms=250., max_speed_percent_s=18.,
     conflicting_visual_center_radius_percent=.5,overlap_agreement_percent=.5,require_independent_seed_paths=True)
 
 
-def policy_receipt(identity_policy=None):
+def policy_receipt(identity_policy=None, *, resolve_identity_collisions=False):
     policy = dict(repair=REPAIR_POLICY, identity=_policy(dict(IDENTITY_POLICY, **(identity_policy or {}))),
         scope=dict(first_identity_initialization_is_boundary=False, missing_id_clears_known_segment=False,
             changed_known_id_is_boundary=True, death_revival_cut_invalid_are_boundaries=True,
             unknown_revives_dead=False),window_end_exclusive=True,tracking=TRACK_POLICY,
         supported_prior=dict(extrapolation_ms=500.,radius_growth_percent_s=18.,calibrated=False))
+    if resolve_identity_collisions:
+        from .trajectory_identity_conflicts import policy_receipt as collision_policy
+        policy['identity_collisions'] = collision_policy()
     return dict(policy=policy, sha256=hashlib.sha256(
         json.dumps(policy, sort_keys=True).encode()).hexdigest(),
         reference_coordinates_used=False, estimates_used_as_anchors=False)
 
 
 def collect_reliable_visual_anchors(roster, frames, records, *, source_bundle=None,
-                                    original_records=(), identity_policy=None):
+                                    original_records=(), identity_policy=None, collision_resolution=None):
     """Return (same-scope raw anchors, evidence catalog, rejection counters).
 
     The same implementation seeds anonymous tracking and direct repair; neither
@@ -58,7 +61,7 @@ def collect_reliable_visual_anchors(roster, frames, records, *, source_bundle=No
         for det in obs.get('detections', []):
             did = det['detection_id']
             raw = record['classifications'].get(did, {})
-            binding = record['bindings'].get(did, {})
+            binding = (collision_resolution or {}).get('bindings', {}).get(did, record['bindings'].get(did, {}))
             uid = bind_frame_identity(raw, roster, policy)['player_uid']
             digest = raw.get('native_pixel_sha256') or raw.get('geometry', {}).get('native_pixel_sha256')
             if raw.get('source_pixel_hash_contract', 'native_minimap_bgr_bytes') != 'native_minimap_bgr_bytes':
@@ -128,13 +131,33 @@ def collect_reliable_visual_anchors(roster, frames, records, *, source_bundle=No
                 evidence[a['id']] = dict(evidence_id=a['id'], source='native_compact_visual',
                     round_uid=a['round_uid'], video_ms=a['video_ms'],
                     player_uid=a['player_uid'], native_pixel_sha256=a['digest'], position=a['position'])
+    if collision_resolution:
+        decisions = {d['winner_detection_id']: d for d in collision_resolution['audit'] if d.get('resolved')}
+        raw_by_id = {det['detection_id']: (r, det) for r in list(original_records)+list(records)
+                     for det in r['observation'].get('detections', [])}
+        for rows in reliable.values():
+            for a in rows:
+                decision = decisions.get(a['id'])
+                if not decision:
+                    continue
+                roots = [decision[k] for k in ('before_root_id', 'after_root_id')]
+                a['support_ids'] = sorted(set(a['support_ids'] + roots))
+                evidence[a['id']]['identity_collision_audit_id'] = decision['audit_id']
+                evidence[a['id']]['identity_root_ids'] = roots
+                for eid in roots:
+                    if eid not in evidence:
+                        record, det = raw_by_id[eid]
+                        evidence[eid] = dict(evidence_id=eid, source='native_compact_visual',
+                            round_uid=record['round_uid'], video_ms=record['video_ms'],
+                            player_uid=a['player_uid'], position=det['center_plot'],
+                            native_pixel_sha256=record['classifications'][eid].get('native_pixel_sha256'))
     return reliable, evidence, counts
 
 
 def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
                           original_records=(), identity_policy=None, roster_completions=None,
                           native_samples=(), allow_supported_priors=False, run_id=None,
-                          avatar_diameter_px=18.):
+                          avatar_diameter_px=18., resolve_identity_collisions=False):
     """Repair a full bundle from existing classify_frame raw records.
 
     Callers verify file hash receipts before supplying original_records. Raw
@@ -167,8 +190,20 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
                 raise ValueError('Window UID outside roster')
             targets[window['round_uid'], row['player_uid']].append(
                 (row['start_video_ms'], row['end_video_ms']))
+    collision_resolution = None
+    legacy_anchors, legacy_evidence = {}, {}
+    if resolve_identity_collisions:
+        from .trajectory_identity_conflicts import resolve_raw_collisions
+        collision_resolution = resolve_raw_collisions(list(original_records)+list(records), roster,
+            scope=scope, identity_policy=policy)
+        if native_samples:
+            legacy, legacy_evidence, _ = collect_reliable_visual_anchors(roster, result['frames'], records,
+                source_bundle=source_bundle, original_records=original_records, identity_policy=policy)
+            legacy_anchors = {a['id']: a for rows in legacy.values() for a in rows}
+    collector_options = dict(collision_resolution=collision_resolution) if collision_resolution else {}
     reliable, evidence, counts = collect_reliable_visual_anchors(roster, result['frames'], records,
-        source_bundle=source_bundle, original_records=original_records, identity_policy=policy)
+        source_bundle=source_bundle, original_records=original_records, identity_policy=policy, **collector_options)
+    evidence.update({eid: row for eid, row in legacy_evidence.items() if eid not in evidence})
     visual_at=defaultdict(list)
     for rows in reliable.values():
         for a in rows:visual_at[a['round_uid'],a['video_ms']].append(a)
@@ -211,7 +246,11 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
             counts['validated_roster_completion_anchor']+=1
     for key in reliable:
         reliable[key].sort(key=lambda a:(a['video_ms'],a['id']))
-    by_anchor_id={a['id']:a for rows in reliable.values() for a in rows}
+    by_anchor_id={a['id']:a for rows in reliable.values() for a in rows
+                  if not resolve_identity_collisions or a.get('provider') == 'roster_completion'}
+    # Frozen tracking keeps its original root meaning even when a new pass
+    # chooses a different physical alias. New winners do not re-seed old tracks.
+    by_anchor_id.update(legacy_anchors)
     native_keys={(f['round_uid'],f['video_ms']) for f in result['frames']}
     tracked=defaultdict(list)
     seen_tracking={}
@@ -415,17 +454,24 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
     existing = {o.get('evidence_id') or o.get('obs_id') or o.get('observation_id') for o in result['observations']}
     result['observations'].extend(row for eid,row in evidence.items() if eid not in existing)
     group_audit = prune_resolved_group_members(result)
-    result['provenance']['adaptive_repair'] = dict(**policy_receipt(policy), diagnostics=dict(counts),
+    result['provenance']['adaptive_repair'] = dict(**policy_receipt(policy, resolve_identity_collisions=resolve_identity_collisions), diagnostics=dict(counts),
         group_publication=group_audit, coordinate_completeness_required=False)
+    if collision_resolution:
+        result['provenance']['adaptive_repair']['identity_collisions'] = dict(
+            audit_file='identity-conflicts.json', diagnostics=collision_resolution['diagnostics'],
+            policy_sha256=collision_resolution['sha256'])
     result = validate_reconstruction(result)
     unknown = sum(p['position'] is None and p['life_state'] != 'dead' for f in result['frames'] for p in f['players'])
     return result, dict(diagnostics=dict(counts), record_complete=all(len(f['players']) == 10 for f in result['frames']),
         unknown_non_dead_positions=unknown, coordinate_complete=unknown == 0,
-        reliable_anchor_count=sum(map(len, reliable.values())), policy=policy_receipt(policy))
+        reliable_anchor_count=sum(map(len, reliable.values())),
+        identity_conflicts=collision_resolution,
+        policy=policy_receipt(policy, resolve_identity_collisions=resolve_identity_collisions))
 
 
 def run(manifest_path, vision_summary_path, config_path, original_run, output, *, reuse_manifest=None,
-        baseline_root=None,roster_provider=None,tracking_summary=None,supported_priors=False):
+        baseline_root=None,roster_provider=None,tracking_summary=None,supported_priors=False,
+        resolve_identity_collisions=False):
     """Apply all scheduled rounds, recording hashes before opening any inputs."""
     from pathlib import Path
     from .trajectory_compact_association import file_sha256, read, write
@@ -514,9 +560,10 @@ def run(manifest_path, vision_summary_path, config_path, original_run, output, *
         round_inputs.append((mid,rid,canonical,clip,classification,direct,windows,dense_files,
             {str(p):inputs[str(p)] for p in paths}))
     output.mkdir(parents=True,exist_ok=True)
-    receipt = dict(policy=policy_receipt(config['identity_policy']), inputs_sha256=inputs,
+    receipt = dict(policy=policy_receipt(config['identity_policy'], resolve_identity_collisions=resolve_identity_collisions), inputs_sha256=inputs,
         raw_reuse=reuse_receipt,
         features=dict(roster_completion=bool(roster_provider),native_tracking=bool(tracking_summary),
+            resolve_identity_collisions=resolve_identity_collisions,
             supported_same_scope_priors=bool(supported_priors),parent_baseline_root=str(baseline_root) if baseline_root else None),
         provider_inputs_sha256=provider_hashes,
         source_code_sha256={path.name:file_sha256(path) for path in sorted(Path(__file__).parent.glob('*.py'))},
@@ -562,7 +609,14 @@ def run(manifest_path, vision_summary_path, config_path, original_run, output, *
         result,audit=repair_reconstruction(baseline,windows,records,source_bundle=bundle,
             original_records=originals,identity_policy=config['identity_policy'],roster_completions=completions,
             native_samples=[s for s in tracking if s['round_uid']==rid],allow_supported_priors=supported_priors,
-            avatar_diameter_px=config['sources'][mid]['avatar_diameter_px'],run_id=output.name)
+            avatar_diameter_px=config['sources'][mid]['avatar_diameter_px'],run_id=output.name,
+            resolve_identity_collisions=resolve_identity_collisions)
+        conflicts = audit.pop('identity_conflicts', None)
+        if conflicts is not None:
+            conflict_path = destination/'identity-conflicts.json'
+            write(conflict_path, conflicts)
+            audit['identity_conflicts'] = dict(path=str(conflict_path), sha256=file_sha256(conflict_path),
+                diagnostics=conflicts['diagnostics'])
         write(destination/'reconstruction.json',result)
         write(destination/'display-reconstruction.json',display_occlusion_reconstruction(result))
         audit.update(map_uid=mid,round_uid=rid,baseline=str(canonical),
@@ -599,7 +653,8 @@ if __name__ == '__main__':
     parser.add_argument('--roster-provider')
     parser.add_argument('--tracking-summary',action='append')
     parser.add_argument('--supported-priors',action='store_true')
+    parser.add_argument('--resolve-identity-collisions',action='store_true')
     args=parser.parse_args()
     run(args.manifest,args.vision_summary,args.config,args.original_run,args.output,reuse_manifest=args.reuse_manifest,
         baseline_root=args.baseline_root,roster_provider=args.roster_provider,tracking_summary=args.tracking_summary,
-        supported_priors=args.supported_priors)
+        supported_priors=args.supported_priors,resolve_identity_collisions=args.resolve_identity_collisions)

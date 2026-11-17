@@ -31,7 +31,9 @@ def write(path, value):
     Path(path).write_text(json.dumps(value, ensure_ascii=False), encoding='utf-8')
 
 
-def reject_duplicate_uids(observations, bindings):
+def reject_duplicate_uids(observations, bindings, *, classifications=None, roster=None,
+                          source_bundle=None, identity_policy=None, collision_audit=None):
+    """Abstain on collisions; optional offline context permits raw-root arbitration."""
     result = copy.deepcopy(bindings)
     for obs in observations:
         counts = Counter(result.get(d['detection_id'], {}).get('player_uid') for d in obs['detections'])
@@ -40,6 +42,17 @@ def reject_duplicate_uids(observations, bindings):
             if row and row.get('player_uid') and (not obs['view_valid'] or counts[row['player_uid']] > 1):
                 row.update(player_uid=None, candidate_uid=None, identity_status='unassigned',
                            reason='invalid_view' if not obs['view_valid'] else 'same_frame_uid_collision')
+    if classifications is not None and roster is not None and source_bundle is not None:
+        from .trajectory_identity_conflicts import resolve_raw_collisions
+        from .trajectory_occlusion_recovery import _identity_scope_lookup
+        records = [dict(round_uid=obs['round_uid'], video_ms=obs['video_ms'], observation=obs,
+                        classifications=classifications, bindings=result) for obs in observations]
+        resolution = resolve_raw_collisions(records, roster,
+            scope=_identity_scope_lookup(source_bundle.get('states', []), source_bundle),
+            identity_policy=identity_policy)
+        result.update(resolution['bindings'])
+        if collision_audit is not None:
+            collision_audit.update(resolution)
     return result
 
 
@@ -196,7 +209,13 @@ def run(config_path, output, *, device='cuda'):
             count += 1
         if count != len(observations):
             raise ValueError('Not all full-clip observations were decoded')
-        direct = reject_duplicate_uids(observations, direct)
+        collision_audit = {}
+        collision_options = dict(classifications=classifications, roster=source['roster'],
+            source_bundle=bundle, identity_policy=policy, collision_audit=collision_audit
+            ) if config.get('resolve_identity_collisions', False) else {}
+        direct = reject_duplicate_uids(observations, direct, **collision_options)
+        if collision_options:
+            write(directory/'identity-conflicts.json', collision_audit)
         # Reuse anonymous geometry tracks identically across classifier comparisons.
         tracklets = copy.deepcopy(evidence['tracklets'])
         for track in tracklets:
