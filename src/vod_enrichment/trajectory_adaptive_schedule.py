@@ -66,6 +66,29 @@ def immediate_reasons(player):
     return reasons
 
 
+def pixel_transform(registration):
+    """Return the inverse full-frame registration, with explicit legacy opt-in."""
+    matrix=registration.get('homography')
+    if matrix is None:
+        if registration.get('legacy_rect_only') is not True:
+            raise ValueError('Homography required unless legacy_rect_only is explicit')
+        x,y,w,h=registration['rect']
+        if not all(math.isfinite(v) for v in (x,y,w,h)) or min(w,h)<=0:
+            raise ValueError('Invalid legacy rectangle')
+        return lambda p: (x+p[0]*w/100,y+p[1]*h/100)
+    from .trajectory_reconstruction_review import _inverse
+    inverse=_inverse(matrix)
+    def project(p):
+        z=sum(inverse[2][i]*v for i,v in enumerate((*p,1)))
+        if abs(z)<1e-12:
+            raise ValueError('Position projects to infinity under registration')
+        xy=tuple(sum(row[i]*v for i,v in enumerate((*p,1)))/z for row in inverse[:2])
+        if not all(math.isfinite(v) for v in xy):
+            raise ValueError('Nonfinite inverse registration result')
+        return xy
+    return project
+
+
 def schedule_bundle(bundle, source, policy=Policy(), *, expand_missing_anchors=False):
     """Return merged round windows plus per-UID whole-trigger action intervals.
 
@@ -80,8 +103,8 @@ def schedule_bundle(bundle, source, policy=Policy(), *, expand_missing_anchors=F
         raise ValueError('Native frames must be strictly ordered')
     # Convert distance to avatar diameters using the same crop geometry as vision.
     diameter = source['avatar_diameter_px']
-    rect = source['registration']['rect']
-    if diameter <= 0 or min(rect[2:]) <= 0:
+    project = pixel_transform(source['registration'])
+    if not math.isfinite(diameter) or diameter <= 0:
         raise ValueError('Positive avatar/registration geometry required')
     step = (pts[-1]-pts[0])/(len(pts)-1) if len(pts)>1 else 1.
     by_uid = {p['player_uid']: [] for p in frames[0]['players']}
@@ -113,9 +136,8 @@ def schedule_bundle(bundle, source, policy=Policy(), *, expand_missing_anchors=F
                 if weak_now:
                     weak.append(i)
                 if i > lo and point(p.get('position')) and point(players[i-1].get('position')):
-                    a,b = p['position'],players[i-1]['position']
-                    distance = math.hypot((a[0]-b[0])*rect[2]/100,
-                                          (a[1]-b[1])*rect[3]/100)/diameter
+                    a,b = project(p['position']),project(players[i-1]['position'])
+                    distance = math.dist(a,b)/diameter
                     dt = (pts[i]-pts[i-1])/1000
                     if distance > policy.jump_avatar_allowance + policy.speed_avatars_per_second*dt:
                         r.add('unrealistic_source_jump')
@@ -188,7 +210,8 @@ def build(baseline_root, config_path, output, *, policy=Policy(), expand_missing
     output=Path(output)
     if output.exists():
         raise ValueError('Use a fresh output path')
-    config=read(config_path); inputs={str(Path(config_path).resolve()):sha256(config_path)}
+    config=read(config_path); inputs={str(Path(config_path).resolve()):sha256(config_path),
+                                    str(Path(__file__).resolve()):sha256(__file__)}
     windows=[]; counts=Counter(); rounds=[]
     for path in sorted(Path(baseline_root).rglob('display-reconstruction.json')):
         digest=sha256(path); inputs[str(path.resolve())]=digest
@@ -206,7 +229,7 @@ def build(baseline_root, config_path, output, *, policy=Policy(), expand_missing
     if not rounds:
         raise ValueError('No baselines found')
     result=dict(schema_version='trajectory-adaptive-schedule-1',config=str(Path(config_path).resolve()),
-        config_sha256=sha256(config_path),inputs_sha256=inputs,policy=asdict(policy),
+        config_sha256=sha256(config_path),module_sha256=sha256(__file__),inputs_sha256=inputs,policy=asdict(policy),
         policy_sha256=hashlib.sha256(json.dumps(asdict(policy),sort_keys=True).encode()).hexdigest(),
         stage='expanded_anchor_search' if expand_missing_anchors else 'initial_context',
         gold_opened=False,scope='exposed development inputs; no blind claim',

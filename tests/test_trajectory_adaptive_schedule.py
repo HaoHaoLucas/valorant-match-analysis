@@ -1,9 +1,10 @@
 import copy
 import pytest
-from src.vod_enrichment.trajectory_adaptive_schedule import Policy, sample_native, schedule_bundle
+from src.vod_enrichment.trajectory_adaptive_schedule import Policy, sample_native, schedule_bundle, pixel_transform
 
 
-SOURCE={'avatar_diameter_px':18,'registration':{'rect':[0,0,400,400]}}
+SOURCE={'avatar_diameter_px':18,'registration':{'rect':[0,0,400,400],
+    'homography':[[.25,0,0],[0,.25,0],[0,0,1]]}}
 
 
 def bundle(n=100):
@@ -76,3 +77,20 @@ def test_reject_invalid_policy_and_pts():
     with pytest.raises(ValueError):Policy(detection_fps=float('nan'))
     b=bundle();b['frames'][1]['video_ms']=0
     with pytest.raises(ValueError):schedule_bundle(b,SOURCE)
+
+
+def test_inverse_registration_nonuniform_projective_and_singular():
+    project=pixel_transform({'homography':[[.2,.1,5],[0,.4,10],[.001,0,1]]})
+    # Full-frame pixel [100,50] maps to plot [30/1.1,30/1.1].
+    assert project([30/1.1,30/1.1])==pytest.approx([100,50])
+    b=bundle();b['frames'][30]['players'][0]['position']=[20,10]
+    # Rect width is deliberately misleading. Inverse homography makes this
+    # small plot displacement a large pixel jump, requiring investigation.
+    source={'avatar_diameter_px':18,'registration':{'rect':[0,0,1,1],
+        'homography':[[.02,0,0],[0,2,0],[0,0,1]]}}
+    assert 'unrealistic_source_jump' in schedule_bundle(b,source)[0][0]['reasons']
+    with pytest.raises(ValueError,match='Singular'):
+        pixel_transform({'homography':[[0,0,0]]*3})
+    with pytest.raises(ValueError,match='Homography'):
+        pixel_transform({'rect':[0,0,400,400]})
+    assert pixel_transform({'rect':[10,20,400,200],'legacy_rect_only':True})([50,50])==(210,120)

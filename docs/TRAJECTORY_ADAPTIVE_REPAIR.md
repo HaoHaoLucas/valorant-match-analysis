@@ -10,6 +10,9 @@ forward/backward disagreement, constraint conflict, source jumps measured in
 avatar diameters per elapsed second, and persistent missing, unassigned or
 weakly supported positions. Source jumps trigger investigation; they do not
 establish that a movement was impossible. Group membership remains uncertain.
+Jump distances use the full inverse homography in pixel space. Legacy
+rectangle scaling requires an explicit `registration.legacy_rect_only` flag;
+missing or singular homographies are otherwise rejected.
 
 Each triggered interval receives two seconds of context. Context stops at
 round, life-segment, death, cut and invalid-view boundaries. Entirely unknown
