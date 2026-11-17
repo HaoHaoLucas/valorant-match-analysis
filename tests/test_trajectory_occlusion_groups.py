@@ -1,5 +1,6 @@
 """Overlap memberships require local raw identity and spatial boundary evidence."""
 import copy
+import pytest
 
 from src.vod_enrichment.trajectory_occlusion_groups import build_occlusion_groups
 
@@ -209,3 +210,38 @@ def test_partial_split_and_remerge_keep_continuous_episode_with_frame_members():
     group = next(g for g in out['episodes'] if g['start_ms'] == 1200 and g['end_ms'] == 1600)
     assert [f['member_uids'] for f in group['frames']] == [
         ['p0', 'p1', 'p2'], ['p0', 'p1'], ['p0', 'p1', 'p2']]
+
+
+@pytest.mark.parametrize('identified', [True, False])
+def test_two_distinct_centers_inside_one_avatar_diameter_are_not_missing_positions(identified):
+    data = fixture()
+    for obs in data[0]['observations']:
+        if obs['video_ms'] not in (1200, 1400):
+            continue
+        obs['detections'] = []
+        for i, x in enumerate((100, 112)):
+            did = f'clear-{obs["video_ms"]}-{i}'
+            obs['detections'].append(dict(detection_id=did, center_px=[x, 100],
+                                         center_plot=[x/4, 25], detector_score=.99))
+            if identified:
+                data[1][did] = dict(data[1][f'd-1000-{i}'], native_pixel_sha256=did)
+                data[2][did] = dict(player_uid=f'p{i}')
+    assert not build(data)['episodes']
+
+
+def test_two_resolved_centers_and_one_hidden_member_preserve_individual_hints():
+    data = fixture(members=3)
+    for obs in data[0]['observations']:
+        if obs['video_ms'] not in (1200, 1400):
+            continue
+        obs['detections'] = []
+        for i, x in enumerate((100, 112)):
+            did = f'visible-{obs["video_ms"]}-{i}'
+            obs['detections'].append(dict(detection_id=did, center_px=[x, 100], center_plot=[x/4, 25]))
+            data[1][did] = dict(data[1][f'd-1000-{i}'], native_pixel_sha256=did)
+            data[2][did] = dict(player_uid=f'p{i}')
+    out = build(data)
+    hints = {h['player_uid']:h for h in out['frame_hints'] if h['video_ms'] == 1200}
+    assert hints['p0']['position_status'] == hints['p1']['position_status'] == 'observed'
+    assert hints['p0']['position'] == [25, 25] and hints['p1']['position'] == [28, 25]
+    assert hints['p2']['position_status'] == 'group_shared'

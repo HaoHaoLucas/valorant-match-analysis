@@ -145,7 +145,7 @@ const C={observed:'#4ade80',tracked:'#38bdf8',interpolated:'#fbbf24',extrapolate
 const names={observed:'观测',tracked:'点跟踪',interpolated:'插值',extrapolated:'外推',group_shared:'多人共轨',prior_only:'仅先验'};
 const DASH={observed:[],tracked:[8,2],interpolated:[3,3],extrapolated:[9,3,2,3],group_shared:[6,5],prior_only:[1,6]};
 let selected=0,current=null,hit=[],seeking=false,seekTarget=null,lastPresentedMs=null;
-function activeGroups(){return (B.groups||[]).filter(g=>g.round_uid===current.round_uid&&g.start_video_ms<=current.video_ms&&current.video_ms<=g.end_video_ms).map(g=>{const entries=(g.provenance?.membership_timeline||[]).filter(m=>m.video_ms<=current.video_ms),membership=entries[entries.length-1];return membership?{...g,...membership}:g;});}
+function activeGroups(){return (B.groups||[]).filter(g=>g.round_uid===current.round_uid&&g.start_video_ms<=current.video_ms&&current.video_ms<=g.end_video_ms).map(g=>{const entries=(g.provenance?.membership_timeline||[]).filter(m=>m.video_ms<=current.video_ms),membership=entries[entries.length-1];return membership?{...g,...membership}:g;}).filter(g=>g.member_uids.length+g.candidate_member_uids.length>0);}
 $('identity').textContent=B.run_id+' / '+B.asset_id+' / '+B.map_uid+' / '+B.mode+' / revision '+B.revision;
 for(const [key,color] of Object.entries(C)){const el=document.createElement('span');el.style.color=color;el.textContent='● '+names[key];$('legend').append(el);}
 for(const p of B.roster){const el=document.createElement('option');el.value=p.player_uid;el.textContent=p.name||p.player_uid;$('player').append(el);}

@@ -154,6 +154,57 @@ def display_occlusion_reconstruction(reconstruction):
     return display
 
 
+def prune_resolved_group_members(result):
+    """Published groups describe only currently unresolved player positions.
+
+    Preserve original contextual members in provenance, but never present a
+    separately observed/verified tracked player as a current overlap member.
+    A single hidden member can retain a region anchored by visible neighbors.
+    """
+    attached = defaultdict(list)
+    for frame in result['frames']:
+        for player in frame['players']:
+            if player.get('position_source') in ('observed', 'tracked'):
+                player.update(group_id=None, group_evidence_ids=[], shared_observation_id=None)
+            gid = player.get('group_id')
+            if gid and player.get('group_evidence_ids'):
+                attached[gid].append((frame, player))
+    kept, removed = [], 0
+    for group in result['groups']:
+        rows = attached.get(group['group_id'], [])
+        if not rows:
+            removed += 1
+            continue
+        original = set(group['member_uids']) | set(group['candidate_member_uids'])
+        actual = {p['player_uid'] for _, p in rows}
+        definite = set(group['member_uids']) & actual
+        group['provenance']['context_member_uids'] = sorted(original)
+        group['member_uids'], group['candidate_member_uids'] = sorted(definite), sorted(actual-definite)
+        group['membership_hypotheses'] = [list(h) for h in sorted({tuple(sorted(set(h)&actual))
+            for h in group['membership_hypotheses'] if set(h)&actual})]
+        by_frame = defaultdict(set)
+        for frame, player in rows:
+            by_frame[frame['video_ms']].add(player['player_uid'])
+        start, end = min(by_frame), max(by_frame)
+        timeline, previous = [], None
+        for frame in result['frames']:
+            if frame['round_uid'] != group['round_uid'] or not start <= frame['video_ms'] <= end:
+                continue
+            members = by_frame.get(frame['video_ms'], set())
+            current = dict(member_uids=sorted(members&definite), candidate_member_uids=sorted(members-definite),
+                           membership_hypotheses=[sorted(members)] if members else [])
+            if current != previous:
+                timeline.append(dict(video_ms=frame['video_ms'], **current)); previous = current
+        group.update(start_video_ms=start, end_video_ms=end)
+        group['provenance'].update(membership_timeline=timeline,
+            membership_scope='only unresolved positions; visible context is not current overlap membership')
+        for frame, player in rows:
+            player['identity_candidates'] = [uid for uid in player['identity_candidates'] if uid in by_frame[frame['video_ms']]]
+        kept.append(group)
+    result['groups'] = kept
+    return dict(empty_groups_removed=removed, remaining_groups=len(kept))
+
+
 def recover_reconstruction(baseline, bundle, classifications, direct, roster, *,
                            native_samples=(), policy=None, clear_tracks=(), gap_config=None):
     """Return v3 reconstruction and a separate raw group/evidence audit.
@@ -173,13 +224,16 @@ def recover_reconstruction(baseline, bundle, classifications, direct, roster, *,
     identity_scope = _identity_scope_lookup(result['frames'], bundle)
     identity_evidence = defaultdict(set)
     identity_times = {}
+    current_direct = defaultdict(list)
+    detections = {d['detection_id']: d for o in bundle.get('observations', []) for d in o.get('detections', [])}
     for state in source['states']:
         for player in state['players']:
             for did in player.get('detection_ids', []):
                 identity_evidence[did].add(player['player_uid'])
                 identity_times[did] = (state['round_uid'], state['video_ms'])
-    native = [dict(s, usable_for_position=s.get('usable_for_group_geometry', s.get('usable_for_position', True)))
-              for s in native_samples]
+                if did in detections:
+                    current_direct[state['round_uid'], state['video_ms'], player['player_uid']].append(did)
+    native = [dict(s) for s in native_samples]
     # Every native frame is supplied, including invalid frames with no candidates.
     native.extend(dict(f.get('validity', {}), round_uid=f['round_uid'], video_ms=f['video_ms'],
                        view_valid=f.get('view_valid'))
@@ -251,8 +305,26 @@ def recover_reconstruction(baseline, bundle, classifications, direct, roster, *,
                 provenance['recovery_rejection'] = 'unresolved_current_identity_evidence'
             # Legacy shared groups have no fresh membership contract. Re-estimate.
             if player.get('position_source') == 'group_shared':
-                player.update(position_source='prior_only', group_id=None,
-                              shared_observation_id=None, group_evidence_ids=[])
+                player['position_source'] = 'prior_only'
+            # Prior-only gap regions may also carry an old group. Never retain
+            # stale membership/anchor choices when rebuilding from a v3 sidecar.
+            if player.get('group_id') or player.get('group_evidence_ids'):
+                provenance['previous_group_id'] = player.get('group_id')
+                player.update(group_id=None, shared_observation_id=None, group_evidence_ids=[])
+            if provenance.get('occlusion_anchor'):
+                provenance['previous_occlusion_anchor_status'] = provenance.pop('occlusion_anchor').get('status')
+            # Fresh unique detector+identity evidence outranks an old group guess.
+            # Geometry proximity never suppresses an independently bound center.
+            direct_ids = current_direct.get((frame['round_uid'], frame['video_ms'], uid), [])
+            if (scope is not None and frame.get('view_valid') is True and player['life_state'] != 'dead'
+                    and len(direct_ids) == 1 and identity_evidence[direct_ids[0]] == {uid}):
+                det = detections[direct_ids[0]]
+                player.update(position=copy.deepcopy(det['center_plot']), position_source='observed',
+                    observation_ids=direct_ids[:], identity_status='assigned', identity_candidates=[],
+                    group_id=None, group_evidence_ids=[], shared_observation_id=None, uncertainty=None,
+                    conditional_alive=player['life_state'] == 'unknown')
+                provenance['current_direct_position_preserved'] = True
+                provenance['method'] = 'current_raw_direct_observation'
     hints_applied = Counter()
     for hint in groups['frame_hints']:
         frame = frame_index.get((hint['round_uid'], hint['video_ms']))
@@ -295,6 +367,7 @@ def recover_reconstruction(baseline, bundle, classifications, direct, roster, *,
         hints_applied[player['position_source']] += 1
     recovered = recover_trajectory_gaps(result['frames'], clear_tracks=clear_tracks, config=gap_config)
     result['frames'] = recovered['frames']
+    group_publication = prune_resolved_group_members(result)
     # Legacy history may retain a propagated identity that recovery rejected.
     # Rebuild exclusively from current clear observations or verified tracking,
     # and never carry the previous life into a revival or a different round.
@@ -346,7 +419,7 @@ def recover_reconstruction(baseline, bundle, classifications, direct, roster, *,
         gap_parameters=recovered['parameters'])
     validated = validate_complete_reconstruction(result)
     return validated, dict(groups=groups, anchor_filter=anchor_filter,
-        applied_hints=dict(hints_applied), gap_diagnostics=recovered['diagnostics'],
+        applied_hints=dict(hints_applied), group_publication=group_publication, gap_diagnostics=recovered['diagnostics'],
         gap_parameters=recovered['parameters'],
         position_sources=dict(Counter(p['position_source'] for f in validated['frames'] for p in f['players'])))
 

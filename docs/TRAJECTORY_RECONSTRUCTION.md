@@ -145,3 +145,21 @@ Repeat `--source-root` / `--native-root` for separately frozen batches. The runn
 checks input and output receipts, preserves native timestamps and source labels,
 and reports individual error separately from shared-region containment and
 representative-point diagnostics. References are used only after reconstruction.
+
+## Resolved positions leave overlap groups
+
+Avatar-disc intersection is not missing-position evidence. The neighborhood
+still uses avatar diameter, but visible capacity counts reliable distinct centers
+after a separate 4-native-pixel duplicate gate. Two independently bound current
+identities also cannot be demoted merely because their icons touch. Multiple
+visible members retain their own detector positions while genuinely hidden
+members can retain an overlap-region estimate.
+
+Fresh unique current detector/identity bindings restore individual observations.
+Published group membership excludes observed and identity-grounded tracked
+players at each native frame, even when they remain contextual anchors for a
+hidden neighbor. Empty groups disappear; partial splits retain only unresolved
+members. Contextual participants remain in provenance, separate from current
+membership. Rebuilding an older v3 sidecar clears stale group references and
+circle-anchor choices before applying current evidence. These are machine
+evidence gates, not a claim of human-verified identity or general accuracy.

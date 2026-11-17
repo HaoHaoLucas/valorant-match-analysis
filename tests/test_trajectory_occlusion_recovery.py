@@ -60,6 +60,8 @@ def test_visible_foreground_is_not_copied_as_hidden_observation():
     assert middle['players'][0]['position_source'] == 'observed'
     assert all(p['position_source'] == 'group_shared' for p in middle['players'][1:3])
     assert len([p for p in middle['players'] if p['position_source'] == 'observed']) == 1
+    assert result['groups'][0]['member_uids'] == ['p1', 'p2']
+    assert 'p0' not in result['groups'][0]['candidate_member_uids']
 
 
 def test_old_tracker_identity_hint_cannot_initialize_a_hidden_player():
@@ -92,6 +94,33 @@ def test_verified_individual_point_survives_group_hint_for_missing_peers():
     assert frame['players'][0]['position'] == [24.8, 25]
     assert all(peer['position_source'] == 'group_shared' for peer in frame['players'][1:3])
     assert audit['applied_hints']['verified_individual_tracking_preserved'] == 1
+    timeline = result['groups'][0]['provenance']['membership_timeline']
+    assert 'p0' not in next(m for m in timeline if m['video_ms'] == 1200)['member_uids']
+
+
+def test_clear_direct_centers_restore_individual_positions_from_old_shared_state():
+    data = inputs(foreground=True)
+    p = data[0]['frames'][2]['players'][0]
+    p.update(position=[50, 50], position_source='group_shared', observation_ids=[],
+             group_id='stale', group_evidence_ids=['d-0-0'], identity_status='ambiguous')
+    result, _ = recover(data)
+    p = result['frames'][2]['players'][0]
+    assert p['position_source'] == 'observed' and p['position'] == [25, 25]
+    assert p['identity_status'] == 'assigned' and p['group_id'] is None
+    assert not p['group_evidence_ids']
+
+
+def test_rebuilding_v3_clears_old_prior_only_group_and_anchor_metadata():
+    data = inputs()
+    previous, _ = recover(data)
+    p = previous['frames'][2]['players'][1]
+    p['position_source'] = 'prior_only'
+    p['provenance']['occlusion_anchor'] = dict(applied=True, status='geometry_only')
+    data[2].clear()
+    result, _ = recover((previous, *data[1:]))
+    assert result['groups'] == []
+    assert all(not p['group_id'] and not p['group_evidence_ids'] for f in result['frames'] for p in f['players'])
+    assert 'occlusion_anchor' not in result['frames'][2]['players'][1]['provenance']
 
 
 def test_tracked_anchor_identity_must_resolve_to_current_same_uid():
@@ -186,7 +215,10 @@ def test_partial_split_and_remerge_publish_current_membership_timeline(monkeypat
     monkeypatch.setattr(module, 'build_occlusion_groups', lambda *args, **kwargs: groups)
     result, _ = recover(data)
     timeline = result['groups'][0]['provenance']['membership_timeline']
-    assert [m['member_uids'] for m in timeline] == [['p0', 'p1', 'p2'], ['p0', 'p1'], ['p0', 'p1', 'p2']]
+    # At 1600 all three have fresh individual observations: the old hypothesis
+    # must not re-add them as overlap members merely because its episode spans it.
+    assert [m['member_uids'] for m in timeline] == [['p0', 'p1', 'p2'], ['p0', 'p1']]
+    assert result['groups'][0]['end_video_ms'] == 1400
     middle = next(f for f in result['frames'] if f['video_ms'] == 1400)
     assert middle['players'][0]['identity_candidates'] == ['p0', 'p1']
     assert middle['players'][2]['group_id'] is None

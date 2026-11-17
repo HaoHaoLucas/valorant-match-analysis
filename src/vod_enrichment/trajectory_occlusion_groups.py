@@ -15,7 +15,7 @@ from itertools import combinations
 
 def build_occlusion_groups(bundle, classifications, direct, roster, *, native_samples=(),
                            policy=None, avatar_diameter_px=18., max_gap_ms=2000.,
-                           merge_persistence_ms=100., context_ms=2000.):
+                           merge_persistence_ms=100., context_ms=2000., duplicate_center_px=4.):
     """Return episodes, per-UID frame hints, and fresh graph group candidates.
 
     Native samples use round_uid/video_ms/center_px/position (or center_plot).
@@ -28,7 +28,7 @@ def build_occlusion_groups(bundle, classifications, direct, roster, *, native_sa
     from .trajectory_compact_identity import bind_frame_identity, _policy
 
     identity_policy = _policy(policy)
-    for value in (avatar_diameter_px, max_gap_ms, context_ms):
+    for value in (avatar_diameter_px, max_gap_ms, context_ms, duplicate_center_px):
         if not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
             raise ValueError('Positive finite overlap geometry/time parameters required')
     if not math.isfinite(merge_persistence_ms) or merge_persistence_ms < 0:
@@ -81,7 +81,8 @@ def build_occlusion_groups(bundle, classifications, direct, roster, *, native_sa
             if did in direct and direct[did].get('player_uid') != uid:
                 uid = None
             row = dict(detection_id=did, px=list(det['center_px']), position=list(det['center_plot']),
-                       uid=uid, video_ms=pts, round_uid=rid)
+                       uid=uid, video_ms=pts, round_uid=rid,
+                       center_reliable=bool(uid) or (det.get('detector_score', 1.) or 0.) >= .75)
             f['rows'].append(row)
             if uid and raw.get('geometry_eligible') is not False and valid_frame(obs):
                 anchor_rows[rid, uid].append(dict(row, digest=raw.get('native_pixel_sha256'),
@@ -118,7 +119,8 @@ def build_occlusion_groups(bundle, classifications, direct, roster, *, native_sa
                 and valid_xy(xy) and valid_xy(pos)
                 and not any(math.dist(xy, r['px']) < diameter / 3 for r in f['rows'])):
             f['rows'].append(dict(detection_id=sample.get('candidate_id', f'native:{rid}:{pts}:{len(f["rows"])}'),
-                px=list(xy), position=list(pos), uid=None, video_ms=pts, round_uid=rid))
+                px=list(xy), position=list(pos), uid=None, video_ms=pts, round_uid=rid,
+                center_reliable=sample.get('usable_for_position', True) and sample.get('visible', True)))
     ordered_barriers = {rid: sorted(values) for rid, values in barriers.items()}
 
     def segment(rid, pts):
@@ -205,15 +207,15 @@ def build_occlusion_groups(bundle, classifications, direct, roster, *, native_sa
         return False
 
     def visible_capacity(component):
-        # Duplicate detector boxes over one avatar are not separate people.
-        # Use the MAXIMUM non-overlapping subset, so this does not intentionally
-        # undercount visible capacity to manufacture a hidden-player deficit.
-        points = [r['px'] for r in component]
+        # Intersecting avatar discs can still have independently detected centers.
+        # Only near-duplicate centers compete for one visible position; the
+        # avatar diameter remains a neighborhood scale, never a visibility gate.
+        points = [r['px'] for r in component if r['center_reliable']]
         def packing(indices):
             if not indices:
                 return 0
             first, *rest = indices
-            compatible = [i for i in rest if math.dist(points[first], points[i]) >= diameter]
+            compatible = [i for i in rest if math.dist(points[first], points[i]) >= duplicate_center_px]
             return max(packing(rest), 1 + packing(compatible))
         return packing(list(range(len(points))))
 
@@ -285,7 +287,7 @@ def build_occlusion_groups(bundle, classifications, direct, roster, *, native_sa
                               for uid in other['_current_members']}
                 members -= continuing
             visible = {r['uid'] for r in component if r['uid'] in members}
-            if len(members) < 2 or visible_capacity(component) >= len(members):
+            if len(members) < 2 or members <= visible or visible_capacity(component) >= len(members):
                 continue
             if not ep and not boundary_witnesses(evidence, members):
                 continue
@@ -320,6 +322,8 @@ def build_occlusion_groups(bundle, classifications, direct, roster, *, native_sa
                              for eid in ep[side].get(uid, {}).get('evidence_ids', [])})
             shared = dict(video_ms=pts, position=pos, region=region,
                           uncertainty=uncertainty(rid, pos, radius), member_uids=sorted(members),
+                          resolved_visible={r['uid']: dict(position=r['position'], detection_id=r['detection_id'])
+                                            for r in component if r['uid'] in visible},
                           detection_ids=[r['detection_id'] for r in component], evidence_ids=ev_ids,
                           foreground_player_uid=next(iter(visible)) if len(visible) == 1 and len(component) == 1 else None)
             ep['frames'].append(shared)
@@ -345,7 +349,7 @@ def build_occlusion_groups(bundle, classifications, direct, roster, *, native_sa
                               meaning='gap_estimate_region_not_individual_position')
                 ep['frames'].append(dict(prior, video_ms=pts, member_uids=live, region=region,
                                          uncertainty=uncertainty(rid, prior['position'], radius),
-                                         detection_ids=[], foreground_player_uid=None, estimated=True))
+                                         detection_ids=[], foreground_player_uid=None, resolved_visible={}, estimated=True))
                 ep['_reasons'].add('detector_gap_region_estimate')
     for ep in active.values():
         finish(ep, 'timeline_end')
@@ -380,10 +384,11 @@ def build_occlusion_groups(bundle, classifications, direct, roster, *, native_sa
             for uid in frame['member_uids']:
                 if (ep['round_uid'], frame['video_ms'], uid) in conflicts:
                     continue
+                resolved = frame.get('resolved_visible', {}).get(uid)
                 hints.append(dict(round_uid=ep['round_uid'], video_ms=frame['video_ms'], player_uid=uid,
-                    group_id=ep['group_id'], position=frame['position'], region=frame['region'],
+                    group_id=ep['group_id'], position=resolved['position'] if resolved else frame['position'], region=frame['region'],
                     uncertainty=frame['uncertainty'], group_evidence_ids=frame['evidence_ids'],
-                    position_status='observed' if uid == frame['foreground_player_uid'] else 'group_shared',
+                    position_status='observed' if resolved else 'group_shared',
                     estimated=frame.get('estimated', False), evidence_ids=frame['evidence_ids'],
                     membership_status='machine_corroborated' if uid in ep['confirmed_member_uids'] else 'candidate',
                     human_confirmed=False, identity_uniqueness_proven=False))
@@ -401,4 +406,5 @@ def build_occlusion_groups(bundle, classifications, direct, roster, *, native_sa
                 tracking_candidates=candidates, accuracy_accepted=False, labels_changed=False,
                 policy=dict(avatar_diameter_px=diameter, max_gap_ms=max_gap_ms,
                             merge_persistence_ms=merge_persistence_ms, context_ms=context_ms,
+                            duplicate_center_px=duplicate_center_px,
                             identity_policy=identity_policy))
