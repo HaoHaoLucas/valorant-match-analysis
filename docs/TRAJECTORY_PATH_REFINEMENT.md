@@ -61,3 +61,37 @@ after the run. Missing layout or registration validity is rejected. Curvature is
 a sampling-dependent positional regularizer, not measured physical acceleration.
 These are previously exposed development inputs, not blind independent video
 acceptance; continuity statistics are diagnostics, not trajectory truth.
+
+## Frozen development result
+
+The 2026-11-18 run covers twelve four-second windows in six rounds, with 568
+existing exposed position references overall and 102 inside the windows.
+Errors below use Euclidean distance in the 0-100 plot coordinate system.
+
+| Variant | Overall mean error | Window mean error |
+| --- | ---: | ---: |
+| Baseline | 1.082394 | 1.067970 |
+| Fusion | 1.076726 | 1.036412 |
+| Detector-only path | 1.077078 | 1.038372 |
+| Tracker-only path | 1.076814 | 1.036898 |
+| No-temporal | 1.076767 | 1.036637 |
+| Naive priority | 1.076767 | 1.036637 |
+
+Fusion changes 76 reference positions: 51 improve and 25 worsen. All variants
+retain 518/568 references within three plot units, P95 7.428047 and maximum
+31.731740. All 218,170 player slots retain their source and life metadata;
+25,341 prior-only and 27,710 null positions remain untouched. The temporal
+objective adds only 0.000040 mean-error improvement over no-temporal selection.
+This is insufficient evidence of a meaningful temporal accuracy gain.
+
+Window time-weighted acceleration, a roughness diagnostic rather than truth,
+increases 1.44% versus baseline. The largest introduced window-boundary step is
+0.508524 plot units. Fixed endpoint context therefore does not guarantee smooth
+joins. Earlier broader visual experiments changed additional scopes and must not
+be presented as directly comparable to this conservative selection experiment.
+
+Twenty-five unit tests and an independent seven-case browser gallery check
+passed. The result remains experimental: no production defaults change. Further
+work should evaluate boundary handling and candidate reliability across separate
+development sources before another frozen comparison; neither extra smoothness
+nor complete positional accuracy is established by these results.
