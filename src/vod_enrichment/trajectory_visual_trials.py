@@ -16,8 +16,25 @@ from .trajectory_point_tracking import file_sha256
 
 
 def eligible(frame, uid):
-    return frame.get('view_valid') is True and any(p['player_uid']==uid and
+    validity=frame.get('validity',{})
+    return (frame.get('view_valid') is True and validity.get('layout_valid') is True
+        and validity.get('registration_valid') is True and validity.get('cut') is not True
+        and any(p['player_uid']==uid and
         p.get('life_state')!='dead' and p.get('position') is not None for p in frame['players'])
+    )
+
+
+def continuous_scope(frames, uid):
+    """Every traversed native frame must preserve validity and the life segment.
+
+    A wholly unknown segment remains conditional on survival; a transition from
+    unknown to a named life segment cannot be bridged automatically.
+    """
+    if not frames or not all(eligible(f,uid) for f in frames):
+        return False
+    players=[next(p for p in f['players'] if p['player_uid']==uid) for f in frames]
+    return (len({f['round_uid'] for f in frames})==1
+        and len({p.get('life_segment_id') for p in players})==1)
 
 
 def transform(xy, registration, inverse=False):
@@ -46,6 +63,41 @@ def consensus_positions(results, queries, *, tolerance_px=8):
                 row[uid]=[(a[0]+b[0])/2,(a[1]+b[1])/2]
         accepted.append(row)
     return accepted
+
+
+def normalize_patches(raw_path, manifest_path, output_path):
+    """Derive a separately receipted comparison file without coverage promotion.
+
+    Raw predictions stay untouched. Only frozen baseline eligibility and source
+    metadata are used; coordinates are copied exactly and no labels are read.
+    """
+    windows=read(manifest_path)['windows']
+    receipt=dict(raw_sha256=file_sha256(raw_path),manifest_sha256=file_sha256(manifest_path),
+        coordinates_changed=False,gold_opened=False,accepted=0,rejected=Counter())
+    active_round=None;frames={}
+    output_path=Path(output_path)
+    if output_path.exists():raise ValueError('Comparison patch output already exists')
+    with Path(raw_path).open(encoding='utf8') as incoming,output_path.open('w',encoding='utf8') as outgoing:
+        for line in incoming:
+            row=json.loads(line);uid=row['round_uid']
+            if uid!=active_round:
+                window=next(w for w in windows if w['round_uid']==uid)
+                if file_sha256(window['baseline'])!=window['baseline_sha256']:raise ValueError('Baseline drift')
+                frames={round(f['video_ms'],3):f for f in read(window['baseline'])['frames']}
+                active_round=uid
+            f=frames.get(round(row['video_ms'],3))
+            if f is None or not eligible(f,row['player_uid']):
+                receipt['rejected']['baseline_eligibility']+=1;continue
+            if not any(w['round_uid']==uid and w['start_video_ms']-.001<=row['video_ms']<w['end_video_ms'] for w in windows):
+                receipt['rejected']['outside_frozen_window']+=1;continue
+            player=next(p for p in f['players'] if p['player_uid']==row['player_uid'])
+            row['provenance']['proposal_source']=row['provenance'].get('proposal_source','fresh_detector_observation')
+            row['provenance']['original_proposal_position_source']=row.get('position_source')
+            row['position_source']=player['position_source']
+            outgoing.write(json.dumps(row)+'\n');receipt['accepted']+=1
+    receipt['comparison_sha256']=file_sha256(output_path)
+    write(output_path.with_suffix('.receipt.json'),receipt)
+    return receipt
 
 
 def run(manifest, output, arm, *, current_run, checkpoint=None, source_root=None):
@@ -99,8 +151,9 @@ def run(manifest, output, arm, *, current_run, checkpoint=None, source_root=None
             if not eligible(bf[round(native[i],3)],puid) or not all(math.isfinite(v) and 0<=v<=100 for v in point):
                 return
             rows.append(dict(round_uid=uid,video_ms=native[i],player_uid=puid,position=point,
-                position_source='point_tracking' if arm=='cotracker' else 'observed',
+                position_source=next(p['position_source'] for p in bf[round(native[i],3)]['players'] if p['player_uid']==puid),
                 provenance=dict(method='dense_current_raw_direct' if arm=='dense' else 'cotracker_dual_anchor_consensus',
+                    proposal_source='fresh_detector_observation' if arm=='dense' else 'point_tracking_model_estimate',
                     experimental_only=True,human_confirmed=False,visibility_is_life_state=False,**provenance)))
         rundir=Path(current_run)/window['map_uid']/uid
         if arm=='dense':
@@ -149,6 +202,7 @@ def run(manifest, output, arm, *, current_run, checkpoint=None, source_root=None
             for start in range(0,len(native),44):
                 end=min(start+60,len(native));queries=[]
                 for puid,ss in sorted(seeds.items()):
+                    if not continuous_scope([bf[round(t,3)] for t in native[start:end]],puid):continue
                     subset=[(i,d) for i,d in ss if start<=i<end]
                     if len(subset)<2 or subset[-1][0]-subset[0][0]<6:continue
                     for i,d in (subset[0],subset[-1]):
