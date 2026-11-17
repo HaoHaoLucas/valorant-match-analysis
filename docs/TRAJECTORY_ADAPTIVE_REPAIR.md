@@ -165,6 +165,54 @@ same-scope anchor priors for otherwise null positions. Preserve a new output
 directory and rerun the fixed-reference evaluator only after the final summary
 reports `predictions_frozen`.
 
+## Resolving competing identity candidates
+
+The experimental collision resolver uses raw detector and identity evidence,
+not the previously rejected binding alone. A weak duplicate identity claim
+must not automatically remove a well-supported player center. Candidates still
+pass the existing geometry, readability, roster and independent team-binding
+gates; an unrelated rejection cannot be bypassed by this resolver.
+
+Repeated sparse/dense observations of the same physical center are deduplicated
+before comparing candidates. Only independently supported, originally
+unambiguous raw observations can provide temporal roots. A selected winner never
+becomes a new root for resolving another collision. Roots must bracket the
+candidate in the same round, life and valid-view scope. Estimated trajectories
+and evaluation references are not identity evidence.
+
+Selection combines detector reliability, identity consistency and disagreement
+with the before/after roots. Both sufficient absolute support and separation
+from competing candidates are required. Missing roots, contradictory evidence
+and close alternatives retain ambiguity. The audit preserves candidate IDs,
+raw scores, root evidence, residuals and rejection reasons. Scores and margins
+are disclosed heuristics, not calibrated probabilities.
+
+The initial policy requires detector score at least 0.75 and an independent
+before/after bracket no longer than two seconds. The combined score weights
+motion agreement at 0.60, detector score at 0.25 and identity score at 0.15.
+Competing physical candidates require both a score margin of at least 0.15 and
+a residual advantage of at least 0.5 plot-coordinate units. Physical duplicates
+have a separate deduplication decision; they still require supporting evidence.
+The frozen audit records these settings before reference evaluation.
+
+This is an offline, opt-in repair. Single-frame calls without temporal context
+remain conservative. Existing frozen raw inputs and earlier outputs are not
+rewritten. Output at an unsampled native timestamp may still be interpolation
+between newly recovered observations; its source must not be changed to
+`observed`. Unknown life state remains separate from assigned identity.
+
+Enable it with `trajectory_adaptive_repair --resolve-identity-collisions` or
+`resolve_identity_collisions: true` in the offline compact replay configuration.
+Use a new output directory. Each repaired round writes `identity-conflicts.json`
+with a SHA recorded in its repair audit. The frozen policy includes the collision
+settings. Previously generated tracking samples retain their original root
+validation contract; newly selected candidates do not retroactively seed them.
+An accepted collision is also a repair trigger, even if the older scheduler did
+not mark that player's interval. Only the accepted winner's independent root
+bracket is added, with an exclusive end and the same life/view boundaries.
+`collision_target_intervals` records this expansion. Unresolved conflicts add
+no intervals, and existing strong observations/tracking remain protected.
+
 ## Frozen six-round development result, 2026-11-18
 
 The final comparison retains all 568 exposed reference cells, including prior
@@ -202,3 +250,34 @@ tests and six actual-video browser checks with 36 native-PTS checks, playback,
 ten stable UID slots and explicit unresolved-position display. Independent
 generalization, continuous identity switches and fully hidden-position
 accuracy remain unaccepted; this is a development result.
+
+## Identity-collision follow-up
+
+The follow-up keeps the same models and frozen raw inputs. Across six rounds,
+869 sampled-time identity conflicts are resolved and 1,013 retain ambiguity.
+There are 4,294 duplicate physical observations collapsed before arbitration.
+All 869 accepted winners create audited repair brackets; the previous schedule
+alone did not trigger repair at some newly resolved conflicts. An intermediate
+run that exposed this integration gap is retained as diagnostic evidence.
+
+At the inspected Zellsis frame, the final interpolation bracket shrinks from
+600.600 ms to 66.733 ms and the displayed uncertainty radius from 7.4054 to
+2.6006 plot-coordinate units. The output remains interpolated at the unsampled
+native timestamp, with assigned identity and conditional survival. This is
+neither a new direct observation at that timestamp nor a life-state correction.
+
+All original 21,817 frames and 218,170 ordered player records remain, including
+7,803 unresolved non-dead positions. Six actual-video browser checks cover
+36 native timestamps, playback, overlay geometry, null positions and unchanged
+life records. The relevant test set has 316 covered tests: 313 pass in the
+primary environment and three solver-dependent cases pass separately in the
+solver environment. Collision choices remain heuristic and experimental;
+passing these checks does not establish independent continuous accuracy.
+
+Against the preceding adaptive output on the same 568 exposed reference cells,
+mean distance changes from 0.570293 to 0.553968 and P95 from 1.413151 to 1.357743.
+Maximum distance remains 20.672944. Counts above 3/5/10/20 change from
+16/11/5/1 to 15/10/4/1, with no new threshold crossings and no missing reference
+outputs. Nineteen reference cells change: nine improve and ten regress slightly;
+the largest regression is 0.495507 coordinate units. The follow-up improves
+aggregate development metrics but does not eliminate the remaining extreme error.
