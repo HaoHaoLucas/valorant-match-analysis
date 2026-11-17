@@ -58,6 +58,8 @@ def immediate_reasons(player):
     reasons = {s for s in ('no_same_segment_anchor', 'forward_backward_disagreement',
                            'constraint_conflict', 'anchor_speed_gate',
                            'beyond_supported_gap_horizon') if s in text}
+    if player.get('position') is None and player.get('life_state') != 'dead':
+        reasons.add('unresolved_position')
     if player.get('position_source') == 'prior_only' and (
             not p.get('position_evidence_count') or u.get('radius_percent') is None):
         reasons.add('unsupported_prior')
@@ -89,7 +91,8 @@ def pixel_transform(registration):
     return project
 
 
-def schedule_bundle(bundle, source, policy=Policy(), *, expand_missing_anchors=False):
+def schedule_bundle(bundle, source, policy=Policy(), *, expand_missing_anchors=False,
+                    bridge_initial_unknown=False):
     """Return merged round windows plus per-UID whole-trigger action intervals.
 
     Expansion is a second stage: when either same-life reliable anchor is absent,
@@ -115,15 +118,26 @@ def schedule_bundle(bundle, source, policy=Policy(), *, expand_missing_anchors=F
             by_uid[p['player_uid']].append(p)
     actions = []; counts = Counter()
     for uid, players in by_uid.items():
-        segments = []; start = None; previous = None
+        segments = []; start = None; previous = None; seen_named = False
         for i,(f,p) in enumerate(zip(frames,players)):
             eligible = valid(f) and p.get('life_state') != 'dead'
             key = (f['round_uid'],p.get('life_segment_id'))
-            if not eligible or (start is not None and key != previous):
+            # An absent ID carries no evidence of death or a new life. Retain
+            # the last explicit ID until a real barrier or different named ID.
+            if (bridge_initial_unknown and eligible and start is not None
+                    and previous[0] == key[0] and key[1] is None):
+                key = (key[0],previous[1])
+            initializing = (bridge_initial_unknown and start is not None and not seen_named
+                and previous == (f['round_uid'], None) and key[1] is not None)
+            if not eligible or (start is not None and key != previous and not initializing):
                 if start is not None:
                     segments.append((start,i-1)); start = None
+            if not eligible or previous is not None and previous[0] != key[0]:
+                seen_named = False
             if eligible and start is None:
                 start = i
+            if eligible and key[1] is not None:
+                seen_named = True
             previous = key
         if start is not None:
             segments.append((start,len(frames)-1))
@@ -181,6 +195,10 @@ def schedule_bundle(bundle, source, policy=Policy(), *, expand_missing_anchors=F
                     context_start_video_ms=pts[left],context_end_video_ms=pts[right]+step,
                     segment_start_video_ms=pts[lo],segment_end_video_ms=pts[hi]+step,
                     life_segment_id=players[a].get('life_segment_id'),
+                    scope_segment_ids=sorted({players[i]['life_segment_id'] for i in range(lo,hi+1)
+                                              if players[i].get('life_segment_id') is not None}),
+                    initialization_bridge=any(players[i].get('life_segment_id') is None for i in range(lo,hi+1))
+                        and any(players[i].get('life_segment_id') is not None for i in range(lo,hi+1)),
                     conditional_alive=all(players[i].get('life_segment_id') is None for i in range(lo,hi+1)),
                     anchor_before_ms=pts[before] if before is not None else None,
                     anchor_after_ms=pts[after] if after is not None else None,
@@ -206,7 +224,8 @@ def schedule_bundle(bundle, source, policy=Policy(), *, expand_missing_anchors=F
     return windows,counts
 
 
-def build(baseline_root, config_path, output, *, policy=Policy(), expand_missing_anchors=False):
+def build(baseline_root, config_path, output, *, policy=Policy(), expand_missing_anchors=False,
+          bridge_initial_unknown=False):
     output=Path(output)
     if output.exists():
         raise ValueError('Use a fresh output path')
@@ -217,7 +236,8 @@ def build(baseline_root, config_path, output, *, policy=Policy(), expand_missing
         digest=sha256(path); inputs[str(path.resolve())]=digest
         bundle=read(path)
         ww,cc=schedule_bundle(bundle,config['sources'][bundle['map_uid']],policy,
-                              expand_missing_anchors=expand_missing_anchors)
+                              expand_missing_anchors=expand_missing_anchors,
+                              bridge_initial_unknown=bridge_initial_unknown)
         for w in ww:
             w.update(baseline=str(path.resolve()),baseline_sha256=digest,
                      window_id='adaptive-'+hashlib.sha256(json.dumps(w,sort_keys=True).encode()).hexdigest()[:16])
@@ -232,6 +252,8 @@ def build(baseline_root, config_path, output, *, policy=Policy(), expand_missing
         config_sha256=sha256(config_path),module_sha256=sha256(__file__),inputs_sha256=inputs,policy=asdict(policy),
         policy_sha256=hashlib.sha256(json.dumps(asdict(policy),sort_keys=True).encode()).hexdigest(),
         stage='expanded_anchor_search' if expand_missing_anchors else 'initial_context',
+        bridge_initial_unknown=bridge_initial_unknown,
+        missing_segment_does_not_clear_known_id=bridge_initial_unknown,
         gold_opened=False,scope='exposed development inputs; no blind claim',
         capped=False,all_triggered_intervals_covered=True,windows=windows,rounds=rounds,
         reason_interval_counts=dict(counts))
@@ -247,7 +269,10 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--baseline-root',required=True);p.add_argument('--config',required=True)
     p.add_argument('--out',required=True);p.add_argument('--expand-missing-anchors',action='store_true')
-    a=p.parse_args();result=build(a.baseline_root,a.config,a.out,expand_missing_anchors=a.expand_missing_anchors)
+    p.add_argument('--stage2-residual',action='store_true')
+    a=p.parse_args();result=build(a.baseline_root,a.config,a.out,
+        expand_missing_anchors=a.expand_missing_anchors or a.stage2_residual,
+        bridge_initial_unknown=a.stage2_residual)
     print(json.dumps(dict(rounds=result['rounds'],reasons=result['reason_interval_counts'],windows=len(result['windows']))))
 
 

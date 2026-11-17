@@ -94,3 +94,35 @@ def test_inverse_registration_nonuniform_projective_and_singular():
     with pytest.raises(ValueError,match='Homography'):
         pixel_transform({'rect':[0,0,400,400]})
     assert pixel_transform({'rect':[10,20,400,200],'legacy_rect_only':True})([50,50])==(210,120)
+
+
+def test_stage2_initialization_bridge_preserves_death_and_named_changes():
+    b=bundle()
+    for i,f in enumerate(b['frames']):
+        f['players'][0].update(position=None,position_source=None,
+            life_segment_id=None if i<20 else 'one' if i<50 else 'two')
+    ordinary,_=schedule_bundle(b,SOURCE,expand_missing_anchors=True)
+    stage2,_=schedule_bundle(b,SOURCE,expand_missing_anchors=True,bridge_initial_unknown=True)
+    spans=lambda ws:[(a['segment_start_video_ms'],a['segment_end_video_ms']) for w in ws for a in w['action_ranges']]
+    assert spans(ordinary)==[(0,2000),(2000,5000),(5000,10000)]
+    assert spans(stage2)==[(0,5000),(5000,10000)]
+    assert stage2[0]['action_ranges'][0]['initialization_bridge']
+    b['frames'][10]['players'][0]['life_state']='dead'
+    assert spans(schedule_bundle(b,SOURCE,expand_missing_anchors=True,bridge_initial_unknown=True)[0])==[
+        (0,1000),(1100,5000),(5000,10000)]
+
+
+def test_single_native_unknown_triggers_residual_without_persistence():
+    b=bundle();b['frames'][10]['players'][0].update(position=None,position_source=None)
+    ws,_=schedule_bundle(b,SOURCE)
+    assert ws[0]['action_ranges'][0]['reasons']==['unresolved_position']
+
+
+def test_stage2_absent_id_does_not_erase_explicit_scope():
+    b=bundle()
+    for i,f in enumerate(b['frames']):
+        f['players'][0].update(position=None,position_source=None,
+            life_segment_id='one' if i<20 else None if i<40 else 'two')
+    ws,_=schedule_bundle(b,SOURCE,expand_missing_anchors=True,bridge_initial_unknown=True)
+    actions=[a for w in ws for a in w['action_ranges']]
+    assert [(a['segment_start_video_ms'],a['segment_end_video_ms']) for a in actions]==[(0,4000),(4000,10000)]

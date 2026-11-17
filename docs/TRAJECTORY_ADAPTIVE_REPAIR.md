@@ -35,6 +35,16 @@ segment boundary where an anchor is absent. Initial supplementary evidence
 should be processed first; rerun expanded search only when anchors are still
 unavailable. Unsupported repaired positions must remain unknown.
 
+`--stage2-residual` applies the same rules to every residual output slot, with
+every non-dead null position triggering immediately. It expands the search and
+treats a missing life-segment ID as absent information: missing IDs retain the
+last known ID, and first initialization does not imply death. Distinct non-null
+IDs and actual death, revival, cut, invalid view and round boundaries remain
+barriers. Earlier unknown positions remain conditional on survival. This option
+accepts no gold labels and must not be limited to examples selected in an
+evaluation report. Existing hashed raw vision can be reused; regenerated window
+sampling timestamps do not require rerunning already decoded evidence.
+
 `src.vod_enrichment.trajectory_experiment_audit` evaluates the frozen output on
 every fixed reference cell, including ambiguous group/prior representatives.
 Missing estimates count as threshold failures. Full-denominator mean, P95 and
