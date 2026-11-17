@@ -408,6 +408,31 @@ def test_unresolved_collision_does_not_expand_the_repair_schedule():
     assert audit['diagnostics']['accepted_collision_trigger_brackets'] == 0
 
 
+@pytest.mark.parametrize('source', ['observed', 'tracked'])
+def test_collision_winner_cannot_occupy_another_protected_players_current_center(source):
+    baseline, windows, records = collision_records_for_repair()
+    owner = baseline['frames'][2]['players'][1]
+    owner.update(position=[30.4, 40], position_source=source, identity_status='assigned',
+        observation_ids=['original-owner'], provenance=dict(anchor_verified=True, evidence_ids=['original-owner']))
+    old = copy.deepcopy(owner)
+    out, audit = repair_reconstruction(baseline, windows, records, resolve_identity_collisions=True)
+    assert out['frames'][2]['players'][1] == old
+    assert out['frames'][2]['players'][0]['position_source'] != 'observed'
+    resolution = audit['identity_conflicts']
+    assert any(c['detection_id'] == 'd400p0' and c['owners'][0]['player_uid'] == 'p1'
+               for c in resolution['protected_center_conflicts'])
+    assert 'd400p0' not in resolution['independent_root_ids']
+    assert all(d.get('winner_detection_id') != 'd400p0' for d in resolution['audit'])
+
+
+def test_shared_estimate_is_not_an_exclusive_owner_of_a_raw_center():
+    baseline, windows, records = collision_records_for_repair()
+    baseline['frames'][2]['players'][1].update(position=[30.4, 40], position_source='interpolated')
+    out, audit = repair_reconstruction(baseline, windows, records, resolve_identity_collisions=True)
+    assert out['frames'][2]['players'][0]['position_source'] == 'observed'
+    assert audit['identity_conflicts']['protected_center_conflicts'] == []
+
+
 def test_offline_compact_uses_shared_optin_resolver_but_single_frame_abstains():
     from src.vod_enrichment.trajectory_compact_video import reject_duplicate_uids
     baseline,windows,records=collision_records_for_repair()

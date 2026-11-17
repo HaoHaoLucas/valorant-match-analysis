@@ -35,6 +35,7 @@ def policy_receipt(identity_policy=None, *, resolve_identity_collisions=False):
         from .trajectory_identity_conflicts import policy_receipt as collision_policy
         policy['identity_collisions'] = collision_policy()
         policy['identity_collision_targets'] = 'accepted_winner_independent_root_bracket_half_open'
+        policy['identity_collision_occupancy'] = 'exclude_raw_claims_at_other_protected_current_centers'
     return dict(policy=policy, sha256=hashlib.sha256(
         json.dumps(policy, sort_keys=True).encode()).hexdigest(),
         reference_coordinates_used=False, estimates_used_as_anchors=False)
@@ -155,6 +156,38 @@ def collect_reliable_visual_anchors(roster, frames, records, *, source_bundle=No
     return reliable, evidence, counts
 
 
+def _guard_protected_centers(records, roster, frames, policy):
+    """Keep contradictory new raw claims out of both decisions and root pools.
+
+    This produces a derived binding view; raw pixels, predictions and frozen
+    baseline positions are untouched. Shared/estimated positions are not owners.
+    """
+    occupied = {(f['round_uid'], f['video_ms']): [p for p in f['players']
+        if p.get('life_state') != 'dead' and _anchor(p)] for f in frames if not _barrier(f)}
+    derived, conflicts = [], []
+    for record in records:
+        bindings = dict(record['bindings'])
+        for det in record['observation'].get('detections', []):
+            did = det['detection_id']
+            uid = bind_frame_identity(record['classifications'].get(did, {}), roster, policy)['player_uid']
+            if not uid or not _point(det.get('center_plot')):
+                continue
+            owners = [p for p in occupied.get((record['round_uid'], record['video_ms']), [])
+                if p['player_uid'] != uid and math.dist(p['position'], det['center_plot']) <=
+                TRACK_POLICY['conflicting_visual_center_radius_percent']]
+            if not owners:
+                continue
+            conflicts.append(dict(round_uid=record['round_uid'], video_ms=record['video_ms'],
+                detection_id=did, candidate_uid=uid, position=det['center_plot'],
+                reason='other_protected_current_center', owners=[dict(player_uid=p['player_uid'],
+                    position=p['position'], position_source=p['position_source'],
+                    observation_ids=p.get('observation_ids', [])) for p in owners]))
+            bindings[did] = dict(bindings.get(did, {}), player_uid=None, candidate_uid=uid,
+                identity_status='unassigned', reason='other_protected_current_center')
+        derived.append(dict(record, bindings=bindings))
+    return derived, conflicts
+
+
 def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
                           original_records=(), identity_policy=None, roster_completions=None,
                           native_samples=(), allow_supported_priors=False, run_id=None,
@@ -193,17 +226,21 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
                 (row['start_video_ms'], row['end_video_ms']))
     collision_resolution = None
     legacy_anchors, legacy_evidence = {}, {}
+    effective_records, effective_originals = records, original_records
     if resolve_identity_collisions:
         from .trajectory_identity_conflicts import resolve_raw_collisions
-        collision_resolution = resolve_raw_collisions(list(original_records)+list(records), roster,
+        effective_records, dense_conflicts = _guard_protected_centers(records, roster, result['frames'], policy)
+        effective_originals, sparse_conflicts = _guard_protected_centers(original_records, roster, result['frames'], policy)
+        collision_resolution = resolve_raw_collisions(list(effective_originals)+list(effective_records), roster,
             scope=scope, identity_policy=policy)
+        collision_resolution['protected_center_conflicts'] = sparse_conflicts + dense_conflicts
         if native_samples:
             legacy, legacy_evidence, _ = collect_reliable_visual_anchors(roster, result['frames'], records,
                 source_bundle=source_bundle, original_records=original_records, identity_policy=policy)
             legacy_anchors = {a['id']: a for rows in legacy.values() for a in rows}
     collector_options = dict(collision_resolution=collision_resolution) if collision_resolution else {}
-    reliable, evidence, counts = collect_reliable_visual_anchors(roster, result['frames'], records,
-        source_bundle=source_bundle, original_records=original_records, identity_policy=policy, **collector_options)
+    reliable, evidence, counts = collect_reliable_visual_anchors(roster, result['frames'], effective_records,
+        source_bundle=source_bundle, original_records=effective_originals, identity_policy=policy, **collector_options)
     evidence.update({eid: row for eid, row in legacy_evidence.items() if eid not in evidence})
     collision_targets = []
     if collision_resolution:
