@@ -52,6 +52,52 @@ def test_homography_inverse_is_full_projective_not_roi_scaled():
     assert inverse == [[.5, 0, -10], [0, .25, -10], [0, 0, 1]]
 
 
+def test_null_slots_have_visible_counts_and_no_phantom_markers_or_trail(tmp_path):
+    import copy
+    import shutil
+    import subprocess
+    if not shutil.which('node'):
+        pytest.skip('Node needed for actual null-slot rendering')
+    b=bundle()
+    for p in b['frames'][0]['players']:
+        p.update(position=None,position_source=None,conditional_alive=False)
+    b['frames'][0]['players'][0].update(position=[10,10],position_source='prior_only',conditional_alive=True)
+    b['frames'][0]['players'][1].update(life_state='dead',conditional_alive=False)
+    b['frames'][0]['players'][2].update(life_state='alive',conditional_alive=False)
+    for i in (1,2):
+        f=copy.deepcopy(b['frames'][0]);f.update(frame_id=f'frame{i}',video_ms=123+i*20)
+        f['players'][0].update(position=None if i==1 else [90,90],position_source=None if i==1 else 'prior_only',conditional_alive=i!=1)
+        b['frames'].append(f)
+    before=copy.deepcopy(b)
+    page=review(b,tmp_path/'null.html').read_text(encoding='utf8')
+    payload=json.loads(re.search(r'type="application/json">(.*?)</script>',page,re.S)[1])
+    script=re.search(r'<script>\s*(.*?)</script>',page,re.S)[1]
+    harness=r'''
+const vm=require('vm'),fs=require('fs'),data=JSON.parse(fs.readFileSync(0,'utf8'));
+const points=[],paths=[],ctx=new Proxy({measureText:()=>({width:0}),
+rect:(x,y)=>points.push([x,y]),moveTo:(x,y)=>paths.push([x,y]),lineTo:(x,y)=>paths.push([x,y])},
+{get:(o,k)=>k in o?o[k]:(()=>{}),set:(o,k,v)=>(o[k]=v,true)});
+const els={};function el(id){return els[id]||(els[id]={value:id==='player'?'0':'reconstruction',
+checked:id==='trails',textContent:id==='reconstruction-data'?JSON.stringify(data.payload):'',
+width:660,height:660,dataset:{},append:()=>{},getContext:()=>ctx});}
+const sandbox={document:{getElementById:el,createElement:()=>({style:{}})},Image:class{constructor(){this.complete=false;}},console};
+vm.createContext(sandbox);vm.runInContext(data.script,sandbox);points.length=0;paths.length=0;
+el('next').onclick();const missing={frame:el('frame').textContent,player:el('playerStatus').textContent,points:points.slice(),paths:paths.slice()};
+el('player').value='2';el('player').onchange();const alive=el('playerStatus').textContent;
+el('player').value='1';el('player').onchange();const dead=el('playerStatus').textContent;
+el('next').onclick();process.stdout.write(JSON.stringify({missing,alive,dead,points,paths,frame:el('frame').textContent}));
+'''
+    result=subprocess.run(['node','-e',harness],input=json.dumps(dict(payload=payload,script=script)),capture_output=True,text=True,check=True)
+    actual=json.loads(result.stdout)
+    assert actual['missing']['player']=='位置未恢复'
+    assert '已定位 0 人 / 已死亡 1 人 / 位置未恢复 9 人' in actual['missing']['frame']
+    assert actual['missing']['points']==actual['missing']['paths']==[]
+    assert actual['alive']=='位置未恢复' and actual['dead']=='已死亡'
+    assert len(actual['points'])==1 and actual['paths']==[]
+    assert '已定位 1 人 / 已死亡 1 人 / 位置未恢复 8 人' in actual['frame']
+    assert b==before
+
+
 
 def test_v3_review_shares_group_region_and_exposes_candidate_memberships_and_revisions(tmp_path):
     from test_trajectory_reconstruction_schema import v3_bundle
