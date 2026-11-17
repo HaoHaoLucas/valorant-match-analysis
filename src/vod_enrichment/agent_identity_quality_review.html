@@ -1,0 +1,45 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>头像模糊筛选</title>
+<style>
+body{margin:24px;background:#181c24;color:#e7edf5;font:16px system-ui}header{position:sticky;top:0;background:#181c24;padding:12px 0;z-index:2}button,select{font:inherit;padding:7px;margin:3px}button{cursor:pointer}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}article{padding:16px;background:#252d3a;border:2px solid transparent;border-radius:8px}article[data-decision=too_blurry]{border-color:#ed8a80}article[data-decision=readable]{border-color:#74cfa7}figure{display:inline-block;margin:8px}img{width:128px;height:128px;image-rendering:pixelated}figcaption,small{font-size:13px;color:#c1cddd}small{display:block;overflow-wrap:anywhere}.detail{font-size:12px}#notice{color:#f5c976}h1{font-size:26px}#count{margin:8px}.controls{margin-top:8px}
+article>b{display:block}
+</style>
+<h1>头像模糊筛选</h1>
+<p>左侧是原裁剪，右侧是当前紧凑裁剪。先看右图是否仍有足够细节识别特工；左图用于分辨是否裁剪过紧。低清但能认出的头像可以保留。</p>
+<p>机器建议不等于不可读真值。“未触发”也不保证清晰。只需检查疑似样本；已有身份、可读性标注和几何隔离不被覆盖。</p>
+<header>
+<select id="status"><option value="blur_suspect">疑似过糊</option><option value="low_detail_review">边界情况</option><option value="no_blur_flag">未触发模糊筛选</option><option value="">全部</option></select>
+<select id="agent"><option value="">全部特工</option></select>
+<select id="scope"><option value="">全部样本</option><option value="previous">原有身份训练候选</option></select>
+<button id="prev">上一页</button><span id="count"></span><button id="next">下一页</button>
+<div><button id="bulk">本页均可辨认</button><button id="export">导出已确认结果</button><span id="decisions"></span></div><small id="notice"></small>
+</header><main></main>
+<script id="rows" type="application/json">__ROWS__</script>
+<script>
+const rows=JSON.parse(document.getElementById('rows').textContent),batch='__BATCH_HASH__',key='avatar-quality:'+batch;
+const $=id=>document.getElementById(id),names={blur_suspect:'疑似过糊',low_detail_review:'边界情况',no_blur_flag:'未触发'};
+let page=0,state={},visible=[];
+try{state=JSON.parse(localStorage.getItem(key)||'{}')}catch{$('notice').textContent='无法读取浏览器草稿；请及时导出结果。'}
+for(const a of [...new Set(rows.map(r=>r.agent).filter(Boolean))].sort()){const o=document.createElement('option');o.value=o.textContent=a;$('agent').append(o)}
+function decision(r){return state[r.sample_id]??r.decision}
+function save(){try{localStorage.setItem(key,JSON.stringify(state))}catch{$('notice').textContent='草稿无法保存，请导出结果。'}}
+function render(){
+ const rr=rows.filter(r=>(!$('status').value||r.status===$('status').value)&&(!$('agent').value||r.agent===$('agent').value)&&(!$('scope').value||r.previous));
+ const pages=Math.max(1,Math.ceil(rr.length/24));page=Math.max(0,Math.min(page,pages-1));visible=rr.slice(page*24,page*24+24);
+ $('count').textContent=`${rr.length} 张 · 第 ${page+1}/${pages} 页`;$('prev').disabled=page===0;$('next').disabled=page>=pages-1;
+ $('decisions').textContent=`已明确决定 ${rows.filter(r=>decision(r)).length} 张（其余保持未审）`;
+ const main=document.querySelector('main');main.replaceChildren();
+ for(const r of visible){
+  const card=document.createElement('article');card.dataset.sample=r.sample_id;card.dataset.decision=decision(r);
+  const title=document.createElement('b');title.textContent=`${r.agent||'未知'} · ${names[r.status]}`;card.append(title);
+  for(const [src,label] of [[r.before,'原裁剪'],[r.native,`当前裁剪 ${r.metrics.native_side}px`]]){const f=document.createElement('figure'),im=new Image(),c=document.createElement('figcaption');im.src=src;im.alt=label;c.textContent=label;f.append(im,c);card.append(f)}
+  const id=document.createElement('small');id.textContent=r.sample_id;card.append(id);
+  const detail=document.createElement('small');detail.className='detail';detail.textContent=`中央细节 ${r.metrics.central_detail.toFixed(2)} · 几何状态 ${r.geometry} · ${r.visualGeometry?'已有过裁待查':r.eligible?'保留原候选资格':'尚未具备训练资格'}`;card.append(detail);
+  const controls=document.createElement('div');controls.className='controls';
+  for(const [value,label] of [['readable','可辨认，保留'],['too_blurry','过糊，隔离'],['','暂不确定']]){const b=document.createElement('button');b.textContent=(decision(r)===value&&value?'✓ ':'')+label;b.onclick=()=>{state[r.sample_id]=value;save();render()};controls.append(b)}card.append(controls);main.append(card);
+ }
+}
+$('status').onchange=$('agent').onchange=$('scope').onchange=()=>{page=0;render()};$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};
+$('bulk').onclick=()=>{for(const r of visible)if(!decision(r))state[r.sample_id]='readable';save();render()};
+$('export').onclick=()=>{const samples=rows.filter(r=>decision(r)).map(r=>({sample_id:r.sample_id,quality_token:r.token,decision:decision(r)}));const blob=new Blob([JSON.stringify({version:'avatar-quality-review-1',manifest_sha256:batch,prediction_seen:true,samples},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='avatar-quality-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+render();
+</script></html>

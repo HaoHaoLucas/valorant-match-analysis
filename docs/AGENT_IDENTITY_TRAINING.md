@@ -228,6 +228,21 @@ $py = '.\.venv-smoke\Scripts\python.exe'
 
 输出保留每条原记录的身份、信任等级、分区、原图与旧裁剪哈希，另附新候选几何、原生图、标准输入及隔离原因。`candidate` 是可供显式弱监督实验选择的机器几何候选，不是人工确认或准确率验收；`quarantined` 的身份训练资格为假。该 manifest 是重裁覆盖清单，**不能直接替换原训练 bundle manifest**。训练前应显式应用候选清单并保留既有分区/掩码规则。命令不会启动训练、改动旧数据集或切换默认模型。`review.html` 提供状态和特工过滤以及新旧图对照。
 
+## 裁剪后的模糊候选筛选
+
+`agent_identity_quality` 读取固定的重裁清单，在原生裁剪的中央区域测量细节。仅为测量将亮度图统一到 32 像素，使用中央半径 10 像素的区域，减少圆环与地图线条对锐度的干扰；训练 PNG 不被重写或锐化。中央高频残差与拉普拉斯方差同时偏低时标为 `blur_suspect`，暂时关闭该覆盖清单的身份训练资格。边界细节、低对比度、小尺寸仅列为复核提示，不单独触发模糊隔离。阈值来自暴露样本的筛选性观察，未通过独立可读性标注验证，不能当作语义可读性分类器或准确率指标。
+
+```powershell
+& $py -m src.vod_enrichment.agent_identity_quality `
+  --manifest $recropManifest --geometry-followups $geometryFollowups --out $qualityDirectory
+& $py -m src.vod_enrichment.agent_identity_quality `
+  --manifest "$qualityDirectory/manifest.json" --review $qualityReviewJson --out $reviewedQualityDirectory
+```
+
+`review.html` 默认仅显示疑似过糊样本，提供当前/原裁剪对照、特工与原训练候选过滤、逐张保留/隔离、本页批量保留、浏览器草稿和 JSON 导出。批量保留不会覆盖已有逐张隔离决定，未操作项仍未审。导入校验批次哈希、样本令牌、像素哈希和重复记录，记录 assisted/prediction-seen 来源；人工确认可读只解除模糊限制，不能解除原几何/身份门槛或明确的几何待查记录。
+
+原身份、可读性标签、分区和文件保持不变；人工可读标签与自动筛选冲突单独报告。输出是可撤回的质量排除覆盖清单，仍不能直接替代训练 bundle，不启动重训或默认模型切换。未触发模糊筛选不代表图片已清晰、身份正确或几何验收通过。
+
 ## 完整片段接入与轨迹归属对照
 
 `trajectory_compact_video` 重读完整回合视频的原生帧，校验媒体与已有圆心检测/HUD 证据哈希及逐帧 PTS，用明确测量的头像直径生成原生紧凑方图，再调用共享 RGB128 模型。缓存复用范围为同一圆心模型的中心、布局检查、具名 HUD 队伍色证据及匿名几何短轨迹；不会重训检测器或读取 RIB 位置。配置明确列出模型哈希、`baseline_predictions`、`center_model_sha256`、`sources`（媒体、配准、阵容、头像直径/测量记录）、`clips`（键、证据路径/哈希）及 `identity_policy`。
