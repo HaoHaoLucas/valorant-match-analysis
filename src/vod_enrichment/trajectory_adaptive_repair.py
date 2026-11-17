@@ -470,9 +470,7 @@ def run(manifest_path, vision_summary_path, config_path, original_run, output, *
         features=dict(roster_completion=bool(roster_provider),native_tracking=bool(tracking_summary),
             supported_same_scope_priors=bool(supported_priors),parent_baseline_root=str(baseline_root) if baseline_root else None),
         provider_inputs_sha256=provider_hashes,
-        source_code_sha256={name:file_sha256(Path(__file__).with_name(name)) for name in
-            ['trajectory_adaptive_repair.py','trajectory_gap_recovery.py','trajectory_occlusion_recovery.py']+
-                (['trajectory_roster_completion.py'] if roster_provider else [])},
+        source_code_sha256={path.name:file_sha256(path) for path in sorted(Path(__file__).parent.glob('*.py'))},
         gold_opened=False, stage='policy_and_inputs_frozen_before_repair')
     if (output/'freeze.json').exists():
         prior=read(output/'freeze.json')
@@ -481,6 +479,15 @@ def run(manifest_path, vision_summary_path, config_path, original_run, output, *
             raise ValueError('Cannot resume with changed frozen policy or code')
     else:
         write(output/'freeze.json',receipt)
+    source_capture=output/'source-code'
+    source_capture.mkdir(exist_ok=True)
+    for name,digest in receipt['source_code_sha256'].items():
+        captured=source_capture/name
+        if captured.exists():
+            if file_sha256(captured)!=digest:raise ValueError('Changed source capture: '+name)
+        else:
+            captured.write_bytes(Path(__file__).with_name(name).read_bytes())
+        if file_sha256(captured)!=digest:raise ValueError('Source changed during capture: '+name)
     reports=[]
     for mid,rid,canonical,clip,classification,direct,windows,dense_files,round_hashes in round_inputs:
         destination=output/mid/rid
