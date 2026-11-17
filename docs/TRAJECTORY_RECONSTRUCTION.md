@@ -40,3 +40,60 @@ CP-SAT is optional at import time. Inspect the actual association backend/status
 greedy fallback does not demonstrate CP-SAT execution. No complete map corridor
 graph, obstacle-aware route search, calibrated uncertainty, independent true
 occlusion ground truth or full native-rate six-round visual acceptance is claimed.
+
+## Occlusion and missing detections
+
+The experimental `trajectory-reconstruction-3` sidecar adds sustained overlap
+groups, candidate member sets, per-frame shared regions and revision records.
+Existing v1/v2 readers remain supported. The selected identity classifier and
+the original observation/reference files remain unchanged.
+
+The offline pipeline has three commands:
+
+1. `python -m src.vod_enrichment.trajectory_occlusion_native --predictions SOURCE
+   --config CONFIG --checkpoint MODEL --source-root TRACKER_SOURCE
+   --expected-sha256 SHA --output NATIVE` decodes complete rounds at native PTS.
+   Add `--repo-root ASSET_ROOT` when a sparse checkout omits map images. Frozen
+   detector observations restart independent forward/backward point tracking
+   at periodic and overlap/count-drop boundaries. Invalid views and cuts split
+   tracking. Unsupported tails remain in the full timeline. Completed segments
+   have hash-checked receipts for resumption; use a new output after code changes.
+2. `python -m src.vod_enrichment.trajectory_occlusion_batch --predictions SOURCE
+   --config CONFIG --native-root NATIVE --output RECOVERY --references REFERENCES`
+   processes completed native rounds. It writes paired baseline/recovery outputs,
+   group audits, comparisons and review pages. References are optional and used
+   only after reconstruction. Re-running processes newly completed rounds.
+3. `python -m src.vod_enrichment.trajectory_occlusion_recovery --baseline BASELINE
+   --predictions SOURCE --config CONFIG --key BUNDLE --classifications RAW
+   --direct BINDINGS --tracking TRACKING --output NEW_DIRECTORY` applies the
+   recovery layer to an existing native reconstruction for diagnostics.
+
+Fresh raw identity evidence on separate frames supports group membership.
+Entry and exit evidence corroborate definite machine members; one-sided or
+competing spatial explanations remain candidates. Tracker UID hints, old global
+assignments and a missing-player count cannot establish a hidden member. A
+visible foreground observation is not copied as observations for hidden peers.
+Separation evidence can revise earlier group membership, but symmetric hidden
+routes remain ambiguous. There is no claim that a feasible graph solution proves
+the unique identity of every path.
+
+Short gaps use a constant-velocity Kalman/RTS estimate within the same life and
+valid-view segment: interpolation up to 2 seconds and one-sided extrapolation up
+to 0.5 seconds. Longer gaps retain an explicit point and growing uncalibrated
+region as `prior_only`. Inconsistent directional supports retain separate region
+hypotheses instead of averaging incompatible paths. Estimates never become new
+visual anchors. Death stops current position output; revival starts fresh life
+evidence. The batch runner fits motion parameters from isolated clear detections
+in the other frozen rounds of the same map, excluding the target round and all
+human evaluation references. These are model-derived calibration tracks, not
+gold trajectories. Insufficient calibration falls back to disclosed conservative
+defaults. Uncertainty remains uncalibrated in either case.
+
+Evaluation separates actual observations, tracked points, shared regions, short
+gap estimates and broad priors. Prior-only positions do not improve evidence
+coverage. Individual-position error excludes shared regions; visible-reference
+region containment is a different metric. Hidden group membership precision is
+not evaluated without explicit gold member sets. Controlled detector dropout
+does not count as a visual-mask experiment: that requires modified pixels and
+rerun tracking. Native completeness and passing unit/browser checks do not
+establish independent video accuracy or authorize a default policy switch.

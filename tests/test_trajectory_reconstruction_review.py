@@ -50,3 +50,109 @@ def test_singular_registration_is_rejected_before_writing(tmp_path):
 def test_homography_inverse_is_full_projective_not_roi_scaled():
     inverse = _inverse([[2, 0, 20], [0, 4, 40], [0, 0, 1]])
     assert inverse == [[.5, 0, -10], [0, .25, -10], [0, 0, 1]]
+
+
+
+def test_v3_review_shares_group_region_and_exposes_candidate_memberships_and_revisions(tmp_path):
+    from test_trajectory_reconstruction_schema import v3_bundle
+    b = v3_bundle()
+    b['revisions'] = [{'revision_id': 'rev1', 'player_uid': '0', 'frame_id': 'frame',
+                       'before_source': 'tracked', 'after_source': 'group_shared',
+                       'reason': 'occlusion merge', 'evidence_ids': ['source-123']}]
+    page = review(b, tmp_path / 'v3.html').read_text(encoding='utf-8')
+    payload = json.loads(re.search(r'type="application/json">(.*?)</script>', page, re.S)[1])
+    assert payload['bundle']['groups'][0]['candidate_member_uids'] == ['1', '2']
+    assert payload['bundle']['revisions'][0]['before_source'] == 'tracked'
+    assert 'renderedGroups.has(group.group_id)' in page
+    assert 'membership_hypotheses' in page and 'group_evidence_ids' in page
+    assert "extrapolated:[9,3,2,3]" in page
+    assert 'DASH[q.position_source]' in page
+    assert 'revisions,evidence:observations' in page
+
+
+def test_moving_group_uses_current_native_point_and_region_in_viewer(tmp_path):
+    import copy
+    import shutil
+    import subprocess
+    from test_trajectory_reconstruction_schema import v3_bundle
+
+    if not shutil.which('node'):
+        pytest.skip('Node needed to execute self-contained viewer regression')
+    b = v3_bundle()
+    b['groups'][0]['end_video_ms'] = 523
+    p = b['frames'][0]['players'][0]
+    p.update(position=[30, 30], uncertainty={'radius_percent': 5})
+    second = copy.deepcopy(b['frames'][0])
+    second.update(frame_id='second', video_ms=523)
+    second['players'][0].update(position=[70, 70], uncertainty={'radius_percent': 8})
+    b['frames'].append(second)
+    page = review(b, tmp_path / 'moving.html').read_text(encoding='utf-8')
+    payload = json.loads(re.search(r'type="application/json">(.*?)</script>', page, re.S)[1])
+    script = re.search(r'<script>\s*(.*?)</script>', page, re.S)[1]
+    harness = r'''
+const vm=require('vm'),fs=require('fs'),data=JSON.parse(fs.readFileSync(0,'utf8'));
+const arcs=[],moves=[],ctx=new Proxy({measureText:()=>({width:0}),
+arc:(x,y,r)=>{if(r===5)arcs.push([x,y]);},moveTo:(x,y)=>moves.push([x,y])},
+{get:(o,k)=>k in o?o[k]:(()=>{}),set:(o,k,v)=>(o[k]=v,true)});
+const els={};function el(id){return els[id]||(els[id]={value:id==='player'?'0':'reconstruction',
+checked:id==='uncertainty',textContent:id==='reconstruction-data'?JSON.stringify(data.payload):'',
+width:660,height:660,dataset:{},append:()=>{},getContext:()=>ctx});}
+const sandbox={document:{getElementById:el,createElement:()=>({style:{}})},
+Image:class{constructor(){this.complete=false;}},console};vm.createContext(sandbox);
+vm.runInContext(data.script,sandbox);
+el('next').onclick();const rendering={arcs:arcs.slice(),moves:moves.slice()};
+vm.runInContext('seekTarget={index:selected,video_ms:current.video_ms};lastPresentedMs=current.video_ms-20;presented(lastPresentedMs);',sandbox);
+el('uncertainty').onchange();rendering.frameMatch=el('status').dataset.frameMatch;
+rendering.mismatchWarning=el('status').textContent.includes('目标视频帧未匹配');
+process.stdout.write(JSON.stringify(rendering));
+'''
+    result = subprocess.run(['node', '-e', harness], input=json.dumps({'payload': payload, 'script': script}),
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    actual = json.loads(result.stdout)
+    # Current group markers move from 30% to 70%, rather than staying at the
+    # episode's static 50% summary. Radius supports start at 35% then 78%.
+    assert actual['arcs'] == [[198, 198], [462, 462]]
+    assert actual['moves'][0] == [231, 198]
+    assert [514.8, 462] in actual['moves']
+    assert actual['frameMatch'] == 'mismatched' and actual['mismatchWarning']
+
+
+def test_native_seek_midpoints_use_variable_pts_intervals_and_media_duration():
+    import shutil
+    import subprocess
+    from src.vod_enrichment.trajectory_reconstruction_review import _PAGE
+
+    if not shutil.which('node'):
+        pytest.skip('Node needed for native interval regression')
+    function = re.search(r'function seekTimeMs\(index\)\{[^\n]+\}', _PAGE)[0]
+    script = '''const F=[{round_uid:'r',video_ms:100},{round_uid:'r',video_ms:133},
+{round_uid:'r',video_ms:200}],V={duration:Infinity};
+''' + function + '''
+const midpoints=F.map((_,i)=>seekTimeMs(i));V.duration=.23;
+process.stdout.write(JSON.stringify({midpoints,lastBounded:seekTimeMs(2)}));'''
+    result = subprocess.run(['node', '-e', script], capture_output=True, text=True, check=True)
+    actual = json.loads(result.stdout)
+    assert actual['midpoints'] == [116.5, 166.5, 233.5]
+    assert actual['lastBounded'] == pytest.approx(229.999)
+
+
+def test_viewer_partial_split_and_remerge_use_current_member_sets():
+    import shutil
+    import subprocess
+    from src.vod_enrichment.trajectory_reconstruction_review import _PAGE
+
+    if not shutil.which('node'):
+        pytest.skip('Node needed for current group membership regression')
+    function = re.search(r'function activeGroups\(\)\{[^\n]+\}', _PAGE)[0]
+    script = '''const B={groups:[{group_id:'g',round_uid:'r',start_video_ms:100,end_video_ms:300,
+member_uids:['0','1','2'],candidate_member_uids:[],provenance:{membership_timeline:[
+{video_ms:100,member_uids:['0','1','2'],candidate_member_uids:[],membership_hypotheses:[['0','1','2']]},
+{video_ms:200,member_uids:['0','1'],candidate_member_uids:[],membership_hypotheses:[['0','1']]},
+{video_ms:300,member_uids:['0','1','2'],candidate_member_uids:[],membership_hypotheses:[['0','1','2']]}]}}]};
+let current={round_uid:'r',video_ms:100};
+''' + function + '''
+const results=[100,200,300].map(t=>{current.video_ms=t;return activeGroups()[0].member_uids;});
+process.stdout.write(JSON.stringify(results));'''
+    result = subprocess.run(['node', '-e', script], capture_output=True, text=True, check=True)
+    assert json.loads(result.stdout) == [['0', '1', '2'], ['0', '1'], ['0', '1', '2']]

@@ -10,9 +10,6 @@ from collections import Counter, defaultdict
 import math
 
 import numpy as np
-from PIL import Image
-
-from .agent_identity_bundle_loader import compact_square_rgb128_v1, pixel_sha256
 
 DEFAULT_POLICY = dict(score_threshold=.9, margin_threshold=.2, readability_threshold=.8,
                       time_bin_ms=1000, min_support_bins=2, min_distinct_crop_hashes=2)
@@ -84,6 +81,8 @@ class CompactIdentity:
 
     def predict_batch(self, crops_bgr):
         import torch
+        from PIL import Image
+        from .agent_identity_bundle_loader import compact_square_rgb128_v1, pixel_sha256
         images, hashes = [], []
         for crop in crops_bgr:
             crop = np.asarray(crop)

@@ -98,3 +98,80 @@ def test_source_pts_are_strictly_increasing_and_roster_is_stable():
     second['players'][0]['player_uid'] = 'replacement'
     with pytest.raises(ValueError, match='stable roster'):
         validate_reconstruction(b)
+
+
+
+def v3_bundle():
+    b = bundle()
+    b['schema_version'] = 'trajectory-reconstruction-3'
+    b['observations'] = [{'evidence_id': 'source-123', 'video_ms': 123, 'round_uid': 'r1',
+                          'source': 'native_tracking_candidate'}]
+    b['groups'] = [{'group_id': 'g1', 'round_uid': 'r1', 'start_video_ms': 123,
+                    'end_video_ms': 123, 'member_uids': ['0'],
+                    'candidate_member_uids': ['1', '2'], 'membership_hypotheses': [['0', '1'], ['0', '2']],
+                    'evidence_ids': ['source-123'], 'position': [50, 50],
+                    'uncertainty': {'radius_percent': 12}}]
+    p = b['frames'][0]['players'][0]
+    p.update(position_source='group_shared', group_id='g1', group_evidence_ids=['source-123'])
+    return b
+
+
+def test_v3_group_evidence_has_no_invented_shared_detection():
+    b = v3_bundle()
+    data = validate_complete_reconstruction(b)
+    assert data['frames'][0]['players'][0]['shared_observation_id'] is None
+    assert data['groups'][0]['membership_hypotheses'] == [['0', '1'], ['0', '2']]
+    assert data['observations'] == b['observations']
+
+
+@pytest.mark.parametrize('version', ['trajectory-reconstruction-1', 'trajectory-reconstruction-2'])
+def test_legacy_shared_position_requires_shared_observation_id(version):
+    b = bundle()
+    b['schema_version'] = version
+    b['frames'][0]['players'][0].update(position_source='group_shared', group_id='g1',
+                                       group_evidence_ids=['source-123'])
+    with pytest.raises(ValueError, match='shared_observation_id'):
+        validate_reconstruction(b)
+
+
+@pytest.mark.parametrize(('mutate', 'match'), [
+    (lambda b: b['groups'][0].update(member_uids=['outsider']), 'stable roster'),
+    (lambda b: b['groups'][0].update(candidate_member_uids=['0']), 'distinct'),
+    (lambda b: b['groups'][0].update(evidence_ids=['invented']), 'real observations'),
+    (lambda b: b['frames'][0]['players'][0].update(shared_observation_id='invented'), 'real observations'),
+    (lambda b: b['groups'][0].update(start_video_ms=124), 'temporally ordered'),
+    (lambda b: b['groups'][0].update(end_video_ms=122, start_video_ms=120), 'published frames'),
+    (lambda b: b['groups'][0].update(round_uid='r2'), 'published frames'),
+    (lambda b: b['groups'][0].update(membership_hypotheses=[['outsider']]), 'stable roster'),
+    (lambda b: b['frames'][0]['players'][0].update(group_evidence_ids=['invented']), 'real group evidence'),
+    (lambda b: b['frames'][0]['players'][3].update(position_source='group_shared', group_id='g1',
+                group_evidence_ids=['source-123']), 'membership'),
+])
+def test_v3_rejects_invalid_groups(mutate, match):
+    b = v3_bundle()
+    mutate(b)
+    with pytest.raises(ValueError, match=match):
+        validate_reconstruction(b)
+
+
+def test_extrapolation_requires_uncertainty_and_revision_has_source_history():
+    b = v3_bundle()
+    p = b['frames'][0]['players'][1]
+    p.update(position_source='extrapolated')
+    b['revisions'] = [{'revision_id': 'rev1', 'player_uid': '1', 'frame_id': 'frame',
+                       'before_source': 'prior_only', 'after_source': 'extrapolated',
+                       'reason': 'future endpoint revises estimate', 'evidence_ids': ['source-123'],
+                       'provenance': {'before_position': [40, 40], 'after_position': [50, 50]}}]
+    data = validate_reconstruction(b)
+    assert data['revisions'][0]['before_source'] == 'prior_only'
+    p['uncertainty'] = None
+    with pytest.raises(ValueError, match='explicit uncertainty'):
+        validate_reconstruction(b)
+
+
+@pytest.mark.parametrize('field', ['source', 'round_uid', 'video_ms'])
+def test_v3_explicit_evidence_requires_source_presentation_metadata(field):
+    b = v3_bundle()
+    b['observations'][0].pop(field)
+    with pytest.raises(ValueError, match='Explicit evidence'):
+        validate_reconstruction(b)
