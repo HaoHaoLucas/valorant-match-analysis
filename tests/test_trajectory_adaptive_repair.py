@@ -174,3 +174,117 @@ def test_action_end_is_exclusive_even_when_exact_direct_pixels_exist():
     out,_=repair_reconstruction(baseline,windows,[record(0),record(200)])
     assert out['frames'][1]['players'][0]['position_source']=='interpolated'
     assert out['frames'][2]['players'][0]['position'] is None
+
+
+def tracking_sample(t,point=(11,20.5),*,roots=('d0p0','d200p0'),path='path'):
+    return dict(candidate_id='track'+str(t),path_id=path,round_uid='r',player_uid='p0',video_ms=t,
+        position=list(point),center_px=[45,85],visible=True,usable_for_position=True,root_evidence_ids=list(roots),
+        provenance=dict(independent_direction_agreement=True,independent_seed_paths=True,
+            identity_machine_evidence_ids=list(roots),observation_status='model_estimate',
+            round_trip_root_consistency=True,root_source='frozen_native_compact_visual'))
+
+
+def test_tracking_resamples_geometry_without_creating_identity_anchors():
+    baseline,windows=fixture((0,50,100,150,200,300))
+    samples=[tracking_sample(50,(10.5,20.5)),tracking_sample(150,(11.5,20.5))]
+    baseline['frames'][2]['players'][0]['provenance']['anchor_verified']=True
+    out,audit=repair_reconstruction(baseline,windows,[record(0),record(200,(12,20))],native_samples=samples)
+    p=out['frames'][2]['players'][0]
+    assert p['position_source']=='tracked' and p['position']==[11,20.5]
+    assert p['provenance']['adaptive_repair']['position_is_model_estimate']
+    assert p['provenance']['adaptive_repair']['evidence_ids']==['d0p0','d200p0']
+    assert p['provenance']['adaptive_repair']['anchor_pts_ms']==[0,200]
+    assert p['provenance']['adaptive_repair']['tracking_sample_pts_ms']==[50,150]
+    assert audit['reliable_anchor_count']==2
+    from src.vod_enrichment.trajectory_gap_recovery import _anchor
+    assert not _anchor(p)
+    assert out['frames'][-1]['players'][0]['position'] is None
+
+
+@pytest.mark.parametrize('bad',['fake_root','different_path','invisible','wrong_direction'])
+def test_tracking_needs_real_two_roots_and_consistent_visible_path(bad):
+    baseline,windows=fixture((0,50,100,150,200))
+    samples=[tracking_sample(50,(10.5,20.5)),tracking_sample(150,(11.5,20.5))]
+    if bad=='fake_root':
+        for s in samples:s['root_evidence_ids']=['fake-a','fake-b']
+    if bad=='different_path':samples[1]['path_id']='different'
+    if bad=='invisible':samples[0]['visible']=False
+    if bad=='wrong_direction':samples[0]['provenance']['independent_direction_agreement']=False
+    out,_=repair_reconstruction(baseline,windows,[record(0),record(200,(12,20))],native_samples=samples)
+    assert out['frames'][2]['players'][0]['position_source']=='interpolated'
+    assert out['frames'][2]['players'][0]['position']==[11,20]
+
+
+def test_supported_prior_uses_real_same_scope_anchor_and_broadens_region():
+    baseline,windows=fixture((0,200,300,3000))
+    for f in baseline['frames']:
+        for p in f['players']:p.update(position=None,position_source=None,conditional_alive=False)
+    out,audit=repair_reconstruction(baseline,windows,[record(0),record(200)],allow_supported_priors=True,run_id='adaptive-test')
+    assert out['frames'][2]['players'][0]['position_source']=='extrapolated'
+    p=out['frames'][3]['players'][0]
+    assert p['position_source']=='prior_only' and p['position']==[10,20]
+    assert p['uncertainty']['radius_percent']>50
+    assert p['provenance']['adaptive_repair']['identity_provider']=='same_scope_supported_prior'
+    assert audit['reliable_anchor_count']==2
+    assert out['run_id']=='adaptive-test' and out['revision']==2
+    assert out['provenance']['parent_run_id']=='run'
+
+
+def roster_completion_inputs():
+    from src.vod_enrichment.trajectory_roster_completion import complete
+    baseline,windows=fixture((0,50,100,150,200,250,300))
+    windows[0]['target_uids']=['p9']
+    records=[]
+    for t in (0,100,200,300):
+        parts=[]
+        for i in range(10):
+            px=[20+i%5*60,20+i//5*100]
+            r=record(t,[x/4 for x in px],digest='pixels'+str(t)+'-'+str(i),uid='p'+str(i))
+            r['observation']['detections'][0]['center_px']=px
+            pred=next(iter(r['classifications'].values()))
+            pred['source_frame_sha256']='frame'+str(t)
+            pred['source_pixel_hash_contract']='native_minimap_bgr_bytes'
+            pred['detection_id']=r['observation']['detections'][0]['detection_id']
+            pred['geometry']=dict(geometry_eligible=True,center_px=px)
+            if i==9:
+                pred['identity_probabilities']={'agent9':.8,'unknown':.2}
+                next(iter(r['bindings'].values()))['player_uid']=None
+            pred['identity_probabilities']['non_player']=0.
+            parts.append(r)
+        r=copy.deepcopy(parts[0]);r['observation']['detections']=[p['observation']['detections'][0] for p in parts]
+        r['classifications']={k:v for p in parts for k,v in p['classifications'].items()}
+        r['bindings']={k:v for p in parts for k,v in p['bindings'].items()}
+        records.append(r)
+    provider=complete(records,baseline['roster'],baseline['frames'],avatar_diameter_px=18,
+        identity_policy=dict(time_bin_ms=200,min_support_bins=2,min_distinct_crop_hashes=2))
+    assert len(provider['candidates'])==4
+    return baseline,windows,records,provider
+
+
+def test_roster_completion_revalidates_real_geometry_and_labels_identity_provider():
+    baseline,windows,records,provider=roster_completion_inputs()
+    out,_=repair_reconstruction(baseline,windows,records,roster_completions=provider)
+    p=out['frames'][0]['players'][9]
+    assert p['position_source']=='observed' and p['position']==[65,30]
+    provenance=p['provenance']['adaptive_repair']
+    assert provenance['identity_source']=='machine_roster_deduction'
+    assert not provenance['human_confirmed'] and provenance['root_sources']==['roster_completion']
+    provider['candidates'][0]['position']=[50,50]
+    with pytest.raises(ValueError,match='evidence mismatch'):
+        repair_reconstruction(baseline,windows,records,roster_completions=provider)
+
+
+def test_roster_rooted_tracking_remains_distinct_from_raw_classifier_roots():
+    baseline,windows,records,provider=roster_completion_inputs()
+    ids=[provider['candidates'][i]['evidence_id'] for i in (0,2)]
+    sample=tracking_sample(50,(65,30.5),roots=ids)
+    sample['player_uid']='p9'
+    sample['provenance']['root_source']='validated_roster_completion'
+    out,audit=repair_reconstruction(baseline,windows,records,roster_completions=provider,native_samples=[sample])
+    p=out['frames'][1]['players'][9]
+    assert p['position_source']=='tracked'
+    assert p['provenance']['adaptive_repair']['identity_source']=='machine_roster_rooted_tracking'
+    sample['provenance']['root_source']='frozen_native_compact_visual'
+    out,audit=repair_reconstruction(baseline,windows,records,roster_completions=provider,native_samples=[sample])
+    assert audit['diagnostics']['rejected_native_tracking_support']==1
+    assert out['frames'][1]['players'][9]['position_source']=='interpolated'

@@ -94,6 +94,24 @@ round and exact native PTS after verifying the original launch, source/config
 and output hashes. The receipt reports actual sampled coverage; reused data is
 never presented as new inference.
 
+The optional roster-completion provider uses real detector centers with an
+identity deduced from a validated multi-frame ten-player constraint. Its raw
+contract is recomputed before integration, and its source remains distinct from
+direct classification. Machine assignment does not mean human confirmation.
+
+Dual-root tracking requires two genuine same-scope identity roots and verified
+path agreement and return consistency. Roots from direct pixels and validated
+roster completion retain separate source contracts. Continuation points never
+become new identity anchors. Resampling between supported samples is limited to
+250 ms on the same path and root set; output remains a model estimate. Agreement
+between paths is not a claim of statistical independence or calibrated accuracy.
+
+An optional same-scope prior fills only null positions from existing genuine
+visual anchors. Short one-sided hints are extrapolated; longer hints remain
+`prior_only` with an expanding uncalibrated region. Existing bounded baseline
+estimates retain their uncertainty when new visual or tracking evidence cannot
+resolve them. Such priors are counted separately from visually recovered points.
+
 The older gap helper retains its legacy coordinate-complete default for existing
 callers. Its explicit `unsupported_policy='unresolved'` mode removes the map
 center fallback and requires callers to use `validate_reconstruction`; the

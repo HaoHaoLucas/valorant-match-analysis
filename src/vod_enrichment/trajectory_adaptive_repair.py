@@ -21,13 +21,16 @@ from .trajectory_reconstruction_schema import validate_reconstruction
 REPAIR_POLICY = dict(context_ms=2000., max_bracket_ms=2000.,
                      max_speed_percent_s=18., observation_radius_percent=2.)
 IDENTITY_POLICY = dict(time_bin_ms=200, min_support_bins=2, min_distinct_crop_hashes=2)
+TRACK_POLICY = dict(max_resample_ms=250., max_speed_percent_s=18.,
+    conflicting_visual_center_radius_percent=.5,overlap_agreement_percent=.5,require_independent_seed_paths=True)
 
 
 def policy_receipt(identity_policy=None):
     policy = dict(repair=REPAIR_POLICY, identity=_policy(dict(IDENTITY_POLICY, **(identity_policy or {}))),
         scope=dict(first_identity_initialization_is_boundary=False, missing_id_clears_known_segment=False,
             changed_known_id_is_boundary=True, death_revival_cut_invalid_are_boundaries=True,
-            unknown_revives_dead=False),window_end_exclusive=True)
+            unknown_revives_dead=False),window_end_exclusive=True,tracking=TRACK_POLICY,
+        supported_prior=dict(extrapolation_ms=500.,radius_growth_percent_s=18.,calibrated=False))
     return dict(policy=policy, sha256=hashlib.sha256(
         json.dumps(policy, sort_keys=True).encode()).hexdigest(),
         reference_coordinates_used=False, estimates_used_as_anchors=False)
@@ -129,7 +132,9 @@ def collect_reliable_visual_anchors(roster, frames, records, *, source_bundle=No
 
 
 def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
-                          original_records=(), identity_policy=None):
+                          original_records=(), identity_policy=None, roster_completions=None,
+                          native_samples=(), allow_supported_priors=False, run_id=None,
+                          avatar_diameter_px=18.):
     """Repair a full bundle from existing classify_frame raw records.
 
     Callers verify file hash receipts before supplying original_records. Raw
@@ -141,6 +146,11 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
     result['schema_version'] = 'trajectory-reconstruction-3'
     result.setdefault('groups', [])
     result.setdefault('revisions', [])
+    if run_id:
+        result['provenance']['parent_run_id']=baseline['run_id']
+        result['provenance']['parent_revision']=baseline.get('revision',1)
+        result['run_id']=run_id
+        result['revision']=baseline.get('revision',1)+1
     policy = _policy(dict(IDENTITY_POLICY, **(identity_policy or {})))
     scope = _identity_scope_lookup(result['frames'], source_bundle or {})
     roster = result['roster']
@@ -159,6 +169,70 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
                 (row['start_video_ms'], row['end_video_ms']))
     reliable, evidence, counts = collect_reliable_visual_anchors(roster, result['frames'], records,
         source_bundle=source_bundle, original_records=original_records, identity_policy=policy)
+    if roster_completions:
+        from .trajectory_roster_completion import validate_candidates
+        validated=validate_candidates(roster_completions,records,roster,result['frames'],
+            avatar_diameter_px=avatar_diameter_px,identity_policy=policy)
+        geometry={p['detection_id']:p for g in roster_completions['groups'] for frame in g['frames'] for p in frame['centers']}
+        for row in validated:
+            rid,uid,t=row['round_uid'],row['player_uid'],row['video_ms']
+            epoch=scope(rid,uid,t)
+            if epoch is None:
+                counts['roster_completion_blocked_scope']+=1
+                continue
+            eid=row['evidence_id']
+            reliable[rid,uid,epoch].append(dict(id=eid,round_uid=rid,player_uid=uid,video_ms=t,
+                position=row['position'],center_px=row['center_px'],epoch=epoch,
+                support_ids=[eid],provider='roster_completion',digest=geometry[row['detection_id']]['native_pixel_sha256']))
+            evidence[eid]=dict(evidence_id=eid,round_uid=rid,video_ms=t,source='roster_completion',
+                player_uid=uid,position=row['position'],provenance=copy.deepcopy(row['provenance']),
+                detections=[dict(detection_id=row['detection_id'],center_plot=row['position'],center_px=row['center_px'])])
+            counts['validated_roster_completion_anchor']+=1
+    for key in reliable:
+        reliable[key].sort(key=lambda a:(a['video_ms'],a['id']))
+    by_anchor_id={a['id']:a for rows in reliable.values() for a in rows}
+    native_keys={(f['round_uid'],f['video_ms']) for f in result['frames']}
+    tracked=defaultdict(list)
+    for sample in native_samples:
+        rid,uid,t=sample.get('round_uid'),sample.get('player_uid'),sample.get('video_ms')
+        prov=sample.get('provenance',{})
+        ids=sample.get('root_evidence_ids') or prov.get('identity_machine_evidence_ids',[])
+        roots=[by_anchor_id.get(eid) for eid in ids]
+        epoch=scope(rid,uid,t) if uid in roster_ids and isinstance(t,(int,float)) else None
+        valid=(sample.get('visible') is True and sample.get('usable_for_position') is True
+            and _point(sample.get('position')) and bool(sample.get('path_id'))
+            and prov.get('independent_direction_agreement') is True
+            and prov.get('independent_seed_paths') is True and len(set(ids))>=2
+            and prov.get('round_trip_root_consistency') is True
+            and (rid,t) in native_keys
+            and epoch is not None and all(a and a['round_uid']==rid and a['player_uid']==uid and a['epoch']==epoch for a in roots))
+        if valid:
+            kinds={a.get('provider','native_compact_visual') for a in roots}
+            expected_source='validated_roster_completion' if kinds=={'roster_completion'} else 'frozen_native_compact_visual' if kinds=={'native_compact_visual'} else None
+            valid=bool(expected_source) and prov.get('root_source')==expected_source
+        if valid:
+            bins={math.floor(a['video_ms']/policy['time_bin_ms']) for a in roots}
+            hashes={a.get('digest') for a in roots if a.get('digest')}
+            valid=len(bins)>=policy['min_support_bins'] and len(hashes)>=policy['min_distinct_crop_hashes']
+        if not valid:
+            counts['rejected_native_tracking_support']+=1
+            continue
+        eid=sample['candidate_id']
+        evidence[eid]=dict(evidence_id=eid,source='bidirectional_native_tracking',round_uid=rid,video_ms=t,
+            player_uid=uid,position=sample['position'],provenance=copy.deepcopy(prov))
+        tracked[rid,uid,epoch].append(dict(sample,id=eid,support_ids=sorted(set(ids)),epoch=epoch))
+        counts['validated_native_tracking_sample']+=1
+    for key,rows in tracked.items():
+        by_time=defaultdict(list)
+        for row in rows:by_time[row['video_ms']].append(row)
+        kept=[]
+        for pts,samples in by_time.items():
+            if any(math.dist(a['position'],b['position'])>TRACK_POLICY['overlap_agreement_percent'] for a in samples for b in samples):
+                counts['conflicting_tracking_overlap_samples']+=len(samples)
+            else:
+                kept.append(min(samples,key=lambda a:a['id']))
+        tracked[key]=sorted(kept,key=lambda a:(a['video_ms'],a['id']))
+    tracking_times={key:[a['video_ms'] for a in rows] for key,rows in tracked.items()}
     times = {key: [a['video_ms'] for a in rows] for key, rows in reliable.items()}
     for frame in result['frames']:
         rid, t = frame['round_uid'], frame['video_ms']
@@ -181,9 +255,11 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
             rows, ts = reliable.get(key, []), times.get(key, [])
             i = bisect.bisect_left(ts, t)
             chosen, point, source = [], None, None
+            provider=None
             if target and not _barrier(frame) and epoch is not None:
                 if i < len(rows) and ts[i] == t:
                     chosen, point, source = [rows[i]], rows[i]['position'], 'observed'
+                    provider=rows[i].get('provider','native_compact_visual')
                 elif 0 < i < len(rows):
                     left, right = rows[i-1], rows[i]
                     dt = right['video_ms']-left['video_ms']
@@ -192,7 +268,38 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
                             REPAIR_POLICY['max_speed_percent_s']*dt/1000):
                         alpha = (t-left['video_ms'])/dt
                         chosen, source = [left, right], 'interpolated'
+                        provider='visual_anchor_bracket'
                         point = [a*(1-alpha)+b*alpha for a,b in zip(left['position'],right['position'])]
+            # Tracking is geometric model evidence, never a new identity anchor.
+            # Prefer real exact observations; model paths supersede straight
+            # visual-anchor interpolation when independently supported.
+            if target and source!='observed' and epoch is not None and not _barrier(frame):
+                paths=tracked.get(key,[]);pts=tracking_times.get(key,[])
+                j=bisect.bisect_left(pts,t)
+                pair=[]
+                if j<len(paths) and pts[j]==t:
+                    pair=[paths[j]]
+                elif 0<j<len(paths):
+                    a,b=paths[j-1],paths[j]
+                    dt=b['video_ms']-a['video_ms']
+                    if (0<dt<=TRACK_POLICY['max_resample_ms'] and a['path_id']==b['path_id']
+                            and a['support_ids']==b['support_ids'] and math.dist(a['position'],b['position'])<=
+                            TRACK_POLICY['max_speed_percent_s']*dt/1000):
+                        pair=[a,b]
+                if pair:
+                    alpha=(t-pair[0]['video_ms'])/(pair[-1]['video_ms']-pair[0]['video_ms']) if len(pair)>1 else 0
+                    proposed=[a*(1-alpha)+b*alpha for a,b in zip(pair[0]['position'],pair[-1]['position'])]
+                    conflicts=[a for other,ars in reliable.items() if other[0]==rid and other[1]!=uid for a in ars
+                        if a['video_ms']==t and math.dist(a['position'],proposed)<=TRACK_POLICY['conflicting_visual_center_radius_percent']]
+                    if not conflicts:
+                        chosen,point,source,provider=pair,proposed,'tracked','bidirectional_native_tracking'
+                    else:counts['tracking_conflicts_with_other_visual_uid']+=1
+            if (point is None and player.get('position') is None and target and epoch is not None
+                    and rows and allow_supported_priors and not _barrier(frame)):
+                near=min(rows,key=lambda a:abs(a['video_ms']-t))
+                chosen,point,source,provider=[near],list(near['position']),'prior_only','same_scope_supported_prior'
+                if (i==0 or i==len(rows)) and abs(t-near['video_ms'])<=500:
+                    source='extrapolated'
             # An unresolved repair must not erase bounded documented baseline
             # estimates or credible shared regions. Only a truly evidence-free
             # placeholder becomes an honest missing point.
@@ -206,21 +313,46 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
             if point is None and not no_anchor:
                 counts['retained_unresolved_baseline'] += int(target)
                 continue
-            reason = 'fresh_direct_native_observation' if source == 'observed' else (
+            reason = ('roster_completion_native_observation' if provider=='roster_completion' else
+                'fresh_direct_native_observation') if source=='observed' else (
+                'dual_root_native_tracking' if source=='tracked' else
+                'same_scope_supported_prior' if source in ('prior_only','extrapolated') else
                 'short_same_scope_visual_bracket' if source else 'unresolved_no_supported_anchor')
             ids = sorted({eid for a in chosen for eid in a['support_ids']})
             provenance = dict(player.get('provenance', {}))
+            root_sources=sorted({by_anchor_id[eid].get('provider','native_compact_visual') for eid in ids if eid in by_anchor_id})
+            identity_source=('machine_roster_deduction' if provider=='roster_completion' else
+                'machine_roster_rooted_tracking' if source=='tracked' and root_sources==['roster_completion'] else
+                'machine_visual_anchor_bracket' if source=='interpolated' else 'machine_native_compact_visual')
             provenance['adaptive_repair'] = dict(reason=reason, evidence_ids=ids,
-                anchor_pts_ms=[a['video_ms'] for a in chosen],
+                anchor_pts_ms=sorted({by_anchor_id[eid]['video_ms'] for eid in ids}) if source=='tracked' else [a['video_ms'] for a in chosen],
                 diagnostic_previous_position=player.get('position'), before_source=before,
-                estimates_used_as_anchors=False, confidence_calibrated=False)
+                estimates_used_as_anchors=False, confidence_calibrated=False,identity_provider=provider,
+                provider=provider,identity_source=identity_source,root_sources=root_sources,human_confirmed=False,
+                position_is_model_estimate=source=='tracked',
+                tracking_sample_pts_ms=[a['video_ms'] for a in chosen] if source=='tracked' else [],
+                tracking_agreement_contract='two_real_root_paths_and_root_return_consistency_not_statistical_independence' if source=='tracked' else None,
+                tracking_sample_ids=[a['id'] for a in chosen] if source=='tracked' else [])
+            provenance['human_confirmed']=False
+            provenance['evidence_ids']=[a['id'] for a in chosen] if source=='tracked' else ids
+            if source=='tracked':
+                # A supported model trajectory is not a newly observed visual
+                # anchor, even when stale baseline anchor flags were present.
+                provenance.update(anchor_verified=False,machine_anchor_verified=False,
+                    identity_machine_evidence_ids=ids)
             if point is None:
                 provenance['method'] = 'unresolved_no_anchor'
             else:
-                provenance['method'] = 'adaptive_native_visual_repair'
+                provenance['method'] = ('adaptive_native_tracking' if source=='tracked' else
+                    'adaptive_supported_motion_prior' if source in ('prior_only','extrapolated') else 'adaptive_native_visual_repair')
             radius = (REPAIR_POLICY['observation_radius_percent'] +
                 (REPAIR_POLICY['max_speed_percent_s']*(chosen[-1]['video_ms']-chosen[0]['video_ms'])/2000
                  if len(chosen)>1 else 0))
+            if source in ('prior_only','extrapolated'):
+                radius=min(100.,REPAIR_POLICY['observation_radius_percent']+18*abs(t-chosen[0]['video_ms'])/1000)
+                provenance['gap_recovery']=dict(method='nearest_same_scope_real_anchor_prior',
+                    reason=reason,anchor_pts_ms=[a['video_ms'] for a in chosen],confidence_calibrated=False,
+                    estimates_used_as_anchors=False)
             uncertainty = dict(regions=[_polygon(point, radius)] if point else
                 [[[0.,0.],[100.,0.],[100.,100.],[0.,100.]]],
                 radius_percent=radius if point else 100., basis=reason, confidence=None)
@@ -243,7 +375,8 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
         reliable_anchor_count=sum(map(len, reliable.values())), policy=policy_receipt(policy))
 
 
-def run(manifest_path, vision_summary_path, config_path, original_run, output, *, reuse_manifest=None):
+def run(manifest_path, vision_summary_path, config_path, original_run, output, *, reuse_manifest=None,
+        baseline_root=None,roster_provider=None,tracking_summary=None,supported_priors=False):
     """Apply all scheduled rounds, recording hashes before opening any inputs."""
     from pathlib import Path
     from .trajectory_compact_association import file_sha256, read, write
@@ -251,6 +384,31 @@ def run(manifest_path, vision_summary_path, config_path, original_run, output, *
     output = Path(output).resolve()
     manifest, summary, config = read(manifest_path), read(vision_summary_path), read(config_path)
     inputs = {str(p): file_sha256(p) for p in (manifest_path, vision_summary_path, config_path)}
+    provider_hashes={}
+    completions=None;tracking=[];parents={}
+    if roster_provider:
+        inputs[str(roster_provider)]=file_sha256(roster_provider)
+        provider_hashes[str(roster_provider)]=inputs[str(roster_provider)]
+        completions=read(roster_provider)
+        if completions.get('stage')!='candidates_frozen':raise ValueError('Roster provider is not frozen')
+        for path,digest in completions['inputs_sha256'].items():
+            if file_sha256(path)!=digest:raise ValueError('Roster provider input drift')
+    if tracking_summary:
+        indexes=tracking_summary if isinstance(tracking_summary,(list,tuple)) else [tracking_summary]
+        for index in indexes:
+            inputs[str(index)]=file_sha256(index)
+            provider_hashes[str(index)]=inputs[str(index)]
+            track_index=read(index)
+            for chunk in track_index['chunks']:
+                if file_sha256(chunk['output'])!=chunk['output_sha256']:raise ValueError('Tracking output drift')
+                inputs[chunk['output']]=chunk['output_sha256']
+                provider_hashes[chunk['output']]=chunk['output_sha256']
+                tracking.extend(read(chunk['output'])['native_samples'])
+    if baseline_root:
+        parent_path=Path(baseline_root)/'summary.json';parent=read(parent_path)
+        if parent.get('stage')!='predictions_frozen':raise ValueError('Parent predictions are not frozen')
+        inputs[str(parent_path)]=file_sha256(parent_path)
+        parents={(p['map_uid'],p['round_uid']):p for p in parent['rounds']}
     if manifest.get('config_sha256') != inputs[str(config_path)]:
         raise ValueError('Manifest configuration hash mismatch')
     dense_by_window = {r['window_id']: r for r in summary['windows']}
@@ -281,7 +439,12 @@ def run(manifest_path, vision_summary_path, config_path, original_run, output, *
         baseline_display = Path(scheduled['baseline'])
         if file_sha256(baseline_display) != scheduled['baseline_sha256']:
             raise ValueError('Changed scheduled baseline')
+        inputs[str(baseline_display)]=scheduled['baseline_sha256']
+        if baseline_root:
+            baseline_display=Path(baseline_root)/mid/rid/'display-reconstruction.json'
         canonical = baseline_display.with_name('reconstruction.json')
+        if baseline_root and file_sha256(canonical)!=parents[mid,rid]['output_sha256']:
+            raise ValueError('Changed frozen parent round')
         clip = clips[mid+':'+rid]
         if file_sha256(clip['evidence']) != clip['evidence_sha256']:
             raise ValueError('Changed original video evidence')
@@ -304,12 +467,17 @@ def run(manifest_path, vision_summary_path, config_path, original_run, output, *
     output.mkdir(parents=True,exist_ok=True)
     receipt = dict(policy=policy_receipt(config['identity_policy']), inputs_sha256=inputs,
         raw_reuse=reuse_receipt,
+        features=dict(roster_completion=bool(roster_provider),native_tracking=bool(tracking_summary),
+            supported_same_scope_priors=bool(supported_priors),parent_baseline_root=str(baseline_root) if baseline_root else None),
+        provider_inputs_sha256=provider_hashes,
         source_code_sha256={name:file_sha256(Path(__file__).with_name(name)) for name in
-            ('trajectory_adaptive_repair.py','trajectory_gap_recovery.py','trajectory_occlusion_recovery.py')},
+            ['trajectory_adaptive_repair.py','trajectory_gap_recovery.py','trajectory_occlusion_recovery.py']+
+                (['trajectory_roster_completion.py'] if roster_provider else [])},
         gold_opened=False, stage='policy_and_inputs_frozen_before_repair')
     if (output/'freeze.json').exists():
         prior=read(output/'freeze.json')
-        if prior['policy'] != receipt['policy'] or prior['source_code_sha256'] != receipt['source_code_sha256']:
+        if (prior['policy'] != receipt['policy'] or prior['source_code_sha256'] != receipt['source_code_sha256']
+                or prior.get('features')!=receipt['features'] or prior.get('provider_inputs_sha256')!=provider_hashes):
             raise ValueError('Cannot resume with changed frozen policy or code')
     else:
         write(output/'freeze.json',receipt)
@@ -336,7 +504,9 @@ def run(manifest_path, vision_summary_path, config_path, original_run, output, *
         available={r['video_ms'] for r in records}
         requested={t for w in windows for t in w.get('detection_native_pts',w.get('native_pts',[]))}
         result,audit=repair_reconstruction(baseline,windows,records,source_bundle=bundle,
-            original_records=originals,identity_policy=config['identity_policy'])
+            original_records=originals,identity_policy=config['identity_policy'],roster_completions=completions,
+            native_samples=[s for s in tracking if s['round_uid']==rid],allow_supported_priors=supported_priors,
+            avatar_diameter_px=config['sources'][mid]['avatar_diameter_px'],run_id=output.name)
         write(destination/'reconstruction.json',result)
         write(destination/'display-reconstruction.json',display_occlusion_reconstruction(result))
         audit.update(map_uid=mid,round_uid=rid,baseline=str(canonical),
@@ -349,6 +519,10 @@ def run(manifest_path, vision_summary_path, config_path, original_run, output, *
         reports.append(audit)
         del result,baseline,bundle,classes,bindings,originals,records
     receipt['stage']='predictions_frozen' if len(reports)==len(manifest['rounds']) else 'predictions_partial'
+    for path,digest in inputs.items():
+        if file_sha256(path)!=digest:raise ValueError('Input changed during repair: '+path)
+    for name,digest in receipt['source_code_sha256'].items():
+        if file_sha256(Path(__file__).with_name(name))!=digest:raise ValueError('Code changed during repair: '+name)
     summary=dict(**receipt,rounds=reports,
         unknown_non_dead_positions=sum(r['unknown_non_dead_positions'] for r in reports),
         record_complete=all(r['record_complete'] for r in reports))
@@ -365,5 +539,11 @@ if __name__ == '__main__':
     parser.add_argument('--original-run',required=True)
     parser.add_argument('--output',required=True)
     parser.add_argument('--reuse-manifest')
+    parser.add_argument('--baseline-root')
+    parser.add_argument('--roster-provider')
+    parser.add_argument('--tracking-summary',action='append')
+    parser.add_argument('--supported-priors',action='store_true')
     args=parser.parse_args()
-    run(args.manifest,args.vision_summary,args.config,args.original_run,args.output,reuse_manifest=args.reuse_manifest)
+    run(args.manifest,args.vision_summary,args.config,args.original_run,args.output,reuse_manifest=args.reuse_manifest,
+        baseline_root=args.baseline_root,roster_provider=args.roster_provider,tracking_summary=args.tracking_summary,
+        supported_priors=args.supported_priors)

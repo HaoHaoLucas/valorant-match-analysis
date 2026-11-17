@@ -129,7 +129,11 @@ def display_occlusion_reconstruction(reconstruction):
             adaptive = original.get('provenance', {}).get('adaptive_repair')
             if adaptive:
                 player['provenance']['adaptive_repair'] = {k:copy.deepcopy(adaptive[k]) for k in
-                    ('reason','anchor_pts_ms','before_source','estimates_used_as_anchors','confidence_calibrated') if k in adaptive}
+                    ('reason','anchor_pts_ms','before_source','estimates_used_as_anchors','confidence_calibrated',
+                     'identity_provider','position_is_model_estimate','tracking_sample_pts_ms') if k in adaptive}
+                for key in ('provider','identity_source','root_sources','human_confirmed'):
+                    if key in adaptive:player['provenance']['adaptive_repair'][key]=copy.deepcopy(adaptive[key])
+                player['provenance']['adaptive_repair']['root_evidence_ids']=adaptive.get('evidence_ids',[])[:2]
                 player['provenance']['adaptive_repair'].update(canonical_evidence_file='reconstruction.json',
                     evidence_count=len(adaptive.get('evidence_ids',[])))
             anchor = original.get('provenance', {}).get('occlusion_anchor')
