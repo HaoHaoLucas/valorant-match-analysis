@@ -1,4 +1,6 @@
-# Adaptive supplementary vision scheduling
+# Adaptive trajectory repair
+
+## Supplementary vision scheduling
 
 `src.vod_enrichment.trajectory_adaptive_schedule` selects supplementary vision
 intervals from frozen reconstruction evidence. It accepts no reference labels.
@@ -41,13 +43,7 @@ finite-paired subset are reported separately so abstention cannot appear as
 an overall accuracy gain. Existing exposed development labels are not blind
 acceptance or continuous identity-switch gold.
 
-Example (use local, ignored artifact directories):
-
-```powershell
-python -m src.vod_enrichment.trajectory_adaptive_schedule --baseline-root <baseline> --config <config.json> --out <fresh-manifest.json>
-python -m src.vod_enrichment.trajectory_experiment_audit --before-root <baseline> --after-root <frozen-repair> --reference <fixed-references.json> --windows <fresh-manifest.json> --out <fresh-evaluation.json>
-```
-# Adaptive native visual repair
+## Native visual repair
 
 `trajectory_adaptive_repair` consumes generic trigger windows and raw
 `classify_frame` observation/classification/binding records. The policy applies
@@ -85,3 +81,22 @@ callers. Its explicit `unsupported_policy='unresolved'` mode removes the map
 center fallback and requires callers to use `validate_reconstruction`; the
 separate `validate_complete_reconstruction` gate still rejects missing points.
 The experimental repair does not change the default reconstruction pipeline.
+
+## Run order
+
+Keep each stage in a separate local artifact directory. Freeze the scheduler
+manifest before collecting new vision; freeze all repaired round outputs before
+opening evaluation references. The visual runner records launch-time source and
+model hashes and keeps every raw candidate, including rejected bindings.
+
+```powershell
+python -m src.vod_enrichment.trajectory_adaptive_schedule --baseline-root <baseline> --config <config.json> --out <manifest.json>
+python -m src.vod_enrichment.trajectory_adaptive_vision --manifest <manifest.json> --current-run <original-run> --output <dense-output>
+python -m src.vod_enrichment.trajectory_adaptive_repair --manifest <manifest.json> --vision-summary <dense-output/summary.json> --config <config.json> --original-run <original-run> --output <repaired-output>
+python -m src.vod_enrichment.trajectory_experiment_audit --before-root <baseline> --after-root <repaired-output> --reference <fixed-references.json> --windows <manifest.json> --out <evaluation.json>
+```
+
+Check `summary.json` for `stage: predictions_frozen` and all expected rounds
+before evaluation. A partial resume is not a complete result. Browser validation
+must retain ten records per frame while distinguishing located, dead, and
+unresolved players; it must not require a fabricated coordinate for every slot.
