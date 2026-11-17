@@ -30,35 +30,15 @@ def policy_receipt(identity_policy=None):
         reference_coordinates_used=False, estimates_used_as_anchors=False)
 
 
-def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
-                          original_records=(), identity_policy=None):
-    """Repair a full bundle from existing classify_frame raw records.
+def collect_reliable_visual_anchors(roster, frames, records, *, source_bundle=None,
+                                    original_records=(), identity_policy=None):
+    """Return (same-scope raw anchors, evidence catalog, rejection counters).
 
-    Callers verify file hash receipts before supplying original_records. Raw
-    original classifications are rebound, timestamp checked and scoped exactly
-    like fresh ones. Baseline estimates are never anchors. Every baseline frame
-    and player slot survives, including unresolved non-dead players.
+    The same implementation seeds anonymous tracking and direct repair; neither
+    caller may count generated positions or duplicate pixels as new evidence.
     """
-    result = copy.deepcopy(baseline)
-    result['schema_version'] = 'trajectory-reconstruction-3'
-    result.setdefault('groups', [])
-    result.setdefault('revisions', [])
     policy = _policy(dict(IDENTITY_POLICY, **(identity_policy or {})))
-    scope = _identity_scope_lookup(result['frames'], source_bundle or {})
-    roster = result['roster']
-    roster_ids = {p['player_uid'] for p in roster}
-    targets = defaultdict(list)
-    for window in windows:
-        if window.get('map_uid', result['map_uid']) != result['map_uid']:
-            continue
-        ranges = window.get('action_ranges') or [dict(player_uid=uid,
-            start_video_ms=window['start_video_ms'], end_video_ms=window['end_video_ms'])
-            for uid in window['target_uids']]
-        for row in ranges:
-            if row['player_uid'] not in roster_ids:
-                raise ValueError('Window UID outside roster')
-            targets[window['round_uid'], row['player_uid']].append(
-                (row['start_video_ms'], row['end_video_ms']))
+    scope = _identity_scope_lookup(frames, source_bundle or {})
     anchors, counts, evidence = defaultdict(list), Counter(), {}
     # No PTS snapping: a fresh observation is exact only at its decoded PTS.
     seen = {}
@@ -142,6 +122,40 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
                 evidence[a['id']] = dict(evidence_id=a['id'], source='native_compact_visual',
                     round_uid=a['round_uid'], video_ms=a['video_ms'],
                     player_uid=a['player_uid'], native_pixel_sha256=a['digest'], position=a['position'])
+    return reliable, evidence, counts
+
+
+def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
+                          original_records=(), identity_policy=None):
+    """Repair a full bundle from existing classify_frame raw records.
+
+    Callers verify file hash receipts before supplying original_records. Raw
+    original classifications are rebound, timestamp checked and scoped exactly
+    like fresh ones. Baseline estimates are never anchors. Every baseline frame
+    and player slot survives, including unresolved non-dead players.
+    """
+    result = copy.deepcopy(baseline)
+    result['schema_version'] = 'trajectory-reconstruction-3'
+    result.setdefault('groups', [])
+    result.setdefault('revisions', [])
+    policy = _policy(dict(IDENTITY_POLICY, **(identity_policy or {})))
+    scope = _identity_scope_lookup(result['frames'], source_bundle or {})
+    roster = result['roster']
+    roster_ids = {p['player_uid'] for p in roster}
+    targets = defaultdict(list)
+    for window in windows:
+        if window.get('map_uid', result['map_uid']) != result['map_uid']:
+            continue
+        ranges = window.get('action_ranges') or [dict(player_uid=uid,
+            start_video_ms=window['start_video_ms'], end_video_ms=window['end_video_ms'])
+            for uid in window['target_uids']]
+        for row in ranges:
+            if row['player_uid'] not in roster_ids:
+                raise ValueError('Window UID outside roster')
+            targets[window['round_uid'], row['player_uid']].append(
+                (row['start_video_ms'], row['end_video_ms']))
+    reliable, evidence, counts = collect_reliable_visual_anchors(roster, result['frames'], records,
+        source_bundle=source_bundle, original_records=original_records, identity_policy=policy)
     times = {key: [a['video_ms'] for a in rows] for key, rows in reliable.items()}
     for frame in result['frames']:
         rid, t = frame['round_uid'], frame['video_ms']

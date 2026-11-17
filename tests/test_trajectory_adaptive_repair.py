@@ -157,3 +157,12 @@ def test_success_method_and_compact_display_keep_repair_semantics():
     assert provenance['anchor_pts_ms']==[0,200]
     assert provenance['canonical_evidence_file']=='reconstruction.json'
     assert provenance['evidence_count']==2 and 'evidence_ids' not in provenance
+
+
+def test_initial_identity_initialization_does_not_block_earlier_unknown_life_pixels():
+    baseline,windows=fixture()
+    baseline['frames'][0]['players'][0]['life_segment_id']=None
+    out,audit=repair_reconstruction(baseline,windows,[record(0),record(200)])
+    assert audit['reliable_anchor_count']==2
+    assert out['frames'][0]['players'][0]['position_source']=='observed'
+    assert out['frames'][0]['players'][0]['conditional_alive']

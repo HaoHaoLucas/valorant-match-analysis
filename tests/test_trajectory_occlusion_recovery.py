@@ -327,10 +327,34 @@ def test_identity_support_from_another_round_is_rejected(monkeypatch):
 
 
 @pytest.mark.parametrize('old_segment,new_segment', [(None, 'new-life'), ('old-life', None)])
-def test_explicit_life_segment_none_transitions_also_break_support(monkeypatch, old_segment, new_segment):
+def test_missing_or_initial_life_id_is_not_death_boundary(monkeypatch, old_segment, new_segment):
     data = _tracked_scope_case(monkeypatch)
     for frame in data[0]['frames']:
         frame['players'][0]['life_segment_id'] = old_segment if frame['video_ms'] < 1400 else new_segment
     result, _ = recover(data)
     player = next(f for f in result['frames'] if f['video_ms'] == 1400)['players'][0]
-    assert not player['provenance']['machine_anchor_verified']
+    assert player['provenance']['machine_anchor_verified']
+
+
+def test_sparse_missing_segment_events_do_not_clear_known_life_or_add_epochs():
+    from src.vod_enrichment.trajectory_occlusion_recovery import _identity_scope_lookup
+    def row(t,segment,life='unknown'):
+        return dict(round_uid='r',video_ms=t,players=[dict(player_uid='p',life_segment_id=segment,life_state=life)])
+    frames=[row(0,None),row(100,'first'),row(200,None),row(300,'first')]
+    missing=row(50,None);missing['players'][0].pop('life_segment_id')
+    source=dict(states=[missing,row(150,None)],observations=[row(250,None)])
+    scope=_identity_scope_lookup(frames,source)
+    assert len({scope('r','p',t) for t in (0,50,100,150,200,250,300)})==1
+    frames.append(row(400,'second'))
+    scope=_identity_scope_lookup(frames,source)
+    assert scope('r','p',300)!=scope('r','p',400)
+
+
+def test_real_death_and_revival_with_missing_ids_still_break_scope():
+    from src.vod_enrichment.trajectory_occlusion_recovery import _identity_scope_lookup
+    frames=[dict(round_uid='r',video_ms=t,players=[dict(player_uid='p',life_state=life,life_segment_id=None)])
+        for t,life in ((0,'unknown'),(100,'dead'),(200,'unknown'),(300,'alive'))]
+    scope=_identity_scope_lookup(frames,{})
+    assert scope('r','p',100) is None
+    assert scope('r','p',0)!=scope('r','p',200)
+    assert scope('r','p',200)==scope('r','p',300)

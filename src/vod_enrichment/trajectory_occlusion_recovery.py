@@ -25,8 +25,10 @@ def _identity_scope_lookup(frames, bundle):
 
     Mapping within .001 ms reconciles floating point representations of the
     same decoded PTS only; raw observation identity timestamp guards stay exact.
-    A death, invalid frame/span, cut or changed explicit life segment forbids
-    using identity evidence from the preceding epoch, including after revival.
+    A death, invalid frame/span, cut or change between two known life IDs
+    forbids using identity evidence from the preceding epoch. Acquiring an
+    initial life ID is identity initialization, not a death/revival event.
+    Missing life IDs do not erase the last known segment.
     """
     native_times, events, barriers, intervals = defaultdict(list), defaultdict(dict), defaultdict(set), defaultdict(list)
     interval_boundaries = defaultdict(set)
@@ -83,7 +85,6 @@ def _identity_scope_lookup(frames, bundle):
         rows = events[rid, uid]
         times = sorted(set(rows) | barriers[rid] | interval_boundaries[rid])
         scopes, epoch, previous_blocked, previous_dead, segment = [], 0, False, None, None
-        seen_life_event = False
         current_dead = False
         for pts in times:
             row = rows.get(pts, dict(life=[], segments=set()))
@@ -91,16 +92,15 @@ def _identity_scope_lookup(frames, bundle):
                 current_dead = 'dead' in row['life']
             segments = row['segments']
             next_segment = next(iter(segments)) if len(segments) == 1 else None
-            segment_changed = (len(segments) > 1 or row.get('segment_present', False)
-                               and seen_life_event and next_segment != segment)
-            if row.get('segment_present', False):
+            segment_changed = (len(segments) > 1 or next_segment is not None
+                               and segment is not None and next_segment != segment)
+            if next_segment is not None:
                 segment = next_segment
             blocked = (pts in barriers[rid] or invalid_span(rid, pts) or current_dead or len(segments) > 1)
             if segment_changed or blocked != previous_blocked or previous_dead is not None and current_dead != previous_dead:
                 epoch += 1
             scopes.append(None if blocked else (rid, uid, epoch))
             previous_blocked, previous_dead = blocked, current_dead
-            seen_life_event |= bool(row['life'])
         scoped[rid, uid] = times, scopes
 
     def lookup(rid, uid, pts):
