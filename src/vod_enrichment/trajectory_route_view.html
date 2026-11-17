@@ -20,7 +20,7 @@ td,th{padding:5px 4px;border-bottom:1px solid #31404a}th{color:#98acb9}tr.select
 <label><input type="checkbox" id="uncertainty">显示估计范围</label><button id="jump" hidden>下一次技能或传送门位移</button></section>
 <div class="layout"><section><canvas id="map" width="720" height="720" aria-label="小地图选手轨迹"></canvas>
 <p class="key">实线为观测或跟踪，虚线为插值或共享位置，点线为先验估计。空心标记表示身份未确定。</p></section>
-<aside><video id="video" muted playsinline preload="metadata" aria-label="对应录像画面"></video>
+<aside><div style="position:relative"><span id="mediaStatus" role="status" style="position:absolute;z-index:1;left:8px;top:8px;background:#101820;color:#fff;padding:3px 6px;border-radius:4px" hidden></span><video id="video" muted playsinline preload="metadata" aria-label="对应录像画面"></video></div>
 <table><thead><tr><th>选手</th><th>位置来源</th><th>身份</th><th>生命</th></tr></thead><tbody id="list"></tbody></table><p class="key" id="detail" aria-live="polite"></p></aside></div>
 <section class="play"><button id="play">播放</button><button id="prev" aria-label="上一帧">−1 帧</button>
 <button id="next" aria-label="下一帧">+1 帧</button><input type="range" min="0" value="0" id="time" aria-label="视频时间"><output id="clock"></output></section></main>
@@ -34,7 +34,8 @@ const source={observed:'直接观测',tracked:'视觉跟踪',interpolated:'插�
 const identity={assigned:'已分配',ambiguous:'不确定',unassigned:'未分配'},life={alive:'存活',dead:'死亡',unknown:'未知'};
 const teams=[...new Set(d.roster.map(p=>p.team_uid))];
 const color=d.roster.map((p,j)=>colors[(teams.indexOf(p.team_uid)*5+d.roster.slice(0,j).filter(q=>q.team_uid===p.team_uid).length)%colors.length]);
-el('title').textContent='选手路线回放 · '+d.round;
+const roundNumber=d.round.match(/(?:^|-)r(\d+)$/);
+el('title').textContent=d.map_name+' · '+(roundNumber?'第 '+Number(roundNumber[1])+' 回合':d.round)+' · 选手路线回放';
 for(const [i,p] of d.roster.entries()){el('player').add(new Option(p.name||p.player_uid,i));}
 slider.max=d.pts.length-1;video.src=d.video;
 const rows=d.roster.map((p,j)=>{const tr=el('list').insertRow();tr.tabIndex=0;tr.style.cursor='pointer';
@@ -51,6 +52,7 @@ function idx(t){let a=0,b=d.pts.length;while(a<b){const m=(a+b)>>1;if(d.pts[m]<=
 function dash(s){return s==='prior_only'||s==='extrapolated'?[2,7]:s==='interpolated'||s==='group_shared'?[6,4]:[];}
 function draw(){
  const data=d[el('version').value],pick=Number(el('player').value),first=idx(d.pts[i]-Number(el('trail').value)*1000),scale=7.2;
+ const labels=[];
  ctx.clearRect(0,0,720,720);if(img.naturalWidth)ctx.drawImage(img,0,0,720,720);ctx.lineJoin='round';
  for(let j=0;j<d.roster.length;j++){
   const c=data[i][j],row=rows[j];row.className=j===pick?'selected':'';
@@ -70,16 +72,38 @@ function draw(){
   const x=c[0]*scale,y=c[1]*scale;ctx.setLineDash([]);
   if(el('uncertainty').checked&&c[6]>0){ctx.save();ctx.globalAlpha=.15;ctx.beginPath();ctx.arc(x,y,c[6]*scale,0,Math.PI*2);ctx.fill();ctx.restore();}
   ctx.beginPath();ctx.arc(x,y,pick<0?4:6,0,2*Math.PI);if(c[3]==='assigned')ctx.fill();else ctx.stroke();
-  ctx.font='bold 13px Segoe UI, sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#101820';const name=d.roster[j].name||d.roster[j].player_uid;
-  ctx.strokeText(name,x+7,y-5);ctx.fillText(name,x+7,y-5);
+  labels.push({x,y,name:d.roster[j].name||d.roster[j].player_uid,color:color[j]});
+ }
+ // The marker stays at its measured center. Only the text can move.
+ const boxes=[];ctx.font='bold 13px Segoe UI, sans-serif';
+ labels.sort((a,b)=>a.y-b.y||a.x-b.x||a.name.localeCompare(b.name));
+ for(const q of labels){
+  const w=ctx.measureText(q.name).width+6;let best,score=Infinity;
+  for(const dy of [-5,13,-22,30,-39,47,-56,64,-73,81]){
+   for(const dx of [8,-w-8]){
+    const x=Math.max(2,Math.min(717-w,q.x+dx)),y=Math.max(14,Math.min(717,q.y+dy));
+    const r={x,y,w};let penalty=Math.hypot(x+Math.min(w/2,8)-q.x,y-q.y);
+    for(const b of boxes){
+     const overlap=Math.max(0,Math.min(x+w,b.x+b.w)-Math.max(x,b.x))*Math.max(0,15-Math.abs(y-b.y));
+     penalty+=overlap*3;
+    }
+    for(const p of labels)if(p.x>x-3&&p.x<x+w+3&&p.y>y-15&&p.y<y+4)penalty+=100;
+    if(penalty<score){score=penalty;best=r;}
+   }
+  }
+  boxes.push(best);const {x,y}=best;
+  ctx.setLineDash([]);ctx.lineWidth=1;ctx.strokeStyle=q.color;ctx.beginPath();ctx.moveTo(q.x,q.y);
+  ctx.lineTo(Math.max(x,Math.min(x+w,q.x)),Math.max(y-10,Math.min(y,q.y)));ctx.stroke();
+  ctx.lineWidth=3;ctx.strokeStyle='#101820';ctx.fillStyle=q.color;
+  ctx.strokeText(q.name,x+3,y);ctx.fillText(q.name,x+3,y);
  }
  let detail='点击选手可单独查看路线和位置依据。';
- if(pick>=0){const p=data[i][pick],parts=[d.roster[pick].name,source[p[2]]||'无位置'];
+ if(pick>=0){const p=data[i][pick],parts=[d.roster[pick].name||d.roster[pick].player_uid,source[p[2]]||'无位置'];
   if(p[0]!==null)parts.push('坐标 ('+p[0].toFixed(1)+', '+p[1].toFixed(1)+')');
   if(p[6]>=100)parts.push('位置范围可能覆盖全图');
   else if(p[6]>0)parts.push('估计半径 '+p[6].toFixed(1)+' 图幅单位');
   if(p[8]?.length)parts.push('可能涉及 '+p[8].map(j=>d.roster[j].name).join('、'));
-  if(p[9])parts.push(p[9]==='from-the-shadows'?'Omen 大招 · 录像位移断点':p[9]+' · 录像位移断点');
+  if(p[9])parts.push(p[9]==='from-the-shadows'?'Omen 大招 · 录像位移断点':(p[9]==='rendezvous'?'Chamber 传送':p[9])+' · 录像位移断点');
   detail=parts.join(' · ');
  }
  el('detail').textContent=detail;
@@ -98,5 +122,8 @@ el('play').onclick=()=>{if(playing){pause();return;}if(i===d.pts.length-1)i=0;
  requestAnimationFrame(tick);};
 slider.oninput=()=>seek(Number(slider.value));el('prev').onclick=()=>seek(i-1);el('next').onclick=()=>seek(i+1);
 for(const id of ['player','version','trail','uncertainty'])el(id).onchange=draw;
+video.onseeking=()=>{el('mediaStatus').textContent='录像定位中';el('mediaStatus').hidden=false;};
+video.onseeked=()=>{el('mediaStatus').hidden=true;};
+video.onerror=()=>{el('mediaStatus').textContent='原录像无法读取，路线可单独播放';el('mediaStatus').hidden=false;};
 video.onloadedmetadata=()=>{video.currentTime=d.pts[i]/1000;};img.onload=draw;if(d.map)img.src=d.map;draw();
 </script></html>

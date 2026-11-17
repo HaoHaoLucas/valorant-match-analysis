@@ -238,3 +238,86 @@ def test_routes_command_atomic_publication_and_cache_binding(tmp_path, monkeypat
     args[-1] = str(tmp_path/'other')
     with pytest.raises(ValueError,match='does not match'):
         cli.main(args + cache)
+
+
+def test_optical_flow_keeps_ambiguity_and_rejects_equally_supported_alternatives():
+    from src.vod_enrichment.trajectory_route_flow import _fuse
+    one = dict(position=[10.,10.],root='a',seed_pts=0.,features=10)
+    other = dict(position=[10.8,10.],root='b',seed_pts=1000.,features=10)
+    assert _fuse(500.,one,other)['position'] == [10.4,10.]
+    assert _fuse(500.,one,{**other,'position':[20.,10.]}) is None
+    assert _fuse(1300.,one,None) is None
+    b = bundle()
+    flow = [dict(video_ms=i*100., matches={'0':dict(position=[10.,10.],seed_pts_ms=[0],
+                                                     bidirectional=False,observation_ids=['seed'])}) for i in range(3)]
+    o = routes.recover(b, {'frames':[]}, flow=flow)
+    assert player(o,1)['method'] == 'one_sided_native_flow'
+    assert player(o,1)['identity_status'] == 'ambiguous' and not player(o,1)['observation_ids']
+
+
+def test_map_command_exports_each_round_without_cross_round_continuity(tmp_path, monkeypatch):
+    import json
+    b = bundle(2)
+    other = bundle(2)
+    for f in other['frames']:
+        f.update(round_uid='r003',video_ms=f['video_ms']+300)
+    b['frames'] += other['frames']
+    media = tmp_path/'m.mp4'
+    media.write_bytes(b'media')
+    cfg, original = tmp_path/'config.json', tmp_path/'input.json'
+    cfg.write_text(json.dumps({'sources':{'test':{'media_path':str(media),'registration':{}}}}))
+    original.write_text(json.dumps(b))
+    monkeypatch.setattr(visual,'search',lambda *args: {'exemplars': [], 'frames': []})
+    out = tmp_path/'all'
+    result = export.run(original,cfg,out)
+    assert [r['round_uid'] for r in result['rounds']] == ['r002','r003']
+    assert (out/'index.html').exists()
+    receipt=json.loads((out/'round-002/receipt.json').read_bytes())
+    assert receipt['inputs']['round_uid'] == 'r003' and receipt['after']['frames'] == 2
+    result = export.run(original,cfg,tmp_path/'one',round_uid='r003')
+    assert result['routes_sha256'] == receipt['routes_sha256']
+    with pytest.raises(ValueError,match='missing'):
+        export.run(original,cfg,tmp_path/'invalid',round_uid='r099')
+
+
+def test_two_roster_members_sharing_a_detector_id_cannot_both_be_observed():
+    b=bundle(2)
+    assign(b,0,uid=0,x=10.0)
+    assign(b,0,uid=1,x=10.5)
+    player(b,0,1)['observation_ids']=['obs0-0']
+    o=recover(b)
+    for j in (0,1):
+        p=player(o,0,j)
+        assert p['position_source']=='group_shared' and p['identity_status']=='ambiguous'
+        assert p['position']==[10.25,10.] and p['identity_candidates']==['0','1']
+        assert p['group_evidence_ids']==['obs0-0'] and not p['observation_ids']
+    assert player(b,0,0)['position_source']=='observed'
+
+
+def test_rendezvous_requires_named_chamber_and_repeated_charge_consumption():
+    from src.vod_enrichment.trajectory_route_displacements import _rendezvous
+    roster = [dict(name='example',agent='chamber',player_uid='p')]
+    def reading(i, charge, name='exam ple', agent='chamber'):
+        raw = dict(name={'value':name,'score':.98},agent={'value':agent,'score':.94,'margin':.3},
+                   abilities={'ability_3':{'charges':charge}})
+        return dict(video_ms=i*200,layout={'coordinate_transform_valid':True},
+                    hud_life={'slots':[dict(raw=raw,slot_index=4,player_uid=None)]})
+    samples=[reading(i,n) for i,n in enumerate([1,1,0,0])]
+    assert list(_rendezvous(samples,roster)) == [('p',[0,200,400,600],4,'rendezvous')]
+    assert not list(_rendezvous(samples[:3],roster))
+    assert not list(_rendezvous(samples,roster+[dict(name='exam ple',agent='chamber',player_uid='q')]))
+    assert not list(_rendezvous([reading(i,n,agent='omen') for i,n in enumerate([1,1,0,0])],roster))
+
+
+def test_only_repeated_native_matches_can_resolve_a_short_valid_island():
+    b=bundle(5)
+    for i,f in enumerate(b['frames']):
+        f['video_ms']=i*16.
+        f['view_valid']=i in (1,2)
+    assert list(fragments._short_islands(b['frames']))==[[16.,32.]]
+    hit=dict(position=[10.,20.],exemplar=0,short_native_island=True)
+    matches=[dict(video_ms=i*16.,matches={'0':hit}) for i in (1,2)]
+    o=recover(b,matches)
+    assert player(o,1)['position']==player(o,2)['position']==[10.,20.]
+    assert player(o,0)['position'] is None and player(o,3)['position'] is None
+    assert player(recover(b,matches[:1]),1)['position'] is None

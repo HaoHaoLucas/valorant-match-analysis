@@ -67,6 +67,8 @@ def choose(times, states, originals, indices, speed):
         elapsed = times[i]-last.get(source, times[i]-200.)
         # A visible clump supports its own geometry, while membership stays uncertain.
         support = .25 if s['method'] == 'possible_hidden_teammate' else WEIGHT[source]
+        if s['method'] in ('one_sided_native_flow', 'bidirectional_native_flow'):
+            support = .6 if s['method'] == 'one_sided_native_flow' else 1.5
         weight = support * min(1., elapsed/100.)
         if originals[i].get('provenance', {}).get('human_confirmed') is True:
             weight += 1.e8

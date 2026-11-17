@@ -295,6 +295,7 @@ def main(argv=None):
     routes.add_argument('--reconstruction', required=True, type=Path)
     routes.add_argument('--config', required=True, type=Path)
     routes.add_argument('--output', required=True, type=Path)
+    routes.add_argument('--round-uid', help='Select one round from a multi-round native bundle')
     routes.add_argument('--appearance', type=Path, help='Reuse a frozen native portrait search')
     routes.add_argument('--appearance-sha256')
     routes.add_argument('--observations', type=Path, help='Stage 1 video-evidence.json for this round')
@@ -315,7 +316,7 @@ def main(argv=None):
         result = export_routes(args.reconstruction, args.config, args.output,
                                cached=args.appearance, cache_sha256=args.appearance_sha256,
                                observation_path=args.observations, transitions_path=args.transitions,
-                               portrait_rounds=args.portrait_round)
+                               portrait_rounds=args.portrait_round, round_uid=args.round_uid)
     elif args.command == 'prepare-initialization':
         result = prepare_initialization(args.predictions, args.output, anchor_set_path=args.anchor_set)
         if args.review_output:

@@ -1,4 +1,4 @@
-"""Corroborate Omen ultimate displacements from named HUD cards and native icons."""
+"""Corroborate movement skills from named HUD changes and native icon relocation."""
 from __future__ import annotations
 
 from collections import defaultdict
@@ -33,12 +33,44 @@ def _casts(details, roster):
             else:
                 state = None
             samples[uid].append((frame['video_ms'], state, slot['slot_index']))
+    yield from _consumptions(samples, 'from-the-shadows')
+
+
+def _rendezvous(details, roster):
+    def name(value):
+        return ''.join((value or '').casefold().split())
+    names = defaultdict(list)
+    for p in roster:
+        names[name(p.get('name'))].append(p)
+    samples = defaultdict(list)
+    for frame in details:
+        if frame.get('layout', {}).get('coordinate_transform_valid') is not True:
+            continue
+        for slot in frame.get('hud_life', {}).get('slots', []):
+            raw = slot.get('raw', {})
+            tag = raw.get('name') or {}
+            candidates = names.get(name(tag.get('value')), [])
+            portrait = raw.get('agent') or {}
+            if (len(candidates)!=1 or candidates[0].get('agent')!='chamber' or (tag.get('score') or 0)<.90
+                    or portrait.get('value')!='chamber' or (portrait.get('score') or 0)<.80
+                    or (portrait.get('margin') or 0)<.12):
+                continue
+            uid = candidates[0]['player_uid']
+            if slot.get('player_uid') not in (None,uid):
+                continue
+            charges = (raw.get('abilities',{}).get('ability_3') or {}).get('charges')
+            state = 'ready' if charges == 1 else 'spent' if charges == 0 else None
+            samples[uid].append((frame['video_ms'],state,slot['slot_index']))
+    yield from _consumptions(samples, 'rendezvous')
+
+
+def _consumptions(samples, ability):
     for uid, sequence in samples.items():
         for a, b, c, d in zip(sequence, sequence[1:], sequence[2:], sequence[3:]):
             if ([p[1] for p in (a,b,c,d)] == ['ready', 'ready', 'spent', 'spent']
                     and len({p[2] for p in (a,b,c,d)}) == 1
                     and all(0 < v[0]-u[0] <= 350 for u, v in ((a,b),(b,c),(c,d)))):
-                yield uid, [a[0], b[0], c[0], d[0]], c[2]
+                yield uid, [a[0], b[0], c[0], d[0]], c[2], ability
 
 
 def _native_change(source, frames, lo, hi, a, b):
@@ -81,16 +113,19 @@ def find(bundle, source, details):
                 if appearance.named_root(p):
                     roots[p['player_uid']].append((i, p))
     events = []
-    for uid, ticks, slot in _casts(details, bundle['roster']):
+    casts = [*_casts(details, bundle['roster']), *_rendezvous(details, bundle['roster'])]
+    for uid, ticks, slot, ability in casts:
+        chamber = ability == 'rendezvous'
+        window = 400 if chamber else 4200
         nodes = [(i, p) for i,p in roots[uid] if ticks[1]-1500 <= times[i] <= ticks[2]+5200]
         departure = None
         for k in range(1,len(nodes)):
             lo, old = nodes[k-1]
             hi, new = nodes[k]
-            if not ticks[1]-300 <= times[hi] <= ticks[2]+4200 or times[hi]-times[lo] > 650:
+            if not ticks[1]-300 <= times[hi] <= ticks[2]+window or times[hi]-times[lo] > 650:
                 continue
             a, b = old['position'], new['position']
-            if math.dist(a,b) < max(12., .045*(times[hi]-times[lo])):
+            if math.dist(a,b) < max(5.5 if chamber else 12., (.028 if chamber else .045)*(times[hi]-times[lo])):
                 continue
             bracket = frames[lo:hi+1]
             states = [next(p for p in f['players'] if p['player_uid']==uid) for f in bracket]
@@ -107,14 +142,14 @@ def find(bundle, source, details):
             if result is None:
                 continue
             i, evidence = result
-            events.append(dict(kind='ability_displacement', ability='from-the-shadows',
-                source='named_hud_ring_change_and_native_icon_relocation', verified=True, human_confirmed=False,
+            events.append(dict(kind='ability_displacement', ability=ability,
+                source=('named_hud_charge_and_native_icon_relocation' if chamber else 'named_hud_ring_change_and_native_icon_relocation'), verified=True, human_confirmed=False,
                 asset_id=bundle['asset_id'], round_uid=frames[i]['round_uid'], player_uid=uid,
                 previous_video_ms=times[i-1], video_ms=times[i],
-                evidence_id=f"video-ultimate:{frames[i]['round_uid']}:{uid}:{times[i]:.6f}",
+                evidence_id=f"video-{ability}:{frames[i]['round_uid']}:{uid}:{times[i]:.6f}",
                 observation_ids=old['observation_ids']+new['observation_ids'], hud_slot=slot,
                 hud_pts_ms=ticks, native_evidence=evidence))
-            if departure is not None:
+            if chamber or departure is not None:
                 break
             departure = a
     return events

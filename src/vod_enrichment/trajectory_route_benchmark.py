@@ -175,6 +175,9 @@ def main(argv=None):
         raise ValueError('Route export or input no longer matches its freeze receipt')
     before, after = read(args.before), read(args.run/'routes.json')
     round_uid = after['frames'][0]['round_uid']
+    if 'round_uid' in receipt['inputs']:
+        from .trajectory_route_export import select_round
+        before = select_round(before, round_uid)
     suffix = re.search(r'(?:^|-)r(\d+)$', round_uid)
     if receipt['round_uid'] != round_uid or (suffix and int(suffix.group(1)) != args.round):
         raise ValueError('The frozen export belongs to a different round')

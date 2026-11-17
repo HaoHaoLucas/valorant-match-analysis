@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import bisect
+from collections import defaultdict
 import math
 
 from .trajectory_route_appearance import named_root, valid
@@ -49,13 +50,43 @@ def _intervals(frames, states, transitions=()):
         yield start, len(frames)
 
 
+def _exclusive_players(players):
+    """A detector resource cannot be direct evidence of two named centers."""
+    uses = defaultdict(set)
+    for i,p in enumerate(players):
+        if _direct_or_tracked(p):
+            for oid in p.get('observation_ids', []):
+                uses[oid].add(i)
+    groups = []
+    for ids in uses.values():
+        if len(ids) < 2:
+            continue
+        intersecting = [g for g in groups if g & ids]
+        groups = [g for g in groups if not g & ids]
+        groups.append(set(ids).union(*intersecting))
+    result = list(players)
+    for group in groups:
+        indices = sorted(group)
+        members = sorted(players[i]['player_uid'] for i in indices)
+        resources = sorted(oid for oid,ids in uses.items() if len(ids)>1 and ids & group)
+        xy = [sum(players[i]['position'][k] for i in indices)/len(indices) for k in (0,1)]
+        for i in indices:
+            result[i] = dict(players[i], position=xy, position_source='group_shared', identity_status='ambiguous',
+                             identity_candidates=members, group_evidence_ids=resources, observation_ids=[],
+                             group_id='shared-input:'+','.join(members), shared_observation_id=resources[0],
+                             uncertainty={'basis':'shared_input_detection','radius_percent':
+                                          2.+max(math.dist(xy,players[j]['position']) for j in indices)},
+                             provenance={}, method='shared_input_detection')
+    return result
+
+
 def _base(p):
     keys = ('player_uid', 'position', 'position_source', 'identity_status', 'identity_candidates',
             'life_state', 'life_segment_id', 'conditional_alive', 'group_id', 'group_evidence_ids',
             'shared_observation_id', 'observation_ids', 'uncertainty')
     state = {k: p[k] for k in keys if k in p}
     state['conditional_alive'] = p['life_state'] == 'unknown' and p.get('position') is not None
-    state['method'] = 'input_reconstruction'
+    state['method'] = p.get('method') if p.get('method') == 'shared_input_detection' else 'input_reconstruction'
     return state
 
 
@@ -79,6 +110,10 @@ def _estimate(state, xy, source, method, radius, supports, *, assigned=False):
 
 def _accept_tracklets(times, points, start, stop):
     """Reject isolated appearances, including repeated points across a cut/death."""
+    def supported(track):
+        return (len(track) >= 3 and times[track[-1]]-times[track[0]] >= 125
+                or len(track) >= 2 and all(points[i].get('short_native_island') for i in track))
+
     current = []
     for i in range(start, stop):
         if i not in points:
@@ -86,14 +121,16 @@ def _accept_tracklets(times, points, start, stop):
         if current:
             last = current[-1]
             elapsed = times[i] - times[last]
-            changed_clump = (points[i].get('membership_prior') != points[last].get('membership_prior')
-                             or set(points[i].get('candidates', [])) != set(points[last].get('candidates', [])))
+            before = set(points[last].get('candidates', []))
+            after = set(points[i].get('candidates', []))
+            same_crowd = before == after or (points[i].get('membership_prior') and len(before & after) >= 2)
+            changed_clump = (points[i].get('membership_prior') != points[last].get('membership_prior') or not same_crowd)
             if elapsed > 260 or changed_clump or math.dist(points[i]['position'], points[last]['position']) > 1. + SPEED*elapsed:
-                if len(current) >= 3 and times[current[-1]]-times[current[0]] >= 125:
+                if supported(current):
                     yield from current
                 current = []
         current.append(i)
-    if len(current) >= 3 and times[current[-1]]-times[current[0]] >= 125:
+    if supported(current):
         yield from current
 
 
@@ -212,7 +249,7 @@ def _fill(times, states, i, a, b):
         states[i]['identity_candidates'] = sorted(candidates)
 
 
-def _recover_segment(times, originals, states, points, start, stop, residual=None, surface=None):
+def _recover_segment(times, originals, states, points, start, stop, residual=None, surface=None, flow=None):
     for i in _accept_tracklets(times, points, start, stop):
         p = originals[i]
         if _direct_or_tracked(p):
@@ -221,9 +258,24 @@ def _recover_segment(times, originals, states, points, start, stop, residual=Non
         method = 'reacquired_portrait_fragment' if m.get('fragment') else 'reacquired_portrait'
         _estimate(states[i], m['position'], 'tracked', method, 1.5,
                   [dict(video_ms=times[i], exemplar=m['exemplar'])], assigned=True)
+    if flow:
+        for i in _accept_tracklets(times, flow, start, stop):
+            if _direct_or_tracked(originals[i]) or states[i]['method'].startswith('reacquired_portrait'):
+                continue
+            match = flow[i]
+            both = match['bidirectional']
+            group = originals[i].get('position_source') == 'group_shared'
+            method = 'bidirectional_native_flow' if both else 'one_sided_native_flow'
+            _estimate(states[i], match['position'], 'group_shared' if group else 'tracked', method,
+                      1.8 if both else 3., [dict(observation_ids=match['observation_ids'], video_ms=match['seed_pts_ms'])])
+            if group:
+                for key in ('group_id','group_evidence_ids','shared_observation_id'):
+                    states[i][key] = originals[i].get(key)
     if residual:
         for i in _accept_tracklets(times, residual, start, stop):
             if _direct_or_tracked(originals[i]) or states[i]['method'].startswith('reacquired_portrait'):
+                continue
+            if states[i]['method'].endswith('native_flow'):
                 continue
             match = residual[i]
             multiple = len(match['candidates']) > 1 or len(match['ids']) > 1
@@ -236,6 +288,7 @@ def _recover_segment(times, originals, states, points, start, stop, residual=Non
             if multiple and not prior:
                 states[i].update(group_id='residual:'+match['ids'][0], group_evidence_ids=match['ids'])
     anchors = [i for i in range(start, stop) if _direct_or_tracked(originals[i])
+               or states[i]['method'].endswith('native_flow')
                or states[i]['method'] in ('reacquired_portrait', 'reacquired_portrait_fragment', 'remaining_team_centers', 'possible_hidden_teammate')]
     if not anchors:
         return
@@ -313,22 +366,29 @@ def transition_indices(bundle, events):
                 or any(p['life_state'] == 'dead' for p in states)
                 or len({p.get('life_segment_id') for p in states if p.get('life_segment_id')}) > 1
                 or not e.get('ability' if e['kind'] == 'ability_displacement' else 'portal')
-                or e.get('source') not in ('named_hud_ring_change_and_native_icon_relocation', 'reviewed_video')
+                or e.get('source') not in ('named_hud_ring_change_and_native_icon_relocation',
+                                           'named_hud_charge_and_native_icon_relocation', 'reviewed_video')
                 or e['source'] == 'reviewed_video' and not e.get('human_confirmed')):
             raise ValueError('Movement exceptions must identify the skill or portal and its live video evidence')
         by_player[uid][i] = e
     return by_player
 
 
-def recover(bundle, appearance, *, centers=None, events=(), surface=None):
+def recover(bundle, appearance, *, centers=None, events=(), surface=None, flow=()):
     roster = _check_bundle(bundle)
     frames = bundle['frames']
     times = [f['video_ms'] for f in frames]
     originals = {uid: [] for uid in roster}
     for f in frames:
-        for p in f['players']:
+        for p in _exclusive_players(f['players']):
             originals[p['player_uid']].append(p)
     matches = _visual_matches(frames, originals, constrain_matches(appearance, surface))
+    motion = {u:{} for u in roster}
+    if flow:
+        index = {t:i for i,t in enumerate(times)}
+        for row in flow:
+            for uid, match in row['matches'].items():
+                motion[uid][index[row['video_ms']]] = match
     transitions = transition_indices(bundle, events)
     scopes = {uid: list(_intervals(frames, original, transitions[uid])) for uid, original in originals.items()}
     eligible = {uid: [False] * len(times) for uid in roster}
@@ -348,9 +408,9 @@ def recover(bundle, appearance, *, centers=None, events=(), surface=None):
     for uid, states in routes.items():
         original = originals[uid]
         for start, stop in scopes[uid]:
-            if residuals.get(uid):
+            if residuals.get(uid) or motion[uid]:
                 states[start:stop] = [_base(p) for p in original[start:stop]]
-                _recover_segment(times, original, states, matches[uid], start, stop, residuals[uid], surface)
+                _recover_segment(times, original, states, matches[uid], start, stop, residuals.get(uid), surface, motion[uid])
             reconcile(times, states, original, start, stop, SPEED, _fill)
             states[start]['break_before'] = True
         for i, e in transitions[uid].items():

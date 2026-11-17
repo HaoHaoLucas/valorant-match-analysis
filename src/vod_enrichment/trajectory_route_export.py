@@ -4,13 +4,14 @@ from __future__ import annotations
 import base64
 from collections import Counter
 import hashlib
+import html
 import json
 import math
 import tempfile
 from pathlib import Path
 
 from . import trajectory_route_appearance as appearance
-from . import trajectory_route_surface, trajectory_route_fragments, trajectory_route_portrait_bank, trajectory_routes
+from . import trajectory_route_flow, trajectory_route_surface, trajectory_route_fragments, trajectory_route_portrait_bank, trajectory_routes
 from . import trajectory_route_continuity, trajectory_route_displacements, trajectory_route_roster
 from .trajectory_reconstruction import map_image, read, sha
 from .store import atomic_json
@@ -85,7 +86,7 @@ def _viewer_frames(bundle, roster):
 def write_viewer(path, baseline, routes, source):
     roster = [p['player_uid'] for p in routes['roster']]
     image = map_image(source)
-    page_data = dict(roster=routes['roster'], round=routes['frames'][0]['round_uid'],
+    page_data = dict(roster=routes['roster'], map_name=image.stem.title() if image else routes['map_uid'], round=routes['frames'][0]['round_uid'],
                      pts=[f['video_ms'] for f in routes['frames']], before=_viewer_frames(baseline, roster),
                      after=_viewer_frames(routes, roster), video=Path(source['media_path']).resolve().as_uri(),
                      map=('data:image/png;base64,' + base64.b64encode(image.read_bytes()).decode() if image else None))
@@ -95,7 +96,7 @@ def write_viewer(path, baseline, routes, source):
 
 
 def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
-        observation_path=None, transitions_path=None, portrait_rounds=()):
+        observation_path=None, transitions_path=None, portrait_rounds=(), round_uid=None):
     reconstruction, config, output = map(Path, (reconstruction, config, output))
     if output.exists():
         raise FileExistsError(output)
@@ -103,13 +104,51 @@ def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
         raise ValueError('A reused appearance file requires its SHA-256')
     baseline_sha, config_sha = sha(reconstruction), sha(config)
     bundle = read(reconstruction)
-    trajectory_routes._check_bundle(bundle)
+    round_ids = list(dict.fromkeys(f['round_uid'] for f in bundle['frames']))
+    if not round_ids or round_uid is not None and round_uid not in round_ids:
+        raise ValueError('Requested native video round is missing')
     source = read(config)['sources'][bundle['map_uid']]
     media_sha = sha(Path(source['media_path']))
     if source.get('media_sha256', media_sha) != media_sha:
         raise ValueError('Source video digest mismatch')
+    def build(rid, target):
+        selected = select_round(bundle,rid) if len(round_ids) > 1 else bundle
+        return _run_round(selected, source, target, baseline_sha, config_sha, media_sha,
+                          len(round_ids) > 1, cached, cache_sha256, observation_path, transitions_path, portrait_rounds)
+
+    if round_uid is not None or len(round_ids) == 1:
+        return build(round_uid or round_ids[0],output)
+    if cached or observation_path or transitions_path or portrait_rounds:
+        raise ValueError('Use --round-uid when supplying separate per-round visual evidence')
+    output.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.map-routes-',dir=output.parent) as tmp:
+        stage = Path(tmp)/'map'
+        stage.mkdir()
+        rows = []
+        for i,rid in enumerate(round_ids,1):
+            folder = f'round-{i:03d}'
+            receipt = build(rid,stage/folder)
+            rows.append(dict(round_uid=rid,folder=folder,routes_sha256=receipt['routes_sha256']))
+        atomic_json(stage/'rounds.json',rows)
+        links = ''.join(f'<li><a href="{r["folder"]}/routes.html">{html.escape(r["round_uid"])}</a></li>' for r in rows)
+        (stage/'index.html').write_text('<!doctype html><html lang="zh-CN"><meta charset="utf-8">'
+                                       '<title>比赛路线</title><h1>比赛路线</h1><ul>'+links+'</ul></html>',encoding='utf8')
+        stage.rename(output)
+    return dict(map_uid=bundle['map_uid'],rounds=rows)
+
+
+def select_round(bundle, rid):
+    return {**bundle, 'frames':[f for f in bundle['frames'] if f['round_uid']==rid],
+            'observations':[o for o in bundle.get('observations',[]) if o.get('round_uid')==rid]}
+
+
+def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, selected_from_map,
+               cached, cache_sha256, observation_path, transitions_path, portrait_rounds):
+    trajectory_routes._check_bundle(bundle)
     inputs = dict(reconstruction_sha256=baseline_sha, config_sha256=config_sha, media_sha256=media_sha,
                   search_sha256=sha(Path(appearance.__file__)))
+    if selected_from_map:
+        inputs['round_uid'] = bundle['frames'][0]['round_uid']
     if cached:
         raw = Path(cached).read_bytes()
         if hashlib.sha256(raw).hexdigest() != cache_sha256:
@@ -141,6 +180,8 @@ def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
         automatic_events = trajectory_route_displacements.find(bundle, source, doc.get('evidence', []))
     events = read(transitions_path) if transitions_path else []
     if transitions_path:
+        if not isinstance(events,list) or any(e.get('source') != 'reviewed_video' or e.get('human_confirmed') is not True for e in events):
+            raise ValueError('Supplied exceptions require review of the named player in the source video')
         supplementary['transitions_sha256'] = sha(transitions_path)
     supplied_ids = {(e['player_uid'], e['video_ms']) for e in events}
     events = events + [e for e in automatic_events if (e['player_uid'], e['video_ms']) not in supplied_ids]
@@ -154,16 +195,18 @@ def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
         compact_json(stage / 'team-centers.json', centers)
         compact_json(stage / 'movement-events.json', events)
         surface = trajectory_route_surface.load(source, bundle['frames'])
-        routes = trajectory_routes.recover(bundle, evidence, centers=centers, events=events, surface=surface)
+        flow = trajectory_route_flow.search(bundle, source, surface, events)
+        compact_json(stage/'native-flow.json', flow)
+        routes = trajectory_routes.recover(bundle, evidence, centers=centers, events=events, surface=surface, flow=flow)
         routes['surface'] = dict(enabled=surface is not None, overview_sha256=source['registration'].get('overview_sha256'),
                                  counts=dict(surface.counts) if surface is not None else {})
         routes['provenance'] = dict(input_reconstruction_sha256=baseline_sha, appearance_file='appearance.json',
                                     appearance_sha256=sha(stage/'appearance.json'),
-                                    team_centers_sha256=sha(stage/'team-centers.json'), supplementary=supplementary,
+                                    team_centers_sha256=sha(stage/'team-centers.json'), flow_sha256=sha(stage/'native-flow.json'), supplementary=supplementary,
                                     movements_sha256=sha(stage/'movement-events.json'),
                                     code_sha256={Path(m.__file__).name: sha(Path(m.__file__)) for m in
                                                  (trajectory_routes, trajectory_route_continuity, trajectory_route_roster,
-                                                  trajectory_route_displacements, trajectory_route_portrait_bank, trajectory_route_fragments, trajectory_route_surface)},
+                                                  trajectory_route_displacements, trajectory_route_portrait_bank, trajectory_route_fragments, trajectory_route_surface, trajectory_route_flow)},
                                     external_positions_read_by_route_stage=False)
         compact_json(stage / 'routes.json', routes)
         write_viewer(stage / 'routes.html', bundle, routes, source)

@@ -67,7 +67,7 @@ def extend(bundle, source, evidence, peers):
         donor, colors = _samples(peer, source)
         if _palette(peer['roster'], colors) != palette:
             continue
-        for uid in absent:
+        for uid in sorted(absent):
             for patch, root, hue in donor[uid]:
                 if hue == palette.get(roster[uid][2]):
                     samples[uid].append((patch, root, hue))

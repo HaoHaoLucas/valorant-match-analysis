@@ -123,7 +123,7 @@ def _hidden_clump(weak, owned, all_visible, detections, color, diameter):
     largest = [g for g in groups if len(g)==max(map(len,groups))]
     if len(largest) != 1:
         return None
-    group = largest[0]
+    group = sorted(largest[0])
     xy = [sum(owned[u][k] for u in group)/len(group) for k in (0,1)]
     seen = [d for d in detections if d['color'] == color and math.dist(d['position'], xy) < 1.4*reach]
     if not seen:
@@ -155,13 +155,27 @@ def propose(bundle, evidence, first_pass, eligible):
             weak = [u for u, pos in named.items() if pos is None]
             if not weak or len(weak) > 2 or not owned:
                 continue
-            # Each supported living teammate must occupy an actual distinct
-            # resource. A missing or multiply used center invalidates subtraction.
-            if len(weak) == 1 and first_pass[weak[0]][i].get('position_source') in (None,'prior_only','group_shared','extrapolated'):
+            # A partially visible group can still locate a region when a nearby
+            # teammate's identity is ambiguous. This pass never assigns a UID.
+            for uid in weak:
+                target = first_pass[uid][i]
+                if target.get('position_source') not in (None, 'prior_only', 'group_shared', 'extrapolated'):
+                    continue
+                nearby = dict(owned)
+                for other in weak:
+                    state = first_pass[other][i]
+                    if (other != uid and state.get('position_source') in ('interpolated', 'tracked', 'extrapolated')
+                            and state.get('position') is not None and any(
+                                d['color'] in (color, None) and math.dist(d['position'],state['position']) <= 1.5 for d in ds)):
+                        nearby[other] = state['position']
+                if len(nearby) < len(alive)-1:
+                    continue
                 visible = [pos for route in first_pass.values() if (pos := _owner_position(route[i])) is not None]
-                crowd = _hidden_clump(weak, owned, visible, ds, color, evidence['avatar_diameter_px'])
-                if crowd:
-                    by_player[weak[0]][i] = crowd
+                crowd = _hidden_clump([uid], nearby, visible, ds, color, evidence['avatar_diameter_px'])
+                if crowd and (len(weak) == 1 or target.get('position') is None
+                              or math.dist(crowd['position'], target['position']) <= 12):
+                    by_player[uid][i] = crowd
+            # Solo subtraction below still requires distinct detector resources.
             used = {}
             for owner, pos in owned.items():
                 near = [(math.dist(pos, d['position']), j) for j, d in enumerate(ds)
