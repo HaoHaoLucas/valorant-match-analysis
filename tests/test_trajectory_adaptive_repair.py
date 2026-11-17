@@ -342,3 +342,65 @@ def test_roster_point_cannot_reuse_another_trusted_visual_uids_center(monkeypatc
     out,audit=module.repair_reconstruction(baseline,windows,records,roster_completions=provider)
     assert audit['diagnostics']['roster_completion_conflicts_with_raw_visual']==4
     assert out['frames'][0]['players'][9]['position'] is None
+
+
+def collision_records_for_repair():
+    baseline,windows=fixture((0,200,400,450,600,800))
+    records=[record(t,(30+t*.001,40)) for t in (0,200,600,800)]
+    good=record(400,(30.4,40));bad=record(400,(75,75),digest='bad-crop')
+    old=next(iter(bad['classifications']));new='bad-candidate'
+    bad['classifications'][new]=bad['classifications'].pop(old)
+    bad['bindings'][new]=bad['bindings'].pop(old);bad['observation']['detections'][0]['detection_id']=new
+    bad['observation']['detections'][0]['detector_score']=.36
+    for r in (good,bad):
+        next(iter(r['bindings'].values())).update(player_uid=None,reason='same_frame_uid_collision')
+    records.extend((good,bad))
+    for r in records:
+        for d in r['observation']['detections']:
+            raw=r['classifications'][d['detection_id']]
+            raw.update(detection_id=d['detection_id'],center_px=d['center_px'],
+                geometry=dict(geometry_eligible=True,center_px=d['center_px']),
+                source_frame_sha256='source-frame'+str(r['video_ms']),source_pixel_hash_contract='native_minimap_bgr_bytes')
+    return baseline,windows,records
+
+
+def test_optin_collision_rebinding_shrinks_bracket_and_keeps_native_raw_provenance():
+    baseline,windows,records=collision_records_for_repair();old=copy.deepcopy(records)
+    out,audit=repair_reconstruction(baseline,windows,records,resolve_identity_collisions=True)
+    observed=out['frames'][2]['players'][0]
+    assert observed['position_source']=='observed' and observed['position']==[30.4,40]
+    assert observed['provenance']['adaptive_repair']['root_sources']==['native_compact_visual']
+    assert observed['provenance']['adaptive_repair']['identity_source']=='machine_native_compact_visual'
+    interpolated=out['frames'][3]['players'][0]
+    assert interpolated['provenance']['adaptive_repair']['anchor_pts_ms']==[400,600]
+    assert audit['identity_conflicts']['audit'][0]['resolved'] and records==old
+    assert next(o for o in out['observations'] if o.get('evidence_id')=='d400p0')['identity_collision_audit_id']
+
+
+def test_new_collision_winner_cannot_reinterpret_previously_frozen_tracking_roots():
+    baseline,windows,records=collision_records_for_repair()
+    sample=tracking_sample(450,(30.45,40),roots=('d400p0','d600p0'))
+    out,audit=repair_reconstruction(baseline,windows,records,native_samples=[sample],resolve_identity_collisions=True)
+    assert audit['diagnostics']['rejected_native_tracking_support']==1
+    assert out['frames'][3]['players'][0]['position_source']=='interpolated'
+
+
+def test_offline_compact_uses_shared_optin_resolver_but_single_frame_abstains():
+    from src.vod_enrichment.trajectory_compact_video import reject_duplicate_uids
+    baseline,windows,records=collision_records_for_repair()
+    by_time={}
+    for r in records:
+        obs=by_time.setdefault(r['video_ms'],dict(round_uid='r',video_ms=r['video_ms'],view_valid=True,detections=[]))
+        obs['detections'].extend(r['observation']['detections'])
+    observations=[by_time[t] for t in sorted(by_time)]
+    classes={k:v for r in records for k,v in r['classifications'].items()}
+    bindings={k:dict(v,player_uid='p0') for r in records for k,v in r['bindings'].items()}
+    default=reject_duplicate_uids(observations,bindings)
+    assert default['d400p0']['player_uid'] is None
+    audit={}
+    resolved=reject_duplicate_uids(observations,bindings,classifications=classes,roster=baseline['roster'],
+        source_bundle=dict(states=baseline['frames'],observations=observations),identity_policy={'time_bin_ms':200},collision_audit=audit)
+    assert resolved['d400p0']['player_uid']=='p0' and resolved['bad-candidate']['player_uid'] is None
+    single=reject_duplicate_uids([by_time[400]],bindings,classifications=classes,roster=baseline['roster'],
+        source_bundle=dict(states=baseline['frames'],observations=[by_time[400]]),identity_policy={'time_bin_ms':200})
+    assert single['d400p0']['player_uid'] is None
