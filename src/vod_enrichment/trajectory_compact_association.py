@@ -133,6 +133,32 @@ def grounded_tracking(rows,anchors):
     return kept,rejected
 
 
+def states_with_identity(bundle, bindings):
+    """Keep frozen HUD life; replace only positional/identity hypotheses explicitly."""
+    result = copy.deepcopy(bundle)
+    observations = {o['video_ms']: o for o in result['observations']}
+    for state in result['states']:
+        obs = observations[state['video_ms']]
+        by_uid = {}
+        for d in obs['detections']:
+            b = bindings.get(d['detection_id'], {})
+            if b.get('player_uid'):
+                by_uid.setdefault(b['player_uid'], []).append(d)
+        for player in state['players']:
+            player.update(identity_status='unassigned', position=None, detection_ids=[],
+                anchor_state_ids=[], obs_status=None if player['life_state']=='dead' else 'unknown', identity_conf=None,
+                unknown_reason='compact_identity_unresolved', rule_version=None)
+            matches = by_uid.get(player['player_uid'], [])
+            if not obs['view_valid'] or player['life_state'] == 'dead' or len(matches) != 1:
+                continue
+            det = matches[0]
+            player.update(identity_status='assigned', detection_ids=[det['detection_id']],
+                          rule_version='experimental_compact_identity_candidate')
+            if player['life_state'] == 'alive' and det.get('center_plot') is not None:
+                player.update(obs_status='observed', position=det['center_plot'], unknown_reason=None)
+    return result
+
+
 def direct_anchor_bundle(bundle,direct,classifications,roster,policy):
     """Anchor only contemporaneous clear raw classification and same-UID direct binding."""
     result=copy.deepcopy(bundle)
@@ -236,7 +262,10 @@ def run(predictions,tracking,validity,config,out,*,key,compact_frozen=None,direc
         raise ValueError('Native frame validity/PTS timeline is required')
     barriers=apply_native_barriers(anonymous,[*valid_rows,*bundle.get('observations',[])],
         invalid_spans=declared_invalid_spans(bundle))
-    anchor_source,anchor_filter=direct_anchor_bundle(bundle,read(paths['direct_bindings']),
+    # Temporal summaries can clear a strong direct observation. Rebuild from raw
+    # direct claims before filtering, never let those summaries suppress anchors.
+    direct=read(paths['direct_bindings'])
+    anchor_source,anchor_filter=direct_anchor_bundle(states_with_identity(bundle,direct),direct,
         read(paths['classifications']),roster,cfg['identity_policy'])
     TrajectoryBundle.model_validate(anchor_source)
     anchors=machine_observation_anchors(anchor_source,anonymous)

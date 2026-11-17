@@ -40,6 +40,7 @@ def test_diagnostic_transfer_requires_unambiguous_bracketing_geometry():
     direct={'a':dict(player_uid=None,strong_agent=None)}
     out=temporal_at_diagnostic(observation(),tracks(),bindings,direct)
     assert out['a']['player_uid']=='p1' and out['a']['evidence_ids']==['clear_later']
+    assert out['a']['candidate_uid']=='p1' and out['a']['identity_status']=='candidate'
     assert temporal_at_diagnostic(observation(500),tracks(),bindings,direct)['a']['player_uid'] is None
     assert temporal_at_diagnostic(observation(valid=False),tracks(),bindings,direct)['a']['player_uid'] is None
     assert temporal_at_diagnostic(observation(),tracks()*2,bindings,direct)['a']['player_uid'] is None
@@ -76,3 +77,12 @@ def test_conflicting_or_unverified_hud_never_creates_team_binding():
                   {'red':dict(team_uid='A',evidence=[dict(identity_verified=False)])},
                   {'red':dict(team_uid='A',evidence=[])}):
         assert 'team_uid' not in apply_team_color({},dict(label='red'),observation(),teams)
+
+
+def test_cached_team_evidence_keeps_original_pts_and_global_preserves_direct():
+    team=dict(team_uid='A',start_ms=25,evidence=[dict(identity_verified=True,slot_index=1)])
+    out=apply_team_color({},dict(label='red'),observation(200),{'red':team})
+    assert out['team_binding_evidence_ids']==['hud:r1:25:1']
+    direct={'a':dict(player_uid='p2',strong_agent='viper')}
+    bindings=[dict(tracklet_id='t1',player_uid='p1',evidence_ids=['clear_later'])]
+    assert temporal_at_diagnostic(observation(),tracks(),bindings,direct,preserve_direct=True)==direct

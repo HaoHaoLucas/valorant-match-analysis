@@ -98,6 +98,23 @@ def test_raw_direct_anchor_filter_excludes_previously_propagated_labels():
     assert not machine_observation_anchors(filtered,[sample(200,[10,10])])
 
 
+def test_temporal_rejection_cannot_erase_raw_direct_anchor():
+    from src.vod_enrichment.trajectory_compact_association import states_with_identity, direct_anchor_bundle
+    bundle=dict(observations=[dict(round_uid='r',video_ms=200,view_valid=True,
+        detections=[dict(detection_id='clear',center_plot=[10,10])])],
+        states=[dict(round_uid='r',video_ms=200,players=[dict(player_uid='p0',life_state='alive',
+            identity_status='unassigned',detection_ids=[],position=None,obs_status='unknown')])])
+    direct={'clear':dict(player_uid='p0',strong_agent='veto')}
+    raw={'clear':dict(video_ms=200,geometry_eligible=True,readability_probability=.99,
+        identity_probabilities={'veto':.99,'non_player':.01})}
+    roster=[dict(player_uid='p0',agent='veto',team_uid='A')]
+    policy=dict(score_threshold=.9,margin_threshold=.2,readability_threshold=.8)
+    filtered,counts=direct_anchor_bundle(states_with_identity(bundle,direct),direct,raw,roster,policy)
+    assert filtered['states'][0]['players'][0]['detection_ids']==['clear']
+    assert counts['raw_direct_detection_ids_kept']==1
+    assert bundle['states'][0]['players'][0]['detection_ids']==[]
+
+
 def test_display_provenance_reduction_never_changes_positions_or_full_evidence():
     from src.vod_enrichment.trajectory_compact_association import display_reconstruction
     original=dict(provenance={'source':'frozen'},frames=[dict(frame_id='f',video_ms=0,players=[

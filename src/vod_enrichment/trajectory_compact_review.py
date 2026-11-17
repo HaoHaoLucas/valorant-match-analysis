@@ -28,14 +28,16 @@ def build(run, config_path):
                     color_score=r.get('color_evidence',{}).get('score'),
                     color_method=r.get('color_evidence',{}).get('method','legacy_rule'),
                     team=r.get('team_uid'),
-                    reason=preview['bindings'][did].get('reason')))
+                    reason=preview['bindings'][did].get('reason'),
+                    team_source=r.get('team_binding_provenance',{}).get('method','current_named_hud'),
+                    team_anchor_ms=r.get('team_binding_provenance',{}).get('start_ms')))
             frames.append(dict(t=f['video_ms'],image=f['image'],valid=f['view_valid'],detections=detections))
         clips.append(dict(name=entry['key'],roster=preview['roster'],frames=frames))
     payload=json.dumps(clips,ensure_ascii=False).replace('<','\\u003c')
     page=r'''<!doctype html><html lang="zh"><meta charset="utf-8"><title>完整片段身份对照</title>
 <style>body{margin:24px;background:#151922;color:#eee;font:16px system-ui}select,button,input{font:inherit;margin:5px;padding:6px}canvas{background:#222;max-width:90vw;image-rendering:pixelated}main{display:flex;gap:24px;flex-wrap:wrap}aside{width:420px}#seek{width:650px;max-width:80vw}pre{white-space:pre-wrap;font:14px system-ui}.muted{color:#acb5c6}</style>
 <h1>完整片段：特工识别与选手归属</h1><p>只读候选回放。5 fps 原生时间戳；紫框为未绑定，绿色为选手候选。轨迹线仅连接已归属观测，不补隐藏位置。</p>
-<label>片段 <select id="clip"></select></label><label>对照 <select id="mode"><option value="temporal">新模型＋轨迹汇总</option><option value="raw">新模型逐帧</option><option value="old">旧模板逐帧</option></select></label><label>选手 <select id="player"></select></label>
+<label>片段 <select id="clip"></select></label><label>对照 <select id="mode"><option value="temporal">当前模型＋轨迹关联</option><option value="raw">当前模型逐帧</option><option value="old">旧模板逐帧</option></select></label><label>选手 <select id="player"></select></label>
 <p><button id="prev">上一帧</button><button id="play">播放</button><button id="next">下一帧</button><input id="seek" type="range" min="0" value="0"><span id="time"></span></p>
 <main><canvas id="map" width="830" height="830"></canvas><aside><h2>当前帧</h2><pre id="detail"></pre><p class="muted">轨迹归属和分数均未经独立校准。回放不是人工确认结果；原始模型、训练集与 HUD 状态未改变。</p></aside></main>
 <script>const clips=PAYLOAD;const $=id=>document.getElementById(id);let timer=null;
@@ -43,7 +45,7 @@ clips.forEach((c,i)=>{$('clip').add(new Option(c.name,i));});
 function current(){return clips[+$('clip').value]}
 function setup(){let c=current();$('seek').max=c.frames.length-1;$('seek').value=0;$('player').replaceChildren(new Option('全部',''));c.roster.forEach(p=>$('player').add(new Option(p.name+' / '+p.agent,p.player_uid)));draw()}
 function draw(){const c=current(),i=+$('seek').value,f=c.frames[i],mode=$('mode').value,filter=$('player').value,names=Object.fromEntries(c.roster.map(p=>[p.player_uid,p.name]));$('time').textContent=`${i+1}/${c.frames.length} · ${(f.t/1000).toFixed(3)} s`;
-let text=[`布局有效：${f.valid}；归属候选 ${f.detections.filter(d=>d[mode]).length}/${f.detections.length}`];f.detections.forEach(d=>text.push(`${d.agent} ${(d.score*100).toFixed(1)}% → ${names[d[mode]]||'未知'}\n颜色：${d.color||'未知'}${d.color_score==null?'':` ${(d.color_score*100).toFixed(1)}%`}；队伍：${d.team||'未绑定'}\n${d.reason||''}`));$('detail').textContent=text.join('\n\n');
+let text=[`布局有效：${f.valid}；归属候选 ${f.detections.filter(d=>d[mode]).length}/${f.detections.length}`];f.detections.forEach(d=>text.push(`${d.agent} ${(d.score*100).toFixed(1)}% → ${names[d[mode]]||'未知'}\n颜色：${d.color||'未知'}${d.color_score==null?'':` ${(d.color_score*100).toFixed(1)}%`}；队伍：${d.team||'未绑定'}\n${d.team_source==='offline_round_named_hud'?'同回合具名 HUD 回溯':'具名 HUD'}${d.team_anchor_ms==null?'':`；证据时刻 ${(d.team_anchor_ms/1000).toFixed(3)} s`}\n${d.reason||''}`));$('detail').textContent=text.join('\n\n');
 const img=new Image();img.onload=()=>{if(+$('seek').value!==i||current()!==c)return;const canvas=$('map'),ctx=canvas.getContext('2d');canvas.width=img.width*2;canvas.height=img.height*2;ctx.imageSmoothingEnabled=false;ctx.drawImage(img,0,0,canvas.width,canvas.height);canvas.dataset.renderedFrame=String(i);canvas.dataset.renderedClip=$('clip').value;
 if(filter){ctx.strokeStyle='#ffd84d';ctx.lineWidth=2;ctx.beginPath();let last=null;for(let j=Math.max(0,i-25);j<=i;j++){let det=c.frames[j].detections.filter(d=>d[mode]===filter);if(det.length!==1){last=null;continue}let xy=det[0].xy;if(last&&c.frames[j].t-last.t<=250)ctx.lineTo(xy[0]*2,xy[1]*2);else ctx.moveTo(xy[0]*2,xy[1]*2);last={t:c.frames[j].t}}ctx.stroke()}
 ctx.font='13px system-ui';for(const d of f.detections){if(filter&&d[mode]!==filter)continue;let x=d.xy[0]*2,y=d.xy[1]*2;ctx.strokeStyle=d[mode]?'#58ef9d':'#ed86ff';ctx.lineWidth=2;ctx.strokeRect(x-20,y-20,40,40);let label=names[d[mode]]||d.agent+' ?';ctx.fillStyle='#000c';ctx.fillRect(x-20,y-37,Math.min(170,ctx.measureText(label).width+8),17);ctx.fillStyle='#fff';ctx.fillText(label,x-16,y-24)}};img.src=f.image}

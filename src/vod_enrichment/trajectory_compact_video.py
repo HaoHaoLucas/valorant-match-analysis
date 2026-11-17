@@ -19,6 +19,7 @@ from .trajectory_compact_identity import (
     CompactIdentity, native_square_crop, bind_frame_identity, aggregate_tracklet_identity,
 )
 from .trajectory_stage1_video import _colour_evidence
+from .trajectory_compact_association import states_with_identity
 
 
 def read(path):
@@ -42,31 +43,6 @@ def reject_duplicate_uids(observations, bindings):
     return result
 
 
-def states_with_identity(bundle, bindings):
-    """Keep frozen HUD life; replace only positional/identity hypotheses explicitly."""
-    result = copy.deepcopy(bundle)
-    observations = {o['video_ms']: o for o in result['observations']}
-    for state in result['states']:
-        obs = observations[state['video_ms']]
-        by_uid = {}
-        for d in obs['detections']:
-            b = bindings.get(d['detection_id'], {})
-            if b.get('player_uid'):
-                by_uid.setdefault(b['player_uid'], []).append(d)
-        for player in state['players']:
-            player.update(identity_status='unassigned', position=None, detection_ids=[],
-                anchor_state_ids=[], obs_status=None if player['life_state']=='dead' else 'unknown', identity_conf=None,
-                unknown_reason='compact_identity_unresolved', rule_version=None)
-            matches = by_uid.get(player['player_uid'], [])
-            if not obs['view_valid'] or player['life_state'] == 'dead' or len(matches) != 1:
-                continue
-            det = matches[0]
-            player.update(identity_status='assigned', detection_ids=[det['detection_id']],
-                          rule_version='experimental_compact_identity_candidate')
-            if player['life_state'] == 'alive' and det.get('center_plot') is not None:
-                player.update(obs_status='observed', position=det['center_plot'], unknown_reason=None)
-    return result
-
 
 def apply_team_color(pred, color, obs, teams):
     """A visual color never implies an organization without named HUD evidence."""
@@ -81,7 +57,8 @@ def apply_team_color(pred, color, obs, teams):
         opposite = [v for k,v in teams.items() if k != label and isinstance(v,dict)]
         if not any(v.get('team_uid') == team['team_uid'] for v in opposite):
             pred.update(team_uid=team['team_uid'], team_binding_independent=True,
-                team_binding_evidence_ids=[f'hud:{obs["round_uid"]}:{obs["video_ms"]}:{e["slot_index"]}' for e in team['evidence']],
+                team_binding_evidence_ids=team.get('evidence_ids') or [
+                    f'hud:{obs["round_uid"]}:{team.get("start_ms", obs["video_ms"])}:{e["slot_index"]}' for e in team['evidence']],
                 team_binding_provenance=team)
     return pred
 
@@ -116,7 +93,8 @@ def classify_frame(model, roi, obs, detail, source, policy, team_color_model=Non
     return rows, direct
 
 
-def temporal_at_diagnostic(obs, tracklets, track_bindings, direct, *, max_gap_ms=250, radius_px=8):
+def temporal_at_diagnostic(obs, tracklets, track_bindings, direct, *, max_gap_ms=250, radius_px=8,
+                           preserve_direct=False):
     """Transfer a stable path identity only through a unique bracketing spatial match."""
     by_track = {b['tracklet_id']: b for b in track_bindings}
     result = copy.deepcopy(direct)
@@ -142,9 +120,11 @@ def temporal_at_diagnostic(obs, tracklets, track_bindings, direct, *, max_gap_ms
             continue
         binding = compatible[0]; raw = direct[det['detection_id']]
         if raw.get('player_uid') and raw['player_uid'] != binding['player_uid']:
-            result[det['detection_id']] = dict(raw, player_uid=None, reason='diagnostic_path_identity_conflict')
+            if not preserve_direct:
+                result[det['detection_id']] = dict(raw, player_uid=None, reason='diagnostic_path_identity_conflict')
         elif not raw.get('player_uid') and not raw.get('strong_agent'):
             result[det['detection_id']] = dict(raw, player_uid=binding['player_uid'],
+                candidate_uid=binding['player_uid'], identity_status='candidate',
                 reason='stable_bracketing_track_candidate', tracklet_id=binding['tracklet_id'],
                 evidence_ids=binding['evidence_ids'], position_estimation=False)
     return reject_duplicate_uids([obs], result)
@@ -194,13 +174,19 @@ def run(config_path, output, *, device='cuda'):
         context = next(iter(bundle['rounds'].values()))
         observations = evidence['observations']
         details = {d['video_ms']: d for d in evidence['evidence']}
+        mapping = None
+        if config.get('round_team_mapping'):
+            from .trajectory_round_team_mapping import build_round_mapping, mapped_detail
+            mapping = build_round_mapping(observations, details, source['roster'], **config['round_team_mapping'])
+            write(directory/'round-team-mapping.json', mapping)
         classifications, direct, previews = {}, {}, []
         count = 0
         for index, (pts, full) in enumerate(frames(Path(media_path), context['video_start_ms'], context['video_end_ms'], fps=evidence['fps'])):
             if index >= len(observations) or abs(pts-observations[index]['video_ms']) > .001:
                 raise ValueError('Decoded native PTS differ from frozen observations')
             obs = observations[index]; x,y,w,h = obs['roi_px']; roi = full[y:y+h,x:x+w]
-            rows, bindings = classify_frame(model, roi, obs, details[pts], source, policy, team_color_model)
+            detail = mapped_detail(obs, details[pts], mapping) if mapping else details[pts]
+            rows, bindings = classify_frame(model, roi, obs, detail, source, policy, team_color_model)
             classifications.update(rows); direct.update(bindings)
             image_path = directory/'frames'/f'{index:05d}.png'
             if not cv2.imwrite(str(image_path), roi):
@@ -216,13 +202,20 @@ def run(config_path, output, *, device='cuda'):
         for track in tracklets:
             track.update(player_uid=None, identity_status='unassigned')
             track.pop('identity_evidence', None); track.pop('identity_source', None)
-        temporal = aggregate_tracklet_identity(tracklets, classifications, source['roster'], policy=policy)
-        combined = copy.deepcopy(direct)
-        for did, binding in temporal['detection_bindings'].items():
-            if binding['player_uid']:
-                combined[did] = dict(binding, reason='temporally_supported_compact_candidate')
-            elif binding['reason'] in ('strong_identity_conflict','overlapping_track_uid_conflict'):
-                combined[did] = dict(binding)
+        if config.get('global_association'):
+            from .trajectory_compact_global import associate
+            temporal = associate(bundle, tracklets, classifications, direct, source['roster'], policy,
+                directory/'global', config['global_association'])
+            combined = copy.deepcopy(temporal['detection_bindings'])
+            tracklets = temporal['diagnostic_tracklets']
+        else:
+            temporal = aggregate_tracklet_identity(tracklets, classifications, source['roster'], policy=policy)
+            combined = copy.deepcopy(direct)
+            for did, binding in temporal['detection_bindings'].items():
+                if binding['player_uid']:
+                    combined[did] = dict(binding, reason='temporally_supported_compact_candidate')
+                elif binding['reason'] in ('strong_identity_conflict','overlapping_track_uid_conflict'):
+                    combined[did] = dict(binding)
         combined = reject_duplicate_uids(observations, combined)
         updated[key] = states_with_identity(bundle, combined)
         from .trajectory_schema import TrajectoryBundle
@@ -230,6 +223,8 @@ def run(config_path, output, *, device='cuda'):
         diagnostic_rows = []
         for diagnostic in evidence.get('diagnostics', []):
             obs, detail = diagnostic['observation'], diagnostic['evidence']
+            if mapping:
+                detail = mapped_detail(obs, detail, mapping)
             pts = diagnostic['actual_video_ms']
             native = nearest_frame(Path(media_path), pts, context['video_start_ms'],context['video_end_ms'],max_delta_ms=1)
             if native is None or abs(native[0]-pts)>.001:
@@ -237,7 +232,8 @@ def run(config_path, output, *, device='cuda'):
             x,y,w,h = obs['roi_px']; roi = native[1][y:y+h,x:x+w]
             classified, bound = classify_frame(model,roi,obs,detail,source,policy,team_color_model)
             bound = reject_duplicate_uids([obs],bound)
-            propagated = temporal_at_diagnostic(obs,tracklets,temporal['bindings'],bound)
+            propagated = temporal_at_diagnostic(obs,tracklets,temporal['bindings'],bound,
+                preserve_direct=bool(config.get('global_association')))
             diagnostic_rows.append(dict(map_id=entry['map_id'],round_uid=obs['round_uid'],video_ms=pts,
                 observation=obs,classifications=classified,direct_bindings=bound,temporal_bindings=propagated,
                 old_assignments=diagnostic['assignments']))
@@ -269,6 +265,11 @@ def run(config_path, output, *, device='cuda'):
         if file_sha256(path)!=digest:
             raise ValueError('Input changed during full-clip replay: '+path)
     code_paths = [Path(__file__),Path(__file__).with_name('trajectory_compact_identity.py')]
+    if config.get('round_team_mapping'):
+        code_paths.append(Path(__file__).with_name('trajectory_round_team_mapping.py'))
+    if config.get('global_association'):
+        code_paths.extend(Path(__file__).with_name(name) for name in
+            ('trajectory_compact_global.py','trajectory_association_graph.py','trajectory_compact_association.py'))
     if team_color_model is not None:
         code_paths.append(Path(__file__).with_name('agent_team_color.py'))
     frozen=dict(version='compact-full-video-1',inputs=inputs,
