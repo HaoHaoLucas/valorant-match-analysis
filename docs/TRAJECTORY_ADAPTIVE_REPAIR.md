@@ -65,6 +65,10 @@ native geometry, and matching life/view scopes. Original and fresh copies of
 the same image count once. Conflicting uses of one pixel resource are rejected.
 Visibility does not establish life state; unknown-life positions are explicitly
 conditional. Cuts, deaths, revivals and changed life segments block support.
+Acquiring the first life ID and missing life IDs are not death boundaries;
+changes between two known IDs are. An unknown life reading does not revive a
+previously dead player. The gap helper and anonymous tracking use this same
+scope policy. Trigger action intervals include their start and exclude their end.
 
 Fresh direct native observations can repair triggered weak estimates. Between
 reliable anchors, interpolation requires a bracket of at most two seconds and
@@ -85,6 +89,10 @@ and rejects changed frozen policy, code, inputs or predictions. Canonical files
 retain evidence IDs; display files retain compact reasons, anchor timestamps,
 source transitions and a canonical evidence pointer. Validation checks the full
 schema and ten player records separately from coordinate completeness.
+Frozen raw observations can be reused across a changed window schedule by map,
+round and exact native PTS after verifying the original launch, source/config
+and output hashes. The receipt reports actual sampled coverage; reused data is
+never presented as new inference.
 
 The older gap helper retains its legacy coordinate-complete default for existing
 callers. Its explicit `unsupported_policy='unresolved'` mode removes the map

@@ -71,6 +71,25 @@ def test_explicit_unresolved_mode_has_no_invented_coordinate_or_conditional_aliv
     assert out[0]['provenance']['gap_recovery']['reason'] == 'unresolved_no_anchor'
 
 
+def test_gap_helper_shares_initialization_missing_id_and_real_life_boundary_policy():
+    rows=[frame(0,[10,10],player={'life_segment_id':None}),frame(100),frame(200,[12,10])]
+    assert players(rows)[1]['position_source']=='interpolated'
+    rows[1]['players'][0]['life_segment_id']=None
+    assert players(rows)[1]['position_source']=='interpolated'
+    rows[2]['players'][0]['life_segment_id']='new-life'
+    rows[0]['players'][0]['life_segment_id']='old-life'
+    out=players(rows)
+    assert out[1]['provenance']['gap_recovery']['anchor_pts_ms']==[0]
+
+
+def test_unknown_after_dead_is_not_positive_revival_evidence():
+    out=players([frame(0,[10,10]),frame(100,player={'life_state':'dead'}),
+        frame(200,player={'life_state':'unknown'}),frame(300,[20,20],player={'life_state':'alive'})],
+        unsupported_policy='unresolved')
+    assert out[2]['position'] is None and not out[2]['conditional_alive']
+    assert out[2]['provenance']['gap_recovery']['anchor_pts_ms']==[]
+
+
 def test_long_two_sided_gap_is_prior_even_near_endpoint():
     out = players([frame(0, [10, 10]), frame(100), frame(4900), frame(5000, [20, 10])])
     assert all(p['position_source'] == 'prior_only' for p in out[1:3])

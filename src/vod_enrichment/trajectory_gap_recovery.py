@@ -210,6 +210,10 @@ def recover_trajectory_gaps(frames, *, clear_tracks=None, config=None,
     if any(not _point(point) for point in priors.values()):
         raise ValueError('Player prior requires finite plot-percent point')
     counts = Counter()
+    # Share exact scope semantics with visual identity/tracker association.
+    # Local import avoids the helper's module-level dependency on this module.
+    from .trajectory_occlusion_recovery import _identity_scope_lookup
+    scope = _identity_scope_lookup(output, {})
     for rows in by_round.values():
         rows.sort(key=lambda f: f['video_ms'])
         chunks, current, previous = [], {}, {}
@@ -220,8 +224,8 @@ def recover_trajectory_gaps(frames, *, clear_tracks=None, config=None,
                 life = player.get('life_state', 'unknown')
                 if life not in ('alive', 'dead', 'unknown'):
                     raise ValueError('Invalid life state')
-                signature = player.get('life_segment_id'), life == 'dead'
-                blocked = _barrier(frame) or life == 'dead'
+                signature = scope(frame['round_uid'], uid, frame['video_ms'])
+                blocked = signature is None
                 if blocked or previous.get(uid) != signature or uid not in current:
                     current[uid] = []; chunks.append(current[uid])
                 current[uid].append((frame, player))
@@ -232,7 +236,7 @@ def recover_trajectory_gaps(frames, *, clear_tracks=None, config=None,
                 current.pop(uid, None); previous.pop(uid, None)
         for chunk in chunks:
             anchors = [(f['video_ms'], list(p['position']), p) for f, p in chunk
-                       if not _barrier(f) and p.get('life_state') != 'dead' and _anchor(p)]
+                       if scope(f['round_uid'],p['player_uid'],f['video_ms']) is not None and _anchor(p)]
             # Segment Kalman smoothing at each unsupported or inconsistent gap.
             compatible = [_compatible(anchors, i, params) for i in range(len(anchors)-1)]
             xs, ps = [], []

@@ -356,5 +356,6 @@ def test_real_death_and_revival_with_missing_ids_still_break_scope():
         for t,life in ((0,'unknown'),(100,'dead'),(200,'unknown'),(300,'alive'))]
     scope=_identity_scope_lookup(frames,{})
     assert scope('r','p',100) is None
-    assert scope('r','p',0)!=scope('r','p',200)
-    assert scope('r','p',200)==scope('r','p',300)
+    assert scope('r','p',200) is None
+    assert scope('r','p',0)!=scope('r','p',300)
+    assert scope('r','p',300) is not None

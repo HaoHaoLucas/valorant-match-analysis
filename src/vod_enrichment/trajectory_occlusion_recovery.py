@@ -88,8 +88,11 @@ def _identity_scope_lookup(frames, bundle):
         current_dead = False
         for pts in times:
             row = rows.get(pts, dict(life=[], segments=set()))
-            if row['life']:
-                current_dead = 'dead' in row['life']
+            if 'dead' in row['life']:
+                current_dead = True
+            elif 'alive' in row['life']:
+                current_dead = False
+            # Unknown/unreadable is not positive evidence of resurrection.
             segments = row['segments']
             next_segment = next(iter(segments)) if len(segments) == 1 else None
             segment_changed = (len(segments) > 1 or next_segment is not None

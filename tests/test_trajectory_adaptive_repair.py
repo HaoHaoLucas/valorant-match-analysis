@@ -19,7 +19,7 @@ def fixture(times=(0.,100.,200.,300.)):
     bundle = dict(schema_version='trajectory-reconstruction-3',mode='video_only',run_id='run',map_uid='m',
         asset_id='asset',coordinate_space='plot_percent',roster=roster,frames=frames,observations=[],
         groups=[],revisions=[],provenance={})
-    windows = [dict(map_uid='m',round_uid='r',start_video_ms=0,end_video_ms=max(times),target_uids=['p0'])]
+    windows = [dict(map_uid='m',round_uid='r',start_video_ms=0,end_video_ms=max(times)+1,target_uids=['p0'])]
     return validate_reconstruction(bundle), windows
 
 
@@ -166,3 +166,11 @@ def test_initial_identity_initialization_does_not_block_earlier_unknown_life_pix
     assert audit['reliable_anchor_count']==2
     assert out['frames'][0]['players'][0]['position_source']=='observed'
     assert out['frames'][0]['players'][0]['conditional_alive']
+
+
+def test_action_end_is_exclusive_even_when_exact_direct_pixels_exist():
+    baseline,windows=fixture()
+    windows[0]['end_video_ms']=200
+    out,_=repair_reconstruction(baseline,windows,[record(0),record(200)])
+    assert out['frames'][1]['players'][0]['position_source']=='interpolated'
+    assert out['frames'][2]['players'][0]['position'] is None

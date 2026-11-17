@@ -24,7 +24,10 @@ IDENTITY_POLICY = dict(time_bin_ms=200, min_support_bins=2, min_distinct_crop_ha
 
 
 def policy_receipt(identity_policy=None):
-    policy = dict(repair=REPAIR_POLICY, identity=_policy(dict(IDENTITY_POLICY, **(identity_policy or {}))))
+    policy = dict(repair=REPAIR_POLICY, identity=_policy(dict(IDENTITY_POLICY, **(identity_policy or {}))),
+        scope=dict(first_identity_initialization_is_boundary=False, missing_id_clears_known_segment=False,
+            changed_known_id_is_boundary=True, death_revival_cut_invalid_are_boundaries=True,
+            unknown_revives_dead=False),window_end_exclusive=True)
     return dict(policy=policy, sha256=hashlib.sha256(
         json.dumps(policy, sort_keys=True).encode()).hexdigest(),
         reference_coordinates_used=False, estimates_used_as_anchors=False)
@@ -161,7 +164,7 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
         rid, t = frame['round_uid'], frame['video_ms']
         for player in frame['players']:
             uid = player['player_uid']
-            target = any(lo <= t <= hi for lo, hi in targets[rid, uid])
+            target = any(lo <= t < hi for lo, hi in targets[rid, uid])
             before = player.get('position_source')
             # Strong unrelated baseline evidence is preserved byte for byte.
             if player.get('life_state') == 'dead':
@@ -240,7 +243,7 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
         reliable_anchor_count=sum(map(len, reliable.values())), policy=policy_receipt(policy))
 
 
-def run(manifest_path, vision_summary_path, config_path, original_run, output):
+def run(manifest_path, vision_summary_path, config_path, original_run, output, *, reuse_manifest=None):
     """Apply all scheduled rounds, recording hashes before opening any inputs."""
     from pathlib import Path
     from .trajectory_compact_association import file_sha256, read, write
@@ -251,6 +254,26 @@ def run(manifest_path, vision_summary_path, config_path, original_run, output):
     if manifest.get('config_sha256') != inputs[str(config_path)]:
         raise ValueError('Manifest configuration hash mismatch')
     dense_by_window = {r['window_id']: r for r in summary['windows']}
+    reusable = defaultdict(list)
+    reuse_receipt = None
+    if reuse_manifest:
+        old_manifest=read(reuse_manifest)
+        launch_path=Path(vision_summary_path).with_name('launch-receipt.json')
+        launch=read(launch_path)
+        old_hash=file_sha256(reuse_manifest)
+        if (old_manifest['config_sha256'] != inputs[str(config_path)]
+                or launch['inputs'].get(str(Path(reuse_manifest).resolve())) != old_hash
+                or launch['inputs'].get(str(Path(config_path).resolve())) != inputs[str(config_path)]
+                or file_sha256(launch_path) != summary.get('launch_sha256')):
+            raise ValueError('Raw reuse requires unchanged source/config and launch/old-manifest receipts')
+        inputs[str(reuse_manifest)]=old_hash
+        inputs[str(launch_path)]=file_sha256(launch_path)
+        for window in old_manifest['windows']:
+            if window['window_id'] in dense_by_window:
+                reusable[window['map_uid'],window['round_uid']].append(dense_by_window[window['window_id']])
+        reuse_receipt=dict(original_manifest=str(Path(reuse_manifest).resolve()),original_manifest_sha256=old_hash,
+            launch_sha256=summary['launch_sha256'],same_source_config=True,window_ids_required_equal=False,
+            matching='map_uid + round_uid + exact native PTS + frozen source/config SHA',new_inference_performed=False)
     clips = {c['key'].rsplit(':',1)[0]:c for c in config['clips']}
     round_inputs = []
     for scheduled in manifest['rounds']:
@@ -265,11 +288,11 @@ def run(manifest_path, vision_summary_path, config_path, original_run, output):
         classification = Path(original_run)/mid/rid/'classification.json'
         direct = Path(original_run)/mid/rid/'direct-bindings.json'
         windows = [w for w in manifest['windows'] if w['map_uid']==mid and w['round_uid']==rid]
-        if not all(w['window_id'] in dense_by_window for w in windows):
+        if not reuse_manifest and not all(w['window_id'] in dense_by_window for w in windows):
             continue
         dense_files = []
-        for window in windows:
-            raw = dense_by_window[window['window_id']]
+        raw_inputs=reusable[mid,rid] if reuse_manifest else [dense_by_window[w['window_id']] for w in windows]
+        for raw in raw_inputs:
             if file_sha256(raw['output']) != raw['output_sha256']:
                 raise ValueError('Changed dense visual evidence')
             dense_files.append(raw['output'])
@@ -280,6 +303,7 @@ def run(manifest_path, vision_summary_path, config_path, original_run, output):
             {str(p):inputs[str(p)] for p in paths}))
     output.mkdir(parents=True,exist_ok=True)
     receipt = dict(policy=policy_receipt(config['identity_policy']), inputs_sha256=inputs,
+        raw_reuse=reuse_receipt,
         source_code_sha256={name:file_sha256(Path(__file__).with_name(name)) for name in
             ('trajectory_adaptive_repair.py','trajectory_gap_recovery.py','trajectory_occlusion_recovery.py')},
         gold_opened=False, stage='policy_and_inputs_frozen_before_repair')
@@ -306,11 +330,19 @@ def run(manifest_path, vision_summary_path, config_path, original_run, output):
             bindings={d['detection_id']:bindings.get(d['detection_id'],{}) for d in o.get('detections',[])})
             for o in bundle['observations'] if o['round_uid']==rid]
         records=[r for path in dense_files for r in read(path)]
+        native_pts={f['video_ms'] for f in baseline['frames'] if f['round_uid']==rid}
+        if any(r['round_uid']!=rid or r['video_ms'] not in native_pts for r in records):
+            raise ValueError('Reused observation is outside exact current round/native source timeline')
+        available={r['video_ms'] for r in records}
+        requested={t for w in windows for t in w.get('detection_native_pts',w.get('native_pts',[]))}
         result,audit=repair_reconstruction(baseline,windows,records,source_bundle=bundle,
             original_records=originals,identity_policy=config['identity_policy'])
         write(destination/'reconstruction.json',result)
         write(destination/'display-reconstruction.json',display_occlusion_reconstruction(result))
         audit.update(map_uid=mid,round_uid=rid,baseline=str(canonical),
+            raw_reuse_coverage=dict(available_exact_native_pts=len(available),requested_detection_pts=len(requested),
+                requested_exact_pts_available=len(requested&available),requested_exact_pts_unavailable=len(requested-available),
+                source_observations_reused=len(records),new_inference_performed=False),
             baseline_sha256=inputs[str(canonical)],output=str(destination/'reconstruction.json'),
             output_sha256=file_sha256(destination/'reconstruction.json'),inputs_sha256=round_hashes,gold_opened=False)
         write(destination/'repair-audit.json',audit)
@@ -332,5 +364,6 @@ if __name__ == '__main__':
     parser.add_argument('--config',required=True)
     parser.add_argument('--original-run',required=True)
     parser.add_argument('--output',required=True)
+    parser.add_argument('--reuse-manifest')
     args=parser.parse_args()
-    run(args.manifest,args.vision_summary,args.config,args.original_run,args.output)
+    run(args.manifest,args.vision_summary,args.config,args.original_run,args.output,reuse_manifest=args.reuse_manifest)
