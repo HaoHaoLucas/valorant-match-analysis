@@ -62,6 +62,15 @@ def test_backward_one_sided_and_no_anchor_prior():
     assert out[0]['uncertainty']['radius_percent'] == 100
 
 
+def test_explicit_unresolved_mode_has_no_invented_coordinate_or_conditional_alive():
+    out = players([frame(0, player={'life_state': 'unknown'})], unsupported_policy='unresolved')
+    assert out[0]['position'] is None and out[0]['position_source'] is None
+    assert out[0]['conditional_alive'] is False
+    assert out[0]['uncertainty']['radius_percent'] == 100
+    assert out[0]['provenance']['method'] == 'unresolved_no_anchor'
+    assert out[0]['provenance']['gap_recovery']['reason'] == 'unresolved_no_anchor'
+
+
 def test_long_two_sided_gap_is_prior_even_near_endpoint():
     out = players([frame(0, [10, 10]), frame(100), frame(4900), frame(5000, [20, 10])])
     assert all(p['position_source'] == 'prior_only' for p in out[1:3])

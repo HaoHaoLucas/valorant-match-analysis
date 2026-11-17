@@ -178,14 +178,20 @@ def _compatible(anchors, i, params):
     return True, None
 
 
-def recover_trajectory_gaps(frames, *, clear_tracks=None, config=None):
+def recover_trajectory_gaps(frames, *, clear_tracks=None, config=None,
+                            unsupported_policy='legacy_prior'):
     """Replace estimate hints; preserve observed/tracked/group evidence verbatim.
 
     Frames accept native round_uid/video_ms, validity and players. Each player's
     life_segment_id changes and death/revival are hard barriers. Invalid frames
     carry only an independent prior. Unknown-life hints are conditional alive.
     Existing estimated rows are never anchors. Input records are not mutated.
+    unsupported_policy='unresolved' emits null/full-map rather than a diagnostic
+    prior point when there are no anchors. The legacy coordinate-complete caller
+    must explicitly migrate its validation gate before selecting this mode.
     """
+    if unsupported_policy not in ('legacy_prior', 'unresolved'):
+        raise ValueError('Unknown unsupported position policy')
     output = copy.deepcopy(list(frames))
     by_round, seen = defaultdict(list), set()
     for frame in output:
@@ -286,9 +292,14 @@ def recover_trajectory_gaps(frames, *, clear_tracks=None, config=None):
                         radius = min(100., params['observation_std_percent']*2 + min(t-left[0], right[0]-t)/1000*params['acceleration_std_percent_s2'])
                         point = np.array(hypotheses[0 if nearest == li else 1])
                 else:
-                    point = np.array(priors.get(player['player_uid'], [50., 50.]))
-                point = np.clip(point, 0, 100).tolist()
-                support = hypotheses or [point]
+                    # An independent prior is diagnostic context, never a
+                    # recovered location. No anchor means no current point.
+                    if unsupported_policy == 'unresolved':
+                        point, source, reason = None, None, 'unresolved_no_anchor'
+                    else:
+                        point = np.array(priors.get(player['player_uid'], [50., 50.]))
+                point = np.clip(point, 0, 100).tolist() if point is not None else None
+                support = hypotheses or ([point] if point is not None else [])
                 uncertainty = {'regions': [_polygon(p, radius) for p in support],
                                'radius_percent': min(100., radius), 'basis': 'kalman_rts_uncalibrated_'+reason,
                                'confidence': None}
@@ -298,9 +309,14 @@ def recover_trajectory_gaps(frames, *, clear_tracks=None, config=None):
                     confidence_calibrated=False, estimates_used_as_anchors=False,
                     region_hypotheses=support if hypotheses else [],
                     point_is_selected_hypothesis=bool(hypotheses))
+                if point is None:
+                    uncertainty['regions'] = [[[0., 0.], [100., 0.], [100., 100.], [0., 100.]]]
+                    provenance['gap_recovery']['diagnostic_prior_position'] = priors.get(player['player_uid'])
+                    provenance['method'] = 'unresolved_no_anchor'
+                    player.update(group_id=None, group_evidence_ids=[], shared_observation_id=None)
                 player.update(position=point, position_source=source, uncertainty=uncertainty,
-                              conditional_alive=player.get('life_state', 'unknown') == 'unknown', provenance=provenance)
-                counts[source] += 1
+                              conditional_alive=point is not None and player.get('life_state', 'unknown') == 'unknown', provenance=provenance)
+                counts[source or 'unresolved_no_anchor'] += 1
     return {'frames': output, 'parameters': params, 'diagnostics': dict(counts)}
 
 

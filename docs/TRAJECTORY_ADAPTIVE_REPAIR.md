@@ -47,3 +47,41 @@ Example (use local, ignored artifact directories):
 python -m src.vod_enrichment.trajectory_adaptive_schedule --baseline-root <baseline> --config <config.json> --out <fresh-manifest.json>
 python -m src.vod_enrichment.trajectory_experiment_audit --before-root <baseline> --after-root <frozen-repair> --reference <fixed-references.json> --windows <fresh-manifest.json> --out <fresh-evaluation.json>
 ```
+# Adaptive native visual repair
+
+`trajectory_adaptive_repair` consumes generic trigger windows and raw
+`classify_frame` observation/classification/binding records. The policy applies
+to every map, player and timestamp. Evaluation references are not inputs.
+
+The existing identity gates use 200 ms bins and at least two distinct crop
+hashes in two bins. Anchors require unique simultaneous identities, valid
+native geometry, and matching life/view scopes. Original and fresh copies of
+the same image count once. Conflicting uses of one pixel resource are rejected.
+Visibility does not establish life state; unknown-life positions are explicitly
+conditional. Cuts, deaths, revivals and changed life segments block support.
+
+Fresh direct native observations can repair triggered weak estimates. Between
+reliable anchors, interpolation requires a bracket of at most two seconds and
+motion of at most 18 plot percent per second. Filled positions never become
+visual anchors. Distant identity evidence cannot locate a hidden path.
+
+Reliable assigned baseline observations and verified tracking are preserved,
+including when a trigger requests investigation; this stage does not adjudicate
+conflicting strong baseline observations. Unresolved bounded estimates and
+credible shared regions retain their existing uncertainty and provenance.
+Only an explicit no-anchor, full-map placeholder with no independent prior or
+group evidence becomes a null position with a diagnostic previous coordinate.
+Null positions retain the player record, have no source, and are not
+conditional-alive positions. They count as missing in evaluation.
+
+The CLI writes hash receipts before repair, supports completed-round resume,
+and rejects changed frozen policy, code, inputs or predictions. Canonical files
+retain evidence IDs; display files retain compact reasons, anchor timestamps,
+source transitions and a canonical evidence pointer. Validation checks the full
+schema and ten player records separately from coordinate completeness.
+
+The older gap helper retains its legacy coordinate-complete default for existing
+callers. Its explicit `unsupported_policy='unresolved'` mode removes the map
+center fallback and requires callers to use `validate_reconstruction`; the
+separate `validate_complete_reconstruction` gate still rejects missing points.
+The experimental repair does not change the default reconstruction pipeline.

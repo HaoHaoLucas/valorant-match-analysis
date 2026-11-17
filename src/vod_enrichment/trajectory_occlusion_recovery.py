@@ -123,6 +123,12 @@ def display_occlusion_reconstruction(reconstruction):
     player_ids_before = revision_ids_before = 0
     for frame, original_frame in zip(display['frames'], reconstruction['frames']):
         for player, original in zip(frame['players'], original_frame['players']):
+            adaptive = original.get('provenance', {}).get('adaptive_repair')
+            if adaptive:
+                player['provenance']['adaptive_repair'] = {k:copy.deepcopy(adaptive[k]) for k in
+                    ('reason','anchor_pts_ms','before_source','estimates_used_as_anchors','confidence_calibrated') if k in adaptive}
+                player['provenance']['adaptive_repair'].update(canonical_evidence_file='reconstruction.json',
+                    evidence_count=len(adaptive.get('evidence_ids',[])))
             anchor = original.get('provenance', {}).get('occlusion_anchor')
             if anchor:
                 # Regions already live in uncertainty; retain per-member drawing
