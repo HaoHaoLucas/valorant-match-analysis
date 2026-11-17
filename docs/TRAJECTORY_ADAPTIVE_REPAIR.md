@@ -212,6 +212,12 @@ not mark that player's interval. Only the accepted winner's independent root
 bracket is added, with an exclusive end and the same life/view boundaries.
 `collision_target_intervals` records this expansion. Unresolved conflicts add
 no intervals, and existing strong observations/tracking remain protected.
+Before arbitration, a derived binding view blocks raw claims that occupy another
+player's protected current observation/tracking center. The existing 0.5-unit
+visual collision radius is reused. These claims cannot seed new decisions;
+`protected_center_conflicts` retains their evidence. Shared regions and
+interpolated positions are not exclusive owners. Preserving the older strong
+output records a conflict rather than proving that its identity is correct.
 
 ## Frozen six-round development result, 2026-11-18
 
@@ -254,11 +260,14 @@ accuracy remain unaccepted; this is a development result.
 ## Identity-collision follow-up
 
 The follow-up keeps the same models and frozen raw inputs. Across six rounds,
-869 sampled-time identity conflicts are resolved and 1,013 retain ambiguity.
+867 sampled-time identity conflicts are resolved and 1,014 retain ambiguity.
 There are 4,294 duplicate physical observations collapsed before arbitration.
-All 869 accepted winners create audited repair brackets; the previous schedule
+All 867 accepted winners create audited repair brackets; the previous schedule
 alone did not trigger repair at some newly resolved conflicts. An intermediate
-run that exposed this integration gap is retained as diagnostic evidence.
+run that exposed this integration gap is retained as diagnostic evidence. A
+second diagnostic run exposed one new cross-player current-resource conflict;
+the final run adds the generic protected-center guard before arbitration.
+Eighteen raw claims are blocked by this guard, including source-pass duplicates.
 
 At the inspected Zellsis frame, the final interpolation bracket shrinks from
 600.600 ms to 66.733 ms and the displayed uncertainty radius from 7.4054 to
@@ -269,7 +278,7 @@ neither a new direct observation at that timestamp nor a life-state correction.
 All original 21,817 frames and 218,170 ordered player records remain, including
 7,803 unresolved non-dead positions. Six actual-video browser checks cover
 36 native timestamps, playback, overlay geometry, null positions and unchanged
-life records. The relevant test set has 316 covered tests: 313 pass in the
+life records. The relevant test set has 319 covered tests: 316 pass in the
 primary environment and three solver-dependent cases pass separately in the
 solver environment. Collision choices remain heuristic and experimental;
 passing these checks does not establish independent continuous accuracy.
