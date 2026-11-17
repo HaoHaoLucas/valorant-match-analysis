@@ -211,6 +211,7 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
                 conditional_alive=point is not None and player.get('life_state') == 'unknown',
                 uncertainty=uncertainty, observation_ids=[a['id'] for a in chosen] if source == 'observed' else [],
                 identity_status='assigned' if point else player.get('identity_status', 'unassigned'),
+                identity_candidates=[] if point else player.get('identity_candidates', []),
                 group_id=None, group_evidence_ids=[], shared_observation_id=None, provenance=provenance)
             counts[reason] += 1
     existing = {o.get('evidence_id') or o.get('obs_id') or o.get('observation_id') for o in result['observations']}

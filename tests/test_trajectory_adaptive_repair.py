@@ -146,10 +146,12 @@ def test_one_pixel_resource_cannot_supply_two_player_uids():
 def test_success_method_and_compact_display_keep_repair_semantics():
     from src.vod_enrichment.trajectory_occlusion_recovery import display_occlusion_reconstruction
     baseline,windows=fixture()
+    baseline['frames'][1]['players'][0]['identity_candidates']=['p0','p1']
     out,_=repair_reconstruction(baseline,windows,[record(0),record(200)])
     display=display_occlusion_reconstruction(out)
     p=display['frames'][1]['players'][0]
     assert p['provenance']['method']=='adaptive_native_visual_repair'
+    assert p['identity_status']=='assigned' and p['identity_candidates']==[]
     provenance=p['provenance']['adaptive_repair']
     assert provenance['reason']=='short_same_scope_visual_bracket'
     assert provenance['anchor_pts_ms']==[0,200]
