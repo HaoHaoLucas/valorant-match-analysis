@@ -136,3 +136,69 @@ Check `summary.json` for `stage: predictions_frozen` and all expected rounds
 before evaluation. A partial resume is not a complete result. Browser validation
 must retain ten records per frame while distinguishing located, dead, and
 unresolved players; it must not require a fabricated coordinate for every slot.
+
+For a second pass, schedule the remaining uncertain intervals with
+`--stage2-residual`. Reuse frozen dense observations with `--reuse-manifest`
+rather than rerunning the detector merely because the sampling phase changed.
+`--baseline-root` identifies the frozen parent reconstruction.
+
+Optional providers run separately and retain their raw evidence:
+
+```powershell
+python -m src.vod_enrichment.trajectory_roster_completion --manifest <residual-manifest.json> --vision-summary <dense-output/summary.json> --out <roster-candidates.json>
+python -m src.vod_enrichment.trajectory_adaptive_tracking --manifest <residual-manifest.json> --vision-summary <dense-output/summary.json> --original-run <original-run> --checkpoint <scaled_offline.pth> --source-root <co-tracker-source> --rooted --output <rooted-output>
+python -m src.vod_enrichment.trajectory_adaptive_tracking --manifest <residual-manifest.json> --vision-summary <dense-output/summary.json> --original-run <original-run> --checkpoint <scaled_offline.pth> --source-root <co-tracker-source> --high-risk --output <risk-output>
+```
+
+The rooted pass searches the same valid life/view scope for two genuine roots
+and can track backward from later identity evidence. It does not require new
+identity observations in every short tracking chunk. The finite-risk pass
+selects existing priors and explicit evidence conflicts, not large reference
+errors. Failed visibility, return consistency and UID conflict checks remain
+rejections. Planned coverage and emitted model samples are not recovered-cell
+or accuracy counts.
+
+To fuse these providers, pass `--roster-provider <roster-candidates.json>` and
+repeat `--tracking-summary <provider-output/summary.json>` for the independent
+tracking runs. `--supported-priors` additionally permits explicitly labeled
+same-scope anchor priors for otherwise null positions. Preserve a new output
+directory and rerun the fixed-reference evaluator only after the final summary
+reports `predictions_frozen`.
+
+## Frozen six-round development result, 2026-11-18
+
+The final comparison retains all 568 exposed reference cells, including prior
+and shared-region representatives. Each map axis ranges from 0 to 100; errors
+are Euclidean distances in that coordinate space, not error percentages.
+
+| Measure | Original baseline | Adaptive output |
+|---|---:|---:|
+| Scored references | 568 / 568 | 568 / 568 |
+| Mean distance | 1.082394 | 0.570293 |
+| P95 distance | 7.428047 | 1.413151 |
+| Maximum distance | 31.731740 | 20.672944 |
+| Distance at most 3 | 518 / 568 | 552 / 568 |
+| Distance above 10 | 5 | 5 |
+| Distance above 20 | 3 | 1 |
+
+The two original largest errors become 12.454255 and 12.749051. Both remain
+`prior_only`, using genuine same-scope visual roots 10.644 and 7.858 seconds
+away. Their uncalibrated uncertainty still covers the full map. These are
+better representative priors on the development references, not visually
+recovered trajectories. The remaining maximum of 20.672944 is an unchanged
+legacy prior. No new reference crosses the 3, 5, 10 or 20 error thresholds.
+
+All 21,817 native frames and 218,170 ordered player records survive. Of 8,451
+original evidence-free placeholders, 289 receive rooted model positions, 359
+receive explicitly labeled supported priors, and 7,803 remain unresolved.
+Therefore full-video coordinate completeness has not been achieved, despite
+all sparse reference cells having an output. Remaining justified bounded
+estimates and shared regions are preserved.
+
+Execution ran supplementary detection and identity on 5,325 actual native
+frames and made 207 actual CoTracker calls. Raw outputs, rejected candidates, model/source hashes and
+prediction freezes remain local. Validation includes 226 relevant integration
+tests and six actual-video browser checks with 36 native-PTS checks, playback,
+ten stable UID slots and explicit unresolved-position display. Independent
+generalization, continuous identity switches and fully hidden-position
+accuracy remain unaccepted; this is a development result.
