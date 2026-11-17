@@ -42,6 +42,25 @@ def test_empty_blur_cannot_create_confident_edge():
     assert not propose_crop(rgb,rows[0],rows,scale)['eligible']
 
 
+@pytest.mark.parametrize('old_side,radius,expected',[(29,12.76400375366211,27),(31,13.630000114440918,29)])
+def test_reported_expansion_examples_have_no_context_halo(old_side,radius,expected):
+    rgb=np.zeros((100,100,3),np.uint8)
+    edge=dict(axes_radius_px=[radius,radius],score=25.,coverage=1.,min_sector=10.)
+    item=dict(center=(50.344,50.28),old_side=old_side,flags=[],candidates=[edge])
+    p=propose_crop(rgb,item,[item],dict(accepted=True,axes_radius_px=edge['axes_radius_px']))
+    assert p['eligible'] and p['size_px']==expected<old_side
+    l,t,r,b=p['source_box_xyxy'];cx,cy=item['center']
+    assert l<=cx-radius and r>=cx+radius and t<=cy-radius and b>=cy+radius
+
+
+def test_compact_candidate_must_not_expand_or_silently_truncate():
+    rgb,items=scene();scale=frame_scale(items)
+    item=items[0];item['old_side']=20
+    p=propose_crop(rgb,item,items,scale)
+    assert not p['eligible'] and p['size_px']>20
+    assert 'compact_crop_would_expand_old_box' in p['reasons']
+
+
 def test_distinct_target_support_not_duplicate_votes():
     _,items=scene()
     clones=[copy.deepcopy(items[0]) for _ in range(4)]

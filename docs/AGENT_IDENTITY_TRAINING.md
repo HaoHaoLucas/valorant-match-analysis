@@ -217,6 +217,8 @@ $py = '.\.venv-smoke\Scripts\python.exe'
 
 `agent_identity_recrop` 针对某次真实训练快照中的公开弱标签生成独立重裁批次。旧标签框只限制边缘搜索范围；输出边长由固定圆心周围的径向边缘、表观椭圆及同源图至少三个独立目标的尺度一致性决定，不再直接使用标签框短边乘系数。原生图仍从源图整数坐标逐像素截取，RGB128 使用既有的一次双线性缩放。公开下载图的拉伸不被当作已恢复的原视频几何。
 
+紧凑裁剪不再增加比例或固定像素的背景余量，只为整数中心取整保留总边长一像素余量。测量结果如果需要扩大旧框，标记 `compact_crop_would_expand_old_box` 并隔离，不强行截断，也不作为紧凑候选放行。饱和边缘分数相同时用未截断的边缘分数排序，避免搜索顺序偏向较小的内缘。正方形裁剪仍可能保留圆形头像四角的背景及原图圆环，不能视为头像分割。
+
 ```powershell
 & $py -m src.vod_enrichment.agent_identity_recrop `
   --manifest $trainingManifest --snapshot $trainingSnapshot --out $newRecropDirectory

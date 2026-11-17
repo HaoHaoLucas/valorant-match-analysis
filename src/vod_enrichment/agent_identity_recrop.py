@@ -19,9 +19,9 @@ from PIL import Image
 
 from .agent_identity_bundle_loader import compact_square_rgb128_v1, pixel_sha256
 
-POLICY = dict(version='anchored-edge-recrop-2', min_edge_score=12., min_coverage=.80,
+POLICY = dict(version='anchored-edge-recrop-3', min_edge_score=12., min_coverage=.80,
               min_sector=5., scale_tolerance=.16, min_scale_support=3,
-              context_multiplier=1.08, context_pixels=3., min_side=14,
+              context_multiplier=1., context_pixels=0., rounding_allowance_px=1., min_side=14,
               max_center_rounding_px=.5, human_confirmed=False)
 
 
@@ -73,15 +73,18 @@ def edge_candidates(rgb, center, old_side):
         edge=np.maximum(edge,np.abs(samplex*nx+sampley*ny))
     sectors=np.minimum(edge,35).reshape(-1,8,12).mean(2)
     scores=np.sort(sectors,axis=1)[:,:6].mean(1)
+    # Clipping protects against isolated strong edges, but saturated ties must
+    # not pick the smallest radius merely because it appears first in the grid.
+    raw_scores=np.sort(edge.reshape(-1,8,12).mean(2),axis=1)[:,:6].mean(1)
     coverage=(edge>6).mean(1)
-    order=np.argsort(-scores,kind='stable')
+    order=np.lexsort((-raw_scores,-scores))
     # Keep distinct radius/shape alternatives, not 20 copies of the same peak.
     result=[]
     for i in order:
         a=axes[i]
         if any(max(abs(a[j]/p['axes_radius_px'][j]-1) for j in (0,1))<.09 for p in result):
             continue
-        result.append(dict(axes_radius_px=list(map(float,a)),score=float(scores[i]),
+        result.append(dict(axes_radius_px=list(map(float,a)),score=float(scores[i]),raw_score=float(raw_scores[i]),
                            coverage=float(coverage[i]),min_sector=float(sectors[i].min())))
         if len(result)==12:break
     return result
@@ -142,7 +145,7 @@ def propose_crop(rgb, item, items, scale):
     else:
         matching=[p for p in choices if relative_axes(p['axes_radius_px'],scale['axes_radius_px'])<=POLICY['scale_tolerance']]
         if not matching:reasons.append('target_disagrees_with_frame_scale');best=choices[0]
-        else:best=max(matching,key=lambda p:p['score'])
+        else:best=max(matching,key=lambda p:(p['score'],p.get('raw_score',0.)))
     axes=best['axes_radius_px'];r=max(axes);cx,cy=item['center']
     if not supported(best):reasons.append('incomplete_or_weak_boundary')
     if 'model_center_displaced_from_bbox' in item['flags']:reasons.append('center_association_needs_review')
@@ -154,9 +157,13 @@ def propose_crop(rgb, item, items, scale):
            for other in items if other['candidates']):reasons.append('neighbor_disk_overlap')
     yellow,count=yellow_overlap_fraction(rgb,item['center'],axes)
     if yellow>.025 and count>=6:reasons.append('yellow_portrait_overlay_candidate')
-    side=math.ceil(2*r*POLICY['context_multiplier']+POLICY['context_pixels'])
+    # No contextual halo. One pixel covers at most half a pixel of integer
+    # center rounding per side, so the measured ellipse remains enclosed.
+    side=math.ceil(2*r+POLICY['rounding_allowance_px'])
     if side<POLICY['min_side']:reasons.append('insufficient_native_extent')
-    if side>item['old_side']+2:reasons.append('old_crop_may_have_truncated_target')
+    # Do not silently clamp: that could truncate the measured target. Enlargement
+    # is a geometry conflict for human inspection, never a compact candidate.
+    if side>item['old_side']:reasons.append('compact_crop_would_expand_old_box')
     if side<item['old_side']*.55:reasons.append('large_scale_change_needs_review')
     l,t=math.floor(cx-side/2+.5),math.floor(cy-side/2+.5)
     bounds=[l,t,l+side,t+side]
