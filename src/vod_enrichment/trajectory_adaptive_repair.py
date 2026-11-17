@@ -169,21 +169,42 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
                 (row['start_video_ms'], row['end_video_ms']))
     reliable, evidence, counts = collect_reliable_visual_anchors(roster, result['frames'], records,
         source_bundle=source_bundle, original_records=original_records, identity_policy=policy)
+    visual_at=defaultdict(list)
+    for rows in reliable.values():
+        for a in rows:visual_at[a['round_uid'],a['video_ms']].append(a)
     if roster_completions:
         from .trajectory_roster_completion import validate_candidates
         validated=validate_candidates(roster_completions,records,roster,result['frames'],
             avatar_diameter_px=avatar_diameter_px,identity_policy=policy)
         geometry={p['detection_id']:p for g in roster_completions['groups'] for frame in g['frames'] for p in frame['centers']}
+        conflicted_groups=set();duplicates=set()
+        for row in validated:
+            same=visual_at[row['round_uid'],row['video_ms']]
+            own=[a for a in same if a['player_uid']==row['player_uid']]
+            other=[a for a in same if a['player_uid']!=row['player_uid']]
+            radius=TRACK_POLICY['conflicting_visual_center_radius_percent']
+            if (any(math.dist(a['position'],row['position'])>radius for a in own)
+                    or any(math.dist(a['position'],row['position'])<=radius for a in other)):
+                conflicted_groups.add(row['provenance']['group_id'])
+            elif own:duplicates.add(row['evidence_id'])
         for row in validated:
             rid,uid,t=row['round_uid'],row['player_uid'],row['video_ms']
             epoch=scope(rid,uid,t)
             if epoch is None:
                 counts['roster_completion_blocked_scope']+=1
                 continue
+            if row['provenance']['group_id'] in conflicted_groups:
+                counts['roster_completion_conflicts_with_raw_visual']+=1
+                continue
+            if row['evidence_id'] in duplicates:
+                counts['roster_completion_duplicate_raw_visual']+=1
+                continue
             eid=row['evidence_id']
-            reliable[rid,uid,epoch].append(dict(id=eid,round_uid=rid,player_uid=uid,video_ms=t,
+            anchor=dict(id=eid,round_uid=rid,player_uid=uid,video_ms=t,
                 position=row['position'],center_px=row['center_px'],epoch=epoch,
-                support_ids=[eid],provider='roster_completion',digest=geometry[row['detection_id']]['native_pixel_sha256']))
+                support_ids=[eid],provider='roster_completion',digest=geometry[row['detection_id']]['native_pixel_sha256'])
+            reliable[rid,uid,epoch].append(anchor)
+            visual_at[rid,t].append(anchor)
             evidence[eid]=dict(evidence_id=eid,round_uid=rid,video_ms=t,source='roster_completion',
                 player_uid=uid,position=row['position'],provenance=copy.deepcopy(row['provenance']),
                 detections=[dict(detection_id=row['detection_id'],center_plot=row['position'],center_px=row['center_px'])])
@@ -193,6 +214,7 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
     by_anchor_id={a['id']:a for rows in reliable.values() for a in rows}
     native_keys={(f['round_uid'],f['video_ms']) for f in result['frames']}
     tracked=defaultdict(list)
+    seen_tracking={}
     for sample in native_samples:
         rid,uid,t=sample.get('round_uid'),sample.get('player_uid'),sample.get('video_ms')
         prov=sample.get('provenance',{})
@@ -218,6 +240,12 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
             counts['rejected_native_tracking_support']+=1
             continue
         eid=sample['candidate_id']
+        signature=(rid,uid,t,tuple(sample['position']),sample['path_id'],tuple(sorted(ids)))
+        if eid in seen_tracking:
+            if seen_tracking[eid]!=signature:raise ValueError('Conflicting tracking evidence ID')
+            counts['duplicate_tracking_evidence']+=1
+            continue
+        seen_tracking[eid]=signature
         evidence[eid]=dict(evidence_id=eid,source='bidirectional_native_tracking',round_uid=rid,video_ms=t,
             player_uid=uid,position=sample['position'],provenance=copy.deepcopy(prov))
         tracked[rid,uid,epoch].append(dict(sample,id=eid,support_ids=sorted(set(ids)),epoch=epoch))
@@ -234,12 +262,42 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
         tracked[key]=sorted(kept,key=lambda a:(a['video_ms'],a['id']))
     tracking_times={key:[a['video_ms'] for a in rows] for key,rows in tracked.items()}
     times = {key: [a['video_ms'] for a in rows] for key, rows in reliable.items()}
+    def tracking_proposal(key,t):
+        paths=tracked.get(key,[]);pts=tracking_times.get(key,[])
+        j=bisect.bisect_left(pts,t);pair=[]
+        if j<len(paths) and pts[j]==t:pair=[paths[j]]
+        elif 0<j<len(paths):
+            a,b=paths[j-1],paths[j];dt=b['video_ms']-a['video_ms']
+            if (0<dt<=TRACK_POLICY['max_resample_ms'] and a['path_id']==b['path_id']
+                    and a['support_ids']==b['support_ids'] and math.dist(a['position'],b['position'])<=
+                    TRACK_POLICY['max_speed_percent_s']*dt/1000):pair=[a,b]
+        if not pair:return None
+        alpha=(t-pair[0]['video_ms'])/(pair[-1]['video_ms']-pair[0]['video_ms']) if len(pair)>1 else 0
+        return pair,[a*(1-alpha)+b*alpha for a,b in zip(pair[0]['position'],pair[-1]['position'])]
     for frame in result['frames']:
         rid, t = frame['round_uid'], frame['video_ms']
+        proposals={}
+        if not _barrier(frame):
+            for player in frame['players']:
+                uid=player['player_uid'];epoch=scope(rid,uid,t)
+                if (epoch is None or not any(lo<=t<hi for lo,hi in targets[rid,uid])
+                        or player.get('position_source') in ('observed','tracked') and _anchor(player)
+                        or any(a['player_uid']==uid for a in visual_at[rid,t])):continue
+                proposal=tracking_proposal((rid,uid,epoch),t)
+                if proposal:proposals[uid]=proposal
+        colliding=set()
+        for uid,(_,point) in proposals.items():
+            for other,(_,other_point) in proposals.items():
+                if uid<other and math.dist(point,other_point)<=TRACK_POLICY['conflicting_visual_center_radius_percent']:
+                    colliding.update((uid,other))
+        if colliding:
+            counts['tracking_uid_collision']+=len(colliding)
+            counts['tracking_uid_collision_frames']+=1
         for player in frame['players']:
             uid = player['player_uid']
             target = any(lo <= t < hi for lo, hi in targets[rid, uid])
             before = player.get('position_source')
+            if uid in colliding:continue
             # Strong unrelated baseline evidence is preserved byte for byte.
             if player.get('life_state') == 'dead':
                 continue
@@ -274,23 +332,11 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
             # Prefer real exact observations; model paths supersede straight
             # visual-anchor interpolation when independently supported.
             if target and source!='observed' and epoch is not None and not _barrier(frame):
-                paths=tracked.get(key,[]);pts=tracking_times.get(key,[])
-                j=bisect.bisect_left(pts,t)
-                pair=[]
-                if j<len(paths) and pts[j]==t:
-                    pair=[paths[j]]
-                elif 0<j<len(paths):
-                    a,b=paths[j-1],paths[j]
-                    dt=b['video_ms']-a['video_ms']
-                    if (0<dt<=TRACK_POLICY['max_resample_ms'] and a['path_id']==b['path_id']
-                            and a['support_ids']==b['support_ids'] and math.dist(a['position'],b['position'])<=
-                            TRACK_POLICY['max_speed_percent_s']*dt/1000):
-                        pair=[a,b]
-                if pair:
-                    alpha=(t-pair[0]['video_ms'])/(pair[-1]['video_ms']-pair[0]['video_ms']) if len(pair)>1 else 0
-                    proposed=[a*(1-alpha)+b*alpha for a,b in zip(pair[0]['position'],pair[-1]['position'])]
-                    conflicts=[a for other,ars in reliable.items() if other[0]==rid and other[1]!=uid for a in ars
-                        if a['video_ms']==t and math.dist(a['position'],proposed)<=TRACK_POLICY['conflicting_visual_center_radius_percent']]
+                proposal=proposals.get(uid)
+                if proposal:
+                    pair,proposed=proposal
+                    conflicts=[a for a in visual_at[rid,t] if a['player_uid']!=uid
+                        and math.dist(a['position'],proposed)<=TRACK_POLICY['conflicting_visual_center_radius_percent']]
                     if not conflicts:
                         chosen,point,source,provider=pair,proposed,'tracked','bidirectional_native_tracking'
                     else:counts['tracking_conflicts_with_other_visual_uid']+=1
@@ -323,6 +369,9 @@ def repair_reconstruction(baseline, windows, records, *, source_bundle=None,
             root_sources=sorted({by_anchor_id[eid].get('provider','native_compact_visual') for eid in ids if eid in by_anchor_id})
             identity_source=('machine_roster_deduction' if provider=='roster_completion' else
                 'machine_roster_rooted_tracking' if source=='tracked' and root_sources==['roster_completion'] else
+                'machine_roster_supported_prior' if source in ('prior_only','extrapolated') and root_sources==['roster_completion'] else
+                'machine_roster_visual_bracket' if source=='interpolated' and root_sources==['roster_completion'] else
+                'machine_mixed_visual_sources' if len(root_sources)>1 else
                 'machine_visual_anchor_bracket' if source=='interpolated' else 'machine_native_compact_visual')
             provenance['adaptive_repair'] = dict(reason=reason, evidence_ids=ids,
                 anchor_pts_ms=sorted({by_anchor_id[eid]['video_ms'] for eid in ids}) if source=='tracked' else [a['video_ms'] for a in chosen],

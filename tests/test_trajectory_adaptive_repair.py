@@ -288,3 +288,57 @@ def test_roster_rooted_tracking_remains_distinct_from_raw_classifier_roots():
     out,audit=repair_reconstruction(baseline,windows,records,roster_completions=provider,native_samples=[sample])
     assert audit['diagnostics']['rejected_native_tracking_support']==1
     assert out['frames'][1]['players'][9]['position_source']=='interpolated'
+
+
+@pytest.mark.parametrize('position,expected', [((65,30),'duplicate'),((90,90),'conflict')])
+def test_roster_source_does_not_duplicate_or_replace_reliable_raw_anchor(position,expected):
+    baseline,windows,records,provider=roster_completion_inputs()
+    originals=[record(t,position,digest='original'+str(t),uid='p9') for t in (0,200)]
+    for r in originals:
+        did=next(iter(r['classifications']));new='original:'+did
+        r['classifications'][new]=r['classifications'].pop(did)
+        r['bindings'][new]=r['bindings'].pop(did)
+        r['observation']['detections'][0]['detection_id']=new
+    out,audit=repair_reconstruction(baseline,windows,records,original_records=originals,roster_completions=provider)
+    assert out['frames'][0]['players'][9]['position']==list(position)
+    if expected=='duplicate':
+        assert audit['diagnostics']['roster_completion_duplicate_raw_visual']==2
+        assert audit['diagnostics']['validated_roster_completion_anchor']==2
+    else:
+        assert audit['diagnostics']['roster_completion_conflicts_with_raw_visual']==4
+        assert not audit['diagnostics'].get('validated_roster_completion_anchor')
+
+
+def test_model_uid_collision_preserves_baseline_even_between_native_tracking_samples():
+    baseline,windows=fixture((0,50,100,150,200))
+    windows[0]['target_uids']=['p0','p1']
+    records=[record(0,(49,50),uid='p0'),record(200,(51,50),uid='p0'),
+        record(0,(51,50),digest='p1-first',uid='p1'),record(200,(49,50),digest='p1-second',uid='p1')]
+    samples=[]
+    for uid,points in [('p0',[(49.5,50),(50.5,50)]),('p1',[(50.5,50),(49.5,50)])]:
+        for t,point in zip((50,150),points):
+            s=tracking_sample(t,point,roots=('d0'+uid,'d200'+uid),path=uid)
+            s['player_uid']=uid;s['candidate_id']+=uid;samples.append(s)
+    before=copy.deepcopy(baseline['frames'][2]['players'][:2])
+    out,audit=repair_reconstruction(baseline,windows,records,native_samples=samples,allow_supported_priors=True)
+    assert out['frames'][2]['players'][:2]==before
+    assert audit['diagnostics']['tracking_uid_collision']==2
+    assert out['frames'][1]['players'][0]['position_source']=='tracked'
+
+
+def test_roster_point_cannot_reuse_another_trusted_visual_uids_center(monkeypatch):
+    import src.vod_enrichment.trajectory_adaptive_repair as module
+    baseline,windows,records,provider=roster_completion_inputs()
+    collect=module.collect_reliable_visual_anchors
+    def trusted_other_source(*args,**kwargs):
+        anchors,evidence,counts=collect(*args,**kwargs)
+        # Exercise the provider boundary with a competing trusted visual
+        # source, independently of the roster provider's own dense inputs.
+        for key,rows in anchors.items():
+            if key[1]=='p0':
+                for row in rows:row['position']=[65,30]
+        return anchors,evidence,counts
+    monkeypatch.setattr(module,'collect_reliable_visual_anchors',trusted_other_source)
+    out,audit=module.repair_reconstruction(baseline,windows,records,roster_completions=provider)
+    assert audit['diagnostics']['roster_completion_conflicts_with_raw_visual']==4
+    assert out['frames'][0]['players'][9]['position'] is None
