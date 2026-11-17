@@ -65,7 +65,8 @@ def build_plan(manifest, config, seeds, record_pts=None, scope_by_round=None):
     plans=[]
     for window in manifest['windows']:
         selected=sampled_pts(window)
-        available=sorted(t for t in (record_pts or {}).get(window['round_uid'],[]) if t in set(window['native_pts']))
+        native_set=set(window['native_pts'])
+        available=sorted(t for t in (record_pts or {}).get(window['round_uid'],[]) if t in native_set)
         if available:
             # Preserve exact existing raw-image PTS despite a changed window's
             # cadence origin; fill only actual sampling gaps, never resnap seeds.
@@ -110,7 +111,43 @@ def build_plan(manifest, config, seeds, record_pts=None, scope_by_round=None):
         rejected_uid_chunks=dict(Counter(reason for w in plans for c in w['chunks'] for reason in c['rejected'].values())))
 
 
-def run(manifest_path,vision_summary,output,checkpoint,source_root,*,plan_only=False):
+def remote_null_coverage(manifest,seeds,scope_by_round):
+    """Feasibility only: count null cells with two real roots anywhere in scope.
+
+    This does not claim paths exist or that CoTracker visibility/return checks
+    have succeeded. Distant raw roots are not replaced with trajectory estimates.
+    """
+    reports=[];details=[];visited=set()
+    for window in manifest['windows']:
+        rid=window['round_uid']
+        if rid in visited:continue
+        visited.add(rid)
+        frames=read(window['baseline'])['frames'];scope=scope_by_round[rid]
+        by_epoch=defaultdict(list)
+        for (round_uid,uid),rows in seeds.items():
+            if round_uid==rid:
+                for row in rows:by_epoch[uid,tuple(row['epoch'])].append(row)
+        pairs={key:seed_pair(rows) for key,rows in by_epoch.items()}
+        counts=Counter()
+        for f in frames:
+            for player in f['players']:
+                if player['life_state']=='dead' or player['position'] is not None:continue
+                counts['null_cells']+=1
+                uid=player['player_uid'];epoch=scope(rid,uid,f['video_ms'])
+                if epoch is None:counts['blocked_scope_cells']+=1;continue
+                pair=pairs.get((uid,tuple(epoch)),[])
+                if not pair:counts['no_two_raw_roots_in_same_scope_cells']+=1;continue
+                counts['same_scope_remote_two_root_cells']+=1
+                details.append(dict(round_uid=rid,video_ms=f['video_ms'],player_uid=uid,epoch=epoch,
+                    roots=[dict(evidence_id=s['evidence_id'],video_ms=s['video_ms'],center_px=s['center_px'],crop_sha256=s['crop_sha256']) for s in pair],
+                    distance_to_nearest_root_ms=min(abs(f['video_ms']-s['video_ms']) for s in pair)))
+        reports.append(dict(round_uid=rid,**counts))
+    totals={key:sum(r.get(key,0) for r in reports) for key in ('null_cells','blocked_scope_cells','no_two_raw_roots_in_same_scope_cells','same_scope_remote_two_root_cells')}
+    return dict(totals=totals,rounds=reports,supported_null_cells=details,inference_performed=False,gold_opened=False,
+        limitation='Same-scope root existence only; path visibility, propagation, overlap/round-trip consistency and UID conflicts remain untested.')
+
+
+def run(manifest_path,vision_summary,output,checkpoint,source_root,*,plan_only=False,original_run=None,rooted=False):
     sources_at_entry={str(p):file_sha256(p) for p in sorted(Path(__file__).parent.glob('*.py'))}
     output=Path(output);output.mkdir(parents=True,exist_ok=True)
     m=read(manifest_path);config=read(m['config']);summary=read(vision_summary)
@@ -132,13 +169,37 @@ def run(manifest_path,vision_summary,output,checkpoint,source_root,*,plan_only=F
         clip=next(c for c in config['clips'] if rid in c['key'])
         source_bundle=read(clip['evidence']);inputs[clip['evidence']]=file_sha256(clip['evidence'])
         if inputs[clip['evidence']]!=clip['evidence_sha256']:raise ValueError('Source scope evidence drift')
+        originals=[]
+        if original_run:
+            audit_path=Path(window['baseline']).with_name('repair-audit.json')
+            prior_inputs=read(audit_path)['inputs_sha256'];inputs[str(audit_path)]=file_sha256(audit_path)
+            original_dir=Path(original_run)/window['map_uid']/rid
+            verified={}
+            for filename in ('classification.json','direct-bindings.json'):
+                path=original_dir/filename
+                expected=next((h for p,h in prior_inputs.items() if Path(p).resolve()==path.resolve()),None)
+                actual=file_sha256(path)
+                if expected is None or actual!=expected:raise ValueError('Original raw evidence lacks matching freeze receipt')
+                inputs[str(path)]=actual;verified[filename]=read(path)
+            classes=verified['classification.json'];bindings=verified['direct-bindings.json']
+            originals=[dict(round_uid=rid,video_ms=o['video_ms'],observation=o,
+                classifications={d['detection_id']:classes.get(d['detection_id'],{}) for d in o['detections']},
+                bindings={d['detection_id']:bindings.get(d['detection_id'],{}) for d in o['detections']})
+                for o in source_bundle['observations'] if o['round_uid']==rid]
+            record_pts[rid].update(r['video_ms'] for r in originals)
         reliable,_,_=collect_reliable_visual_anchors(baseline['roster'],baseline['frames'],
-            [r for r in records if r['round_uid']==rid],source_bundle=source_bundle,identity_policy=config['identity_policy'])
+            [r for r in records if r['round_uid']==rid],source_bundle=source_bundle,original_records=originals,identity_policy=config['identity_policy'])
         scope_by_round[rid]=_identity_scope_lookup(baseline['frames'],source_bundle)
         for (round_uid,uid,epoch),anchors in reliable.items():
             seeds[round_uid,uid].extend(dict(evidence_id=a['id'],player_uid=uid,video_ms=a['video_ms'],center_px=a['center_px'],
                 position=a['position'],crop_sha256=a['digest'],source_frame_sha256=a.get('source_frame_sha256'),support_ids=a['support_ids'],epoch=epoch) for a in anchors)
     del records
+    if rooted:
+        from .trajectory_rooted_tracking import run_rooted
+        return run_rooted(m,config,seeds,scope_by_round,inputs,output,checkpoint,source_root,sources_at_entry,plan_only=plan_only)
+    remote=remote_null_coverage(m,seeds,scope_by_round)
+    atomic_write(output/'remote-null-coverage.json',remote)
+    print(json.dumps(dict(remote_scope_null_coverage=remote['totals'])),flush=True)
     plan=build_plan(m,config,seeds,record_pts,scope_by_round);atomic_write(output/'plan.json',plan)
     print(json.dumps({k:v for k,v in plan.items() if k!='windows'}),flush=True)
     if plan_only:return plan
@@ -207,8 +268,10 @@ def run(manifest_path,vision_summary,output,checkpoint,source_root,*,plan_only=F
 def main():
     p=argparse.ArgumentParser()
     for name in ('manifest','vision-summary','output','checkpoint','source-root'):p.add_argument('--'+name,required=True)
+    p.add_argument('--original-run')
+    p.add_argument('--rooted',action='store_true')
     p.add_argument('--plan-only',action='store_true');a=p.parse_args()
-    run(a.manifest,a.vision_summary,a.output,a.checkpoint,a.source_root,plan_only=a.plan_only)
+    run(a.manifest,a.vision_summary,a.output,a.checkpoint,a.source_root,plan_only=a.plan_only,original_run=a.original_run,rooted=a.rooted)
 
 
 if __name__=='__main__':main()
