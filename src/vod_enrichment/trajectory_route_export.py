@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 
 from . import trajectory_route_appearance as appearance
+from . import trajectory_route_competing_centers
 from . import trajectory_route_overlay, trajectory_route_portrait_controls
 from . import trajectory_route_residual_portraits
 from . import trajectory_route_camera_gap, trajectory_route_clock_prefix, trajectory_route_camera_peers
@@ -174,18 +175,41 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
                   search_sha256=sha(Path(appearance.__file__)))
     if selected_from_map:
         inputs['round_uid'] = bundle['frames'][0]['round_uid']
+    observations = bundle.get('observations', [])
+    supplementary = {}
+    details = []
+    if observation_path:
+        doc = read(observation_path)
+        if (doc.get('asset_id') != bundle['asset_id'] or doc.get('round_uid') != bundle['frames'][0]['round_uid']
+                or doc.get('mode') != 'video_only' or doc.get('registration') != source['registration']):
+            raise ValueError('Video detections belong to a different asset, round, mode or registration')
+        observations = doc['observations']
+        supplementary['observations_sha256'] = sha(observation_path)
+        details = doc.get('evidence', [])
+    original = bundle
+    corrections = []
+    if camera_models is not None:
+        bundle, corrections = trajectory_route_competing_centers.resolve(
+            bundle, source, camera_models, observations=observations)
+    original_inputs = inputs.copy()
+    if corrections:
+        inputs['center_corrections_sha256'] = hashlib.sha256(
+            json.dumps(corrections, sort_keys=True, allow_nan=False).encode()).hexdigest()
+    evidence = None
     if cached:
         raw = Path(cached).read_bytes()
         if hashlib.sha256(raw).hexdigest() != cache_sha256:
             raise ValueError('Appearance cache digest mismatch')
         evidence = json.loads(raw)
-        if evidence.get('inputs') != inputs or evidence.get('derived_portrait_evidence'):
+        if evidence.get('inputs') not in (original_inputs, inputs) or evidence.get('derived_portrait_evidence'):
             raise ValueError('Appearance evidence does not match this input, video, config and search code')
-    else:
+        if evidence['inputs'] != inputs:
+            evidence = None  # The verified cache used the superseded centers.
+    if evidence is None:
         evidence = appearance.search(bundle, source)
         evidence['inputs'] = inputs
-    observations = bundle.get('observations', [])
-    supplementary = {}
+    if corrections:
+        supplementary['center_corrections'] = corrections
     base_evidence = json.dumps(evidence, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
     peers = [read(p) for p in portrait_rounds]
     for peer in peers:
@@ -198,15 +222,6 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
     evidence = trajectory_route_fragments.scan(bundle, source, evidence, peers, recheck_uids=affected)
     controls['recovered_matches'] = sum(bool(m.get('gallery_rechecked')) for row in evidence['frames']
                                          for m in row['matches'].values())
-    details = []
-    if observation_path:
-        doc = read(observation_path)
-        if (doc.get('asset_id') != bundle['asset_id'] or doc.get('round_uid') != bundle['frames'][0]['round_uid']
-                or doc.get('mode') != 'video_only' or doc.get('registration') != source['registration']):
-            raise ValueError('Video detections belong to a different asset, round, mode or registration')
-        observations = doc['observations']
-        supplementary['observations_sha256'] = sha(observation_path)
-        details = doc.get('evidence', [])
     automatic_events = trajectory_route_displacements.find(bundle, source, details, evidence)
     events = read(transitions_path) if transitions_path else []
     if transitions_path:
@@ -259,15 +274,15 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
                                     life_events_sha256=sha(stage/'life-events.json'),
                                     movements_sha256=sha(stage/'movement-events.json'),
                                     code_sha256={Path(m.__file__).name: sha(Path(m.__file__)) for m in
-                                                 (trajectory_routes, trajectory_route_camera_gap, trajectory_route_camera_gap.portraits, trajectory_route_portrait_sequences, trajectory_route_bridge_motion, trajectory_route_prior, trajectory_route_clock_prefix, trajectory_route_camera_peers, trajectory_route_overlay, trajectory_route_portrait_controls, trajectory_route_residual_portraits, trajectory_route_killfeed, trajectory_route_motion_curve, trajectory_route_peer_motion, trajectory_route_occluded_portrait, trajectory_route_continuity, trajectory_route_overlap, trajectory_route_roster,
+                                                 (trajectory_routes, trajectory_route_competing_centers, trajectory_route_camera_gap, trajectory_route_camera_gap.portraits, trajectory_route_portrait_sequences, trajectory_route_bridge_motion, trajectory_route_prior, trajectory_route_clock_prefix, trajectory_route_camera_peers, trajectory_route_overlay, trajectory_route_portrait_controls, trajectory_route_residual_portraits, trajectory_route_killfeed, trajectory_route_motion_curve, trajectory_route_peer_motion, trajectory_route_occluded_portrait, trajectory_route_continuity, trajectory_route_overlap, trajectory_route_roster,
                                                   trajectory_route_displacements, trajectory_route_portal_gallery, trajectory_route_portrait_bank, trajectory_route_fragments, trajectory_route_surface, trajectory_route_flow)},
                                     external_positions_read_by_route_stage=False)
         compact_json(stage / 'routes.json', routes)
-        write_viewer(stage / 'routes.html', bundle, routes, source)
+        write_viewer(stage / 'routes.html', original, routes, source)
         result = dict(round_uid=routes['frames'][0]['round_uid'], inputs=inputs,
                       routes_sha256=sha(stage/'routes.json'), appearance_cache_sha256=sha(stage/'appearance-cache.json'),
                       provenance=routes['provenance'],
-                      before=measure(bundle), after=measure(routes), reference_labels_read=False)
+                      before=measure(original), after=measure(routes), reference_labels_read=False)
         atomic_json(stage / 'receipt.json', result)
         stage.rename(output)
     return result
