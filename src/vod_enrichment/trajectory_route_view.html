@@ -149,6 +149,8 @@ function draw(){
   else if(p[6]>0)parts.push('估计半径 '+p[6].toFixed(1)+' 图幅单位');
   if(p[8]?.length)parts.push('可能涉及 '+p[8].map(j=>d.roster[j].name).join('、'));
   if(p[7]==='crowded_teammate_position_prior')parts.push('依据队友重叠区域估计，个人中心待定');
+  if(p[7]==='continuous_overlay_portrait')parts.push('切镜期间，小地图头像在两端原片中匹配');
+  if(p[7]==='continuous_overlay_bridge')parts.push('小地图在切镜期间保持连续，按两端位置插值');
   if(p[7]==='relative_velocity_prior')parts.push('按自身速度和同一名可见队友的位移外推');
   if(p[7]==='damped_velocity_prior')parts.push('从最近可见位置按逐渐衰减的速度外推');
   if(p[7]==='motion_curve_interpolation'||p[7]==='motion_curve_prior')parts.push('按缺口前后的运动方向估计');
