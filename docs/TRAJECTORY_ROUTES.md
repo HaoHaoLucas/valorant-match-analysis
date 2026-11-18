@@ -109,6 +109,14 @@ Training samples living movement in 4–10 second windows and stores mean deviat
 
 The estimator can refine intervals filled by long-gap or nearby-teammate estimates, and clock-verified camera interruptions with both endpoints visible. The route retains the measured endpoints, player identity status and position source. Ordinary estimates record their previous method and any increase in uncertainty. Camera estimates retain the survival condition. The model digest and training map IDs appear in `routes.json`. The ordinary spans appear under `historical_route_prior.spans` and the camera spans in `camera-gaps.json`. The historical model estimates typical movement and cannot resolve an incorrect endpoint identity.
 
+### Motion between measured endpoints
+
+The exporter uses motion measured outside a gap to estimate how a player enters and leaves it. Three distinct native timestamps spanning at least 250 ms are required on each side that supplies a velocity. A shared portrait can bound an endpoint region. Only individually supported positions supply velocity, and an ambiguous optical-flow track must trace back to the same detector observation.
+
+For an existing path, the solver first adjusts the rate of progress along it. It then integrates the difference between observed velocity and path direction with a decaying influence. The correction vanishes at both endpoints. This can recover a turn even when the endpoints coincide. The exporter limits speed and checks the proposed path against registered map artwork when available. When a correction fails those checks it reduces the change or keeps the earlier estimate.
+
+For ordinary intervals, the solver operates on existing estimates between measured or shared positions within a continuous life segment. It keeps source and identity labels, expands the uncertainty radius by the displacement, and records supporting native timestamps in `velocity_bridges`. For clock-verified camera interruptions, `camera-gaps.json` records the fit alongside its endpoint evidence. The positions remain conditional on survival.
+
 ## Evaluation
 
 Freeze each video-only export before comparing to external positions. Use the source map's catalog, its alignment and the same map round. A previously measured HUD-clock correction can be supplied separately.
@@ -132,3 +140,14 @@ python -m src.vod_enrichment.trajectory_route_gap_benchmark \
 ```
 
 The report counts requested and evaluable cases. It compares a straight-line bridge with the motion curve, and a fixed endpoint with forward-only and backward-only estimates. Each single-sided score requires an anchor within 1.5 seconds on the evaluated side. An opposite-side anchor is optional. The subject’s detections inside the mask are excluded. Independently observed teammate motion remains available, as in the offline exporter. Multiple masks of one reference are correlated. This diagnostic tests missing-position geometry. The full export and natural occlusions require separate comparisons.
+
+To compare longer gaps, the following evaluation withholds the subject's detections around each readable native position. Each reference is assigned a repeatable offset within the mask. The three variants use identical endpoints and map artwork. The report gives the number reaching both endpoints, the previous path, the timing-only change, and the full velocity-conditioned path. A missing endpoint excludes that case from all three scores.
+
+```sh
+python -m src.vod_enrichment.trajectory_route_bridge_benchmark \
+  --reconstruction round/display-reconstruction.json --config map-config.json \
+  --references readable-native-centers.json --mask-ms 3000 7000 10000 \
+  --output masked-long-gaps.json
+```
+
+Pass the same optional `--route-prior` as in export. Multiple masks of one reference are correlated. Evaluate coverage, natural camera gaps and unmasked identity separately.

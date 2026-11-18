@@ -19,6 +19,7 @@ from . import trajectory_route_motion_curve as motion
 from . import trajectory_route_clock_prefix as prefix
 from . import trajectory_route_camera_peers as peers
 from . import trajectory_route_camera_portraits as portraits
+from . import trajectory_route_bridge_motion as bridge_motion
 from .trajectory_route_portrait_bank import _palette
 from .media import frames
 from .trajectory_reconstruction import map_image
@@ -125,23 +126,9 @@ def _curve(a, b, surface):
 
 def _edge_motion(votes, anchor, before, surface):
     """Estimate one-sided motion only from consistent, distinct source timestamps."""
-    timestamp, origin = anchor["video_ms"], anchor["position"]
+    origin = anchor["position"]
     sign = 1 if before else -1
-    nearby = defaultdict(list)
-    for t, xy in votes:
-        if 70 <= sign * (timestamp - t) <= motion.LOCAL_WINDOW_MS:
-            nearby[t].append(xy)
-    samples = [(timestamp, *origin)]
-    for t in sorted(nearby, reverse=before):
-        center = np.mean(nearby[t], axis=0)
-        dt = abs(t - samples[-1][0])
-        if (
-            any(math.dist(center, p) > 0.5 for p in nearby[t])
-            or math.dist(samples[-1][1:], center) > SPEED * dt + 0.5
-        ):
-            break
-        if dt >= 70:
-            samples.append((t, *center))
+    samples = bridge_motion.samples_at_edge(votes, anchor, before)
     if len(samples) < 3:
         return None
     fit = motion.edge_motion(samples, samples[0])
@@ -286,13 +273,17 @@ def _clip_endpoint_votes(native, start, step, uid, votes):
     return votes
 
 
-def _portrait_endpoint(records, native, start, step, edge, uid, clock):
+def _portrait_votes(records, native, start, step, uid, clock):
     votes = [
         (t, item["position"])
         for t, item in records.items()
         if clock[0][0] <= t <= clock[-1][0]
     ]
-    seq = _clip_endpoint_votes(native, start, step, uid, votes)
+    return _clip_endpoint_votes(native, start, step, uid, votes)
+
+
+def _portrait_endpoint(records, native, start, step, edge, uid, clock):
+    seq = _portrait_votes(records, native, start, step, uid, clock)
     # Prefer an isolated portrait. Two crowd reads must describe the same members.
     groups = defaultdict(list)
     for t, xy in seq:
@@ -437,6 +428,29 @@ def _attach_gap(
         if shared_endpoint:
             method = "camera_gap_shared_bridge"
         support = dict(before=a, after=b)
+        if path is not None:
+            rates = []
+            for side, endpoint, votes_at_edge, start, step in (
+                (0, a, past, begin - 1, -1),
+                (1, b, future, end, 1),
+            ):
+                if endpoint.get("portrait_reads") and not endpoint.get(
+                    "shared_members"
+                ):
+                    records = {
+                        t: r
+                        for t, r in model_votes[side][uid].items()
+                        if not r.get("shared_members")
+                    }
+                    votes_at_edge = _portrait_votes(
+                        records, native, start, step, uid, clock
+                    )
+                rates.append(bridge_motion.edge(votes_at_edge, endpoint, side == 0))
+            fit = bridge_motion.refine(
+                path, b["video_ms"] - a["video_ms"], *rates, surface
+            )
+            if fit:
+                path, support["bridge_motion"] = fit
         edge_motion = None
         if not inherited and (a is None or b is None):
             edge_motion = _edge_motion(past if a else future, a or b, bool(a), surface)
@@ -463,6 +477,10 @@ def _attach_gap(
                 radius_percent=100.0 if inherited else bound,
                 interval_start_ms=left,
             )
+            if "bridge_motion" in support:
+                state["camera_gap_estimate"]["motion_model"] = support["bridge_motion"][
+                    "kind"
+                ]
             if shared_endpoint:
                 state["camera_gap_estimate"]["identity_candidates"] = shared_endpoint[
                     "shared_members"

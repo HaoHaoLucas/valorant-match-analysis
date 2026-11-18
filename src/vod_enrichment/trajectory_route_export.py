@@ -14,7 +14,7 @@ from . import trajectory_route_appearance as appearance
 from . import trajectory_route_overlay, trajectory_route_portrait_controls
 from . import trajectory_route_residual_portraits
 from . import trajectory_route_camera_gap, trajectory_route_clock_prefix, trajectory_route_camera_peers
-from . import trajectory_route_prior
+from . import trajectory_route_prior, trajectory_route_bridge_motion
 from . import trajectory_route_killfeed, trajectory_route_motion_curve, trajectory_route_peer_motion, trajectory_route_occluded_portrait
 from . import trajectory_route_flow, trajectory_route_surface, trajectory_route_fragments, trajectory_route_portrait_bank, trajectory_routes
 from . import trajectory_route_continuity, trajectory_route_displacements, trajectory_route_overlap, trajectory_route_portal_gallery, trajectory_route_roster
@@ -95,6 +95,8 @@ def _viewer_frames(bundle, roster):
                               [roster.index(u) for u in (display.get('identity_candidates', p.get('identity_candidates')) or []) if u in roster],
                               (p.get('verified_displacement') or {}).get('ability') or
                               (p.get('verified_displacement') or {}).get('portal')])
+            if display.get('motion_model'):
+                cells[-1].append(display['motion_model'])
         result.append(cells)
     return result
 
@@ -239,6 +241,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         if prior is not None:
             routes['historical_route_prior'] = dict(model=prior.provenance, spans=trajectory_route_prior.apply(routes, prior, surface))
             supplementary['historical_route_prior_sha256'] = prior.provenance['sha256']
+        trajectory_route_bridge_motion.apply(routes, surface)
         camera_gaps = trajectory_route_camera_gap.apply(routes, bundle, source, evidence, surface, prior=prior, camera_models=camera_models)
         if camera_models is not None:
             supplementary['camera_models_manifest_sha256'] = sha(Path(camera_models))
@@ -253,12 +256,9 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
                                     life_events_sha256=sha(stage/'life-events.json'),
                                     movements_sha256=sha(stage/'movement-events.json'),
                                     code_sha256={Path(m.__file__).name: sha(Path(m.__file__)) for m in
-                                                 (trajectory_routes, trajectory_route_camera_gap, trajectory_route_camera_gap.portraits, trajectory_route_clock_prefix, trajectory_route_camera_peers, trajectory_route_overlay, trajectory_route_portrait_controls, trajectory_route_residual_portraits, trajectory_route_killfeed, trajectory_route_motion_curve, trajectory_route_peer_motion, trajectory_route_occluded_portrait, trajectory_route_continuity, trajectory_route_overlap, trajectory_route_roster,
+                                                 (trajectory_routes, trajectory_route_camera_gap, trajectory_route_camera_gap.portraits, trajectory_route_bridge_motion, trajectory_route_prior, trajectory_route_clock_prefix, trajectory_route_camera_peers, trajectory_route_overlay, trajectory_route_portrait_controls, trajectory_route_residual_portraits, trajectory_route_killfeed, trajectory_route_motion_curve, trajectory_route_peer_motion, trajectory_route_occluded_portrait, trajectory_route_continuity, trajectory_route_overlap, trajectory_route_roster,
                                                   trajectory_route_displacements, trajectory_route_portal_gallery, trajectory_route_portrait_bank, trajectory_route_fragments, trajectory_route_surface, trajectory_route_flow)},
                                     external_positions_read_by_route_stage=False)
-        if prior is not None:
-            module = Path(trajectory_route_prior.__file__)
-            routes['provenance']['code_sha256'][module.name] = sha(module)
         compact_json(stage / 'routes.json', routes)
         write_viewer(stage / 'routes.html', bundle, routes, source)
         result = dict(round_uid=routes['frames'][0]['round_uid'], inputs=inputs,

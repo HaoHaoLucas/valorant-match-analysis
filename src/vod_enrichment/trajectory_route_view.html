@@ -152,6 +152,8 @@ function draw(){
   if(p[7]==='continuous_overlay_portrait')parts.push('切镜期间，小地图头像在两端原片中匹配');
   if(p[7]==='continuous_overlay_bridge')parts.push('小地图在切镜期间保持连续，按两端位置插值');
   if(p[7]==='camera_gap_shared_bridge')parts.push('切镜一侧多个头像重叠，按共享区域和另一侧的独立位置估计');
+  if(p[10]==='edge_pace')parts.push('按遮挡前后可见的速度估计沿路线的进度');
+  if(p[10]==='edge_velocity_bridge')parts.push('按遮挡边缘可见的速度和方向估计途中转向');
   if(p[7]==='camera_gap_bridge')parts.push('录像此时没有可用的小地图，按同一回合两端的位置估计');
   if(p[7]==='camera_gap_historical_bridge')parts.push('小地图缺失，按两端可见位置和其他比赛的历史路线估计');
   if(p[7]==='historical_route_prior')parts.push('两端有录像位置，缺口内按其他比赛的历史路线估计');
