@@ -488,3 +488,106 @@ def test_raw_replay_comparison_keeps_snapshots_after_a_reported_death(monkeypatc
     assert benchmark.interpolated(points, times, 1500) == [11, 5]
     for t in (2500, 3000, 3500):
         assert benchmark.interpolated(points, times, t) is None
+
+
+
+def test_occluded_route_requires_repeated_readings_and_respects_cuts_and_observations():
+    from src.vod_enrichment import trajectory_route_occluded_portrait as partial
+
+    b = bundle(35)
+    for i in range(35):
+        player(b, i).update(position=[20., 20.], position_source='prior_only', identity_status='ambiguous',
+                            method='inferred_prior_path', uncertainty={'radius_percent': 5})
+    player(b, 17)['break_before'] = True
+    assign(b, 29)
+    def hit(i):
+        return dict(video_ms=i*100., player_uid='0', position=[21., 20.], similarity=.7)
+    partial.apply(b, [hit(i) for i in (8, 10, 16, 18, 29)], None)
+    assert player(b, 8)['method'] == 'occluded_portrait' and player(b, 8)['identity_status'] == 'ambiguous'
+    assert player(b, 9)['method'] == 'interpolated_occluded_portraits'
+    assert player(b, 9)['occluded_portrait_pts'] == [800., 1000.]
+    assert player(b, 18)['position'] == [20., 20.]
+    assert player(b, 29)['position_source'] == 'observed'
+    assert player(b, 8)['before_occluded_portrait']['position'] == [20., 20.]
+
+
+def test_partial_portrait_scores_identities_on_the_same_exposed_pixels():
+    import numpy as np
+    import cv2
+    from src.vod_enrichment import trajectory_route_occluded_portrait as partial
+
+    rng = np.random.default_rng(27)
+    r = 9
+    yy, xx = np.mgrid[-r:r+1, -r:r+1]
+    disk = (yy*yy+xx*xx <= (.86*r)**2).astype(np.float32)
+    patches = rng.integers(20, 220, (2, 19, 19, 3), dtype=np.uint8)
+    bank = {}
+    for uid, p in zip(('back', 'front'), patches):
+        tpl = p.astype(np.float32)*disk[:, :, None]
+        bank[uid] = [(uid+'-seed', tpl, cv2.split(tpl), (tpl**2).sum(2))]
+    image = np.full((65, 65, 3), 35, np.uint8)
+    background = image.copy()
+    for x, p in zip((31, 38), patches):
+        region = image[23:42, x-r:x+r+1]
+        region[disk>0] = p[disk>0]
+    hit = partial._match(image, [34, 30], [('front', [38, 32])], bank, 'back', disk, background)
+    assert hit['center_px'] == [31, 32] and 0 < hit['visible_fraction'] < .75
+    assert hit['occluding_candidates'] == ['front']
+    assert partial._match(image, [34, 30], [('front', [38, 32])],
+                          dict(bank, front=bank['back']), 'back', disk, background) is None
+    assert partial._match(image, [34, 30], [('front', [38, 32])], bank, 'back', disk, image) is None
+
+
+
+def test_crowd_hint_preserves_a_group_prior_and_its_possible_identities():
+    from src.vod_enrichment import trajectory_route_occluded_portrait as partial
+
+    b = bundle(20)
+    for i in range(20):
+        player(b, i).update(position=[25., 30.], position_source='prior_only',
+                            identity_status='ambiguous', method='inferred_prior_path')
+    points = [dict(video_ms=100.*i, player_uid='0', position=[25.75, 30.], similarity=.78,
+                   kind='crowd_hint', nearby_teammates=['1','2']) for i in (5, 7, 9)]
+    partial.apply(b, points, None)
+    assert all(player(b, i)['method'] == 'inferred_prior_path' for i in range(20))
+    assign(b, 1, 0, 25.)
+    assign(b, 1, 1, 26.)
+    player(b, 1)['position'][1] = player(b, 1, 1)['position'][1] = 30.
+    partial.apply(b, points, None)
+    for i in (5, 6, 7, 8, 9):
+        p = player(b, i)
+        assert p['position_source'] == 'prior_only' and p['method'] == 'crowded_teammate_position_prior'
+        assert p['identity_status'] == 'ambiguous' and p['identity_candidates'] == ['0','1','2']
+        assert p['observation_ids'] == [] and p['position'] == [25.75, 30.]
+        assert p['crowd_named_contacts'] == [dict(teammate_uid='1', video_ms=100.)]
+
+
+@pytest.mark.parametrize('barrier', ['view', 'death', 'revive', 'portal', 'gap', 'round', 'timeout'])
+def test_crowd_contact_cannot_cross_life_view_or_motion_boundary(barrier):
+    from src.vod_enrichment import trajectory_route_occluded_portrait as partial
+
+    b = bundle(4)
+    assign(b, 0)
+    assign(b, 0, 1, 11.)
+    f = b['frames'][1]
+    if barrier == 'view':
+        f['validity'] = dict(cut=True)
+    elif barrier == 'death':
+        player(b, 1, 1)['life_state'] = 'dead'
+    elif barrier == 'revive':
+        for i in range(1, 4):
+            player(b, i)['life_segment_id'] = 'new-life'
+    elif barrier == 'portal':
+        player(b, 1, 1)['break_before'] = True
+    elif barrier == 'gap':
+        for i in range(1, 4):
+            b['frames'][i]['video_ms'] += 400
+    elif barrier == 'round':
+        for frame in b['frames'][1:]:
+            frame['round_uid'] = 'next'
+    elif barrier == 'timeout':
+        b = bundle(125)
+        assign(b, 0)
+        assign(b, 0, 1, 11.)
+    hints = {'0': {len(b['frames'])-1: dict(kind='crowd_hint', nearby_teammates=['1'])}}
+    assert partial._contact_anchors(b['frames'], hints) == {}

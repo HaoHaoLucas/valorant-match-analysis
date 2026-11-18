@@ -18,7 +18,7 @@ td,th{padding:5px 4px;border-bottom:1px solid #31404a}th{color:#98acb9}tr.select
 <label>选手 <select id="player"><option value="-1">全部选手</option></select></label>
 <label>轨迹长度 <select id="trail"><option value="4">最近 4 秒</option><option value="10">最近 10 秒</option><option value="999">本回合至当前</option></select></label>
 <label><input type="checkbox" id="uncertainty">显示估计范围</label>
-<label><input type="checkbox" id="conditional" checked>显示生死待定的位置</label><button id="jump" hidden>下一次技能或传送门位移</button></section>
+<label><input type="checkbox" id="conditional" checked>显示生死待定的位置</label><button id="jump" hidden>下一次技能或传送门位移</button><button id="crowd" hidden>下一段头像重叠</button></section>
 <div class="layout"><section><canvas id="map" width="720" height="720" aria-label="小地图选手轨迹"></canvas>
 <p class="key">实线为观测或跟踪，虚线为插值或共享位置，点线为先验估计。空心标记表示身份未确定。名字旁的问号表示生死待定。</p></section>
 <aside><div style="position:relative"><span id="mediaStatus" role="status" style="position:absolute;z-index:1;left:8px;top:8px;background:#101820;color:#fff;padding:3px 6px;border-radius:4px" hidden></span><video id="video" muted playsinline preload="metadata" aria-label="对应录像画面"></video></div>
@@ -45,6 +45,19 @@ let i=0,playing=false,wall=0,startedAt=0,mediaPlaying=false;
 const events=[];d.after.forEach((frame,k)=>frame.forEach((p,j)=>{if(p[9])events.push({k,j,label:p[9]});}));
 el('jump').hidden=!events.length;
 el('jump').onclick=()=>{const e=events.find(e=>e.k>i)||events[0];el('player').value=e.j;el('version').value='after';seek(e.k);};
+const crowdEpisodes=[],lastCrowd=new Map();
+d.after.forEach((frame,k)=>frame.forEach((p,j)=>{
+ if(!['occluded_portrait','crowded_teammate_position_prior'].includes(p[7]))return;
+ if(!lastCrowd.has(j)||d.pts[k]-lastCrowd.get(j)>600)crowdEpisodes.push({k,j});
+ lastCrowd.set(j,d.pts[k]);
+}));
+el('crowd').hidden=!crowdEpisodes.length;
+el('crowd').onclick=()=>{
+ const pick=Number(el('player').value),subset=crowdEpisodes.filter(e=>e.j===pick);
+ const options=subset.length?subset:crowdEpisodes;
+ const e=options.find(e=>e.k>i)||options[0];
+ el('player').value=e.j;el('version').value='after';seek(e.k);
+};
 const params=new URLSearchParams(location.hash.slice(1));const initial=d.roster.findIndex(p=>p.player_uid===params.get('player'));
 if(initial>=0)el('player').value=initial;
 if(params.has('seconds')&&Number.isFinite(Number(params.get('seconds'))))i=idx(d.pts[0]+1000*Number(params.get('seconds')));
@@ -105,6 +118,10 @@ function draw(){
   if(p[6]>=100)parts.push('位置范围可能覆盖全图');
   else if(p[6]>0)parts.push('估计半径 '+p[6].toFixed(1)+' 图幅单位');
   if(p[8]?.length)parts.push('可能涉及 '+p[8].map(j=>d.roster[j].name).join('、'));
+  if(p[7]==='crowded_teammate_position_prior')parts.push('依据队友重叠区域估计，个人中心待定');
+  if(p[7]==='occluded_portrait')parts.push('按未被挡住的头像像素定位，身份待定');
+  if(p[7]==='interpolated_occluded_portraits')parts.push('在两次部分头像读数之间插值');
+  if(p[7]==='prior_bridged_to_occluded_portrait')parts.push('从原有估计衔接到部分头像读数');
   if(p[7]==='nearby_teammate_motion_prior')parts.push('按附近队友运动估计，身份待定');
   if(p[9]){
    const names={'from-the-shadows':'Omen 大招','rendezvous':'Chamber 传送','B Long → A Lobby':'传送门 B 长廊 → A 大厅','A Short → B Short':'传送门 A 小道 → B 小道'};
