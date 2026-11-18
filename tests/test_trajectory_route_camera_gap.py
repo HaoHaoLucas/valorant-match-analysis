@@ -42,6 +42,34 @@ def test_first_readable_live_clock_bounds_a_one_sided_suffix():
     assert not gap._verified_window(readings, "map-r001", 5000)
 
 
+def test_endpoint_witness_must_be_on_same_side_of_known_displacement():
+    frames = [
+        dict(
+            video_ms=t,
+            round_uid="r",
+            players=[
+                dict(
+                    player_uid="u", life_state="alive", verified_displacement=(t == 300)
+                )
+            ],
+        )
+        for t in range(0, 601, 100)
+    ]
+    votes = [(t, [3, 4]) for t in (190, 290, 300, 350, 510)]
+    assert [t for t, _ in gap._clip_endpoint_votes(frames, 6, -1, "u", votes)] == [
+        300,
+        350,
+        510,
+    ]
+    assert [t for t, _ in gap._clip_endpoint_votes(frames, 1, 1, "u", votes)] == [
+        190,
+        290,
+    ]
+    frames[3]["players"][0].update(verified_displacement=False, life_state="dead")
+    assert [t for t, _ in gap._clip_endpoint_votes(frames, 6, -1, "u", votes)] == [510]
+    assert [t for t, _ in gap._clip_endpoint_votes(frames, 1, 1, "u", votes)] == [190]
+
+
 def run_gap(monkeypatch, dead=False, terminal=False, same_clock=True):
     # Roster order changes at recovery. A UID's evidence stays with its owner.
     people = ["measured", "held", "unresolved"]

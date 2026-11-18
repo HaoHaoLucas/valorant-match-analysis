@@ -61,6 +61,23 @@ If the live broadcast temporarily omits the minimap for 1.5–10 seconds, the ex
 
 These entries live in `player.camera_gap_estimate`. Its `position` is conditional on survival, its identity status is ambiguous, and its radius is an uncalibrated bound under the assumed motion. The ordinary `player.position` remains null on those frames. The viewer shows the estimates as dotted routes and breaks the trail at the return to registered footage. The receipt distinguishes `located`, `camera_gap_estimated` and `located_including_camera_estimates`. The accompanying `camera-gaps.json` records the clock samples and supporting endpoint times. The replay comparison includes a separate `native_camera_priors` table when aligned native snapshots are available.
 
+### Optional historical movement prior
+
+For a long gap with measured positions on both sides, an optional map-specific model can refine the route between the two observations. Build it once from other series on the same map. Supply the replay map IDs explicitly and keep the resulting model with the local export artifacts.
+
+```sh
+python -m src.vod_enrichment.trajectory_route_prior_training \
+  --replay-repo REPLAY_REPOSITORY --map-id MAP_ID_1 MAP_ID_2 MAP_ID_3 \
+  --output output/map-route-prior.npz
+python -m src.vod_enrichment.trajectory_reconstruction routes \
+  --config map-config.json --reconstruction round/display-reconstruction.json \
+  --route-prior output/map-route-prior.npz --output output/round-with-prior
+```
+
+Training samples living movement in 4–10 second windows and stores mean deviations from a straight line at seven intermediate times. Each origin/destination bin requires at least three distinct series. Each series has equal weight within its bin. At inference the registered map must match and the target series must be absent from training, including sibling maps. Routes with poor endpoint matches, inconsistent historical movement, excessive speed or increased deviation from the traversable artwork receive little or no correction.
+
+The estimator can refine intervals filled by long-gap or nearby-teammate estimates, and clock-verified camera interruptions with both endpoints visible. The route retains the measured endpoints, player identity status and position source. Ordinary estimates record their previous method and any increase in uncertainty. Camera estimates retain the survival condition. The model digest and training map IDs appear in `routes.json`. The ordinary spans appear under `historical_route_prior.spans` and the camera spans in `camera-gaps.json`. The historical model estimates typical movement and cannot resolve an incorrect endpoint identity.
+
 ## Evaluation
 
 Freeze each video-only export before comparing to external positions. Use the source map's catalog, its alignment and the same map round. A previously measured HUD-clock correction can be supplied separately.

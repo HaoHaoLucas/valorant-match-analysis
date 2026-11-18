@@ -188,7 +188,38 @@ def _add_registered_anchors(native, begin, end, left, right, votes):
                     votes[side][p["player_uid"]].append((f["video_ms"], p["position"]))
 
 
-def _attach_gap(native, begin, end, left, right, votes, clock, surface):
+def _clip_endpoint_votes(native, start, step, uid, votes):
+    """Keep a position and its witness on the boundary player's side of a life or movement break."""
+    if not votes:
+        return []
+    farthest = min(t for t, _ in votes) if step < 0 else max(t for t, _ in votes)
+    segment = None
+    following = None
+    for i in range(start, -1 if step < 0 else len(native), step):
+        frame = native[i]
+        t = frame["video_ms"]
+        if step * (t - farthest) > 0:
+            break
+        state = next(p for p in frame["players"] if p["player_uid"] == uid)
+        life = state.get("life_segment_id")
+        if (
+            state["life_state"] == "dead"
+            or (segment and life and life != segment)
+            or (following and frame["round_uid"] != following["round_uid"])
+        ):
+            if following is None:
+                return []
+            bound = following["video_ms"]
+            return [z for z in votes if step * (z[0] - bound) <= 0]
+        # A confirmed displacement belongs to the post-event position at time t.
+        if state.get("verified_displacement"):
+            return [(v, xy) for v, xy in votes if (v >= t if step < 0 else v < t)]
+        segment = life or segment
+        following = frame
+    return votes
+
+
+def _attach_gap(native, begin, end, left, right, votes, clock, surface, prior=None):
     report = dict(first_ms=left, return_ms=right, round_clock=clock, players={})
     gap_states = defaultdict(list)
     for f in native[begin:end]:
@@ -217,10 +248,22 @@ def _attach_gap(native, begin, end, left, right, votes, clock, surface):
         ):
             continue
         a = _consistent_endpoint(
-            [z for z in votes[0][uid] if z[0] >= clock[0][0]], left, True
+            _clip_endpoint_votes(
+                native,
+                begin - 1,
+                -1,
+                uid,
+                [z for z in votes[0][uid] if z[0] >= clock[0][0]],
+            ),
+            left,
+            True,
         )
         b = _consistent_endpoint(
-            [z for z in votes[1][uid] if z[0] <= clock[-1][0]], right, False
+            _clip_endpoint_votes(
+                native, end, 1, uid, [z for z in votes[1][uid] if z[0] <= clock[-1][0]]
+            ),
+            right,
+            False,
         )
         inherited = False
         if (
@@ -238,13 +281,27 @@ def _attach_gap(native, begin, end, left, right, votes, clock, surface):
         if a is None and b is None:
             continue
         path = _curve(a, b, surface)
+        historical = None
+        if prior is not None and path is not None and path[1][-1] > 0:
+            vertices, arc = path
+            shaped = prior.shape(
+                vertices, arc / arc[-1], b["video_ms"] - a["video_ms"], surface
+            )
+            if shaped is not None:
+                points, phase, historical = shaped
+                path = points, phase
         method = (
-            "camera_gap_bridge"
+            "camera_gap_historical_bridge"
+            if historical
+            else "camera_gap_bridge"
             if a and b
             else "camera_gap_forward_hold"
             if a
             else "camera_gap_backward_hold"
         )
+        support = dict(before=a, after=b)
+        if historical:
+            support["historical_route_prior"] = historical
         for time, state in gap_states[uid]:
             if state.get("position") is not None or time < clock[0][0]:
                 continue
@@ -261,11 +318,11 @@ def _attach_gap(native, begin, end, left, right, votes, clock, surface):
                 radius_percent=100.0 if inherited else bound,
                 interval_start_ms=left,
             )
-            report["players"][uid] = dict(before=a, after=b)
+            report["players"][uid] = support
     return report
 
 
-def apply(routes, bundle, source, evidence, surface):
+def apply(routes, bundle, source, evidence, surface, prior=None):
     native = routes["frames"]
     gaps = list(_gaps(native))
     if not gaps or find_spec("rapidocr_onnxruntime") is None:
@@ -291,7 +348,9 @@ def apply(routes, bundle, source, evidence, surface):
         if not clock:
             continue
         _add_registered_anchors(native, begin, end, left, right, votes)
-        report = _attach_gap(native, begin, end, left, right, votes, clock, surface)
+        report = _attach_gap(
+            native, begin, end, left, right, votes, clock, surface, prior
+        )
         if report["players"]:
             reports.append(report)
     return reports
