@@ -75,14 +75,20 @@ class Surface:
         return None
 
 
-def load(source, frames):
+def registered_artwork(source):
     image = map_image(source)
     if image is None:
         return None
     rgba = cv2.imread(str(image),cv2.IMREAD_UNCHANGED)
     if rgba is None or rgba.ndim != 3 or rgba.shape[2] != 4:
         return None
-    surface = Surface(rgba[:,:,3])
+    return Surface(rgba[:,:,3])
+
+
+def load(source, frames):
+    surface = registered_artwork(source)
+    if surface is None:
+        return None
     roots = [surface.distance_at(p['position']) for f in frames if valid(f) for p in f['players'] if named_root(p)]
     if len(roots) < 10 or np.quantile(roots,.95) > 1.5:
         return None

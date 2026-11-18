@@ -57,9 +57,24 @@ When an active player lacks a portrait template, the exporter can learn one from
 
 The route stage uses the same optional `rapidocr_onnxruntime` installation as the killfeed reader. If it cannot verify the broadcast clock, missing frames retain their existing coverage status.
 
-If the live broadcast temporarily omits the minimap for 1.5–10 seconds, the exporter can add a conditional position to a missing player time. It verifies the round label and advancing clock in the original video, including a buy-to-action clock reset. It searches the registered minimap on either side of the interruption for repeated named positions, including footage just before the exported action interval. A supported pair gives a speed-limited bridge, with a detour along the registered map artwork when available. A single endpoint gives a hold. An existing prior at the return boundary can supply a whole-map-uncertainty guess when both measured endpoints are missing. A clock that first becomes readable during the gap supports only its verified suffix. Terminal gaps, known deaths, life-segment changes and verified movement breaks remain barriers.
+If the live broadcast temporarily omits the minimap for 1.5–10 seconds, the exporter can add a conditional position to a missing player time. It verifies the round label and advancing clock in the original video, including a buy-to-action clock reset. It searches the registered minimap on either side of the interruption for repeated named positions, including footage just before the exported action interval. A supported pair gives a speed-limited bridge, with a detour along the registered map artwork when available. A single measured endpoint supports a motion estimate or a hold. An existing prior at the return boundary can supply a whole-map-uncertainty guess when both measured endpoints are missing. A clock that first becomes readable during the gap supports only its verified suffix. Terminal gaps, known deaths, life-segment changes and verified movement breaks remain barriers.
 
 These entries live in `player.camera_gap_estimate`. Its `position` is conditional on survival, its identity status is ambiguous, and its radius is an uncalibrated bound under the assumed motion. The ordinary `player.position` remains null on those frames. The viewer shows the estimates as dotted routes and breaks the trail at the return to registered footage. The receipt distinguishes `located`, `camera_gap_estimated` and `located_including_camera_estimates`. The accompanying `camera-gaps.json` records the clock samples and supporting endpoint times. The replay comparison includes a separate `native_camera_priors` table when aligned native snapshots are available.
+
+When only one side of a camera interruption contains a named observation, the exporter estimates local velocity from at least three separate, consistent timestamps on that side. It projects forward from the last observation or backward from the first returning observation. Velocity decays toward zero. An unsupported direction, an excessive speed or a projected path crossing the registered background falls back to the endpoint hold. The support timestamps, velocity and decay time are recorded in `camera-gaps.json`. The uncertainty radius includes the displacement from the observed endpoint.
+
+If two nearby teammates have distinct measured positions on both sides of the same interruption and stay together, their average displacement can also inform the estimate. Its weight decreases with distance from the target and disagreement between the teammates' velocities. The whole proposed curve must satisfy the registered map constraint. The report records the contributing teammate identities. The target retains its own ambiguous, conditional position.
+
+A verified live clock can extend into the preceding second while the round label is fading in. This requires repeated clock readings in the same screen position and a countdown consistent with the subsequent jointly observed clock and round number. An unreadable sample, contradictory round, changed clock layout or reset ends the extension. The separate `clock_prefix` entries retain null for unread round numbers.
+
+To measure the one-sided estimate, evaluate each readable native center twice, allowing subject observations only before or only after the specified horizon. Teammate observations are available outside the mask on both sides. The mask extends equally far on each side up to ten seconds in total, shortening the opposite side first. The report contains separate records for each direction, including the unchanged holds, and compares holding, individual motion and the estimate using available teammate evidence.
+
+```sh
+python -m src.vod_enrichment.trajectory_route_camera_benchmark \
+  --reconstruction round/display-reconstruction.json --config map-config.json \
+  --references readable-native-centers.json --horizon-ms 1500 3500 6000 \
+  --output output/camera-edge-comparison.json
+```
 
 ### Optional historical movement prior
 

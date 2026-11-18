@@ -15,6 +15,9 @@ import numpy as np
 from . import smoke_layout
 from . import trajectory_route_appearance as visual
 from . import trajectory_route_fragments as fragments
+from . import trajectory_route_motion_curve as motion
+from . import trajectory_route_clock_prefix as prefix
+from . import trajectory_route_camera_peers as peers
 from .media import frames
 from .trajectory_reconstruction import map_image
 from .trajectory_routes import SPEED
@@ -118,17 +121,64 @@ def _curve(a, b, surface):
     )
 
 
-def _estimate(t, a, b, path):
-    if b is None:
-        if a is None or t < a["video_ms"]:
-            return None
-        return list(a["position"]), min(100.0, 2 + SPEED * (t - a["video_ms"]))
-    right_ms = b["video_ms"] - t
-    if right_ms < 0:
+def _edge_motion(votes, anchor, before, surface):
+    """Estimate one-sided motion only from consistent, distinct source timestamps."""
+    timestamp, origin = anchor["video_ms"], anchor["position"]
+    sign = 1 if before else -1
+    nearby = defaultdict(list)
+    for t, xy in votes:
+        if 70 <= sign * (timestamp - t) <= motion.LOCAL_WINDOW_MS:
+            nearby[t].append(xy)
+    samples = [(timestamp, *origin)]
+    for t in sorted(nearby, reverse=before):
+        center = np.mean(nearby[t], axis=0)
+        dt = abs(t - samples[-1][0])
+        if (
+            any(math.dist(center, p) > 0.5 for p in nearby[t])
+            or math.dist(samples[-1][1:], center) > SPEED * dt + 0.5
+        ):
+            break
+        if dt >= 70:
+            samples.append((t, *center))
+    if len(samples) < 3:
         return None
-    if a is None:
-        return list(b["position"]), min(100.0, 2 + SPEED * right_ms)
-    if path is None or t < a["video_ms"]:
+    fit = motion.edge_motion(samples, samples[0])
+    if fit is None:
+        return None
+    velocity, decay = fit
+    # Exponential decay stays on this segment for any elapsed time.
+    limit = [x + sign * v * decay for x, v in zip(origin, velocity)]
+    length = math.dist(origin, limit)
+    if length < 0.2 or not all(0 <= v <= 100 for v in limit):
+        return None
+    if surface is not None:
+        clearance = max(0.75, surface.distance_at(origin))
+        if any(
+            surface.distance_at(p) > clearance
+            for p in np.linspace(origin, limit, math.ceil(2 * length) + 1)
+        ):
+            return None
+    return dict(velocity=velocity, decay_ms=decay, support_ms=[s[0] for s in samples])
+
+
+def _estimate(t, a, b, path, edge_motion=None):
+    if a is None and b is None:
+        return None
+    if (a is not None and t < a["video_ms"]) or (b is not None and t > b["video_ms"]):
+        return None
+    if a is None or b is None:
+        anchor = a or b
+        elapsed = t - anchor["video_ms"]
+        origin = anchor["position"]
+        xy = (
+            motion.project_velocity(
+                origin, edge_motion["velocity"], elapsed, edge_motion["decay_ms"]
+            )
+            if edge_motion
+            else list(origin)
+        )
+        return xy, min(100.0, 2 + SPEED * abs(elapsed) + math.dist(xy, origin))
+    if path is None:
         return None
     points, arc = path
     alpha = (t - a["video_ms"]) / (b["video_ms"] - a["video_ms"])
@@ -219,8 +269,14 @@ def _clip_endpoint_votes(native, start, step, uid, votes):
     return votes
 
 
-def _attach_gap(native, begin, end, left, right, votes, clock, surface, prior=None):
+def _attach_gap(
+    native, begin, end, left, right, votes, clock, surface, prior=None, clock_prefix=()
+):
     report = dict(first_ms=left, return_ms=right, round_clock=clock, players={})
+    verified_start = clock[0][0]
+    if clock_prefix:
+        report["clock_prefix"] = clock_prefix
+        verified_start = clock_prefix[0]["video_ms"]
     gap_states = defaultdict(list)
     for f in native[begin:end]:
         for state in f["players"]:
@@ -247,24 +303,18 @@ def _attach_gap(native, begin, end, left, right, votes, clock, surface, prior=No
             )
         ):
             continue
-        a = _consistent_endpoint(
-            _clip_endpoint_votes(
-                native,
-                begin - 1,
-                -1,
-                uid,
-                [z for z in votes[0][uid] if z[0] >= clock[0][0]],
-            ),
-            left,
-            True,
+        past = _clip_endpoint_votes(
+            native,
+            begin - 1,
+            -1,
+            uid,
+            [z for z in votes[0][uid] if z[0] >= clock[0][0]],
         )
-        b = _consistent_endpoint(
-            _clip_endpoint_votes(
-                native, end, 1, uid, [z for z in votes[1][uid] if z[0] <= clock[-1][0]]
-            ),
-            right,
-            False,
+        future = _clip_endpoint_votes(
+            native, end, 1, uid, [z for z in votes[1][uid] if z[0] <= clock[-1][0]]
         )
+        a = _consistent_endpoint(past, left, True)
+        b = _consistent_endpoint(future, right, False)
         inherited = False
         if (
             b is None
@@ -300,12 +350,20 @@ def _attach_gap(native, begin, end, left, right, votes, clock, surface, prior=No
             else "camera_gap_backward_hold"
         )
         support = dict(before=a, after=b)
+        edge_motion = None
+        if not inherited and (a is None or b is None):
+            edge_motion = _edge_motion(past if a else future, a or b, bool(a), surface)
+            if edge_motion:
+                support["edge_motion"] = edge_motion
+                method = (
+                    "camera_gap_forward_motion" if a else "camera_gap_backward_motion"
+                )
         if historical:
             support["historical_route_prior"] = historical
         for time, state in gap_states[uid]:
-            if state.get("position") is not None or time < clock[0][0]:
+            if state.get("position") is not None or time < verified_start:
                 continue
-            value = _estimate(time, a, b, path)
+            value = _estimate(time, a, b, path, edge_motion)
             if value is None:
                 continue
             xy, bound = value
@@ -347,10 +405,14 @@ def apply(routes, bundle, source, evidence, surface, prior=None):
         clock = _verified_window(clock, native[end]["round_uid"], right)
         if not clock:
             continue
+        clock_prefix = prefix.recover(ocr, source, left, clock[0])
         _add_registered_anchors(native, begin, end, left, right, votes)
         report = _attach_gap(
-            native, begin, end, left, right, votes, clock, surface, prior
+            native, begin, end, left, right, votes, clock, surface, prior, clock_prefix
         )
         if report["players"]:
+            peers.apply(
+                report, native[begin:end], routes.get("roster", []), source, surface
+            )
             reports.append(report)
     return reports

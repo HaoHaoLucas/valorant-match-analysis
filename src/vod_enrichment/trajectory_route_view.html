@@ -156,6 +156,9 @@ function draw(){
   if(p[7]==='historical_route_prior')parts.push('两端有录像位置，缺口内按其他比赛的历史路线估计');
   if(p[7]==='camera_gap_backward_hold')parts.push('录像此时没有可用的小地图，仅依据恢复画面后的选手位置估计');
   if(p[7]==='camera_gap_forward_hold')parts.push('录像此时没有可用的小地图，仅依据切走前的选手位置估计');
+  if(p[7]==='camera_gap_forward_motion')parts.push('小地图缺失，根据切走前的移动方向估计，速度逐渐衰减');
+  if(p[7]==='camera_gap_backward_motion')parts.push('小地图缺失，根据恢复画面后的移动方向反推，速度逐渐衰减');
+  if(p[7]==='camera_gap_teammate_motion')parts.push('小地图缺失，结合选手可见时的速度和两名附近队友在切镜前后的位移估计');
   if(p[7]==='camera_gap_inherited_prior')parts.push('录像此时没有可用的小地图，沿用恢复画面时已有的全图范围猜测');
   if(p[7]==='relative_velocity_prior')parts.push('按自身速度和同一名可见队友的位移外推');
   if(p[7]==='damped_velocity_prior')parts.push('从最近可见位置按逐渐衰减的速度外推');
