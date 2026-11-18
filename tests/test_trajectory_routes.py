@@ -321,3 +321,61 @@ def test_only_repeated_native_matches_can_resolve_a_short_valid_island():
     assert player(o,1)['position']==player(o,2)['position']==[10.,20.]
     assert player(o,0)['position'] is None and player(o,3)['position'] is None
     assert player(recover(b,matches[:1]),1)['position'] is None
+
+
+@pytest.mark.parametrize('case', ['forward','reverse','changed_portrait','cut','shared','other_map'])
+def test_portal_requires_a_directed_same_portrait_native_switch(monkeypatch, case):
+    import numpy as np
+    from src.vod_enrichment import trajectory_route_displacements as displacements
+    b = bundle(7)
+    _, entry, exit_xy = displacements.BIND_PORTALS[1]
+    if case == 'reverse':
+        entry, exit_xy = exit_xy, entry
+    reg = dict(rect=[0,0,400,400], homography=[[.25,0,0],[0,.25,0],[0,0,1]],
+               overview_sha256=displacements.BIND_OVERVIEW if case != 'other_map' else 'unknown')
+    src = dict(registration=reg, avatar_diameter_px=18, media_path='video')
+    rng = np.random.default_rng(42)
+    face = rng.integers(0,255,(17,17,3),dtype='uint8')
+    other = rng.integers(0,255,(17,17,3),dtype='uint8')
+    images = {}
+    for i,f in enumerate(b['frames']):
+        xy = entry if i < 3 else exit_xy
+        assign(b,i)
+        player(b,i)['position'] = list(xy)
+        if i == 3 and case == 'shared':
+            assign(b,i,uid=1)
+            player(b,i,1)['position'] = list(xy)
+        if i == 3 and case == 'cut':
+            f['validity'] = {'cut':True}
+        roi = np.zeros((400,400,3),dtype='uint8')
+        x,y = (round(v*4) for v in xy)
+        roi[y-8:y+9,x-8:x+9] = other if case=='changed_portrait' and i>=3 else face
+        images[f['video_ms']] = roi
+    monkeypatch.setattr(visual,'_crops_at',lambda path,rect,times: ((t,images[t]) for t in times))
+    result = displacements.find(b,src,[])
+    if case != 'forward':
+        assert not result
+    else:
+        assert [(e['kind'],e['portal'],e['video_ms']) for e in result] == [('map_teleporter','A Short → B Short',300.)]
+        assert result[0]['native_evidence']['same_portrait_score'] > .99
+        assert player(recover(b,events=result),3)['verified_displacement'] == result[0]
+
+
+def test_overlap_prior_borrows_only_named_teammate_motion_and_preserves_anchors():
+    b = bundle(24)
+    for i in range(24):
+        assign(b,i,uid=1,x=10+i*.13)
+    for i in (0,23):
+        assign(b,i,uid=0,x=11.)
+    result = recover(b)
+    points = [player(result,i) for i in range(24)]
+    assert points[0]['position']==points[-1]['position']==[11.,10.]
+    refined = [p for p in points if p.get('overlap_prior')]
+    assert refined
+    for p in refined:
+        assert p['identity_status']=='ambiguous' and not p['observation_ids']
+        assert p['overlap_prior']['previous_position'] == [11.,10.]
+        assert {v['player_uid'] for v in p['overlap_prior']['named_neighbors']} == {'1'}
+    assert max(math.dist(a['position'],z['position']) for a,z in zip(points,points[1:])) <= 1.8+1e-8
+    b['roster'][1]['team_uid']='opponent'
+    assert not any(player(recover(b),i).get('overlap_prior') for i in (2,8,18))

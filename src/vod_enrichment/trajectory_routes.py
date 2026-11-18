@@ -7,6 +7,7 @@ import math
 
 from .trajectory_route_appearance import named_root, valid
 from .trajectory_route_continuity import choose, preserved_evidence, reconcile
+from .trajectory_route_overlap import refine
 from .trajectory_route_roster import propose
 from .trajectory_route_surface import apply_detour, constrain_matches
 
@@ -367,7 +368,10 @@ def transition_indices(bundle, events):
                 or len({p.get('life_segment_id') for p in states if p.get('life_segment_id')}) > 1
                 or not e.get('ability' if e['kind'] == 'ability_displacement' else 'portal')
                 or e.get('source') not in ('named_hud_ring_change_and_native_icon_relocation',
-                                           'named_hud_charge_and_native_icon_relocation', 'reviewed_video')
+                                           'named_hud_charge_and_native_icon_relocation',
+                                           'registered_portal_and_native_icon_relocation', 'reviewed_video')
+                or (e['source'] == 'registered_portal_and_native_icon_relocation' and e['kind'] != 'map_teleporter')
+                or (e['source'].startswith('named_hud') and e['kind'] != 'ability_displacement')
                 or e['source'] == 'reviewed_video' and not e.get('human_confirmed')):
             raise ValueError('Movement exceptions must identify the skill or portal and its live video evidence')
         by_player[uid][i] = e
@@ -422,6 +426,7 @@ def recover(bundle, appearance, *, centers=None, events=(), surface=None, flow=(
                     p['break_before'] = True
             elif not valid(frames[i]) or i == 0 or states[i-1].get('position') is None:
                 p['break_before'] = True
+    refine(times, bundle['roster'], routes, scopes, SPEED, surface)
     output_frames = []
     for i, f in enumerate(frames):
         row = {k: f[k] for k in ('round_uid','frame_id','video_ms','action_ms','view_valid') if k in f}

@@ -190,7 +190,7 @@ def main(argv=None):
     refs = read(args.references) if args.references else []
     shifts = {'configured': 0.}
     if args.native_clock:
-        clock = read(args.native_clock)[str(args.round)]
+        clock = read(args.native_clock).get(str(args.round)) or {}
         if clock.get('status') == 'candidate' and abs(clock['old_anchor_video_ms']-rnd['anchor_video_ms']) < .01:
             shifts['hud_tick_candidate'] = clock['shift_ms']
     result = {k: compare(before, after, ctx, spans, refs, v) for k, v in shifts.items()}

@@ -103,7 +103,11 @@ function draw(){
   if(p[6]>=100)parts.push('位置范围可能覆盖全图');
   else if(p[6]>0)parts.push('估计半径 '+p[6].toFixed(1)+' 图幅单位');
   if(p[8]?.length)parts.push('可能涉及 '+p[8].map(j=>d.roster[j].name).join('、'));
-  if(p[9])parts.push(p[9]==='from-the-shadows'?'Omen 大招 · 录像位移断点':(p[9]==='rendezvous'?'Chamber 传送':p[9])+' · 录像位移断点');
+  if(p[7]==='nearby_teammate_motion_prior')parts.push('按附近队友运动估计，身份待定');
+  if(p[9]){
+   const names={'from-the-shadows':'Omen 大招','rendezvous':'Chamber 传送','B Long → A Lobby':'传送门 B 长廊 → A 大厅','A Short → B Short':'传送门 A 小道 → B 小道'};
+   parts.push((names[p[9]]||p[9])+' · 录像位移断点');
+  }
   detail=parts.join(' · ');
  }
  el('detail').textContent=detail;

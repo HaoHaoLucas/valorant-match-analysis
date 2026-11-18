@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import trajectory_route_appearance as appearance
 from . import trajectory_route_flow, trajectory_route_surface, trajectory_route_fragments, trajectory_route_portrait_bank, trajectory_routes
-from . import trajectory_route_continuity, trajectory_route_displacements, trajectory_route_roster
+from . import trajectory_route_continuity, trajectory_route_displacements, trajectory_route_overlap, trajectory_route_roster
 from .trajectory_reconstruction import map_image, read, sha
 from .store import atomic_json
 
@@ -169,7 +169,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         supplementary['portrait_round_sha256'] = [sha(p) for p in portrait_rounds]
         evidence = trajectory_route_portrait_bank.extend(bundle, source, evidence, peers)
     evidence = trajectory_route_fragments.scan(bundle, source, evidence, peers)
-    automatic_events = []
+    details = []
     if observation_path:
         doc = read(observation_path)
         if (doc.get('asset_id') != bundle['asset_id'] or doc.get('round_uid') != bundle['frames'][0]['round_uid']
@@ -177,7 +177,8 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
             raise ValueError('Video detections belong to a different asset, round, mode or registration')
         observations = doc['observations']
         supplementary['observations_sha256'] = sha(observation_path)
-        automatic_events = trajectory_route_displacements.find(bundle, source, doc.get('evidence', []))
+        details = doc.get('evidence', [])
+    automatic_events = trajectory_route_displacements.find(bundle, source, details, evidence)
     events = read(transitions_path) if transitions_path else []
     if transitions_path:
         if not isinstance(events,list) or any(e.get('source') != 'reviewed_video' or e.get('human_confirmed') is not True for e in events):
@@ -205,7 +206,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
                                     team_centers_sha256=sha(stage/'team-centers.json'), flow_sha256=sha(stage/'native-flow.json'), supplementary=supplementary,
                                     movements_sha256=sha(stage/'movement-events.json'),
                                     code_sha256={Path(m.__file__).name: sha(Path(m.__file__)) for m in
-                                                 (trajectory_routes, trajectory_route_continuity, trajectory_route_roster,
+                                                 (trajectory_routes, trajectory_route_continuity, trajectory_route_overlap, trajectory_route_roster,
                                                   trajectory_route_displacements, trajectory_route_portrait_bank, trajectory_route_fragments, trajectory_route_surface, trajectory_route_flow)},
                                     external_positions_read_by_route_stage=False)
         compact_json(stage / 'routes.json', routes)

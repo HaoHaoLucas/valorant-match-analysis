@@ -73,7 +73,7 @@ def _consumptions(samples, ability):
                 yield uid, [a[0], b[0], c[0], d[0]], c[2], ability
 
 
-def _native_change(source, frames, lo, hi, a, b):
+def _native_change(source, frames, lo, hi, a, b, *, same_portrait=False, flanks=()):
     registration = source['registration']
     x, y, _, _ = registration['rect']
     inverse = _inverse(registration['homography'])
@@ -93,17 +93,154 @@ def _native_change(source, frames, lo, hi, a, b):
     cores = [images[0][1][0][3:-3,3:-3], images[-1][1][1][3:-3,3:-3]]
     if any(float(c.std()) < 8 for c in cores):
         return None
+    portrait_score = None
+    if same_portrait:
+        # Use the face interior, away from the colored team ring. Check in both
+        # directions, allowing small errors in the box center.
+        radius_face = max(2, round(source['avatar_diameter_px']*.26))
+        def face_similarity(reference, target):
+            c = reference.shape[0]//2
+            core = reference[c-radius_face:c+radius_face+1,c-radius_face:c+radius_face+1]
+            search = target[c-radius_face-2:c+radius_face+3,c-radius_face-2:c+radius_face+3]
+            gray = cv2.cvtColor(core,cv2.COLOR_BGR2GRAY)
+            if gray.std() < 12:
+                return 0.
+            return cv2.minMaxLoc(cv2.matchTemplate(cv2.cvtColor(search,cv2.COLOR_BGR2GRAY),
+                                                    gray,cv2.TM_CCOEFF_NORMED))[1]
+        old, new = images[0][1][0], images[-1][1][1]
+        portrait_score = min(face_similarity(old,new),face_similarity(new,old))
+        if portrait_score < .67 and flanks:
+            flank_patches = []
+            points = {t:xy for t,xy in flanks}
+            for t, roi in appearance._crops_at(source['media_path'],registration['rect'],list(points)):
+                cx,cy = appearance.project(inverse,points[t])
+                patch = appearance._patch(roi,round(cx-x),round(cy-y),radius+3)
+                if patch is not None:
+                    flank_patches.append(patch.copy())
+            if len(flank_patches)==2:
+                first,last = flank_patches
+                scores = [min(face_similarity(u,v),face_similarity(v,u))
+                          for u,v in ((first,new),(old,last),(first,last))]
+                # Two cross-portal comparisons must corroborate a covered endpoint.
+                portrait_score = sorted(scores)[1]
+        if portrait_score < .67:
+            return None
     scores = np.array([[cv2.minMaxLoc(cv2.matchTemplate(p, template, cv2.TM_CCOEFF_NORMED))[1]
                         for p, template in zip(pair, cores)] for _, pair in images])
     if len(scores) < 2 or scores[0,0]-scores[0,1] < .10 or scores[-1,1]-scores[-1,0] < .10:
         return None
     split = int(np.argmax(np.cumsum(scores[:-1,0]-scores[:-1,1])))+1
+    if same_portrait:
+        # A covered entrance may lose the old portrait seconds before arrival.
+        # Time a portal from the new face appearing against the exit background.
+        # Use the tighter face core to avoid matching the fixed portal artwork.
+        c = images[-1][1][1].shape[0]//2
+        gray = lambda patch: cv2.cvtColor(patch,cv2.COLOR_BGR2GRAY)
+        core = gray(images[-1][1][1][c-radius_face:c+radius_face+1,c-radius_face:c+radius_face+1])
+        arrival = [cv2.minMaxLoc(cv2.matchTemplate(gray(pair[1]),core,cv2.TM_CCOEFF_NORMED))[1]
+                   for _,pair in images]
+        candidates = [k for k in range(1,len(arrival))
+                      if arrival[k] >= .67 and arrival[k]-arrival[k-1] >= .16
+                      and min(arrival[k:k+3]) >= .63 and max(arrival[k:k+8]) >= .74
+                      and max(arrival[:k]) < .67]
+        if not candidates:
+            return None
+        split = candidates[0]
     return (lo+split, dict(before_after_observation_ms=[images[0][0], images[-1][0]],
                            old_center_px=centers[0], new_center_px=centers[1],
+                           **({'same_portrait_score':round(portrait_score,4)} if same_portrait else {}),
                            native_switch_score_pairs=scores.round(3).tolist()))
 
 
-def find(bundle, source, details):
+# Fixed one-way entrance/exit pairs in the versioned Bind overview (plot percent).
+BIND_OVERVIEW = '2dca680b1a38f4a46336e4b5e6fef3b65bab7aa2b736303f4734b14d9c3b2d5d'
+BIND_PORTALS = (('B Long → A Lobby', (15.66,42.89),(93.59,50.84)),
+                ('A Short → B Short', (62.70,40.24),(47.81,43.58)))
+
+
+def _exclusive(frame, state):
+    ids = set(state['observation_ids'])
+    return not any(q['player_uid'] != state['player_uid'] and
+                   (ids.intersection(q.get('observation_ids') or [])
+                    or appearance.named_root(q) and math.dist(q['position'],state['position']) < 2.)
+                   for q in frame['players'])
+
+
+def _portals(bundle, source, roots):
+    frames = bundle['frames']
+    if source.get('registration',{}).get('overview_sha256') != BIND_OVERVIEW:
+        return
+    times = [f['video_ms'] for f in frames]
+    for uid, nodes in roots.items():
+        for j in range(1,len(nodes)-2):
+            lo, old = nodes[j]
+            hi, new = nodes[j+1]
+            elapsed = times[hi]-times[lo]
+            if not 0 < elapsed <= 2600:
+                continue
+            a,b = old['position'],new['position']
+            portal = next((name for name,entry,exit_xy in BIND_PORTALS
+                           if math.dist(entry,a) <= 4 and math.dist(exit_xy,b) <= 4),None)
+            if not portal:
+                continue
+            before = next(((k,p) for k,p in reversed(nodes[:j]) if times[lo]-times[k] >= 85),None)
+            after = next(((k,p) for k,p in nodes[j+2:] if times[k]-times[hi] >= 85),None)
+            if not before or not after:
+                continue
+            pre, pold = before
+            post, pnew = after
+            if (max(times[lo]-times[pre],times[post]-times[hi]) > 1600 or
+                    math.dist(pold['position'],a) > min(6.,1.5+.012*(times[lo]-times[pre])) or
+                    math.dist(pnew['position'],b) > min(6.,1.5+.012*(times[post]-times[hi]))
+                    or not all(_exclusive(frames[k],p) for k,p in ((pre,pold),(lo,old),(hi,new),(post,pnew)))):
+                continue
+            bracket = frames[pre:post+1]
+            states = [next(p for p in f['players'] if p['player_uid']==uid) for f in bracket]
+            if (not all(appearance.valid(f) for f in bracket)
+                    or any(v['video_ms']-u['video_ms'] > 150 for u,v in zip(bracket,bracket[1:]))
+                    or any(p['life_state']=='dead' for p in states)
+                    or len({p.get('life_segment_id') for p in states if p.get('life_segment_id')}) > 1):
+                continue
+            result = _native_change(source, frames, lo, hi, a, b, same_portrait=True,
+                                    flanks=[(times[pre],pold['position']),(times[post],pnew['position'])])
+            if result is None:
+                continue
+            i,evidence = result
+            yield dict(kind='map_teleporter', portal=portal, source='registered_portal_and_native_icon_relocation',
+                       verified=True, human_confirmed=False, asset_id=bundle['asset_id'],
+                       round_uid=frames[i]['round_uid'], player_uid=uid, video_ms=times[i],
+                       previous_video_ms=times[i-1], overview_sha256=BIND_OVERVIEW,
+                       evidence_id=f"video-portal:{frames[i]['round_uid']}:{uid}:{times[i]:.6f}",
+                       observation_ids=[oid for p in (pold,old,new,pnew) for oid in p['observation_ids']],
+                       native_evidence=evidence)
+
+
+def _portal_roots(bundle, roots, evidence):
+    if not evidence:
+        return roots
+    by_time = {f['video_ms']:i for i,f in enumerate(bundle['frames'])}
+    combined = {u:dict(pts) for u,pts in roots.items()}
+    for row in evidence['frames']:
+        i = by_time[row['video_ms']]
+        f = bundle['frames'][i]
+        if not appearance.valid(f):
+            continue
+        states = {p['player_uid']:p for p in f['players']}
+        for uid,m in row['matches'].items():
+            if (m.get('fragment') or m['similarity'] < .82 or m['identity_margin'] < .10
+                    or m['location_margin'] < .10 or states[uid]['life_state']=='dead'):
+                continue
+            bank = evidence['exemplars'][m['exemplar']]
+            if bank['uid'] != uid or len(set(bank['support'])) < 2:
+                continue
+            pts = combined.setdefault(uid,{})
+            if i not in pts:
+                pts[i] = dict(player_uid=uid, position=m['position'], observation_ids=[bank['seed_observation']],
+                              portrait_video_ms=row['video_ms'])
+    return {u:sorted(pts.items()) for u,pts in combined.items()}
+
+
+def find(bundle, source, details, evidence=None):
     frames = bundle['frames']
     times = [f['video_ms'] for f in frames]
     roots = defaultdict(list)
@@ -152,4 +289,8 @@ def find(bundle, source, details):
             if chamber or departure is not None:
                 break
             departure = a
+    occupied = {(e['player_uid'], e['video_ms']) for e in events}
+    if source.get('registration',{}).get('overview_sha256') == BIND_OVERVIEW:
+        portal_roots = _portal_roots(bundle, roots, evidence)
+        events.extend(e for e in _portals(bundle, source, portal_roots) if (e['player_uid'], e['video_ms']) not in occupied)
     return events
