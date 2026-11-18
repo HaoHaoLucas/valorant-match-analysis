@@ -212,6 +212,8 @@ def _portals(bundle, source, roots):
                        previous_video_ms=times[i-1], overview_sha256=BIND_OVERVIEW,
                        evidence_id=f"video-portal:{frames[i]['round_uid']}:{uid}:{times[i]:.6f}",
                        observation_ids=[oid for p in (pold,old,new,pnew) for oid in p['observation_ids']],
+                       position_evidence=[dict(video_ms=times[k],position=p['position'],observation_ids=p['observation_ids'])
+                                          for k,p in ((pre,pold),(lo,old),(hi,new),(post,pnew))],
                        native_evidence=evidence)
 
 
@@ -238,6 +240,111 @@ def _portal_roots(bundle, roots, evidence):
                 pts[i] = dict(player_uid=uid, position=m['position'], observation_ids=[bank['seed_observation']],
                               portrait_video_ms=row['video_ms'])
     return {u:sorted(pts.items()) for u,pts in combined.items()}
+
+
+def _pixel_step(source, frames, lo, hi, position_a, position_b):
+    reg = source['registration']
+    inverse = _inverse(reg['homography'])
+    centers = []
+    for xy in (position_a,position_b):
+        x,y = appearance.project(inverse,xy)
+        centers.append((round(x-reg['rect'][0]),round(y-reg['rect'][1])))
+    radius = max(3,round(source['avatar_diameter_px']*.42))
+    previous = None
+    strengths = []
+    for t,roi in appearance._crops_at(source['media_path'],reg['rect'],[f['video_ms'] for f in frames[lo:hi+1]]):
+        patches = [appearance._patch(roi,x,y,radius+1) for x,y in centers]
+        if any(p is None for p in patches):
+            return None
+        if previous is not None:
+            pair = []
+            for old,new in zip(previous,patches):
+                # Absorb one pixel of ordinary motion or broadcast jitter.
+                core = old[1:-1,1:-1]
+                diffs = [np.abs(core.astype(float)-new[dy:dy+len(core),dx:dx+len(core)]).mean(axis=2)
+                         for dx in range(3) for dy in range(3)]
+                pair.append(min(float(np.quantile(v,.80)) for v in diffs))
+            strengths.append(pair)
+        previous = [p.copy() for p in patches]
+    if not strengths:
+        return None
+    best = np.min(strengths,axis=1)
+    i = int(best.argmax())
+    background = np.delete(best,i)
+    if best[i]<10 or len(background) and best[i]<max(1.5*np.median(background),3+np.max(background)):
+        return None
+    return lo+1+i,dict(before_after_observation_ms=[frames[lo]['video_ms'],frames[hi]['video_ms']],
+                       simultaneous_change_strength=[round(v,2) for v in strengths[i]])
+
+
+def _group_portals(bundle, source, roots, initial, readings):
+    frames = bundle['frames']
+    times = [f['video_ms'] for f in frames]
+    teams = {p['player_uid']:p['team_uid'] for p in bundle['roster']}
+    existing = list(initial)
+    for name,sequence in readings.items():
+        for uid,nodes in roots.items():
+            for j in range(2,len(sequence)-2):
+                hi,ends = sequence[j]
+                t = times[hi]
+                new = ends[1].get(uid)
+                if not new or uid in ends[0] or new['margin'] < .12:
+                    continue
+                peers = [e for e in initial if e['portal']==name and abs(e['video_ms']-t)<=1600
+                         and teams[e['player_uid']]==teams[uid] and e['player_uid']!=uid]
+                if not peers or any(e['player_uid']==uid and e['portal']==name and abs(e['video_ms']-t)<2500 for e in existing):
+                    continue
+                before = [(i,z) for i,z in sequence[max(0,j-20):j] if 0<t-times[i]<=650]
+                after = [(i,z) for i,z in sequence[j:j+13] if 0<=times[i]-t<=420]
+                source_hits = [(i,z[0][uid]) for i,z in before if uid in z[0]]
+                if source_hits:
+                    # A front teammate may hide most of the departing portrait.
+                    # Keep the last gallery reading and add distinct, nearby direct
+                    # readings of the same UID in the preceding approach.
+                    last_i,last_hit = source_hits[-1]
+                    by_frame = dict(source_hits)
+                    for k,p in nodes:
+                        if (0<=times[last_i]-times[k]<=650 and math.dist(p['position'],last_hit['position'])<2.5
+                                and _exclusive(frames[k],p)):
+                            by_frame.setdefault(k,p)
+                    source_hits = sorted(by_frame.items())
+                arrivals = [(i,z[1][uid]) for i,z in after if uid in z[1]]
+                if (len(source_hits)<3 or len(arrivals)<3 or any(uid in z[1] for i,z in before)
+                        or times[source_hits[-1][0]]-times[source_hits[0][0]]<60
+                        or times[arrivals[-1][0]]-t<60 or max(m['score'] for _,m in arrivals)<.72):
+                    continue
+                lo,old = source_hits[-1]
+                if t-times[lo]>500 or any(math.dist(m['position'],new['position'])>2.2 for _,m in arrivals):
+                    continue
+                interval = frames[lo:arrivals[-1][0]+1]
+                states = [next(p for p in f['players'] if p['player_uid']==uid) for f in interval]
+                if (not all(appearance.valid(f) for f in interval) or any(p['life_state']=='dead' for p in states)
+                        or any(v['video_ms']-u['video_ms']>100 for u,v in zip(interval,interval[1:]))
+                        or len({p.get('life_segment_id') for p in states if p.get('life_segment_id')})>1):
+                    continue
+                # An actual named observation must put this player on the corresponding side.
+                named = [(i,p) for i,p in nodes if 0<=times[lo]-times[i]<=4500 and math.dist(p['position'],old['position'])<min(9.,3.+.004*(times[lo]-times[i]))
+                         or 0<=times[i]-t<=4500 and math.dist(p['position'],new['position'])<min(9.,3.+.004*(times[i]-t))]
+                if not named:
+                    continue
+                result = _pixel_step(source,frames,lo,hi,old['position'],new['position'])
+                if result is None:
+                    continue
+                i,pixels = result
+                if any(e['portal']==name and abs(e['video_ms']-times[i])<1 for e in existing):
+                    continue
+                evt = dict(kind='map_teleporter',portal=name,source='registered_portal_and_native_icon_relocation',
+                           verified=True,human_confirmed=False,asset_id=bundle['asset_id'],round_uid=frames[i]['round_uid'],
+                           player_uid=uid,previous_video_ms=times[i-1],video_ms=times[i],
+                           overview_sha256=BIND_OVERVIEW,evidence_id=f"video-portal-group:{frames[i]['round_uid']}:{uid}:{times[i]:.6f}",
+                           observation_ids=sorted({oid for _,p in named for oid in p['observation_ids']}),
+                           position_evidence=[dict(video_ms=times[k],position=m['position'],observation_ids=m['observation_ids'])
+                                              for k,m in (*source_hits,*arrivals)],
+                           native_evidence=dict(**pixels,method='overlapping_portal_portraits',neighbors=[e['evidence_id'] for e in peers],
+                               entry=[old['score'],old['margin']],exit=[new['score'],new['margin']],
+                               exemplar_observations=sorted(set(old['observation_ids']+new['observation_ids']))))
+                existing.append(evt)
+                yield evt
 
 
 def find(bundle, source, details, evidence=None):
@@ -292,5 +399,11 @@ def find(bundle, source, details, evidence=None):
     occupied = {(e['player_uid'], e['video_ms']) for e in events}
     if source.get('registration',{}).get('overview_sha256') == BIND_OVERVIEW:
         portal_roots = _portal_roots(bundle, roots, evidence)
-        events.extend(e for e in _portals(bundle, source, portal_roots) if (e['player_uid'], e['video_ms']) not in occupied)
+        first = list(_portals(bundle, source, portal_roots))
+        if first and evidence:
+            from . import trajectory_route_portal_gallery
+            windows = [(e['portal'],e['video_ms']-1600,e['video_ms']+1600) for e in first]
+            gallery = trajectory_route_portal_gallery.read(bundle,source,BIND_PORTALS,windows)
+            first += list(_group_portals(bundle, source, roots, first, gallery))
+        events.extend(e for e in first if (e['player_uid'], e['video_ms']) not in occupied)
     return events

@@ -250,7 +250,7 @@ def _fill(times, states, i, a, b):
         states[i]['identity_candidates'] = sorted(candidates)
 
 
-def _recover_segment(times, originals, states, points, start, stop, residual=None, surface=None, flow=None):
+def _recover_segment(times, originals, states, points, start, stop, residual=None, surface=None, flow=None, portal_points=None):
     for i in _accept_tracklets(times, points, start, stop):
         p = originals[i]
         if _direct_or_tracked(p):
@@ -288,7 +288,12 @@ def _recover_segment(times, originals, states, points, start, stop, residual=Non
             states[i]['identity_candidates'] = match['candidates']
             if multiple and not prior:
                 states[i].update(group_id='residual:'+match['ids'][0], group_evidence_ids=match['ids'])
+    for i,sample in (portal_points or {}).items():
+        if start <= i < stop and not _direct_or_tracked(originals[i]):
+            _estimate(states[i], sample['position'], 'tracked', 'portal_portrait_support', 2.,
+                      [dict(video_ms=times[i], observation_ids=sample['observation_ids'], event=sample['event'])])
     anchors = [i for i in range(start, stop) if _direct_or_tracked(originals[i])
+               or states[i]['method'] == 'portal_portrait_support'
                or states[i]['method'].endswith('native_flow')
                or states[i]['method'] in ('reacquired_portrait', 'reacquired_portrait_fragment', 'remaining_team_centers', 'possible_hidden_teammate')]
     if not anchors:
@@ -394,13 +399,22 @@ def recover(bundle, appearance, *, centers=None, events=(), surface=None, flow=(
             for uid, match in row['matches'].items():
                 motion[uid][index[row['video_ms']]] = match
     transitions = transition_indices(bundle, events)
+    portal_points = {u:{} for u in roster}
+    by_time = {t:i for i,t in enumerate(times)}
+    for uid,displacements in transitions.items():
+        for event in displacements.values():
+            if event.get('source') != 'registered_portal_and_native_icon_relocation':
+                continue
+            for sample in event.get('position_evidence',[]):
+                i = by_time[sample['video_ms']]
+                portal_points[uid][i] = dict(sample,event=event['evidence_id'])
     scopes = {uid: list(_intervals(frames, original, transitions[uid])) for uid, original in originals.items()}
     eligible = {uid: [False] * len(times) for uid in roster}
     routes = {}
     for uid, original in originals.items():
         states = [_base(p) for p in original]
         for start, stop in scopes[uid]:
-            _recover_segment(times, original, states, matches[uid], start, stop, surface=surface)
+            _recover_segment(times, original, states, matches[uid], start, stop, surface=surface, portal_points=portal_points[uid])
             eligible[uid][start:stop] = [True]*(stop-start)
         for i, allowed in enumerate(eligible[uid]):
             if not allowed and states[i].get('position') is not None:
@@ -414,7 +428,7 @@ def recover(bundle, appearance, *, centers=None, events=(), surface=None, flow=(
         for start, stop in scopes[uid]:
             if residuals.get(uid) or motion[uid]:
                 states[start:stop] = [_base(p) for p in original[start:stop]]
-                _recover_segment(times, original, states, matches[uid], start, stop, residuals.get(uid), surface, motion[uid])
+                _recover_segment(times, original, states, matches[uid], start, stop, residuals.get(uid), surface, motion[uid], portal_points[uid])
             reconcile(times, states, original, start, stop, SPEED, _fill)
             states[start]['break_before'] = True
         for i, e in transitions[uid].items():

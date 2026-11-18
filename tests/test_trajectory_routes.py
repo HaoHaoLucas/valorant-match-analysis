@@ -378,4 +378,56 @@ def test_overlap_prior_borrows_only_named_teammate_motion_and_preserves_anchors(
         assert {v['player_uid'] for v in p['overlap_prior']['named_neighbors']} == {'1'}
     assert max(math.dist(a['position'],z['position']) for a,z in zip(points,points[1:])) <= 1.8+1e-8
     b['roster'][1]['team_uid']='opponent'
-    assert not any(player(recover(b),i).get('overlap_prior') for i in (2,8,18))
+    other = recover(b)
+    assert not any(player(other,i).get('overlap_prior') for i in (2,8,18))
+
+
+@pytest.mark.parametrize('case', ['crossing','different_team','already_at_exit','dead','stationary_pixels'])
+def test_overlapping_portal_uses_named_gallery_both_sides_and_native_change(case,monkeypatch):
+    from src.vod_enrichment import trajectory_route_displacements as disp
+    b = bundle(18)
+    for i,f in enumerate(b['frames']):
+        f['video_ms'] = i*34.
+    portal,entrance,exit_xy = disp.BIND_PORTALS[1]
+    def hit(pos):
+        return dict(position=pos,score=.85,margin=.25,observation_ids=['gallery-a','gallery-b'])
+    gallery = [(i,[{'0':hit(entrance)} if i<8 else {},
+                   {'0':hit(exit_xy)} if i>=8 or case=='already_at_exit' and i==6 else {}]) for i in range(18)]
+    assign(b,3)
+    player(b,3)['position'] = list(entrance)
+    first = dict(portal=portal,video_ms=34.,player_uid='6' if case=='different_team' else '1',evidence_id='other-player')
+    if case=='dead':
+        player(b,8)['life_state']='dead'
+    def pixels(*args):
+        return None if case=='stationary_pixels' else (8,{'simultaneous_change_strength':[25.,32.]})
+    monkeypatch.setattr(disp,'_pixel_step',pixels)
+    es = list(disp._group_portals(b,{}, {'0':[(3,player(b,3))]},[first],{portal:gallery}))
+    if case!='crossing':
+        assert not es
+        return
+    assert len(es)==1 and es[0]['video_ms']==272.
+    out = recover(b,events=es)
+    assert player(out,7)['position']==list(entrance) and player(out,8)['position']==list(exit_xy)
+    assert player(out,8)['method']=='portal_portrait_support' and player(out,8)['identity_status']=='ambiguous'
+    assert not player(out,8)['observation_ids'] and player(out,8)['break_before']
+
+
+def test_local_portal_gallery_requires_two_named_templates_and_separates_faces():
+    import numpy as np
+    from src.vod_enrichment import trajectory_route_portal_gallery as gallery
+    rng = np.random.default_rng(203)
+    radius = 8
+    y,x = np.ogrid[-radius:radius+1,-radius:radius+1]
+    disk = x*x+y*y < (.84*radius)**2
+    masks = [disk,disk & (y<=2),disk & (x<=2),disk & (x>=-2),disk & (y>=-2)]
+    faces = [rng.integers(20,231,(17,17,3),dtype='uint8') for _ in range(3)]
+    samples = [f for f in faces for _ in range(2)]
+    vectors = [np.stack([visual._unit_vector(f,m) for f in samples]) for m in masks]
+    bank = vectors,np.array(['a','a','b','b','c','c']),list('123456')
+    roi = np.full((110,110,3),40,dtype='uint8')
+    roi[40:57,40:57] = faces[0]
+    roi[40:57,62:79] = faces[1]
+    hits = gallery._site_scores(roi,(59,47),14,radius,masks,bank)
+    assert set(hits)=={'a','b'} and hits['a']['center_px']==[48,48]
+    assert set(hits['b']['observation_ids'])=={'3','4'}
+    assert gallery._site_scores(roi,(5,5),12,radius,masks,bank)=={}
