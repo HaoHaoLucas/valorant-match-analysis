@@ -2,9 +2,10 @@ import hashlib
 import json
 
 import pytest
+import numpy as np
 from PIL import Image
 
-from src.vod_enrichment.trajectory_route_readability_refit import training_crops
+from src.vod_enrichment.trajectory_route_readability_refit import retention_fit, training_crops
 
 
 def manifest(tmp_path, held_series="second", hold_pixel=30, duplicate=None):
@@ -38,3 +39,26 @@ def test_uncertain_repeat_does_not_hide_reviewed_native_crop(tmp_path):
 def test_rejects_overlap_and_conflicting_reviews(tmp_path, options, reason):
     with pytest.raises(ValueError, match=reason):
         training_crops(manifest(tmp_path, **options))
+
+
+def test_retention_uses_only_previously_accepted_unlabeled_crops():
+    features = np.eye(4)
+    labels = [1, 0, None, None]
+    parent = np.array([[-2.0, 4.0, 3.0, -2.0]])
+    weight, bias, retained = retention_fit(features, labels, parent, np.zeros(1))
+    logits = (features @ weight.T + bias).ravel()
+    assert retained == 1
+    assert logits[0] > np.log(4)
+    assert logits[1] < parent[0, 1]
+    assert logits[2] >= np.log(4)
+    assert weight[0, 3] == parent[0, 3]
+
+
+def test_explicit_review_supersedes_retention_in_either_order(tmp_path):
+    path = manifest(tmp_path)
+    rows = json.loads(path.read_bytes())
+    rows[0]["retain"] = True
+    for order in (rows, list(reversed(rows))):
+        path.write_text(json.dumps(order))
+        _, labels = training_crops(path, retain_bindings=True)
+        assert sorted(labels) == [0, 1]
