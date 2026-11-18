@@ -278,6 +278,11 @@ def test_map_command_exports_each_round_without_cross_round_continuity(tmp_path,
     assert receipt['inputs']['round_uid'] == 'r003' and receipt['after']['frames'] == 2
     result = export.run(original,cfg,tmp_path/'one',round_uid='r003')
     assert result['routes_sha256'] == receipt['routes_sha256']
+    native_report = tmp_path/'one'/'native-observations.json'
+    assert json.loads(native_report.read_text())['status'] == 'native_geometry_unavailable'
+    assert result['provenance']['supplementary']['native_observations_sha256'] == export.sha(native_report)
+    compatibility = export.run(original,cfg,tmp_path/'baseline',round_uid='r003',native_positions=False)
+    assert 'native_observations_sha256' not in compatibility['provenance']['supplementary']
     with pytest.raises(ValueError,match='missing'):
         export.run(original,cfg,tmp_path/'invalid',round_uid='r099')
 

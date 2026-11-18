@@ -53,7 +53,7 @@ def scene():
     return dict(roster=roster, frames=frames), dict(frames=samples), pixels
 
 
-def search(monkeypatch, bundle, centers, pixels):
+def search(monkeypatch, bundle, centers, pixels, classifications=None):
     class Reader:
         def __init__(self, manifest):
             pass
@@ -76,6 +76,7 @@ def search(monkeypatch, bundle, centers, pixels):
         centers,
         evidence,
         "models",
+        classifications,
     )
 
 
@@ -91,6 +92,16 @@ def test_separated_moving_portrait_recovered_without_promoting_its_readability(
             "a2",
         }
         assert row["readability"] == 0.2 and len(set(row["sequence_support"])) == 3
+
+
+def test_cached_pixels_are_reused_but_ownership_is_recomputed(monkeypatch):
+    bundle, centers, pixels = scene()
+    cache = {}
+    assert len(search(monkeypatch, bundle, centers, pixels, cache)) == 6
+    for frame, sample in zip(bundle["frames"], centers["frames"], strict=True):
+        frame["players"][1]["observation_ids"].append(sample["detections"][0]["id"])
+    # Reclassifying would index this empty pixel table.
+    assert not search(monkeypatch, bundle, centers, {}, cache)
 
 
 @pytest.mark.parametrize(

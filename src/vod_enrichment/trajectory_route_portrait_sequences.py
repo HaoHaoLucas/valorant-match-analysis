@@ -75,7 +75,25 @@ def _sequences(options, epochs, diameter, cadence):
     return accepted
 
 
-def search(bundle, source, centers, evidence, manifest):
+def _classifications(source, samples, manifest):
+    model = CameraPortraits(manifest)
+    for t, roi in visual._crops_at(
+        source["media_path"], source["registration"]["rect"], samples
+    ):
+        yield (
+            t,
+            model.classify(
+                roi,
+                source["avatar_diameter_px"],
+                [
+                    dict(center=d["center_px"], id=d["id"], position=d["position"])
+                    for d in samples[t]
+                ],
+            ),
+        )
+
+
+def search(bundle, source, centers, evidence, manifest, classifications=None):
     roster = {p["player_uid"]: p for p in bundle["roster"]}
     missing = set(roster) - {e["uid"] for e in evidence["exemplars"]}
     samples = {row["video_ms"]: row["detections"] for row in centers["frames"]}
@@ -83,13 +101,18 @@ def search(bundle, source, centers, evidence, manifest):
         return []
     native = {f["video_ms"]: f for f in bundle["frames"] if f["video_ms"] in samples}
     epochs = _epochs(bundle["frames"], missing)
-    model = CameraPortraits(manifest)
     diameter = source["avatar_diameter_px"]
     votes = defaultdict(Counter)
     candidates = defaultdict(list)
-    for t, roi in visual._crops_at(
-        source["media_path"], source["registration"]["rect"], samples
-    ):
+    if classifications is None:
+        readings = _classifications(source, samples, manifest)
+    else:
+        # Shared only by the two passes of this one export; the second pass
+        # recomputes ownership and palette with its own set of named witnesses.
+        if not classifications:
+            classifications.update(_classifications(source, samples, manifest))
+        readings = classifications.items()
+    for t, rows in readings:
         states = native[t]["players"]
         owners = {
             key: p["player_uid"]
@@ -97,14 +120,6 @@ def search(bundle, source, centers, evidence, manifest):
             if visual.named_root(p)
             for key in p["observation_ids"]
         }
-        rows = model.classify(
-            roi,
-            diameter,
-            [
-                dict(center=d["center_px"], id=d["id"], position=d["position"])
-                for d in samples[t]
-            ],
-        )
         confident = [
             r for r in rows if r.get("score", 0) >= 0.99 and r["color_score"] >= 0.98
         ]

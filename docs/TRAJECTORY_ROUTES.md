@@ -10,6 +10,10 @@ python -m src.vod_enrichment.trajectory_reconstruction routes \
 
 For a multi-round reconstruction the same command without separate per-round evidence exports a map index and one directory per round. Use `--round-uid` when supplying individual-round evidence or processing one selected round.
 
+New exports use `--native-positions` by default when the minimap geometry is available. To reproduce a baseline, pass `--no-native-positions`. The native pass recovers additional detector observations and measures motion on intervening native frames. It compares each candidate with two time-separated examples of a named portrait and checks competition from other players and centers. When supplied, `--camera-models` also helps initialize rarely identified players from repeated agent and team-color evidence. The new association step uses native appearance and timing without a readability cutoff.
+
+An accepted detector center has source `observed` and links to its detection ID. An intervening frame located by agreement between its two endpoint portraits has source `tracked`. The connecting estimates retain source `interpolated`. Cuts, life boundaries, conflicting centers and existing shared regions constrain these updates. The export writes the proposed evidence and applied counts to `native-observations.json` and records its digest in the receipt.
+
 The config contains the existing per-map `sources` entry with the media path, registered minimap rectangle, homography, overview digest and measured native avatar diameter. Supply the Stage 1 video evidence file when available for raw detector centers and named HUD meter readings. Without it the stage can still use the bundle's detections and native portraits. A missing registration or native video prevents recovery.
 
 * `--portrait-round` can supply another disjoint round of the same asset, map, mode and lineup. If an individual has no round-local exemplar, matching both teams' measured palettes allows recovery from a separated portrait in the other round. The output lists donor round and observation IDs.
