@@ -8,6 +8,7 @@ fieldset{border:0;padding:0;margin:0}.tools,.play{display:flex;gap:12px;align-it
 label{font-size:13px;color:#c2cfd5}select,button{font:inherit;color:inherit;background:#273944;border:1px solid #526774;border-radius:5px;padding:5px 8px}
 button{cursor:pointer}button:hover,select:hover{border-color:#a9c7d3}.play input{flex:1;min-width:110px;accent-color:#57d6c3}output{font:14px Consolas,monospace}
 .layout{display:grid;grid-template-columns:minmax(360px,1.25fr) minmax(315px,1fr);gap:12px;margin:12px 0}canvas{width:100%;aspect-ratio:1;display:block;background:#111a20;border-radius:6px}
+#nativeCrop{width:auto;max-width:100%;height:auto;max-height:415px;margin:auto;aspect-ratio:auto}#nativeCrop[hidden],video[hidden]{display:none}#cropToggle{font-size:13px;margin-top:4px}
 video{width:100%;max-height:290px;background:#0d1318}table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px;text-align:left}
 td,th{padding:5px 4px;border-bottom:1px solid #31404a}th{color:#98acb9}tr.selected{background:#243640}.key{font-size:13px;color:#b8c6ce;line-height:1.7;margin:.6em 0 0}
 @media(max-width:780px){main{padding:8px}.layout{grid-template-columns:1fr}}
@@ -21,7 +22,8 @@ td,th{padding:5px 4px;border-bottom:1px solid #31404a}th{color:#98acb9}tr.select
 <label><input type="checkbox" id="conditional" checked>显示生死待定的位置</label><button id="jump" hidden>下一次技能或传送门位移</button><button id="crowd" hidden>下一段头像重叠</button></section>
 <div class="layout"><section><canvas id="map" width="720" height="720" aria-label="小地图选手轨迹"></canvas>
 <p class="key">实线为观测或跟踪，虚线为插值或共享位置，点线为先验估计。空心标记表示身份未确定。名字旁的问号表示生死待定。</p></section>
-<aside><div style="position:relative"><span id="mediaStatus" role="status" style="position:absolute;z-index:1;left:8px;top:8px;background:#101820;color:#fff;padding:3px 6px;border-radius:4px" hidden></span><video id="video" muted playsinline preload="metadata" aria-label="对应录像画面"></video></div>
+<aside><div style="position:relative"><span id="mediaStatus" role="status" style="position:absolute;z-index:1;left:8px;top:8px;background:#101820;color:#fff;padding:3px 6px;border-radius:4px" hidden></span><video id="video" muted playsinline preload="metadata" aria-label="对应录像画面"></video><canvas id="nativeCrop" aria-label="原始录像中的小地图" hidden></canvas></div>
+<button id="cropToggle" aria-pressed="false" hidden>放大录像小地图</button>
 <table><thead><tr><th>选手</th><th>位置来源</th><th>身份</th><th>生命</th></tr></thead><tbody id="list"></tbody></table><p class="key" id="detail" aria-live="polite"></p></aside></div>
 <section class="play"><button id="play">播放</button><button id="prev" aria-label="上一帧">−1 帧</button>
 <button id="next" aria-label="下一帧">+1 帧</button><input type="range" min="0" value="0" id="time" aria-label="视频时间"><output id="clock"></output></section></main>
@@ -30,6 +32,33 @@ td,th{padding:5px 4px;border-bottom:1px solid #31404a}th{color:#98acb9}tr.select
 'use strict';
 const d=JSON.parse(document.getElementById('routeData').textContent), el=id=>document.getElementById(id);
 const ctx=el('map').getContext('2d'), slider=el('time'), video=el('video'), img=new Image();
+const crop=el('nativeCrop'),cropToggle=el('cropToggle'),rect=d.minimap_rect;
+let cropped=false;
+function drawCrop(){
+ if(cropped&&video.readyState>=2&&!video.seeking){
+  crop.getContext('2d').drawImage(video,...rect,0,0,crop.width,crop.height);
+ }
+}
+function setCrop(enabled){
+ cropped=enabled;
+ crop.hidden=!enabled;video.hidden=enabled;
+ cropToggle.setAttribute('aria-pressed',String(enabled));
+ cropToggle.textContent=enabled?'返回完整录像':'放大录像小地图';
+ drawCrop();
+}
+function configureCrop(){
+ const available=Array.isArray(rect)&&rect.length===4&&rect.every(Number.isFinite)&&
+  rect[0]>=0&&rect[1]>=0&&rect[2]>0&&rect[3]>0&&
+  rect[0]+rect[2]<=video.videoWidth&&rect[1]+rect[3]<=video.videoHeight;
+ cropToggle.hidden=!available;
+ if(available){crop.width=rect[2];crop.height=rect[3];}
+ else setCrop(false);
+}
+cropToggle.onclick=()=>setCrop(!cropped);
+video.addEventListener('loadedmetadata',configureCrop);
+video.addEventListener('loadeddata',drawCrop);
+video.addEventListener('seeked',drawCrop);
+video.addEventListener('error',()=>{setCrop(false);cropToggle.hidden=true;});
 const colors=['#66ebdc','#68d0ff','#a3e79b','#4dc6bd','#acaaff','#ff907b','#ffbc68','#f48cb8','#f6dd7e','#dca5ff'];
 const source={observed:'直接观测',tracked:'视觉跟踪',interpolated:'插值',group_shared:'共享位置',prior_only:'先验估计',extrapolated:'短时外推'};
 const identity={assigned:'已分配',ambiguous:'不确定',unassigned:'未分配'},life={alive:'存活',dead:'死亡',unknown:'未知'};
@@ -65,6 +94,7 @@ function stamp(t){return (t/1000).toFixed(3)+' s';}
 function idx(t){let a=0,b=d.pts.length;while(a<b){const m=(a+b)>>1;if(d.pts[m]<=t)a=m+1;else b=m;}return Math.max(0,a-1);}
 function dash(s){return s==='prior_only'||s==='extrapolated'?[2,7]:s==='interpolated'||s==='group_shared'?[6,4]:[];}
 function draw(){
+ drawCrop();
  const data=d[el('version').value],pick=Number(el('player').value),first=idx(d.pts[i]-Number(el('trail').value)*1000),scale=7.2;
  const labels=[],showConditional=el('conditional').checked;
  ctx.clearRect(0,0,720,720);if(img.naturalWidth)ctx.drawImage(img,0,0,720,720);ctx.lineJoin='round';

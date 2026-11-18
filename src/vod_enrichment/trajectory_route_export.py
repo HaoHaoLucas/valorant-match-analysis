@@ -89,7 +89,8 @@ def write_viewer(path, baseline, routes, source):
     image = map_image(source)
     page_data = dict(roster=routes['roster'], map_name=image.stem.title() if image else routes['map_uid'], round=routes['frames'][0]['round_uid'],
                      pts=[f['video_ms'] for f in routes['frames']], before=_viewer_frames(baseline, roster),
-                     after=_viewer_frames(routes, roster), video=Path(source['media_path']).resolve().as_uri(),
+                     after=_viewer_frames(routes, roster), minimap_rect=source.get('registration', {}).get('rect'),
+                     video=Path(source['media_path']).resolve().as_uri(),
                      map=('data:image/png;base64,' + base64.b64encode(image.read_bytes()).decode() if image else None))
     payload = json.dumps(page_data, allow_nan=False, separators=(',', ':')).replace('<', '\\u003c')
     template = Path(__file__).with_name('trajectory_route_view.html').read_text(encoding='utf-8')
