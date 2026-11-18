@@ -13,6 +13,7 @@ from pathlib import Path
 from . import trajectory_route_appearance as appearance
 from . import trajectory_route_overlay, trajectory_route_portrait_controls
 from . import trajectory_route_residual_portraits
+from . import trajectory_route_camera_gap
 from . import trajectory_route_killfeed, trajectory_route_motion_curve, trajectory_route_peer_motion, trajectory_route_occluded_portrait
 from . import trajectory_route_flow, trajectory_route_surface, trajectory_route_fragments, trajectory_route_portrait_bank, trajectory_routes
 from . import trajectory_route_continuity, trajectory_route_displacements, trajectory_route_overlap, trajectory_route_portal_gallery, trajectory_route_roster
@@ -31,6 +32,7 @@ def measure(bundle):
                                     'above_motion_envelope', 'verified_displacements_above_envelope'), 0))
     by_source = Counter()
     previous = {}
+    camera_estimated = 0
     for f in bundle['frames']:
         t = f['video_ms']
         for p in f['players']:
@@ -54,10 +56,12 @@ def measure(bundle):
                 continue
             counts['nondead'] += 1
             counts['located'] += loc is not None
+            camera_estimated += int(loc is None and p.get('camera_gap_estimate') is not None)
             counts['unknown_life'] += p['life_state'] == 'unknown'
             counts['identity_ambiguous_or_unassigned'] += p['identity_status'] != 'assigned'
             by_source[source or 'missing'] += 1
-    return dict(frames=len(bundle['frames']), **counts, position_sources=dict(by_source))
+    return dict(frames=len(bundle['frames']), **counts, position_sources=dict(by_source),
+                camera_gap_estimated=camera_estimated, located_including_camera_estimates=counts['located']+camera_estimated)
 
 
 def _viewer_frames(bundle, roster):
@@ -69,16 +73,24 @@ def _viewer_frames(bundle, roster):
         for uid in roster:
             p = players[uid]
             xy = p.get('position')
+            prior = p.get('camera_gap_estimate') if xy is None else None
+            if prior:
+                xy = prior['position']
             gap = p.get('break_before', False)
             old = last.get(uid)
             if old:
                 gap |= f['video_ms']-old[0] > 300 or old[1] != f['round_uid']
                 gap |= bool(p.get('life_segment_id') and old[2] and old[2] != p['life_segment_id'])
-            last[uid] = (f['video_ms'], f['round_uid'], p.get('life_segment_id'))
+            if prior:
+                gap = not old or old[3] != prior['interval_start_ms']
+            elif old and old[3] is not None:
+                gap = True
+            last[uid] = (f['video_ms'], f['round_uid'], p.get('life_segment_id'), prior['interval_start_ms'] if prior else None)
             cells.append([round(v, 3) for v in xy] if xy is not None else [None, None])
-            cells[-1].extend([p.get('position_source'), p['identity_status'], p['life_state'],
-                              bool(gap or not appearance.valid(f)), (p.get('uncertainty') or {}).get('radius_percent'),
-                              p.get('method', 'input_reconstruction'),
+            display = prior or p
+            cells[-1].extend([display.get('position_source'), display['identity_status'], p['life_state'],
+                              bool(gap or (not prior and not appearance.valid(f))), prior['radius_percent'] if prior else (p.get('uncertainty') or {}).get('radius_percent'),
+                              display.get('method', 'input_reconstruction'),
                               [roster.index(u) for u in (p.get('identity_candidates') or []) if u in roster],
                               (p.get('verified_displacement') or {}).get('ability') or
                               (p.get('verified_displacement') or {}).get('portal')])
@@ -217,16 +229,19 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         compact_json(stage/'occluded-portraits.json', partial)
         trajectory_route_motion_curve.apply(routes, surface)
         trajectory_route_overlay.apply(routes, bundle, source, surface)
+        camera_gaps = trajectory_route_camera_gap.apply(routes, bundle, source, evidence, surface)
+        compact_json(stage/'camera-gaps.json', camera_gaps)
         routes['surface'] = dict(enabled=surface is not None, overview_sha256=source['registration'].get('overview_sha256'),
                                  counts=dict(surface.counts) if surface is not None else {})
         routes['provenance'] = dict(input_reconstruction_sha256=baseline_sha, appearance_file='appearance.json',
                                     appearance_sha256=sha(stage/'appearance.json'), portrait_controls_sha256=sha(stage/'portrait-controls.json'),
+                                    camera_gaps_sha256=sha(stage/'camera-gaps.json'),
                                     team_centers_sha256=sha(stage/'team-centers.json'), flow_sha256=sha(stage/'native-flow.json'), supplementary=supplementary,
                                     occluded_portraits_sha256=sha(stage/'occluded-portraits.json'),
                                     life_events_sha256=sha(stage/'life-events.json'),
                                     movements_sha256=sha(stage/'movement-events.json'),
                                     code_sha256={Path(m.__file__).name: sha(Path(m.__file__)) for m in
-                                                 (trajectory_routes, trajectory_route_overlay, trajectory_route_portrait_controls, trajectory_route_residual_portraits, trajectory_route_killfeed, trajectory_route_motion_curve, trajectory_route_peer_motion, trajectory_route_occluded_portrait, trajectory_route_continuity, trajectory_route_overlap, trajectory_route_roster,
+                                                 (trajectory_routes, trajectory_route_camera_gap, trajectory_route_overlay, trajectory_route_portrait_controls, trajectory_route_residual_portraits, trajectory_route_killfeed, trajectory_route_motion_curve, trajectory_route_peer_motion, trajectory_route_occluded_portrait, trajectory_route_continuity, trajectory_route_overlap, trajectory_route_roster,
                                                   trajectory_route_displacements, trajectory_route_portal_gallery, trajectory_route_portrait_bank, trajectory_route_fragments, trajectory_route_surface, trajectory_route_flow)},
                                     external_positions_read_by_route_stage=False)
         compact_json(stage / 'routes.json', routes)

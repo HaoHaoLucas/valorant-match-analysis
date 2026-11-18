@@ -100,7 +100,7 @@ function draw(){
  ctx.clearRect(0,0,720,720);if(img.naturalWidth)ctx.drawImage(img,0,0,720,720);ctx.lineJoin='round';
  for(let j=0;j<d.roster.length;j++){
   const c=data[i][j],row=rows[j];row.className=j===pick?'selected':'';
-  row.cells[0].textContent=d.roster[j].name||d.roster[j].player_uid;row.cells[0].style.color=color[j];row.cells[1].textContent=source[c[2]]||'无位置';
+  row.cells[0].textContent=d.roster[j].name||d.roster[j].player_uid;row.cells[0].style.color=color[j];row.cells[1].textContent=c[7]?.startsWith('camera_gap_')?'切镜估计':source[c[2]]||'无位置';
   row.cells[2].textContent=identity[c[3]]||'未知';row.cells[3].textContent=c[7]==='named_opponent_killfeed'?'阵亡（击杀栏）':life[c[4]];if(pick>=0&&pick!==j)continue;
   ctx.strokeStyle=color[j];ctx.fillStyle=color[j];ctx.lineWidth=pick<0?2:3;
   // Keep the dash phase across many native segments so dotted priors remain visible.
@@ -151,6 +151,10 @@ function draw(){
   if(p[7]==='crowded_teammate_position_prior')parts.push('依据队友重叠区域估计，个人中心待定');
   if(p[7]==='continuous_overlay_portrait')parts.push('切镜期间，小地图头像在两端原片中匹配');
   if(p[7]==='continuous_overlay_bridge')parts.push('小地图在切镜期间保持连续，按两端位置插值');
+  if(p[7]==='camera_gap_bridge')parts.push('录像此时没有可用的小地图，按同一回合两端的位置估计');
+  if(p[7]==='camera_gap_backward_hold')parts.push('录像此时没有可用的小地图，仅依据恢复画面后的选手位置估计');
+  if(p[7]==='camera_gap_forward_hold')parts.push('录像此时没有可用的小地图，仅依据切走前的选手位置估计');
+  if(p[7]==='camera_gap_inherited_prior')parts.push('录像此时没有可用的小地图，沿用恢复画面时已有的全图范围猜测');
   if(p[7]==='relative_velocity_prior')parts.push('按自身速度和同一名可见队友的位移外推');
   if(p[7]==='damped_velocity_prior')parts.push('从最近可见位置按逐渐衰减的速度外推');
   if(p[7]==='motion_curve_interpolation'||p[7]==='motion_curve_prior')parts.push('按缺口前后的运动方向估计');

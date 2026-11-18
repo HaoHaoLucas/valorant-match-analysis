@@ -53,6 +53,14 @@ A map detail can look enough like a portrait to attract hundreds of matches. Bef
 
 When an active player lacks a portrait template, the exporter can learn one from native frames in which every other living roster member owns a distinct detection. The remaining center must be isolated. At least three time-separated crops must agree on portrait texture across different positions. A separate, uniquely named detection must confirm the proposed player's identity. The exporter then uses that texture to compare competing detector centers in each frame. An accepted track records its detector ID, supporting seed IDs and named confirmation in `team-centers.json`. These estimates retain ambiguous identity. A named detector reading and its dependent optical flow can be set aside when supported detections on both sides put the player beyond their reachable distance. The route retains the conflicting input and witness IDs. Human-confirmed readings and movement-segment boundaries take precedence.
 
+## Camera gaps
+
+The route stage uses the same optional `rapidocr_onnxruntime` installation as the killfeed reader. If it cannot verify the broadcast clock, missing frames retain their existing coverage status.
+
+If the live broadcast temporarily omits the minimap for 1.5–10 seconds, the exporter can add a conditional position to a missing player time. It verifies the round label and advancing clock in the original video, including a buy-to-action clock reset. It searches the registered minimap on either side of the interruption for repeated named positions, including footage just before the exported action interval. A supported pair gives a speed-limited bridge, with a detour along the registered map artwork when available. A single endpoint gives a hold. An existing prior at the return boundary can supply a whole-map-uncertainty guess when both measured endpoints are missing. A clock that first becomes readable during the gap supports only its verified suffix. Terminal gaps, known deaths, life-segment changes and verified movement breaks remain barriers.
+
+These entries live in `player.camera_gap_estimate`. Its `position` is conditional on survival, its identity status is ambiguous, and its radius is an uncalibrated bound under the assumed motion. The ordinary `player.position` remains null on those frames. The viewer shows the estimates as dotted routes and breaks the trail at the return to registered footage. The receipt distinguishes `located`, `camera_gap_estimated` and `located_including_camera_estimates`. The accompanying `camera-gaps.json` records the clock samples and supporting endpoint times. The replay comparison includes a separate `native_camera_priors` table when aligned native snapshots are available.
+
 ## Evaluation
 
 Freeze each video-only export before comparing to external positions. Use the source map's catalog, its alignment and the same map round. A previously measured HUD-clock correction can be supplied separately.

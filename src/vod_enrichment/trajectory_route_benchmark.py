@@ -146,6 +146,11 @@ def compare(before, after, ctx, segments, references, shift_ms=0., *, raw=None):
             i = _nearest(times, target, 20.) if inside else None
             row = dict(uid=uid, action_ms=t, in_clip=inside, video_ms=target,
                        before=None, after=None, source=None, alternative_uid=None)
+            if i is not None:
+                estimate = cells[1][i][uid].get('camera_gap_estimate')
+                if estimate:
+                    row['camera_prior'] = _distance(estimate['position'], xy)
+                    row['camera_prior_method'] = estimate['method']
             if i is not None and valid(frames[i]):
                 a, b = (c[i][uid] for c in cells)
                 row.update(before=_distance(a.get('position'), xy), after=_distance(b.get('position'), xy),
@@ -181,6 +186,9 @@ def compare(before, after, ctx, segments, references, shift_ms=0., *, raw=None):
                 native_all=_summary(native, ('before','after')),
                 native_in_clip=_summary([r for r in native if r['in_clip']], ('before','after')),
                 native_cells=native, suspected_identity_runs=runs, alignment_shift_ms=shift_ms)
+    camera = [r for r in native if 'camera_prior' in r]
+    if camera:
+        result['native_camera_priors'] = _summary(camera, ('camera_prior',))
     if raw is not None:
         raw_pairs = [r for r in rows if r['after'] is not None and r['rib_raw_linear'] is not None]
         result['human_raw_all'] = _summary(rows, ('after', 'rib_raw_linear'))
