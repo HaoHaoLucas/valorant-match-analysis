@@ -50,17 +50,22 @@ class CameraPortraits:
         )
 
     def read(self, roi, diameter):
+        rows = []
+        for det in _detect(self.detector, roi, self.device):
+            a, b, c, d = det["box"]
+            rows.append(dict(center=[(a + c) / 2, (b + d) / 2], detection=det["score"]))
+        return self.classify(roi, diameter, rows)
+
+    def classify(self, roi, diameter, rows):
+        """Classify native squares at the supplied detector centers."""
         import torch
 
         from .agent_identity_bundle_loader import compact_square_rgb128_v1
 
-        rows, batch = [], []
+        batch = []
         side = math.ceil(diameter * 1.1)
-        for det in _detect(self.detector, roi, self.device):
-            a, b, c, d = det["box"]
-            x, y = (a + c) / 2, (b + d) / 2
-            row = dict(center=[x, y], detection=det["score"])
-            rows.append(row)
+        for row in rows:
+            x, y = row["center"]
             left, top = math.floor(x - side / 2 + 0.5), math.floor(y - side / 2 + 0.5)
             if (
                 left < 0

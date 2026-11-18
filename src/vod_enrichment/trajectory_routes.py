@@ -318,6 +318,8 @@ def _recover_segment(times, originals, states, points, start, stop, residual=Non
             if 'residual_portrait' in match:
                 method = 'roster_supported_portrait'
                 support = match['residual_portrait']
+                if support.get('kind') == 'temporal_portrait':
+                    method = 'repeated_detector_portrait'
             else:
                 support = dict(video_ms=times[i], detections=match['ids'], accounted_teammates=match['accounted'])
             _estimate(states[i], match['position'], source, method, match['radius'], [support])
@@ -331,7 +333,7 @@ def _recover_segment(times, originals, states, points, start, stop, residual=Non
     anchors = [i for i in range(start, stop) if _direct_or_tracked(originals[i])
                or states[i]['method'] == 'portal_portrait_support'
                or states[i]['method'].endswith('native_flow')
-               or states[i]['method'] in ('reacquired_portrait', 'reacquired_portrait_fragment', 'remaining_team_centers', 'roster_supported_portrait', 'possible_hidden_teammate')]
+               or states[i]['method'] in ('reacquired_portrait', 'reacquired_portrait_fragment', 'remaining_team_centers', 'roster_supported_portrait', 'repeated_detector_portrait', 'possible_hidden_teammate')]
     if contradicted:
         for i, detections in contradicted.items():
             states[i]['prior_to_motion_review'] = preserved_evidence(states[i])

@@ -14,7 +14,7 @@ from . import trajectory_route_appearance as appearance
 from . import trajectory_route_overlay, trajectory_route_portrait_controls
 from . import trajectory_route_residual_portraits
 from . import trajectory_route_camera_gap, trajectory_route_clock_prefix, trajectory_route_camera_peers
-from . import trajectory_route_prior, trajectory_route_bridge_motion
+from . import trajectory_route_prior, trajectory_route_bridge_motion, trajectory_route_portrait_sequences
 from . import trajectory_route_killfeed, trajectory_route_motion_curve, trajectory_route_peer_motion, trajectory_route_occluded_portrait
 from . import trajectory_route_flow, trajectory_route_surface, trajectory_route_fragments, trajectory_route_portrait_bank, trajectory_routes
 from . import trajectory_route_continuity, trajectory_route_displacements, trajectory_route_overlap, trajectory_route_portal_gallery, trajectory_route_roster
@@ -217,6 +217,9 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
     events = events + [e for e in automatic_events if (e['player_uid'], e['video_ms']) not in supplied_ids]
     centers = trajectory_route_roster.read_centers(bundle, source, observations)
     centers['residual_portraits'] = trajectory_route_residual_portraits.search(bundle, source, centers, evidence)
+    if camera_models is not None:
+        sequences = trajectory_route_portrait_sequences.search(bundle, source, centers, evidence, camera_models)
+        centers['portrait_sequences'] = sequences
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.route-', dir=output.parent) as tmp:
         stage = Path(tmp) / 'round'
@@ -256,7 +259,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
                                     life_events_sha256=sha(stage/'life-events.json'),
                                     movements_sha256=sha(stage/'movement-events.json'),
                                     code_sha256={Path(m.__file__).name: sha(Path(m.__file__)) for m in
-                                                 (trajectory_routes, trajectory_route_camera_gap, trajectory_route_camera_gap.portraits, trajectory_route_bridge_motion, trajectory_route_prior, trajectory_route_clock_prefix, trajectory_route_camera_peers, trajectory_route_overlay, trajectory_route_portrait_controls, trajectory_route_residual_portraits, trajectory_route_killfeed, trajectory_route_motion_curve, trajectory_route_peer_motion, trajectory_route_occluded_portrait, trajectory_route_continuity, trajectory_route_overlap, trajectory_route_roster,
+                                                 (trajectory_routes, trajectory_route_camera_gap, trajectory_route_camera_gap.portraits, trajectory_route_portrait_sequences, trajectory_route_bridge_motion, trajectory_route_prior, trajectory_route_clock_prefix, trajectory_route_camera_peers, trajectory_route_overlay, trajectory_route_portrait_controls, trajectory_route_residual_portraits, trajectory_route_killfeed, trajectory_route_motion_curve, trajectory_route_peer_motion, trajectory_route_occluded_portrait, trajectory_route_continuity, trajectory_route_overlap, trajectory_route_roster,
                                                   trajectory_route_displacements, trajectory_route_portal_gallery, trajectory_route_portrait_bank, trajectory_route_fragments, trajectory_route_surface, trajectory_route_flow)},
                                     external_positions_read_by_route_stage=False)
         compact_json(stage / 'routes.json', routes)

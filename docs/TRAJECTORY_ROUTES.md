@@ -92,6 +92,14 @@ The center detector uses the Stage 1 Ultralytics inference settings. A measured 
 
 At each timestamp, two other named portraits must support the target team's agent/color mapping and agree with the round palette. Duplicate identity candidates are discarded. Two position readings at different native times must agree within the movement bound and the same life segment. When nearby circles each have their own distinct named owner, the reader can use their shared region with an independently located endpoint across the gap. Its report retains the people involved, measured centers, scores, native timestamps and region radius. The viewer marks this as an ambiguous camera estimate. Ordinary observed positions take precedence.
 
+### Repeated portraits during ordinary play
+
+The same optional model manifest also supplies a fallback for players with no usable round portrait gallery. At accepted native detector centers the exporter checks the agent and team color against the map roster. A round palette requires repeated readings of individually named peers on both teams. A missing player cannot contribute votes to their own palette.
+
+A low single-frame readability score can coexist with a stable agent classification. The exporter keeps the readability score and looks for one isolated candidate for that agent and color. To contribute to a route, at least three readings must span 350 ms, move across different pixels, and follow a speed-compatible path within a continuous life and camera segment. The result is a tracked location with ambiguous identity. Shared centers, same-frame competitors and centers already claimed by named players stay excluded. A machine seed can be disputed by physically incompatible track evidence on both sides. The original seed remains in the reconstruction. Reviewed human positions retain precedence.
+
+The sequence reads, model scores, detection IDs and palette witnesses are in `team-centers.json` under `portrait_sequences`. The map viewer identifies accepted positions as `repeated_detector_portrait`.
+
 ### Optional historical movement prior
 
 For a long gap with measured positions on both sides, an optional map-specific model can refine the route between the two observations. Build it once from other series on the same map. Supply the replay map IDs explicitly and keep the resulting model with the local export artifacts.
