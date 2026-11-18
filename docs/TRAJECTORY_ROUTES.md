@@ -76,6 +76,22 @@ python -m src.vod_enrichment.trajectory_route_camera_benchmark \
   --output output/camera-edge-comparison.json
 ```
 
+### Camera-boundary portrait models
+
+Pass `--camera-models camera-models.json` to `trajectory_reconstruction routes` to read additional portraits before and after a clock-verified camera interruption. The exporter uses this evidence when a player lacks a repeated, named endpoint. The manifest names local weights, with paths relative to the manifest, and an optional PyTorch device.
+
+```json
+{
+  "detector": {"weights": "centers.pt", "model_sha256": "<center SHA-256>"},
+  "portraits": {"weights": "portraits.ts", "model_sha256": "<TorchScript SHA-256>"},
+  "device": "cpu"
+}
+```
+
+The center detector uses the Stage 1 Ultralytics inference settings. A measured native portrait crop, 1.1 times the registered diameter, is converted to RGB, resized once with Pillow bilinear interpolation, and scaled to a float tensor of shape `[N,3,128,128]` in [0,1]. The TorchScript module returns three tensors in order: agent logits in metadata order, one readability logit per crop, and red/teal logits. Its embedded `metadata.json` supplies `format: "route-camera-portraits-v1"`, ordered `agents`, `colors: ["red","teal"]`, and the original `agent_sha256` and `color_sha256`. The optional reader requires PyTorch, Ultralytics and the existing RapidOCR clock reader.
+
+At each timestamp, two other named portraits must support the target team's agent/color mapping and agree with the round palette. Duplicate identity candidates are discarded. Two position readings at different native times must agree within the movement bound and the same life segment. When nearby circles each have their own distinct named owner, the reader can use their shared region with an independently located endpoint across the gap. Its report retains the people involved, measured centers, scores, native timestamps and region radius. The viewer marks this as an ambiguous camera estimate. Ordinary observed positions take precedence.
+
 ### Optional historical movement prior
 
 For a long gap with measured positions on both sides, an optional map-specific model can refine the route between the two observations. Build it once from other series on the same map. Supply the replay map IDs explicitly and keep the resulting model with the local export artifacts.

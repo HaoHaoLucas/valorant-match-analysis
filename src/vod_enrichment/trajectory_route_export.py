@@ -92,7 +92,7 @@ def _viewer_frames(bundle, roster):
             cells[-1].extend([display.get('position_source'), display['identity_status'], p['life_state'],
                               bool(gap or (not prior and not appearance.valid(f))), prior['radius_percent'] if prior else (p.get('uncertainty') or {}).get('radius_percent'),
                               display.get('method', 'input_reconstruction'),
-                              [roster.index(u) for u in (p.get('identity_candidates') or []) if u in roster],
+                              [roster.index(u) for u in (display.get('identity_candidates', p.get('identity_candidates')) or []) if u in roster],
                               (p.get('verified_displacement') or {}).get('ability') or
                               (p.get('verified_displacement') or {}).get('portal')])
         result.append(cells)
@@ -113,7 +113,7 @@ def write_viewer(path, baseline, routes, source):
 
 
 def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
-        observation_path=None, transitions_path=None, portrait_rounds=(), round_uid=None, route_prior=None):
+        observation_path=None, transitions_path=None, portrait_rounds=(), round_uid=None, route_prior=None, camera_models=None):
     reconstruction, config, output = map(Path, (reconstruction, config, output))
     if output.exists():
         raise FileExistsError(output)
@@ -137,7 +137,7 @@ def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
     def build(rid, target):
         selected = select_round(bundle,rid) if len(round_ids) > 1 else bundle
         return _run_round(selected, source, target, baseline_sha, config_sha, media_sha,
-                          len(round_ids) > 1, cached, cache_sha256, observation_path, transitions_path, portrait_rounds, prior)
+                          len(round_ids) > 1, cached, cache_sha256, observation_path, transitions_path, portrait_rounds, prior, camera_models)
 
     if round_uid is not None or len(round_ids) == 1:
         return build(round_uid or round_ids[0],output)
@@ -166,7 +166,7 @@ def select_round(bundle, rid):
 
 
 def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, selected_from_map,
-               cached, cache_sha256, observation_path, transitions_path, portrait_rounds, prior=None):
+               cached, cache_sha256, observation_path, transitions_path, portrait_rounds, prior=None, camera_models=None):
     trajectory_routes._check_bundle(bundle)
     inputs = dict(reconstruction_sha256=baseline_sha, config_sha256=config_sha, media_sha256=media_sha,
                   search_sha256=sha(Path(appearance.__file__)))
@@ -239,7 +239,9 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         if prior is not None:
             routes['historical_route_prior'] = dict(model=prior.provenance, spans=trajectory_route_prior.apply(routes, prior, surface))
             supplementary['historical_route_prior_sha256'] = prior.provenance['sha256']
-        camera_gaps = trajectory_route_camera_gap.apply(routes, bundle, source, evidence, surface, prior=prior)
+        camera_gaps = trajectory_route_camera_gap.apply(routes, bundle, source, evidence, surface, prior=prior, camera_models=camera_models)
+        if camera_models is not None:
+            supplementary['camera_models_manifest_sha256'] = sha(Path(camera_models))
         compact_json(stage/'camera-gaps.json', camera_gaps)
         routes['surface'] = dict(enabled=surface is not None, overview_sha256=source['registration'].get('overview_sha256'),
                                  counts=dict(surface.counts) if surface is not None else {})
@@ -251,7 +253,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
                                     life_events_sha256=sha(stage/'life-events.json'),
                                     movements_sha256=sha(stage/'movement-events.json'),
                                     code_sha256={Path(m.__file__).name: sha(Path(m.__file__)) for m in
-                                                 (trajectory_routes, trajectory_route_camera_gap, trajectory_route_clock_prefix, trajectory_route_camera_peers, trajectory_route_overlay, trajectory_route_portrait_controls, trajectory_route_residual_portraits, trajectory_route_killfeed, trajectory_route_motion_curve, trajectory_route_peer_motion, trajectory_route_occluded_portrait, trajectory_route_continuity, trajectory_route_overlap, trajectory_route_roster,
+                                                 (trajectory_routes, trajectory_route_camera_gap, trajectory_route_camera_gap.portraits, trajectory_route_clock_prefix, trajectory_route_camera_peers, trajectory_route_overlay, trajectory_route_portrait_controls, trajectory_route_residual_portraits, trajectory_route_killfeed, trajectory_route_motion_curve, trajectory_route_peer_motion, trajectory_route_occluded_portrait, trajectory_route_continuity, trajectory_route_overlap, trajectory_route_roster,
                                                   trajectory_route_displacements, trajectory_route_portal_gallery, trajectory_route_portrait_bank, trajectory_route_fragments, trajectory_route_surface, trajectory_route_flow)},
                                     external_positions_read_by_route_stage=False)
         if prior is not None:

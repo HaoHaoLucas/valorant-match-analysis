@@ -18,6 +18,8 @@ from . import trajectory_route_fragments as fragments
 from . import trajectory_route_motion_curve as motion
 from . import trajectory_route_clock_prefix as prefix
 from . import trajectory_route_camera_peers as peers
+from . import trajectory_route_camera_portraits as portraits
+from .trajectory_route_portrait_bank import _palette
 from .media import frames
 from .trajectory_reconstruction import map_image
 from .trajectory_routes import SPEED
@@ -185,16 +187,20 @@ def _estimate(t, a, b, path, edge_motion=None):
     xy = [float(np.interp(alpha * arc[-1], arc, points[:, k])) for k in (0, 1)]
     # Both reachable disks bound the location if identity, life and speed hold.
     bounds = [
-        2 + SPEED * abs(t - anchor["video_ms"]) + math.dist(xy, anchor["position"])
+        2
+        + anchor.get("region_radius", 0)
+        + SPEED * abs(t - anchor["video_ms"])
+        + math.dist(xy, anchor["position"])
         for anchor in (a, b)
     ]
     return xy, min(100.0, *bounds)
 
 
-def _read_context(source, reg, reference, gallery, ocr, left, right):
+def _read_context(source, reg, reference, gallery, ocr, left, right, learned=None):
     bank, features, disk, radius = gallery
     x, y, width, height = reg["rect"]
     votes = [defaultdict(list), defaultdict(list)]
+    model_votes = [defaultdict(dict), defaultdict(dict)]
     clock = []
     previous = -math.inf
     for t, frame in frames(
@@ -210,13 +216,24 @@ def _read_context(source, reg, reference, gallery, ocr, left, right):
         if not smoke_layout.check(roi, reference)["coordinate_transform_valid"]:
             continue
         matched = visual.match_frame(roi, bank, features, disk, radius, reg)
+        matched = {
+            uid: m
+            for uid, m in matched.items()
+            if m["similarity"] >= 0.78
+            and min(m["location_margin"], m["identity_margin"]) >= 0.08
+        }
+        side = int(t >= right)
         for uid, m in matched.items():
-            if (
-                m["similarity"] >= 0.78
-                and min(m["location_margin"], m["identity_margin"]) >= 0.08
-            ):
-                votes[int(t >= right)][uid].append((t, m["position"]))
-    return clock, votes
+            votes[side][uid].append((t, m["position"]))
+        if learned is not None and matched:
+            model, roster, palette = learned
+            diameter = source["avatar_diameter_px"]
+            extra = portraits.bind(
+                model.read(roi, diameter), matched, roster, palette, diameter, reg
+            )
+            for uid, item in extra.items():
+                model_votes[side][uid][t] = item
+    return clock, votes, model_votes
 
 
 def _add_registered_anchors(native, begin, end, left, right, votes):
@@ -269,8 +286,51 @@ def _clip_endpoint_votes(native, start, step, uid, votes):
     return votes
 
 
+def _portrait_endpoint(records, native, start, step, edge, uid, clock):
+    votes = [
+        (t, item["position"])
+        for t, item in records.items()
+        if clock[0][0] <= t <= clock[-1][0]
+    ]
+    seq = _clip_endpoint_votes(native, start, step, uid, votes)
+    # Prefer an isolated portrait. Two crowd reads must describe the same members.
+    groups = defaultdict(list)
+    for t, xy in seq:
+        groups[tuple(records[t].get("shared_members", ()))].append((t, xy))
+    choices = []
+    for members, points in groups.items():
+        endpoint = _consistent_endpoint(points, edge, step < 0)
+        if endpoint:
+            items = [
+                dict(video_ms=t, **records[t])
+                for t in (endpoint["video_ms"], endpoint["supporting_ms"])
+            ]
+            endpoint["portrait_reads"] = items
+            if members:
+                endpoint.update(
+                    shared_members=list(members),
+                    region_radius=max(q["region_radius"] for q in items),
+                )
+            choices.append(endpoint)
+    return min(
+        choices,
+        key=lambda p: (bool(p.get("shared_members")), abs(p["video_ms"] - edge)),
+        default=None,
+    )
+
+
 def _attach_gap(
-    native, begin, end, left, right, votes, clock, surface, prior=None, clock_prefix=()
+    native,
+    begin,
+    end,
+    left,
+    right,
+    votes,
+    clock,
+    surface,
+    prior=None,
+    clock_prefix=(),
+    model_votes=None,
 ):
     report = dict(first_ms=left, return_ms=right, round_clock=clock, players={})
     verified_start = clock[0][0]
@@ -315,6 +375,28 @@ def _attach_gap(
         )
         a = _consistent_endpoint(past, left, True)
         b = _consistent_endpoint(future, right, False)
+        if model_votes:
+            updated = []
+            for side, original, start, step, edge in (
+                (0, a, begin - 1, -1, left),
+                (1, b, end, 1, right),
+            ):
+                updated.append(
+                    original
+                    or _portrait_endpoint(
+                        model_votes[side].get(uid, {}),
+                        native,
+                        start,
+                        step,
+                        edge,
+                        uid,
+                        clock,
+                    )
+                )
+            shared = [p for p in updated if p and p.get("shared_members")]
+            paired = all(updated) and _curve(*updated, None) is not None
+            if (not shared and not all(updated)) or (paired and len(shared) <= 1):
+                a, b = updated
         inherited = False
         if (
             b is None
@@ -349,6 +431,11 @@ def _attach_gap(
             if a
             else "camera_gap_backward_hold"
         )
+        shared_endpoint = next(
+            (v for v in (a, b) if v and v.get("shared_members")), None
+        )
+        if shared_endpoint:
+            method = "camera_gap_shared_bridge"
         support = dict(before=a, after=b)
         edge_motion = None
         if not inherited and (a is None or b is None):
@@ -376,14 +463,24 @@ def _attach_gap(
                 radius_percent=100.0 if inherited else bound,
                 interval_start_ms=left,
             )
+            if shared_endpoint:
+                state["camera_gap_estimate"]["identity_candidates"] = shared_endpoint[
+                    "shared_members"
+                ]
             report["players"][uid] = support
     return report
 
 
-def apply(routes, bundle, source, evidence, surface, prior=None):
+def apply(routes, bundle, source, evidence, surface, prior=None, camera_models=None):
     native = routes["frames"]
     gaps = list(_gaps(native))
-    if not gaps or find_spec("rapidocr_onnxruntime") is None:
+    if not gaps:
+        return []
+    if find_spec("rapidocr_onnxruntime") is None:
+        if camera_models is not None:
+            raise ValueError(
+                "Camera portrait recovery requires rapidocr_onnxruntime for the round clock"
+            )
         return []
     image = map_image(source)
     if image is None:
@@ -393,14 +490,30 @@ def apply(routes, bundle, source, evidence, surface, prior=None):
     ocr = RapidOCR(intra_op_num_threads=1, inter_op_num_threads=1)
     reg = source["registration"]
     reference = smoke_layout.template(image.stem.lower(), reg, repo=image.parents[3])
-    samples, _ = fragments._samples(bundle, source)
+    samples, colors = fragments._samples(bundle, source)
+    learned = None
+    if camera_models is not None:
+        palette = _palette(bundle["roster"], colors)
+        if palette:
+            learned = (
+                portraits.CameraPortraits(camera_models),
+                bundle["roster"],
+                palette,
+            )
     radius = round(source["avatar_diameter_px"] / 2)
     bank, _, features, disk = fragments._full_bank(evidence, samples, radius)
     reports = []
     for begin, end in gaps:
         left, right = native[begin]["video_ms"], native[end]["video_ms"]
-        clock, votes = _read_context(
-            source, reg, reference, (bank, features, disk, radius), ocr, left, right
+        clock, votes, model_votes = _read_context(
+            source,
+            reg,
+            reference,
+            (bank, features, disk, radius),
+            ocr,
+            left,
+            right,
+            learned,
         )
         clock = _verified_window(clock, native[end]["round_uid"], right)
         if not clock:
@@ -408,11 +521,23 @@ def apply(routes, bundle, source, evidence, surface, prior=None):
         clock_prefix = prefix.recover(ocr, source, left, clock[0])
         _add_registered_anchors(native, begin, end, left, right, votes)
         report = _attach_gap(
-            native, begin, end, left, right, votes, clock, surface, prior, clock_prefix
+            native,
+            begin,
+            end,
+            left,
+            right,
+            votes,
+            clock,
+            surface,
+            prior,
+            clock_prefix,
+            model_votes,
         )
         if report["players"]:
             peers.apply(
                 report, native[begin:end], routes.get("roster", []), source, surface
             )
+            if learned:
+                report["camera_portrait_models"] = learned[0].provenance
             reports.append(report)
     return reports

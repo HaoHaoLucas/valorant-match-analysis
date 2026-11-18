@@ -41,7 +41,11 @@ def fit(anchor, before, peers, diameter):
     candidates = []
     for uid, record in peers.items():
         a, b = record.get(side), record.get(other)
-        if not a or not b or a.get("inherited_method") or b.get("inherited_method"):
+        if (
+            not a
+            or not b
+            or any(v.get("inherited_method") or v.get("shared_members") for v in (a, b))
+        ):
             continue
         if abs(a["video_ms"] - anchor["video_ms"]) > 650:
             continue
