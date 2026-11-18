@@ -6,6 +6,7 @@ from bisect import bisect_left, bisect_right
 import math
 from statistics import median
 
+from . import trajectory_route_peer_motion as peers
 from .trajectory_route_appearance import valid
 from .trajectory_routes import SPEED
 
@@ -16,10 +17,15 @@ LOCAL_WINDOW_MS = 630.0
 
 def _velocity(samples, anchor):
     points = [p for p in samples if 70 <= abs(p[0] - anchor[0]) <= LOCAL_WINDOW_MS]
-    if len(points) < 2 or min(abs(p[0] - anchor[0]) for p in points) > LOCAL_WINDOW_MS / 2:
+    if (
+        len(points) < 2
+        or min(abs(p[0] - anchor[0]) for p in points) > LOCAL_WINDOW_MS / 2
+    ):
         return None
     # Anchored median slopes reduce the effect of center jitter and a single noisy detection.
-    return [median((p[j] - anchor[j]) / (p[0] - anchor[0]) for p in points) for j in (1, 2)]
+    return [
+        median((p[j] - anchor[j]) / (p[0] - anchor[0]) for p in points) for j in (1, 2)
+    ]
 
 
 def fit(left, right):
@@ -44,13 +50,17 @@ def fit(left, right):
         dot = sum(m * d for m, d in zip(chord, delta))
         slack = SPEED**2 - sum(m * m for m in chord)
         weight = min(weight, (math.sqrt(dot * dot + length2 * slack) - dot) / length2)
-    return [[dt * weight * (v - m) for v, m in zip(velocity, chord)] for velocity in (v0, v1)]
+    return [
+        [dt * weight * (v - m) for v, m in zip(velocity, chord)]
+        for velocity in (v0, v1)
+    ]
 
 
 def position(start, end, corrections, fraction):
     u = fraction
     return [
-        x + (y - x) * u + u * (1 - u) * ((1 - u) * a - u * b) for x, y, a, b in zip(start, end, *corrections)
+        x + (y - x) * u + u * (1 - u) * ((1 - u) * a - u * b)
+        for x, y, a, b in zip(start, end, *corrections)
     ]
 
 
@@ -94,10 +104,69 @@ def _samples(times, states, indices, anchor, reverse):
     return [(times[i], *states[i]["position"]) for i in sorted(chosen)]
 
 
-def project_velocity(anchor, velocity, elapsed):
-    """Predict from one side with exponentially decaying velocity."""
-    horizon = math.copysign(-800.0 * math.expm1(-abs(elapsed) / 800.0), elapsed)
+def edge_motion(samples, anchor):
+    """Estimate velocity and its persistence from the visible side of a gap."""
+    nearby = [p for p in samples if 70 <= abs(p[0] - anchor[0]) <= LOCAL_WINDOW_MS]
+    if not nearby:
+        return None
+    points = [anchor, *nearby]
+    offsets = [p[0] - anchor[0] for p in points]
+    weights = [math.exp(-abs(dt) / 200.0) for dt in offsets]
+    mass = sum(weights)
+    mean_time = sum(w * t for w, t in zip(weights, offsets)) / mass
+    variance = sum(w * (t - mean_time) ** 2 for w, t in zip(weights, offsets))
+    # The intercept is free in the fit so noise in the last center does not
+    # tilt every velocity sample. The output path still starts at that center.
+    velocity = [
+        sum(
+            w * (t - mean_time) * (p[j] - anchor[j])
+            for w, t, p in zip(weights, offsets, points)
+        )
+        / variance
+        for j in (1, 2)
+    ]
+    intercept = [
+        sum(w * (p[j] - v * t) for w, p, t in zip(weights, points, offsets)) / mass
+        for j, v in enumerate(velocity, 1)
+    ]
+    residual = (
+        sum(
+            w
+            * sum(
+                (p[j + 1] - intercept[j] - v * t) ** 2 for j, v in enumerate(velocity)
+            )
+            for w, p, t in zip(weights, points, offsets)
+        )
+        / mass
+    )
+    signal = sum(v * v for v in velocity) * variance / mass
+    # Subpixel residual on a slow, almost stationary icon alone is weak evidence.
+    coherence = signal / (signal + residual + 0.2**2)
+    decay_ms = 250.0 + 1250.0 * coherence
+    if len(nearby) == 1:
+        displacement2 = math.dist(anchor[1:], nearby[0][1:]) ** 2
+        velocity = [v * displacement2 / (displacement2 + 1.0) for v in velocity]
+    if math.hypot(*velocity) > SPEED:
+        return None
+    return velocity, decay_ms
+
+
+def project_velocity(anchor, velocity, elapsed, decay_ms=800.0):
+    """Continue from the observed center, with velocity decaying toward zero."""
+    horizon = math.copysign(-decay_ms * math.expm1(-abs(elapsed) / decay_ms), elapsed)
     return [v + horizon * d for v, d in zip(anchor, velocity)]
+
+
+def edge_position(origin, velocity, decay_ms, elapsed, contact=None, displacement=None):
+    if contact is None or displacement is None:
+        return project_velocity(origin, velocity, elapsed, decay_ms)
+    # Close icons make a freely continuing individual track less certain.
+    persistence = (1 - contact.proximity) * decay_ms + contact.proximity * 250.0
+    free = project_velocity(origin, velocity, elapsed, persistence)
+    return [
+        (1 - contact.weight) * p + contact.weight * (a + d)
+        for p, a, d in zip(free, origin, displacement)
+    ]
 
 
 def _write(point, state, index, method):
@@ -105,13 +174,18 @@ def _write(point, state, index, method):
     state.update(position=point, motion_curve_index=index, method=method)
     uncertainty = dict(state.get("uncertainty") or {})
     radius = min(100.0, (uncertainty.get("radius_percent") or 0.0) + delta)
-    state["uncertainty"] = dict(uncertainty, radius_percent=radius, full_map=radius >= 100.0, basis=method)
+    state["uncertainty"] = dict(
+        uncertainty, radius_percent=radius, full_map=radius >= 100.0, basis=method
+    )
 
 
-def _edges(times, states, start, stop, anchors, surface, records):
+def _edges(times, states, start, stop, anchors, surface, records, teammates):
     if not anchors:
         return
-    for anchor, edge, direction in ((anchors[0], start, -1), (anchors[-1], stop - 1, 1)):
+    for anchor, edge, direction in (
+        (anchors[0], start, -1),
+        (anchors[-1], stop - 1, 1),
+    ):
         span = abs(times[edge] - times[anchor])
         if not 0 < span <= 1500:
             continue
@@ -119,29 +193,51 @@ def _edges(times, states, start, stop, anchors, surface, records):
         # displacement contract. Never move its boundary coordinate.
         outside = edge + direction
         if 0 <= outside < len(times) and (
-            states[outside].get("position") is not None or states[outside]["life_state"] == "dead"
+            states[outside].get("position") is not None
+            or states[outside]["life_state"] == "dead"
         ):
             continue
         indices = range(anchor + direction, edge + direction, direction)
         origin = states[anchor]["position"]
         if any(
-            states[i].get("method") not in ("short_visual_hold", "one_sided_visual_prior")
+            states[i].get("method")
+            not in ("short_visual_hold", "one_sided_visual_prior")
             or math.dist(states[i]["position"], origin) > 1e-5
             for i in indices
         ):
             continue
         if direction == 1:
             low = bisect_left(times, times[anchor] - LOCAL_WINDOW_MS, start, anchor)
-            samples = _samples(times, states, anchors[bisect_left(anchors, low) : -1], anchor, True)
+            samples = _samples(
+                times, states, anchors[bisect_left(anchors, low) : -1], anchor, True
+            )
             endpoint = samples[-1]
         else:
             high = bisect_right(times, times[anchor] + LOCAL_WINDOW_MS, anchor, stop)
-            samples = _samples(times, states, anchors[1 : bisect_left(anchors, high)], anchor, False)
+            samples = _samples(
+                times, states, anchors[1 : bisect_left(anchors, high)], anchor, False
+            )
             endpoint = samples[0]
-        velocity = _velocity(samples, endpoint)
-        if not velocity or math.hypot(*velocity) > SPEED:
+        model = edge_motion(samples, endpoint)
+        if model is None:
             continue
-        points = [project_velocity(origin, velocity, times[i] - times[anchor]) for i in indices]
+        velocity, decay_ms = model
+        candidate = peers.contact(teammates, samples, endpoint)
+        # Track one companion for the whole interval; crossing a peer gap must
+        # never switch the estimate to a different player midway.
+        if candidate and candidate.displacement(times[edge]) is None:
+            candidate = None
+        points = [
+            edge_position(
+                origin,
+                velocity,
+                decay_ms,
+                times[i] - times[anchor],
+                candidate,
+                candidate.displacement(times[i]) if candidate else None,
+            )
+            for i in indices
+        ]
         if math.dist(origin, points[-1]) < 0.03 or any(
             not all(0 <= c <= 100 for c in pt)
             or surface
@@ -156,28 +252,54 @@ def _edges(times, states, start, stop, anchors, surface, records):
                 anchor_ms=times[anchor],
                 edge_ms=times[edge],
                 velocity=velocity,
+                decay_ms=decay_ms,
                 support_pts=[v[0] for v in samples],
             )
         )
+        if candidate:
+            records[index]["teammate_motion"] = dict(
+                player_uid=candidate.uid,
+                weight=candidate.weight,
+                proximity=candidate.proximity,
+                support_pts=candidate.track.support_times(
+                    [s[0] for s in samples] + [times[i] for i in indices],
+                    candidate.segment,
+                ),
+            )
         for i, pt in zip(indices, points):
-            _write(pt, states[i], index, "damped_velocity_prior")
+            method = "relative_velocity_prior" if candidate else "damped_velocity_prior"
+            _write(pt, states[i], index, method)
 
 
-def _refine(times, states, start, stop, surface, records):
+def _refine(times, states, start, stop, surface, records, teammates):
     anchors = [i for i in range(start, stop) if _measured(states[i])]
-    _edges(times, states, start, stop, anchors, surface, records)
+    _edges(times, states, start, stop, anchors, surface, records, teammates)
     named = [i for i in anchors if states[i]["identity_status"] == "assigned"]
     for a, b in zip(anchors, anchors[1:]):
         duration = times[b] - times[a]
         if b == a + 1 or not 100 <= duration <= 3500:
             continue
         interior = states[a + 1 : b]
-        if any(p.get("method") not in FILL_METHODS or p.get("navigation") for p in interior):
+        if any(
+            p.get("method") not in FILL_METHODS or p.get("navigation") for p in interior
+        ):
             continue
         low = bisect_left(times, times[a] - LOCAL_WINDOW_MS, start, a)
         high = bisect_right(times, times[b] + LOCAL_WINDOW_MS, b, stop)
-        left = _samples(times, states, named[bisect_left(named, low) : bisect_left(named, a)], a, True)
-        right = _samples(times, states, named[bisect_right(named, b) : bisect_left(named, high)], b, False)
+        left = _samples(
+            times,
+            states,
+            named[bisect_left(named, low) : bisect_left(named, a)],
+            a,
+            True,
+        )
+        right = _samples(
+            times,
+            states,
+            named[bisect_right(named, b) : bisect_left(named, high)],
+            b,
+            False,
+        )
         corrections = fit(left, right)
         if not corrections:
             continue
@@ -193,13 +315,15 @@ def _refine(times, states, start, stop, surface, records):
             if (
                 not all(0 <= v <= 100 for v in pt)
                 or surface
-                and surface.distance_at(pt) > max(0.75, surface.distance_at(p["position"]))
+                and surface.distance_at(pt)
+                > max(0.75, surface.distance_at(p["position"]))
             ):
                 break
             points.append(pt)
         if (
             len(points) != len(interior)
-            or max(math.dist(pt, p["position"]) for pt, p in zip(points, interior)) < 0.12
+            or max(math.dist(pt, p["position"]) for pt, p in zip(points, interior))
+            < 0.12
         ):
             continue
         index = len(records)
@@ -231,6 +355,7 @@ def apply(routes, surface):
     for f in frames:
         for p in f["players"]:
             columns[p["player_uid"]].append(p)
-    for states in columns.values():
+    teammates = peers.team_tracks(frames, routes["roster"], columns)
+    for uid, states in columns.items():
         for start, stop in _segments(frames, states):
-            _refine(times, states, start, stop, surface, records)
+            _refine(times, states, start, stop, surface, records, teammates[uid])
