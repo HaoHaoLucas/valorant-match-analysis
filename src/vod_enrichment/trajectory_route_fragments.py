@@ -86,10 +86,7 @@ def _short_islands(frames):
             run = []
 
 
-def _search_islands(bundle, source, evidence, samples, radius):
-    runs = list(_short_islands(bundle['frames']))
-    if not runs:
-        return
+def _full_bank(evidence, samples, radius):
     patches = {root:p for values in samples.values() for p,root,_ in values}
     yy,xx = np.ogrid[-radius:radius+1,-radius:radius+1]
     disk = xx*xx+yy*yy <= radius*radius
@@ -106,21 +103,35 @@ def _search_islands(bundle, source, evidence, samples, radius):
         core = gray[radius-inner:radius+inner+1,radius-inner:radius+inner+1].copy()
         bank.append(visual.Portrait(ex['uid'],visual._unit_vector(patch,disk),core,tuple(ex['support'])))
         indices.append(j)
+    features = np.stack([e.feature for e in bank]) if bank else None
+    return bank, indices, features, disk
+
+
+def _search_islands(bundle, source, evidence, samples, radius, recheck_uids=()):
+    runs = list(_short_islands(bundle['frames']))
+    if not runs and not recheck_uids:
+        return
+    bank, indices, features, disk = _full_bank(evidence, samples, radius)
     if not bank:
         return
-    features = np.stack([e.feature for e in bank])
     reg = source['registration']
     rows = {f['video_ms']:f for f in evidence['frames']}
-    wanted = [t for run in runs for t in run]
+    islands = {t for run in runs for t in run}
+    active = set(recheck_uids).intersection(p.uid for p in bank)
+    wanted = islands | {t for t, row in rows.items() if active.difference(row['matches'])}
     for t, roi in visual._crops_at(source['media_path'],reg['rect'],wanted):
         row = rows.setdefault(t,dict(video_ms=t,matches={}))
         for uid,m in visual.match_frame(roi,bank,features,disk,radius,reg).items():
-            if m['similarity'] >= .84 and min(m['identity_margin'],m['location_margin']) >= .15:
+            if t not in islands:
+                if uid in active and uid not in row['matches'] and all(
+                        math.dist(m['center_px'], other['center_px']) > radius for other in row['matches'].values()):
+                    row['matches'][uid] = dict(m, exemplar=indices[m['exemplar']], gallery_rechecked=True)
+            elif m['similarity'] >= .84 and min(m['identity_margin'],m['location_margin']) >= .15:
                 row['matches'][uid] = dict(m,exemplar=indices[m['exemplar']],short_native_island=True)
     evidence['frames'] = [rows[t] for t in sorted(rows)]
 
 
-def scan(bundle, source, evidence, peers=()):
+def scan(bundle, source, evidence, peers=(), *, recheck_uids=()):
     if not evidence['exemplars'] or not evidence['frames']:
         return evidence
     samples, _ = _samples(bundle, source)
@@ -131,7 +142,7 @@ def scan(bundle, source, evidence, peers=()):
                 samples[uid].extend(items)
     reg = source['registration']
     radius = round(source['avatar_diameter_px']/2)
-    _search_islands(bundle,source,evidence,samples,radius)
+    _search_islands(bundle,source,evidence,samples,radius,recheck_uids)
     bank, masks = _templates(evidence, samples, radius)
     known = {u for u, _, _, _ in bank}
     if len(known) < 2:

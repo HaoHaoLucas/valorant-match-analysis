@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 
 from . import trajectory_route_appearance as appearance
-from . import trajectory_route_overlay
+from . import trajectory_route_overlay, trajectory_route_portrait_controls
 from . import trajectory_route_killfeed, trajectory_route_motion_curve, trajectory_route_peer_motion, trajectory_route_occluded_portrait
 from . import trajectory_route_flow, trajectory_route_surface, trajectory_route_fragments, trajectory_route_portrait_bank, trajectory_routes
 from . import trajectory_route_continuity, trajectory_route_displacements, trajectory_route_overlap, trajectory_route_portal_gallery, trajectory_route_roster
@@ -171,7 +171,11 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
     if peers:
         supplementary['portrait_round_sha256'] = [sha(p) for p in portrait_rounds]
         evidence = trajectory_route_portrait_bank.extend(bundle, source, evidence, peers)
-    evidence = trajectory_route_fragments.scan(bundle, source, evidence, peers)
+    evidence, controls = trajectory_route_portrait_controls.filter_evidence(bundle, source, evidence, peers)
+    affected = {entry['player_uid'] for entry in controls['rejected']}
+    evidence = trajectory_route_fragments.scan(bundle, source, evidence, peers, recheck_uids=affected)
+    controls['recovered_matches'] = sum(bool(m.get('gallery_rechecked')) for row in evidence['frames']
+                                         for m in row['matches'].values())
     details = []
     if observation_path:
         doc = read(observation_path)
@@ -196,6 +200,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         stage.mkdir()
         (stage/'appearance-cache.json').write_text(base_evidence, encoding='utf8')
         compact_json(stage / 'appearance.json', {**evidence, 'derived_portrait_evidence': True})
+        compact_json(stage / 'portrait-controls.json', controls)
         compact_json(stage / 'team-centers.json', centers)
         compact_json(stage / 'movement-events.json', events)
         surface = trajectory_route_surface.load(source, bundle['frames'])
@@ -213,13 +218,13 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         routes['surface'] = dict(enabled=surface is not None, overview_sha256=source['registration'].get('overview_sha256'),
                                  counts=dict(surface.counts) if surface is not None else {})
         routes['provenance'] = dict(input_reconstruction_sha256=baseline_sha, appearance_file='appearance.json',
-                                    appearance_sha256=sha(stage/'appearance.json'),
+                                    appearance_sha256=sha(stage/'appearance.json'), portrait_controls_sha256=sha(stage/'portrait-controls.json'),
                                     team_centers_sha256=sha(stage/'team-centers.json'), flow_sha256=sha(stage/'native-flow.json'), supplementary=supplementary,
                                     occluded_portraits_sha256=sha(stage/'occluded-portraits.json'),
                                     life_events_sha256=sha(stage/'life-events.json'),
                                     movements_sha256=sha(stage/'movement-events.json'),
                                     code_sha256={Path(m.__file__).name: sha(Path(m.__file__)) for m in
-                                                 (trajectory_routes, trajectory_route_overlay, trajectory_route_killfeed, trajectory_route_motion_curve, trajectory_route_peer_motion, trajectory_route_occluded_portrait, trajectory_route_continuity, trajectory_route_overlap, trajectory_route_roster,
+                                                 (trajectory_routes, trajectory_route_overlay, trajectory_route_portrait_controls, trajectory_route_killfeed, trajectory_route_motion_curve, trajectory_route_peer_motion, trajectory_route_occluded_portrait, trajectory_route_continuity, trajectory_route_overlap, trajectory_route_roster,
                                                   trajectory_route_displacements, trajectory_route_portal_gallery, trajectory_route_portrait_bank, trajectory_route_fragments, trajectory_route_surface, trajectory_route_flow)},
                                     external_positions_read_by_route_stage=False)
         compact_json(stage / 'routes.json', routes)
