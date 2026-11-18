@@ -126,7 +126,12 @@ def _accept_tracklets(times, points, start, stop):
             after = set(points[i].get('candidates', []))
             same_crowd = before == after or (points[i].get('membership_prior') and len(before & after) >= 2)
             changed_clump = (points[i].get('membership_prior') != points[last].get('membership_prior') or not same_crowd)
-            if elapsed > 260 or changed_clump or math.dist(points[i]['position'], points[last]['position']) > 1. + SPEED*elapsed:
+            limit = 260.
+            if 'residual_portrait' in points[i] and 'residual_portrait' in points[last]:
+                # Permit one missed detector sample within this valid life segment.
+                cadence = points[i]['residual_portrait'].get('detector_cadence_ms', 0.)
+                limit = max(limit, min(500., 2.1 * cadence))
+            if elapsed > limit or changed_clump or math.dist(points[i]['position'], points[last]['position']) > 1. + SPEED*elapsed:
                 if supported(current):
                     yield from current
                 current = []
@@ -250,7 +255,32 @@ def _fill(times, states, i, a, b):
         states[i]['identity_candidates'] = sorted(candidates)
 
 
+def _contradicted_roots(times, originals, residual, start, stop):
+    """Require a supported detector path on both sides of a physically incompatible root."""
+    contradicted = {}
+    portraits = {i: v for i, v in (residual or {}).items() if 'residual_portrait' in v}
+    if not portraits:
+        return contradicted
+    witnesses = list(_accept_tracklets(times, portraits, start, stop))
+    for i in range(start, stop):
+        p = originals[i]
+        if not named_root(p) or p.get('provenance', {}).get('human_confirmed'):
+            continue
+        j = bisect.bisect_left(witnesses, i)
+        if not 0 < j < len(witnesses):
+            continue
+        a, b = witnesses[j-1:j+1]
+        if (max(times[i]-times[a], times[b]-times[i]) <= 500
+                and math.dist(portraits[a]['position'], portraits[b]['position']) <= SPEED * (times[b]-times[a]) + 1.
+                and all(math.dist(p['position'], portraits[k]['position'])
+                        > SPEED * abs(times[k]-times[i]) + 2. for k in (a, b))):
+            contradicted[i] = [portraits[k]['residual_portrait']['detection_id'] for k in (a, b)]
+    return contradicted
+
+
 def _recover_segment(times, originals, states, points, start, stop, residual=None, surface=None, flow=None, portal_points=None):
+    contradicted = _contradicted_roots(times, originals, residual, start, stop)
+    rejected_ids = {key for i in contradicted for key in originals[i]['observation_ids']}
     for i in _accept_tracklets(times, points, start, stop):
         p = originals[i]
         if _direct_or_tracked(p):
@@ -261,6 +291,8 @@ def _recover_segment(times, originals, states, points, start, stop, residual=Non
                   [dict(video_ms=times[i], exemplar=m['exemplar'])], assigned=True)
     if flow:
         for i in _accept_tracklets(times, flow, start, stop):
+            if rejected_ids.intersection(flow[i]['observation_ids']):
+                continue
             if _direct_or_tracked(originals[i]) or states[i]['method'].startswith('reacquired_portrait'):
                 continue
             match = flow[i]
@@ -283,8 +315,12 @@ def _recover_segment(times, originals, states, points, start, stop, residual=Non
             prior = match.get('membership_prior', False)
             source = 'prior_only' if prior else 'group_shared' if multiple else 'tracked'
             method = 'possible_hidden_teammate' if prior else 'remaining_team_centers'
-            _estimate(states[i], match['position'], source, method, match['radius'],
-                      [dict(video_ms=times[i], detections=match['ids'], accounted_teammates=match['accounted'])])
+            if 'residual_portrait' in match:
+                method = 'roster_supported_portrait'
+                support = match['residual_portrait']
+            else:
+                support = dict(video_ms=times[i], detections=match['ids'], accounted_teammates=match['accounted'])
+            _estimate(states[i], match['position'], source, method, match['radius'], [support])
             states[i]['identity_candidates'] = match['candidates']
             if multiple and not prior:
                 states[i].update(group_id='residual:'+match['ids'][0], group_evidence_ids=match['ids'])
@@ -295,7 +331,12 @@ def _recover_segment(times, originals, states, points, start, stop, residual=Non
     anchors = [i for i in range(start, stop) if _direct_or_tracked(originals[i])
                or states[i]['method'] == 'portal_portrait_support'
                or states[i]['method'].endswith('native_flow')
-               or states[i]['method'] in ('reacquired_portrait', 'reacquired_portrait_fragment', 'remaining_team_centers', 'possible_hidden_teammate')]
+               or states[i]['method'] in ('reacquired_portrait', 'reacquired_portrait_fragment', 'remaining_team_centers', 'roster_supported_portrait', 'possible_hidden_teammate')]
+    if contradicted:
+        for i, detections in contradicted.items():
+            states[i]['prior_to_motion_review'] = preserved_evidence(states[i])
+            states[i]['contradictory_detection_ids'] = detections
+        anchors = [i for i in anchors if i not in contradicted]
     if not anchors:
         return
     # Reject incompatible measurements before interpolating. Otherwise thousands

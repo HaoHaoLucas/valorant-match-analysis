@@ -218,4 +218,9 @@ def propose(bundle, evidence, first_pass, eligible):
                               candidates=weak, accounted=len(owned), radius=2.+spread)
                 for uid in weak:
                     by_player[uid][i] = record
+    for m in evidence.get('residual_portraits', []):
+        uid, i = m['player_uid'], times[m['video_ms']]
+        if eligible[uid][i]:
+            by_player[uid][i] = dict(position=m['position'], ids=[m['detection_id']], candidates=[uid],
+                                     radius=2., residual_portrait=m)
     return by_player
