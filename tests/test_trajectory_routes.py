@@ -474,3 +474,17 @@ def test_killfeed_victim_badge_protects_ability_body_and_matches_hud_alias():
     evidence = feed._events([one, dict(one, video_ms=1250, victim_status_badge=True)])
     assert evidence[0]['victim_status_badge'] and evidence[0]['badge_reading']['video_ms'] == 1250
     assert feed._victim('100T Cryo', [dict(player_uid='p', name='Cryocells')]) == 'p'
+
+
+def test_raw_replay_comparison_keeps_snapshots_after_a_reported_death(monkeypatch):
+    monkeypatch.setattr(benchmark, 'rib_to_plot', lambda x, y, *_: [x, y])
+    def sample(t, x):
+        return dict(type='snapshot', actorId='p', pos=dict(x=x, y=5), t=t)
+    replay = dict(map='test', bounds={}, rounds=[dict(roundNum=1, durationMs=6000, freezetimeEndT=1000,
+        events=[sample(2000, 10), dict(type='kill', t=2200), sample(3000, 12), sample(4000, 5),
+                sample(4000, 9), sample(5000, 8)])])
+    points = benchmark.raw_snapshots(replay, 1)['p']
+    times = [p[0] for p in points]
+    assert benchmark.interpolated(points, times, 1500) == [11, 5]
+    for t in (2500, 3000, 3500):
+        assert benchmark.interpolated(points, times, t) is None

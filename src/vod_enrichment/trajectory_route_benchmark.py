@@ -10,7 +10,7 @@ from pathlib import Path
 from statistics import fmean
 
 from .alignment import inverse_map_time, map_time, segments_from
-from .replay import context
+from .replay import context, load_replay
 from .store import atomic_json
 from .trajectory_reconstruction import read, sha
 from .trajectory_route_appearance import valid
@@ -53,7 +53,7 @@ def interpolated(samples, times, action):
     if not (0 < i < len(samples)):
         return None
     a, b = samples[i-1], samples[i]
-    if b[0]-a[0] > 1500 or a[1] < b[0]-1.e-6:
+    if a[2] is None or b[2] is None or b[0]-a[0] > 1500 or a[1] < b[0]-1.e-6:
         return None
     weight = (action-a[0])/(b[0]-a[0])
     return [v+(w-v)*weight for v, w in zip(a[2], b[2])]
@@ -74,7 +74,25 @@ def _summary(rows, names):
     return {k: metrics([r[k] for r in rows]) for k in names}
 
 
-def compare(before, after, ctx, segments, references, shift_ms=0.):
+def raw_snapshots(replay, round_num):
+    """Retain native snapshots independently of contradictory replay life fields."""
+    rnd = next(r for r in replay['rounds'] if r['roundNum'] == round_num)
+    readings = defaultdict(dict)
+    for event in rnd['events']:
+        if event['type'] != 'snapshot':
+            continue
+        t = event['t'] - rnd['freezetimeEndT']
+        if not 0 <= t <= rnd['durationMs'] - rnd['freezetimeEndT']:
+            continue
+        raw = event['pos']
+        xy = rib_to_plot(raw['x'], raw['y'], replay['bounds'], replay['map'])
+        cells = readings[str(event['actorId'])]
+        # A conflicting simultaneous location also blocks interpolation across it.
+        cells[t] = xy if all(math.isfinite(v) for v in xy) and cells.get(t, xy) == xy else None
+    return {pid: [(t, t+1500, xy) for t, xy in sorted(rows.items())] for pid, rows in readings.items()}
+
+
+def compare(before, after, ctx, segments, references, shift_ms=0., *, raw=None):
     frames = after['frames']
     times = [f['video_ms'] for f in frames]
     if ([(f['round_uid'], f['video_ms']) for f in before['frames']]
@@ -90,6 +108,7 @@ def compare(before, after, ctx, segments, references, shift_ms=0.):
     ts = {pid: [p[0] for p in samples] for pid, samples in snap.items()}
     if any(t != sorted(set(t)) for t in ts.values()):
         raise ValueError('RIB snapshots must have increasing per-player times')
+    raw_times = {pid: [p[0] for p in points] for pid, points in (raw or {}).items()}
     rows = []
     seen = set()
     for r in references:
@@ -111,6 +130,9 @@ def compare(before, after, ctx, segments, references, shift_ms=0.):
                          after=_distance(y.get('position'), r['position']),
                          rib_linear=_distance(rp, r['position']), source=y.get('position_source'),
                          identity=y['identity_status']))
+        if raw is not None:
+            raw_xy = interpolated(raw.get(pid, []), raw_times.get(pid, []), at[0]) if at else None
+            rows[-1]['rib_raw_linear'] = _distance(raw_xy, r['position'])
     pairs = [r for r in rows if r['after'] is not None and r['rib_linear'] is not None]
     native = []
     for pid, samples in snap.items():
@@ -154,11 +176,16 @@ def compare(before, after, ctx, segments, references, shift_ms=0.):
                 group = []
             if r['alternative_uid']:
                 group.append(r)
-    return dict(human_all=_summary(rows, ('before','after','rib_linear')),
+    result = dict(human_all=_summary(rows, ('before','after','rib_linear')),
                 human_paired=_summary(pairs, ('before','after','rib_linear')), human_cells=rows,
                 native_all=_summary(native, ('before','after')),
                 native_in_clip=_summary([r for r in native if r['in_clip']], ('before','after')),
                 native_cells=native, suspected_identity_runs=runs, alignment_shift_ms=shift_ms)
+    if raw is not None:
+        raw_pairs = [r for r in rows if r['after'] is not None and r['rib_raw_linear'] is not None]
+        result['human_raw_all'] = _summary(rows, ('after', 'rib_raw_linear'))
+        result['human_raw_paired'] = _summary(raw_pairs, ('after', 'rib_raw_linear'))
+    return result
 
 
 def main(argv=None):
@@ -193,10 +220,13 @@ def main(argv=None):
         clock = read(args.native_clock).get(str(args.round)) or {}
         if clock.get('status') == 'candidate' and abs(clock['old_anchor_video_ms']-rnd['anchor_video_ms']) < .01:
             shifts['hud_tick_candidate'] = clock['shift_ms']
-    result = {k: compare(before, after, ctx, spans, refs, v) for k, v in shifts.items()}
+    catalog, replay = load_replay(after['map_uid'], args.replay_repo)
+    raw = raw_snapshots(replay, args.round)
+    result = {k: compare(before, after, ctx, spans, refs, v, raw=raw) for k, v in shifts.items()}
     result['freeze'] = dict(routes_sha256=receipt['routes_sha256'], alignment_sha256=sha(args.alignment),
                             references_sha256=sha(args.references) if args.references else None,
                             native_clock_sha256=sha(args.native_clock) if args.native_clock else None,
+                            replay_sha256=sha(args.replay_repo/'exports'/'vct_2026'/catalog['rel_path']),
                             round_num=args.round, comparison_is_independent_accuracy_acceptance=False)
     atomic_json(args.output, result)
 
