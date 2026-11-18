@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 
 from . import trajectory_route_appearance as appearance
+from . import trajectory_route_killfeed
 from . import trajectory_route_flow, trajectory_route_surface, trajectory_route_fragments, trajectory_route_portrait_bank, trajectory_routes
 from . import trajectory_route_continuity, trajectory_route_displacements, trajectory_route_overlap, trajectory_route_portal_gallery, trajectory_route_roster
 from .trajectory_reconstruction import map_image, read, sha
@@ -199,14 +200,18 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         flow = trajectory_route_flow.search(bundle, source, surface, events)
         compact_json(stage/'native-flow.json', flow)
         routes = trajectory_routes.recover(bundle, evidence, centers=centers, events=events, surface=surface, flow=flow)
+        life = trajectory_route_killfeed.scan(bundle, source)
+        trajectory_route_killfeed.apply(routes, life)
+        compact_json(stage/'life-events.json', life)
         routes['surface'] = dict(enabled=surface is not None, overview_sha256=source['registration'].get('overview_sha256'),
                                  counts=dict(surface.counts) if surface is not None else {})
         routes['provenance'] = dict(input_reconstruction_sha256=baseline_sha, appearance_file='appearance.json',
                                     appearance_sha256=sha(stage/'appearance.json'),
                                     team_centers_sha256=sha(stage/'team-centers.json'), flow_sha256=sha(stage/'native-flow.json'), supplementary=supplementary,
+                                    life_events_sha256=sha(stage/'life-events.json'),
                                     movements_sha256=sha(stage/'movement-events.json'),
                                     code_sha256={Path(m.__file__).name: sha(Path(m.__file__)) for m in
-                                                 (trajectory_routes, trajectory_route_continuity, trajectory_route_overlap, trajectory_route_roster,
+                                                 (trajectory_routes, trajectory_route_killfeed, trajectory_route_continuity, trajectory_route_overlap, trajectory_route_roster,
                                                   trajectory_route_displacements, trajectory_route_portal_gallery, trajectory_route_portrait_bank, trajectory_route_fragments, trajectory_route_surface, trajectory_route_flow)},
                                     external_positions_read_by_route_stage=False)
         compact_json(stage / 'routes.json', routes)

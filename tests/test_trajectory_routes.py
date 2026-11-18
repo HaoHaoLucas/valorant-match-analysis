@@ -216,6 +216,7 @@ def test_routes_command_atomic_publication_and_cache_binding(tmp_path, monkeypat
     original.write_text(json.dumps(b))
     out = tmp_path / 'round'
     args = ['routes', '--config', str(config), '--reconstruction', str(original), '--output', str(out)]
+    monkeypatch.setattr(export.trajectory_route_killfeed, 'scan', lambda *_: {'events': []})
     monkeypatch.setattr(visual,'search',lambda *args: {'exemplars': [], 'frames': []})
     viewer = export.write_viewer
     def fail(*args):
@@ -267,6 +268,7 @@ def test_map_command_exports_each_round_without_cross_round_continuity(tmp_path,
     cfg, original = tmp_path/'config.json', tmp_path/'input.json'
     cfg.write_text(json.dumps({'sources':{'test':{'media_path':str(media),'registration':{}}}}))
     original.write_text(json.dumps(b))
+    monkeypatch.setattr(export.trajectory_route_killfeed, 'scan', lambda *_: {'events': []})
     monkeypatch.setattr(visual,'search',lambda *args: {'exemplars': [], 'frames': []})
     out = tmp_path/'all'
     result = export.run(original,cfg,out)
@@ -431,3 +433,44 @@ def test_local_portal_gallery_requires_two_named_templates_and_separates_faces()
     assert set(hits)=={'a','b'} and hits['a']['center_px']==[48,48]
     assert set(hits['b']['observation_ids'])=={'3','4'}
     assert gallery._site_scores(roi,(5,5),12,radius,masks,bank)=={}
+
+
+def test_killfeed_requires_unique_repeated_name_and_preserves_returning_player():
+    from src.vod_enrichment import trajectory_route_killfeed as feed
+
+    b = bundle(37)
+    b['roster'][0]['agent'] = 'clove'
+    assert feed._victim('G2 PLAYER0', b['roster']) == '0'
+    assert feed._victim('G2 PLAYER0', b['roster'] + [dict(name='Player0', player_uid='other')]) is None
+    for i in range(37):
+        assign(b, i)
+        player(b, i)['life_state'] = 'unknown' if 5 <= i < 24 else 'alive'
+    reading = dict(player_uid='0', video_ms=500, row=1, text='G2 player0', color='red')
+    assert not feed._events([reading, reading])
+    events = feed._events([reading, dict(reading, video_ms=750, row=0)])
+    result = recover(b)
+    evidence = dict(asset_id=b['asset_id'], round_uid='r002', events=events)
+    with pytest.raises(ValueError, match='different video'):
+        feed.apply(result, dict(evidence, round_uid='r003'))
+    feed.apply(result, evidence)
+    assert player(result, 4)['position'] is not None
+    assert all(player(result, i)['life_source'] == 'named_opponent_killfeed' and
+               player(result, i)['position'] is None for i in range(5, 24))
+    assert player(result, 24)['break_before'] and player(result, 24)['position'] is not None
+    assert player(b, 12)['position'] is not None
+
+
+def test_killfeed_victim_badge_protects_ability_body_and_matches_hud_alias():
+    import cv2
+    import numpy as np
+    from src.vod_enrichment import trajectory_route_killfeed as feed
+
+    strip = np.zeros((240, 450, 3), np.uint8)
+    strip[46:77, 200:360] = (83, 70, 182)
+    assert not feed._ability_badge(strip, 62, 200)
+    cv2.circle(strip, (222, 62), 20, (252, 252, 252), 3)
+    assert feed._ability_badge(strip, 62, 200)
+    one = dict(player_uid='p', video_ms=1000, row=0)
+    evidence = feed._events([one, dict(one, video_ms=1250, victim_status_badge=True)])
+    assert evidence[0]['victim_status_badge'] and evidence[0]['badge_reading']['video_ms'] == 1250
+    assert feed._victim('100T Cryo', [dict(player_uid='p', name='Cryocells')]) == 'p'

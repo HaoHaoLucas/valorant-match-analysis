@@ -1,0 +1,216 @@
+"""Read opponent elimination banners from the native broadcast HUD."""
+from __future__ import annotations
+
+from bisect import bisect_left
+from collections import defaultdict
+from functools import lru_cache
+from importlib.util import find_spec
+import json
+from pathlib import Path
+import unicodedata
+
+
+from .media import frames
+from .trajectory_route_appearance import valid
+
+
+def _normalized(value):
+    return ''.join(c for c in unicodedata.normalize('NFKC', value).casefold() if c.isalnum())
+
+
+@lru_cache(maxsize=1)
+def _aliases():
+    path = Path(__file__).with_name('hud_sources.json')
+    entries = json.loads(path.read_text(encoding='utf-8'))['name_aliases']
+    return {_normalized(alias): _normalized(spec['canonical']) for alias, spec in entries.items()}
+
+
+def _victim(text, roster):
+    label = _normalized(text)
+    candidates = []
+    for p in roster:
+        name = _normalized(p.get('name') or '')
+        names = {name} | {a for a, canonical in _aliases().items() if canonical == name}
+        if any(n and label.endswith(n) and 2 <= len(label)-len(n) <= 6 for n in names):
+            candidates.append(p['player_uid'])
+    return candidates[0] if len(candidates) == 1 else None
+
+
+@lru_cache(maxsize=1)
+def _ring_kernels():
+    import numpy as np
+    y, x = np.ogrid[-23:24, -23:24]
+    radius = np.hypot(x, y)
+    # The white victim-status ring crosses the upper and lower banner borders.
+    rings = []
+    for r in (18, 19, 20, 21):
+        ring = (abs(radius-r) <= 1.15).astype(np.float32)
+        rings.append(ring / ring.sum())
+    return rings
+
+
+def _ability_badge(strip, y, boundary):
+    import cv2
+    import numpy as np
+    x = boundary
+    band = strip[max(0, y-28):y+29, x-14:x+59]
+    cy = min(28, y)
+    if len(band) < cy+4:
+        return False
+    white = (band.min(axis=2) >= 177).astype(np.float32)
+    for ring in _ring_kernels():
+        coverage = cv2.filter2D(white, -1, ring, borderType=cv2.BORDER_CONSTANT)
+        if coverage[cy-4:cy+4, 22:52].max() >= .67:
+            return True
+    return False
+
+
+def _banner_crops(image):
+    # The observer client uses an anchored six-row feed at 16:9.
+    import cv2
+    import numpy as np
+    h, w = image.shape[:2]
+    if abs(w / h - 16 / 9) > .025:
+        return
+    strip = image[round(h * 90/1080):round(h * 330/1080), round(w * 1470/1920):]
+    if strip.shape[:2] != (240, 450):
+        strip = cv2.resize(strip, (450, 240))
+    for row in range(6):
+        y = round(23 + row * 39.1)
+        band = strip[y-12:y+13].astype(np.int16)
+        # Red and teal on the two sides distinguish kills from same-team banners.
+        contrast = np.median(band[:, :, 2] - band[:, :, 1], axis=0)
+        marker = np.median(contrast[330:360])
+        if abs(marker) < 25:
+            continue
+        polarity = 1 if marker > 0 else -1
+        signed = contrast * polarity
+        opposing = np.flatnonzero(np.convolve((signed[:359] < -23).astype(int), np.ones(12, int), 'valid') == 12)
+        if not len(opposing):
+            continue
+        boundary = int(opposing[-1]) + 12
+        if not 180 <= boundary <= 330 or np.mean(signed[boundary+5:360] > 18) < .72:
+            continue
+        yield row, strip[y-11:y+12, boundary+2:365], polarity, _ability_badge(strip, y, boundary)
+
+
+def _events(readings):
+    # Two independent OCR readings of a persisted name. Scrolling can change row.
+    events = []
+    by_uid = defaultdict(list)
+    for reading in readings:
+        by_uid[reading['player_uid']].append(reading)
+    for uid, rows in by_uid.items():
+        run = []
+        for item in rows + [None]:
+            if run and (item is None or item['video_ms'] - run[-1]['video_ms'] > 850):
+                if len(run) >= 2 and run[-1]['video_ms'] - run[0]['video_ms'] >= 120:
+                    special = next((r for r in run if r.get('victim_status_badge')), None)
+                    events.append(dict(player_uid=uid, video_ms=run[0]['video_ms'],
+                                       last_seen_ms=run[-1]['video_ms'], source='named_opponent_killfeed',
+                                       victim_status_badge=bool(special), readings=run[:2],
+                                       badge_reading=special))
+                run = []
+            if item is not None and (not run or item['video_ms'] > run[-1]['video_ms']):
+                run.append(item)
+    return sorted(events, key=lambda e: e['video_ms'])
+
+
+def scan(bundle, source):
+    if find_spec('rapidocr_onnxruntime') is None:
+        return dict(status='ocr_unavailable', events=[])
+    from rapidocr_onnxruntime import RapidOCR
+    from importlib.metadata import version
+    from .trajectory_reconstruction import sha
+    native = bundle['frames']
+    times = [f['video_ms'] for f in native]
+    recognizer = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
+    readings = []
+    for t, image in frames(Path(source['media_path']), times[0], times[-1]+1, fps=4):
+        i = bisect_left(times, t)
+        j = min((k for k in (i-1, i) if 0 <= k < len(times)), key=lambda k: abs(times[k]-t))
+        if abs(times[j]-t) > 50 or not valid(native[j]):
+            continue
+        crops = list(_banner_crops(image))
+        if not crops:
+            continue
+        labels, _ = recognizer.text_rec([crop for _, crop, _, _ in crops])
+        for (row, _, sign, badge), (text, confidence) in zip(crops, labels):
+            uid = _victim(text, bundle['roster'])
+            if uid and confidence >= .84:
+                readings.append(dict(player_uid=uid, video_ms=t, row=row, text=text,
+                                     color='red' if sign > 0 else 'teal', victim_status_badge=badge,
+                                     ocr_score=round(float(confidence), 4)))
+    module = Path(find_spec('rapidocr_onnxruntime').origin).parent
+    events = [e for e in _events(readings) if e['video_ms'] - times[0] > 850]
+    return dict(status='scanned', alias_sha256=sha(Path(__file__).with_name('hud_sources.json')),
+                asset_id=bundle['asset_id'], round_uid=native[0]['round_uid'],
+                engine_version=version('rapidocr-onnxruntime'),
+                recognizer_sha256=sha(module/'models/ch_PP-OCRv4_rec_infer.onnx'), events=[e for e in events if not e['victim_status_badge']],
+                special_banners=[e for e in events if e['victim_status_badge']])
+
+
+def _active_again(native, states, start, stop):
+    # A persistent positive living HUD reading can supersede a kill. This also
+    # protects temporary ability bodies and revivals without an explicit life ID.
+    t0 = native[start]['video_ms']
+    first = None
+    last_valid = t0
+    for i in range(start + 1, stop):
+        t = native[i]['video_ms']
+        if t-last_valid > 1000:
+            return i
+        if not valid(native[i]):
+            first = None
+            continue
+        last_valid = t
+        if states[i]['life_state'] != 'alive' or t-t0 < 1000:
+            first = None
+        elif first is None:
+            first = i
+        elif t-native[first]['video_ms'] >= 600:
+            return first
+    return stop
+
+
+def apply(routes, evidence):
+    """Clip displayed routes against repeated victim readings within one round."""
+    events = evidence['events']
+    if not events:
+        return
+    native = routes['frames']
+    if (evidence['asset_id'] != routes['asset_id']
+            or any(f['round_uid'] != evidence['round_uid'] for f in native)):
+        raise ValueError('Killfeed belongs to a different video or round')
+    times = [f['video_ms'] for f in native]
+    by_uid = defaultdict(list)
+    for event in events:
+        by_uid[event['player_uid']].append(event)
+    sage_teams = {p['team_uid'] for p in routes['roster'] if (p.get('agent') or '').casefold() == 'sage'}
+    for p in routes['roster']:
+        uid = p['player_uid']
+        if uid not in by_uid:
+            continue
+        states = [next(x for x in f['players'] if x['player_uid'] == uid) for f in native]
+        may_return = not p.get('agent') or p['team_uid'] in sage_teams or p['agent'].casefold() in {'phoenix', 'clove', 'kayo', 'kay/o'}
+        last_seen = float('-inf')
+        for event in sorted(by_uid[uid], key=lambda e: e['video_ms']):
+            start = bisect_left(times, event['video_ms'] - .001)
+            duplicate = event['video_ms'] - last_seen < 1800
+            last_seen = max(last_seen, event['last_seen_ms'])
+            if duplicate or start >= len(times):
+                continue
+            stop = _active_again(native, states, start, len(times)) if may_return else len(times)
+            for i in range(start, stop):
+                state = states[i]
+                if state.get('life_source') == 'named_opponent_killfeed':
+                    continue
+                prior = state['life_state']
+                state.clear()
+                state.update(player_uid=uid, life_state='dead', life_segment_id=None, life_before_feed=prior,
+                             life_source='named_opponent_killfeed', killfeed_video_ms=event['video_ms'],
+                             method='named_opponent_killfeed', position=None, position_source=None,
+                             identity_status='assigned', identity_candidates=[], observation_ids=[],
+                             conditional_alive=False, uncertainty=None, break_before=True)
+            if stop < len(times):
+                states[stop]['break_before'] = True
