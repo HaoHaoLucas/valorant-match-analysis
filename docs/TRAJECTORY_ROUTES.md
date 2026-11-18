@@ -39,6 +39,12 @@ When a player's center depends on a weak prior near visible teammates or opponen
 
 The exported `occluded-portraits.json` records proposed readings with native PTS, seed observation ID, visible pixel fraction, competitor margins and the candidate occluders. Applied states link back to these readings through `occluded_portrait_pts` and preserve their prior estimate in `before_occluded_portrait`. A reading keeps ambiguous identity. Interpolation between readings and a one-sided transition back to the previous prior have separate methods. The viewer can jump to a partially visible portrait. Its video panel can switch between the full broadcast and the registered native minimap crop during playback or frame stepping.
 
+### Motion through a gap
+
+For an uninterrupted gap bounded by visual positions, the exporter estimates entry and exit velocities from multiple named readings around each endpoint. It fits a cubic Hermite curve on the native frame times and limits its derivative to the ordinary movement speed. The original linear path is used when the velocity support is too remote, the curve leaves the registered map or its adjustment is negligible. The fit preserves direct positions and the source and identity status of every estimate.
+
+At an open edge with support on one side, a short extrapolation uses exponentially decaying velocity. A neighboring death state prevents this continuation. Cuts, life changes and verified displacements split the fitting interval. Each applied estimate references a `motion_curves` record containing the supporting source timestamps. The existing map-surface check is applied when the registered artwork is available.
+
 ## Evaluation
 
 Freeze each video-only export before comparing to external positions. Use the source map's catalog, its alignment and the same map round. A previously measured HUD-clock correction can be supplied separately.
@@ -52,3 +58,13 @@ python -m src.vod_enrichment.trajectory_route_benchmark \
 ```
 
 The comparison uses exact native timestamps for visible, named review centers. It compares video and linearly interpolated RIB positions on the shared evaluable cells, and reports each method's full denominator. The RIB interpolation requires adjacent snapshots no more than 1.5 seconds apart within a living segment. The `human_raw_paired` table also compares against positions from raw snapshots regardless of the replay life flag. It retains an interval limit of 1.5 seconds and omits conflicting simultaneous positions. This exposes cases where a replay continues to record movement after a death or revival that its life timeline represents differently. A separate table compares original, unresampled RIB action snapshots with the nearest native frame within 20 ms. Runs where another UID fits better are disagreement flags for video review. Report configured and HUD-adjusted alignments, data provenance, sample sizes, missingness, severe occlusions and the non-dead / unknown-life denominator. A speed-compliant rendered path or agreement with 1 Hz RIB samples alone cannot establish individual identity throughout an occlusion.
+
+To compare gap models, mask an interval around each readable reference and estimate its position using only named video observations outside the mask.
+
+```sh
+python -m src.vod_enrichment.trajectory_route_gap_benchmark \
+  --routes output/round-routes/routes.json --references readable-native-centers.json \
+  --mask-ms 400 800 1600 3200 --output masked-gap-comparison.json
+```
+
+The report counts requested and evaluable cases. It compares a straight-line bridge with the motion curve, and a fixed endpoint with forward-only and backward-only estimates. Single-sided scores are reported on the bracketed sample within a 1.5-second horizon. Multiple masks of one reference are correlated. This diagnostic tests missing-position geometry. The full export and natural occlusions require separate comparisons.
