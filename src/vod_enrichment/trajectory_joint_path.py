@@ -182,18 +182,23 @@ def main():
     parser.add_argument('--input-root', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    inputs = sorted(args.input_root.glob('*/*/display-reconstruction.json'))
+    if not inputs:
+        parser.error('input root contains no display reconstruction files')
     args.output.mkdir(parents=True, exist_ok=True)
     # Fail instead of overwriting a frozen experiment.
     policy_path = args.output/'policy.json'
-    policy_path.write_text(json.dumps(POLICY, sort_keys=True, indent=2), encoding='utf-8') if not policy_path.exists() else None
+    if not policy_path.exists():
+        with policy_path.open('x', encoding='utf-8') as stream:
+            json.dump(POLICY, stream, sort_keys=True, indent=2)
     if json.loads(policy_path.read_text()) != POLICY:
         raise ValueError('existing policy differs')
     manifest = dict(policy=POLICY, policy_sha256=digest(policy_path),
                     module_sha256=digest(Path(__file__)), inputs=[], rounds=[],
-                    exposure='Development evidence; summary error snippets incidentally printed before policy freeze. No reference coordinates consumed.')
+                    reference_coordinates_read=False)
     with (args.output/'patches.jsonl').open('x', encoding='utf-8') as out, (
             args.output/'ablation-no-temporal.jsonl').open('x', encoding='utf-8') as abl:
-        for path in sorted(args.input_root.glob('*/*/display-reconstruction.json')):
+        for path in inputs:
             manifest['inputs'].append(dict(path=str(path.resolve()), sha256=digest(path)))
             document = json.loads(path.read_text(encoding='utf-8'))
             patches, ablation, audit = optimize(document)

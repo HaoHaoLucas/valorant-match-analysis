@@ -5,13 +5,14 @@ public nor assistant candidates become human ground truth or independent benchma
 """
 from __future__ import annotations
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 import copy
 import hashlib
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import shutil
+import tempfile
 from PIL import Image
 from .agent_identity_bundle_loader import (PREPROCESSING_CONTRACT, IGNORE_IDENTITY,
     _expected_targets, compact_square_rgb128_v1, file_sha256, pixel_sha256,
@@ -44,10 +45,52 @@ def assign_targets(row, classes):
                readability_target=readability, readability_mask=readability >= 0)
 
 
+def pixel_exclusions(rows, added_ids):
+    """Resolve all rows connected by a native or standardized pixel hash together."""
+    members = defaultdict(list)
+    keys = {}
+    for row in rows:
+        keys[id(row)] = [(field, row[field]) for field in ('native_pixel_sha256', 'pixel_sha256')
+                         if row.get(field)]
+        for key in keys[id(row)]:
+            members[key].append(row)
+
+    visited = set()
+    reasons = {}
+    for row in rows:
+        if id(row) in visited:
+            continue
+        component = []
+        pending = [row]
+        visited.add(id(row))
+        while pending:
+            item = pending.pop()
+            component.append(item)
+            for key in keys[id(item)]:
+                for neighbor in members.pop(key, ()):
+                    if id(neighbor) not in visited:
+                        visited.add(id(neighbor))
+                        pending.append(neighbor)
+        if len(component) < 2 or not any(id(item) in added_ids for item in component):
+            continue
+        human = [item for item in component if item['trust'] == 'human']
+        authoritative = human or component
+        if len({item.get('agent') for item in authoritative}) > 1:
+            reasons.update((id(item), 'duplicate_pixel_label_conflict') for item in component)
+            continue
+        keep = min(authoritative, key=lambda item: (item.get('split') != 'development',
+                   item.get('split') is None, id(item) in added_ids, item.get('sample_id', '')))
+        for item in component:
+            if item is not keep:
+                reasons[id(item)] = ('duplicate_pixel_label_conflict' if item.get('agent') != keep.get('agent')
+                                     else 'duplicate_pixels_preserved_not_trained')
+    return reasons
+
+
 def protect_new_rows(old, added):
     """Human corrections precede all weak data; duplicate/conflicting pixels never train."""
     added_ids = {id(r) for r in added}
-    tables = {k: {} for k in ('native_pixel_sha256', 'pixel_sha256')}
+    pixel_reasons = pixel_exclusions(old + added, added_ids)
     human_frame_exceptions = {}
     for r in old + added:
         raw = r.get('provenance', {}).get('original_record', {})
@@ -74,23 +117,8 @@ def protect_new_rows(old, added):
         reasons = []
         if r['trust'] == 'assistant_weak' and r.get('source_frame_sha256') in human_frame_exceptions:
             reasons.append('human_geometry_exception_source_frame_preserved')
-        for key, table in tables.items():
-            value = r.get(key)
-            if value and value in table:
-                prior = table[value]
-                if id(r) not in added_ids and id(prior) not in added_ids:
-                    continue
-                if prior.get('agent') != r.get('agent'):
-                    # A human label never becomes a weak override. Conflicting
-                    # human references are retained outside supervised training.
-                    reasons.append('duplicate_pixel_label_conflict')
-                    if prior['trust'] == 'human' and r['trust'] == 'human':
-                        prior.update(split=None, pool='review', training_eligible=False)
-                        prior.setdefault('allocation_reasons', []).append('duplicate_pixel_label_conflict')
-                elif id(r) in added_ids or id(prior) in added_ids:
-                    reasons.append('duplicate_pixels_preserved_not_trained')
-            if value:
-                table.setdefault(value, r)
+        if id(r) in pixel_reasons:
+            reasons.append(pixel_reasons[id(r)])
         aliases = {find(alias) for alias in source_aliases(r)}
         if id(r) in added_ids and r['split'] == 'train' and (embargoed(r) or aliases & embargo_components):
             reasons.append('heldout_series_embargo')
@@ -106,14 +134,33 @@ def protect_new_rows(old, added):
 
 def build(old_manifest, human_manifest, weak_manifests, out, *, allow_assistant_weak=False):
     out = Path(out).resolve()
-    if out.exists() and any(out.iterdir()):
+    existed = out.exists()
+    if existed and any(out.iterdir()):
         raise ValueError('Output must be empty')
-    out.mkdir(parents=True, exist_ok=True)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out.parent) as temporary:
+        staging = Path(temporary) / 'bundle'
+        staging.mkdir()
+        manifest = _build(old_manifest, human_manifest, weak_manifests, staging, allow_assistant_weak)
+        # Publish the validated directory together, including when the caller
+        # supplied an empty output directory. A racing publisher keeps its data.
+        if existed:
+            out.rmdir()
+        try:
+            staging.rename(out)
+        except OSError:
+            if existed:
+                out.mkdir(exist_ok=True)
+            raise
+    return manifest
+
+
+def _build(old_manifest, human_manifest, weak_manifests, out, allow_assistant_weak):
     old_path, human_path = Path(old_manifest).resolve(), Path(human_manifest).resolve()
     old = json.loads(old_path.read_text(encoding='utf-8-sig'))
     manifest = copy.deepcopy(old)
     classes = sorted(old['target_agents']) + ['non_player']
-    manifest.update(experimental_classes=classes, available_agents=classes[:-1], missing_agents=[])
+    manifest['experimental_classes'] = classes
     receipts = []
     for p in [old_path, human_path, *map(Path, weak_manifests)]:
         receipts.append(dict(path=str(p.resolve()), sha256=file_sha256(p)))
@@ -125,7 +172,7 @@ def build(old_manifest, human_manifest, weak_manifests, out, *, allow_assistant_
             if not relative:
                 continue
             relative_path = Path(relative)
-            if relative_path.is_absolute() or '..' in relative_path.parts or not (old_path.parent / relative_path).resolve().is_relative_to(old_path.parent):
+            if PureWindowsPath(relative).drive or relative_path.is_absolute() or '..' in relative_path.parts or not (old_path.parent / relative_path).resolve().is_relative_to(old_path.parent):
                 raise ValueError('Old crop path escapes source bundle')
             expected = r.get('native_crop_sha256' if field == 'native_crop_path' else 'crop_sha256')
             jobs[relative] = (old_path.parent / relative, expected)
@@ -143,16 +190,22 @@ def build(old_manifest, human_manifest, weak_manifests, out, *, allow_assistant_
     added = []
     for path, human in [(human_path, True), *[(Path(p).resolve(), False) for p in weak_manifests]]:
         packet = json.loads(path.read_text(encoding='utf-8-sig'))
+        excluded = {row['sample_id'] for row in packet.get('excluded', [])}
         for raw in packet['samples'] + packet.get('excluded', []):
             label = raw.get('label', {})
             agent = label.get('agent') if human else raw.get('agent', 'veto')
             geometry = raw.get('geometry_eligible', raw.get('eligible_for_weak_training', raw.get('eligible', False)))
             ready = raw.get('reviewed', False) if human else allow_assistant_weak and raw.get('eligible_for_weak_training', raw.get('eligible', False))
-            origin = raw.get('split', 'train')
-            split = 'development' if origin in ('development', 'development_candidate', 'validation', 'test', 'independent_test') or embargoed(raw) else 'train'
+            origin = raw.get('split')
+            allocation = origin.removesuffix('_candidate') if isinstance(origin, str) else None
+            if allocation in ('development', 'validation', 'valid', 'test', 'independent_test') or embargoed(raw):
+                split = 'development'
+            else:
+                split = 'train' if allocation == 'train' else None
             readable = ('readable' if label.get('agent_readable') is True else 'unreadable' if label.get('agent_readable') is False else None) if human else None
             pool = ('development' if split == 'development' else 'strong_train' if agent in classes else 'readability') if human else 'weak_train'
-            if not geometry or not ready or (not human and split == 'development'):
+            if (raw['sample_id'] in excluded or not split or geometry is not True or ready is not True
+                    or (not human and split == 'development')):
                 split, pool = None, 'review'
             native = Path(raw['native_path'])
             if not native.is_absolute():
@@ -197,10 +250,14 @@ def build(old_manifest, human_manifest, weak_manifests, out, *, allow_assistant_
     rows.extend(added)
     for r in rows:
         assign_targets(r, classes)
+    supervised_agents = {classes[row['identity_target']] for row in rows
+                         if row['split'] == 'train' and row['identity_mask']}
+    manifest['available_agents'] = [agent for agent in classes[:-1] if agent in supervised_agents]
+    manifest['missing_agents'] = [agent for agent in classes[:-1] if agent not in supervised_agents]
     manifest['classes'] = classes
     manifest['readiness'] = dict(experimental_only=True, active_enabled=False, calibrated=False,
-        missing_target_agents=[], independent_benchmark=False,
-        limitations=['Veto has assisted human and assistant weak labels; no independent benchmark.',
+        missing_target_agents=manifest['missing_agents'], independent_benchmark=False,
+        limitations=['The bundle has no independent benchmark.',
         'Weak supervision is unverified; human training fit is not generalization.',
         'Development is retained and cannot select epochs or calibrate thresholds.'])
     axes = ('agent', 'source', 'color', 'event', 'trust', 'split', 'pool')

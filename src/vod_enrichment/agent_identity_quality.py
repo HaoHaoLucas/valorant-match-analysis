@@ -134,11 +134,16 @@ def import_review(manifest_path,review_path,out):
         if sid in seen or sid not in by_id:raise ValueError('Duplicate/unknown review sample')
         seen.add(sid);r=by_id[sid]
         if item.get('quality_token')!=r['quality_token']:raise ValueError('Review sample mismatch')
-        if item.get('decision') not in ('readable','too_blurry'):raise ValueError('Invalid quality decision')
+        if item.get('decision') not in ('readable','too_blurry','clear'):raise ValueError('Invalid quality decision')
         if digest(r['quality']['native_path'])!=r['quality']['native_sha256']:raise ValueError('Reviewed crop changed')
-        r['quality_review']=dict(decision=item['decision'],prediction_seen=True,annotation_mode='assisted',
-                                 review_file_sha256=digest(review_path))
-        r['identity_training_eligible']=apply_quality(r,r['quality']['status'],item['decision'])
+        decision = item['decision']
+        if decision == 'clear':
+            decision = None
+            r['quality_review'] = None
+        else:
+            r['quality_review'] = dict(decision=decision, prediction_seen=True, annotation_mode='assisted',
+                                       review_file_sha256=digest(review_path))
+        r['identity_training_eligible'] = apply_quality(r, r['quality']['status'], decision)
     batch['review_parent_manifest_sha256']=digest(manifest_path)
     out.mkdir(parents=True,exist_ok=True);write(out/'manifest.json',batch)
     write(out/'report.json',dict(summarize(batch['samples']),reviewed=len(seen)))

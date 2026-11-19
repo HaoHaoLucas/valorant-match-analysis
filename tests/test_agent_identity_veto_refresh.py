@@ -92,11 +92,14 @@ def test_build_preserves_missing_excluded_and_readable_unknown(bundle, tmp_path)
     assert result['experimental_classes'][negative['identity_target']]=='non_player'
     unknown = result['samples'][-1]
     assert unknown['readability_mask'] and not unknown['identity_mask'] and unknown['split']=='train'
+    assert 'veto' in result['missing_agents'] and 'veto' not in result['available_agents']
+    assert result['readiness']['missing_target_agents'] == result['missing_agents']
     assert result['experimental_classes'][-1]=='non_player' and 'veto' in result['experimental_classes']
     raw['provenance']['native_sha256']='invalid'
     human.write_text(json.dumps(dict(samples=[raw])))
     with pytest.raises(ValueError,match='Native source changed'):
         build(path,human,[],tmp_path/'bad')
+    assert not (tmp_path / 'bad').exists()
 
 
 @pytest.mark.parametrize('series',['vlr-698913','rib-288','272','912','274','288-m1','1866','270'])
@@ -149,3 +152,44 @@ def test_review_alias_bridge_still_propagates_heldout_group():
     tail = row(); tail.update(series_id='vlr-123456',native_pixel_sha256='tail',pixel_sha256='tail')
     protect_new_rows([held],[bridge,tail])
     assert bridge['split'] is None and tail['split'] is None
+
+
+@pytest.mark.parametrize(('origin', 'excluded', 'expected'), [
+    ('test_candidate', False, 'development'),
+    ('independent_test_candidate', False, 'development'),
+    ('unallocated', False, None),
+    (None, False, None),
+    ('train_candidate', True, None),
+])
+def test_refresh_cannot_promote_unallocated_excluded_or_holdout(bundle, tmp_path, origin, excluded, expected):
+    path, _ = bundle
+    native = tmp_path / 'extra.png'
+    Image.new('RGB', (18, 18), (66, 77, 88)).save(native)
+    sample = dict(sample_id='extra', split=origin, series_id='new-series', reviewed=True,
+                  geometry_eligible=True, native_path=str(native),
+                  provenance=dict(native_sha256=file_sha256(native)),
+                  label=dict(agent='veto', is_player=True, agent_readable=True))
+    packet = {'samples': []} if excluded else {'samples': [sample]}
+    if excluded:
+        packet['excluded'] = [sample]
+    human = tmp_path / 'human.json'
+    human.write_text(json.dumps(packet))
+    record = build(path, human, [], tmp_path / 'out')['samples'][-1]
+    assert record['split'] == expected
+    assert record['training_eligible'] is False
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+@pytest.mark.parametrize('human', [False, True])
+def test_conflicting_weak_pixels_require_human_authority(reverse, human):
+    first, bridge, last = (row(sample_id=sid) for sid in ('first', 'bridge', 'last'))
+    first.update(agent='sage', pixel_sha256='different-standard')
+    bridge.update(agent='omen')
+    last.update(agent='omen', native_pixel_sha256='different-native')
+    group = [first, bridge, last]
+    if human:
+        first.update(trust='human', pool='strong_train')
+    protect_new_rows([], group[::-1] if reverse else group)
+    assert [item['sample_id'] for item in group if item['training_eligible']] == (['first'] if human else [])
+    assert all(item['split'] is None and 'duplicate_pixel_label_conflict' in item['allocation_reasons']
+               for item in (group[1:] if human else group))

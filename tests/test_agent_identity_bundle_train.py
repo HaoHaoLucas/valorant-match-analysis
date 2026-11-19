@@ -80,7 +80,8 @@ def test_resume_mismatch_preserves_existing_receipts(tmp_path, monkeypatch):
         (out / name).write_text('preserve-existing-' + name)
     before = {p.name: p.read_bytes() for p in out.iterdir()}
     fake = type('FakeDataset', (), {
-        'rows': [dict(sample_id='one', crop_sha256='a', native_crop_sha256='b', trust='human', pool='strong_train')],
+        'rows': [dict(sample_id='one', crop_sha256='a', native_crop_sha256='b', trust='human',
+                      pool='strong_train', identity_mask=True, identity_target=0)],
         'classes': ['omen', 'non_player'],
         'manifest': dict(records='records.jsonl', target_agents=['omen']),
         '_path': lambda self, name: tmp_path / name,

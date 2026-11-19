@@ -288,7 +288,8 @@ def evaluate(manifest_path,checkpoint,out,*,device='cuda'):
             for start in range(0,len(rows),128):
                 probs=model.model(images[start:start+128].to(device).float()/255).softmax(-1).cpu().tolist()
                 for row,p in zip(rows[start:start+128],probs):
-                    pred=decide(dict(zip(CLASSES,p)),**model.metadata['rejection_policy']);match=pred['candidate_color']==row['color']
+                    pred = decide(dict(zip(CLASSES, p)), **model.metadata['rejection_policy'])
+                    match = pred['candidate_color'] == row['color']
                     correct+=match;accepted+=pred['color'] is not None;accepted_correct+=match and pred['color'] is not None
                     by_color[row['color']]+=1;series=str(row.get('series_id'))
                     bucket=by_series.setdefault(series,dict(rows=0,correct=0,accepted=0,accepted_correct=0))

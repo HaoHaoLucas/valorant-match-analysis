@@ -96,3 +96,21 @@ def test_review_rejects_wrong_batch_identity_or_changed_pixels(tmp_path,mutation
     if mutation=='pixels':Image.new('RGB',(32,32)).save(r['quality']['native_path'])
     path=tmp_path/'review.json';path.write_text(json.dumps(review))
     with pytest.raises(ValueError):import_review(batch,path,tmp_path/'imported')
+
+
+def test_explicit_clear_restores_machine_gate_on_reimport(tmp_path):
+    manifest, follows, _ = fixture(tmp_path)
+    run(manifest, tmp_path / 'screen', follows)
+    batch = tmp_path / 'screen/manifest.json'
+    row = next(r for r in json.loads(batch.read_text())['samples'] if r['sample_id'] == '1')
+    for decision in ('readable', 'clear'):
+        packet = dict(version='avatar-quality-review-1', manifest_sha256=digest(batch),
+                      samples=[dict(sample_id='1', quality_token=row['quality_token'], decision=decision)])
+        review = tmp_path / 'review.json'
+        review.write_text(json.dumps(packet))
+        out = tmp_path / decision
+        import_review(batch, review, out)
+        batch = out / 'manifest.json'
+        row = next(r for r in json.loads(batch.read_text())['samples'] if r['sample_id'] == '1')
+        assert row['identity_training_eligible'] == (decision == 'readable')
+    assert row['quality_review'] is None

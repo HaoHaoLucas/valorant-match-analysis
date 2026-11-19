@@ -39,7 +39,7 @@ function render(){
  }
 }
 $('status').onchange=$('agent').onchange=$('scope').onchange=()=>{page=0;render()};$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};
-$('bulk').onclick=()=>{for(const r of visible)if(!decision(r))state[r.sample_id]='readable';save();render()};
-$('export').onclick=()=>{const samples=rows.filter(r=>decision(r)).map(r=>({sample_id:r.sample_id,quality_token:r.token,decision:decision(r)}));const blob=new Blob([JSON.stringify({version:'avatar-quality-review-1',manifest_sha256:batch,prediction_seen:true,samples},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='avatar-quality-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('bulk').onclick=()=>{for(const r of visible)if(!decision(r)&&!Object.hasOwn(state,r.sample_id))state[r.sample_id]='readable';save();render()};
+$('export').onclick=()=>{const samples=rows.filter(r=>decision(r)||r.decision).map(r=>({sample_id:r.sample_id,quality_token:r.token,decision:decision(r)||'clear'}));const blob=new Blob([JSON.stringify({version:'avatar-quality-review-1',manifest_sha256:batch,prediction_seen:true,samples},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='avatar-quality-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 render();
 </script></html>

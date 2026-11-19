@@ -222,6 +222,8 @@ def train(manifest, out, *, epochs=20, batch_size=64, seed=20261116, weak_weight
     config = dict(epochs=epochs, batch_size=batch_size, seed=seed, weak_weight=weak_weight,
                   learning_rate=learning_rate, device=device, mild_augmentation=mild_augmentation,
                   allow_assistant_weak=allow_assistant_weak, assistant_weak_weight=assistant_weak_weight)
+    supervised_agents = {dataset.classes[row['identity_target']] for row in dataset.rows
+                         if row['identity_mask']}
     metadata = dict(format=FORMAT, class_order=list(dataset.classes), preprocessing_contract=PREPROCESSING_CONTRACT,
         normalization=NORMALIZATION, manifest_path=str(manifest), manifest_sha256=manifest_hash,
         snapshot_sha256=snapshot_hash, config=config,
@@ -234,12 +236,12 @@ def train(manifest, out, *, epochs=20, batch_size=64, seed=20261116, weak_weight
         weak_supervision='public_weak candidate identity only; explicit experimental loss weight',
         augmentation='per_image_brightness_and_contrast_uniform_0.9_to_1.1_no_geometry' if mild_augmentation else 'none',
         selection='predeclared_final_epoch_no_development_selection',
-        missing_target_agents=[c for c in dataset.manifest['target_agents'] if c not in dataset.classes],
+        missing_target_agents=[c for c in dataset.manifest['target_agents'] if c not in supervised_agents],
         train_rows=len(dataset), pool_counts=dict(Counter(r['pool'] for r in dataset.rows)),
         independent_test=False, calibrated=False, active_enabled=False,
         limitations=['Weak labels dominate; row-IID train diagnostics measure fitting only.',
                      'Development has limited class/source coverage and cannot select this fixed-epoch model.',
-                     'Five negatives and one unreadable example cannot calibrate rejection/readability.'],
+                     'Rejection and readability have not been independently calibrated.'],
         runtime=dict(torch=str(torch.__version__), cuda=torch.version.cuda,
                      gpu=torch.cuda.get_device_name(0) if device.startswith('cuda') else None))
     model = BundleIdentityModel(dataset.classes, pretrained=resume is None and warm_start is None).to(device)
