@@ -229,6 +229,10 @@ or the first frame after the previous dead interval) through `dead_through_ms`.
   cut is examined separately. When both shots retain the registered minimap,
   matching map edges in three surrounding quadrants and a persistent new glyph
   can verify a transition across a short shot boundary.
+  When a lone cross has no recent named observation and conflicts with the route,
+  a distinct, verified portrait disappearance within half an icon of the search
+  location can supply the endpoint. The event preserves the displaced cross in
+  `alternative_marker` for review.
 * `shared_death_area` retains the common region and the other candidate victim UIDs
   when simultaneous nearby teammates can claim the same cross or disappearing portrait.
 * `occluded_marker_area` records the nearby footprint of one or more competing new minimap marks

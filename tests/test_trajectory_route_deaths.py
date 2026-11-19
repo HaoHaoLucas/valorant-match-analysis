@@ -266,7 +266,18 @@ def test_killfeed_mask_cannot_supply_its_own_hud_witness():
 
 
 @pytest.mark.parametrize(
-    "kind", ["death", "walk", "return", "cut", "registered_cut", "missing_identity"]
+    "kind",
+    [
+        "death",
+        "walk",
+        "return",
+        "cut",
+        "registered_cut",
+        "missing_identity",
+        "disputed",
+        "disputed_walk",
+        "corroborated",
+    ],
 )
 def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
     monkeypatch, kind
@@ -303,6 +314,13 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
         last_seen=None,
         victim_color="red",
     )
+    marker = dict(color="red", center_px=[76, 50], position=[76, 50])
+    if kind in ("disputed", "disputed_walk", "corroborated"):
+        event.update(
+            location_source="observed_death_marker", marker=marker, position=[76, 50]
+        )
+    if kind == "corroborated":
+        event["last_seen"] = dict(video_ms=858, position=[74, 50])
 
     def crops(path, rect, times):
         for t in sorted(times):
@@ -311,7 +329,11 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
                 cv2.rectangle(im, (15, 15), (85, 85), (180, 180, 180), 1)
             if t >= 891:
                 mark(im)
-            if t < 891 or kind == "walk" or (kind == "return" and t >= 1056):
+            if (
+                t < 891
+                or kind in ("walk", "disputed_walk")
+                or (kind == "return" and t >= 1056)
+            ):
                 x = 50 if t < 891 else 58
                 cv2.circle(im, (x, 50), 9, (70, 70, 230), -1)
                 cv2.circle(im, (x, 50), 8, (210, 198, 190), 1)
@@ -321,7 +343,9 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
 
     monkeypatch.setattr(deaths.visual, "_crops_at", crops)
     transitions.recover(route, SOURCE, [event], None)
-    if kind in ("death", "registered_cut"):
+    if kind in ("death", "registered_cut", "disputed"):
+        if kind == "disputed":
+            assert event["alternative_marker"] == marker and event["marker"] is None
         if kind == "registered_cut":
             assert (
                 event["transition"]["shot_boundary_ms"][0]
@@ -333,6 +357,10 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
         assert max(event["transition"]["portrait_witness_ms"]) < min(
             event["transition"]["absent_witness_ms"]
         )
+    elif kind in ("corroborated", "disputed_walk"):
+        assert event["location_source"] == "observed_death_marker"
+        assert event["marker"] == marker and event["position"] == [76, 50]
+        assert "alternative_marker" not in event
     else:
         assert event["location_source"] == "unknown"
 
