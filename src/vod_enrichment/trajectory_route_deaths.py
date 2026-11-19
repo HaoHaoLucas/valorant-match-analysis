@@ -1,6 +1,6 @@
 """Bind newly visible broadcast death crosses to named life transitions."""
 
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from functools import lru_cache
 import math
@@ -94,6 +94,7 @@ def _episodes(routes, life):
             for s in states
         ]
         i = 0
+        life_start = 0
         while i < len(states):
             if states[i]["life_state"] != "dead":
                 i += 1
@@ -101,6 +102,8 @@ def _episodes(routes, life):
             start = i
             while i < len(states) and states[i]["life_state"] == "dead":
                 i += 1
+            search_from_ms = times[life_start]
+            life_start = i
             banner = next(
                 (
                     feed[uid, s["killfeed_video_ms"]]
@@ -129,6 +132,7 @@ def _episodes(routes, life):
                 else "roster_hud_slot",
                 killfeed_first_ms=banner["video_ms"] if banner else None,
                 hud_boundary=hud,
+                search_from_ms=search_from_ms,
                 dead_from_ms=times[start],
                 dead_through_ms=times[i - 1],
                 last_seen=_last_seen(frames, states, start),
@@ -207,7 +211,11 @@ def _samples(event, frames, times):
     points = []
     for offset in _OFFSETS:
         i = bisect_left(times, t + offset)
-        if i >= len(times) or abs(times[i] - t - offset) > 65:
+        if (
+            i >= len(times)
+            or not event["search_from_ms"] <= times[i] <= event["dead_through_ms"]
+            or abs(times[i] - t - offset) > 65
+        ):
             continue
         lo, hi = sorted((i, anchor))
         if all(
@@ -261,7 +269,7 @@ def _new_markers(event, times, readings, registration, diameter):
                         center_px=[x, y],
                         position=list(pos),
                         first_seen_ms=s,
-                        confirmed_ms=witnesses[1],
+                        confirmed_ms=next(ms for ms in witnesses if ms - s >= 150),
                         last_absent_ms=max(
                             ms for ms in times if ms < s and not nearby(ms)
                         ),
@@ -456,6 +464,8 @@ def _revealed_cross(event, events, teams, frames, times, source):
             or times[i] >= next_death
         ):
             break
+        if times[i] < event["search_from_ms"]:
+            continue
         if last is not None and (
             times[i] - times[last] > 250
             or any(not visual.valid(f) for f in frames[last + 1 : i + 1])
@@ -482,7 +492,7 @@ def _revealed_cross(event, events, teams, frames, times, source):
             point = [x0 + u, y0 + v]
             if color == event["victim_color"] and math.dist(point, center) <= dia:
                 hits.append((ms, point, score))
-    if sum(ms < t - 300 for ms in timeset) < 2:
+    if sum(ms < t - 400 for ms in timeset) < 2:
         return
     candidates = []
     for early, point, _ in hits:
@@ -621,7 +631,9 @@ def _survivor(routes, event, times, teams):
     frames = routes["frames"]
     victim = event["player_uid"]
     start = bisect_left(times, max(event["dead_from_ms"], event["video_ms"]))
-    end = bisect_left(times, min(event["dead_through_ms"], times[start] + 1200))
+    if start == len(times):
+        return 0
+    end = bisect_right(times, min(event["dead_through_ms"], times[start] + 1200))
     # Keep named observations and group measurements immutable. A route estimate
     # cannot witness its own identity. Require an independent subsequent portrait.
     future = {}
@@ -716,9 +728,10 @@ def apply(routes, source, life, surface=None):
     _bind(events, candidates, dia or 0, teams, reg)
     if reg.get("rect") and reg.get("homography") and dia:
         transitions.recover(routes, source, events, surface)
-    for event, markers in zip(events, candidates, strict=True):
-        if reg.get("rect") and reg.get("homography") and dia:
+        for event in events:
             _revealed_cross(event, events, teams, frames, times, source)
+        transitions.resolve_shared_claims(events, dia, teams)
+    for event, markers in zip(events, candidates, strict=True):
         _occluded_area(event, markers, routes, times, teams, reg, dia)
         reading = event.get("transition") or event["marker"]
         if reading:

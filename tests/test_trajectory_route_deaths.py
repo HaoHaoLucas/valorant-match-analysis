@@ -136,7 +136,8 @@ def test_revival_gap_and_banner_deduplication():
         and a["dead_through_ms"] == 1500
     )
     assert (
-        b["time_source"] == "hud_life_transition"
+        b["search_from_ms"] == 1600
+        and b["time_source"] == "hud_life_transition"
         and b["last_seen"] is None
         and b["location_source"] == "unknown"
     )
@@ -295,7 +296,9 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
     event = dict(
         player_uid="victim",
         video_ms=1056,
+        search_from_ms=0,
         dead_from_ms=1056,
+        dead_through_ms=frames[-1]["video_ms"],
         location_source="unknown",
         last_seen=None,
         victim_color="red",
@@ -351,7 +354,7 @@ def test_marker_transition_collision_demotes_both_events_in_any_order():
     )
     for original in [[marker, change], [change, marker]]:
         events = deepcopy(original)
-        transitions._share(events, 18, {"first": "a", "second": "a"})
+        transitions.resolve_shared_claims(events, 18, {"first": "a", "second": "a"})
         assert all(e["location_source"] == "shared_death_area" for e in events)
         assert events[0]["shared_with"] == [events[1]["player_uid"]]
         assert events[1]["shared_with"] == [events[0]["player_uid"]]
@@ -439,6 +442,7 @@ def test_late_exposure_requires_the_same_early_glyph(monkeypatch, condition):
     if condition == "cut":
         frames[50]["validity"] = {"cut": True}
     event = dict(
+        search_from_ms=0,
         player_uid="u",
         video_ms=1500,
         dead_through_ms=7600,
@@ -470,3 +474,61 @@ def test_late_exposure_requires_the_same_early_glyph(monkeypatch, condition):
         assert len(event["marker"]["late_witness_ms"]) >= 3
     else:
         assert event["location_source"] == "last_seen_estimate"
+
+
+def test_visual_evidence_after_revival_cannot_locate_an_earlier_death(monkeypatch):
+    route = scene()
+    for f in route["frames"][13:]:
+        f["players"][0].update(life_state="alive", position=[48, 50])
+    requested = set()
+
+    def crops(path, rect, times):
+        for t in sorted(times):
+            requested.add(t)
+            roi = np.full((100, 100, 3), 70, np.uint8)
+            if t >= 1300:
+                mark(roi)
+            yield t, roi
+
+    monkeypatch.setattr(deaths.visual, "_crops_at", crops)
+    (event,) = deaths.apply(route, SOURCE, {})
+    assert event["location_source"] == "last_seen_estimate"
+    assert max(requested) <= event["dead_through_ms"] == 1200
+
+
+def test_confirmation_records_first_witness_meeting_persistence_threshold():
+    times = [0, 300, 1000, 1100, 1200]
+    readings = {t: [("red", 50, 50, 0.9)] for t in times if t >= 1000}
+    event = dict(video_ms=1000, victim_color="red")
+    (marker,) = deaths._new_markers(event, times, readings, REG, 18)
+    assert marker["confirmed_ms"] == 1200
+
+
+def test_late_cross_and_earlier_portrait_are_reconciled_before_anchoring(monkeypatch):
+    route = scene()
+    for frame in route["frames"][12:]:
+        frame["players"][1].update(life_state="dead", position=None)
+    monkeypatch.setattr(deaths.visual, "_crops_at", lambda *args: ())
+
+    def read_transition(routes, source, events, surface):
+        events[0].update(
+            location_source="observed_portrait_transition",
+            transition=dict(color="red", center_px=[50, 50], before_ms=900),
+            position=[50, 50],
+        )
+
+    def reveal(event, *args):
+        if event["player_uid"] == "peer":
+            event.update(
+                location_source="observed_death_marker",
+                marker=dict(color="red", center_px=[50, 50], late_witness_ms=[2400]),
+                position=[50, 50],
+            )
+
+    monkeypatch.setattr(deaths.transitions, "recover", read_transition)
+    monkeypatch.setattr(deaths, "_revealed_cross", reveal)
+    first, second = deaths.apply(route, SOURCE, {})
+    assert [first["shared_with"], second["shared_with"]] == [["peer"], ["victim"]]
+    for event in (first, second):
+        assert event["location_source"] == "shared_death_area"
+        assert event["anchored_frames"] == event["resolved_survivor_frames"] == 0

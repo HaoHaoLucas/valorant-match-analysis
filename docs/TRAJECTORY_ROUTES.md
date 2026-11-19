@@ -196,7 +196,9 @@ The normal `trajectory_reconstruction routes` export writes one record per suppo
 sidecar digest. Join `player_uid` to the round roster for the player name and team.
 Coordinates use the same 0–100 map as the route. The replay's 阵亡回放 selector seeks
 to a named casualty. Crosses remain visible during that dead interval; a revival
-ends the display and permits a subsequent death for the same player.
+ends the display and permits a subsequent death for the same player. Visual evidence
+for each death is limited to the frames from `search_from_ms` (the start of the clip
+or the first frame after the previous dead interval) through `dead_through_ms`.
 
 * `video_ms` is the first named killfeed reading or the first dead HUD state in a sustained
   alive-to-dead transition. `confirmed_ms` retains the later confirming reading.

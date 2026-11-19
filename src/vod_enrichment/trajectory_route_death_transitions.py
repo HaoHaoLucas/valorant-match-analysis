@@ -356,6 +356,7 @@ def recover(routes, source, events, surface):
             j = bisect_left(times, target + offset)
             if (
                 j >= len(times)
+                or not event["search_from_ms"] <= times[j] <= event["dead_through_ms"]
                 or abs(times[j] - target - offset) >= step
                 or not visual.valid(frames[j])
             ):
@@ -436,10 +437,9 @@ def recover(routes, source, events, surface):
             transition=reading,
             location_source="observed_portrait_transition",
         )
-    _share(events, dia, {p["player_uid"]: p["team_uid"] for p in routes["roster"]})
 
 
-def _share(events, diameter, teams):
+def resolve_shared_claims(events, diameter, teams):
     """Record reciprocal ownership of one visual change before route anchoring."""
     for i, event in enumerate(events):
         a = event.get("transition") or event.get("marker")
@@ -459,7 +459,12 @@ def _share(events, diameter, teams):
             if event.get("transition") and other.get("transition"):
                 if abs(a["before_ms"] - b["before_ms"]) >= 140:
                     continue
-            elif not (event.get("transition") or other.get("transition")):
+            elif not (
+                event.get("transition")
+                or other.get("transition")
+                or a.get("late_witness_ms")
+                or b.get("late_witness_ms")
+            ):
                 continue
             for current, peer in ((event, other), (other, event)):
                 current["location_source"] = "shared_death_area"
