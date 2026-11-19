@@ -43,19 +43,24 @@ def _last_seen(frames, states, start):
     return None
 
 
-def _hud_boundary(frames, states, times, start, stop):
+def _hud_boundary(frames, hud_states, times, start, stop):
     """Bracket a sustained death even if the animated HUD briefly reads unknown."""
+    # Named killfeed clipping replaces life_state with dead. Inspect the saved
+    # pre-feed state so that a banner cannot independently confirm itself.
+    start = next((i for i in range(start, stop) if hud_states[i] == "dead"), stop)
+    if start == stop:
+        return None
     confirmed = bisect_left(times, times[start] + 200, start, stop)
-    if confirmed == stop:
+    if confirmed == stop or any(v != "dead" for v in hud_states[start : confirmed + 1]):
         return None
     previous = start - 1
-    while previous >= 0 and states[previous]["life_state"] == "unknown":
+    while previous >= 0 and hud_states[previous] == "unknown":
         if times[start] - times[previous] > 500:
             return None
         previous -= 1
     if (
         previous < 0
-        or states[previous]["life_state"] != "alive"
+        or hud_states[previous] != "alive"
         or times[start] - times[previous] > 500
     ):
         return None
@@ -81,6 +86,12 @@ def _episodes(routes, life):
             timelines[state["player_uid"]].append(state)
     events = []
     for uid, states in timelines.items():
+        hud_states = [
+            s.get("life_before_feed", "unknown")
+            if s.get("life_source") == "named_opponent_killfeed"
+            else s["life_state"]
+            for s in states
+        ]
         i = 0
         while i < len(states):
             if states[i]["life_state"] != "dead":
@@ -97,7 +108,7 @@ def _episodes(routes, life):
                 ),
                 None,
             )
-            hud = _hud_boundary(frames, states, times, start, i)
+            hud = _hud_boundary(frames, hud_states, times, start, i)
             if not banner and not hud:
                 continue
             use_hud = hud is not None and (

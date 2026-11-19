@@ -241,3 +241,24 @@ def test_short_unknown_hud_transition_retains_both_clocks(cut):
         event["killfeed_first_ms"] == 1300
         and event["identity_source"] == "named_opponent_killfeed"
     )
+
+
+def test_killfeed_mask_cannot_supply_its_own_hud_witness():
+    route = scene()
+    banner = dict(
+        player_uid="victim",
+        video_ms=1000,
+        readings=[dict(color="red", video_ms=1000), dict(color="red", video_ms=1300)],
+    )
+    for f in route["frames"][10:]:
+        f["players"][0].update(
+            killfeed_video_ms=1000,
+            life_before_feed="alive",
+            life_source="named_opponent_killfeed",
+        )
+    (event,) = deaths.apply(route, {}, dict(events=[banner]))
+    assert event["hud_boundary"] is None and event["confirmed_ms"] == 1300
+    for f in route["frames"][14:]:
+        f["players"][0]["life_before_feed"] = "dead"
+    (event,) = deaths.apply(route, {}, dict(events=[banner]))
+    assert event["video_ms"] == 1000 and event["hud_boundary"]["first_dead_ms"] == 1400
