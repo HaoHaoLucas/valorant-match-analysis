@@ -184,6 +184,23 @@ batch = next(iter(DataLoader(mixed_train, batch_size=32)))
 
 读取器验证相对路径、文件与像素哈希、共享缩放结果、标签掩码、分区和来源组。没有自动启动训练、选择模型或改动 active 检测器。该包使实验数据可直接读取；Veto 缺样、公开标签噪声、真实比赛来源的独立评估缺口仍需后续解决，不能据此宣称全特工识别达标。
 
+## 辅助复核导入与批量确认
+
+`agent_identity_assisted_review.py` 将带 packet 哈希的复核 JSON 导入新的本地目录，并生成预填复核页面。已确认项直接保留，可一次确认当前筛选，只修改例外项；默认可读仅是待确认建议，不能自动产生人工标签。改动身份字段后需再次确认，未知身份、不可读和几何问题不会被批量操作覆盖。草稿同时绑定 packet 和本次导入状态，避免旧草稿覆盖新导入的记录。
+
+```powershell
+python -m src.vod_enrichment.agent_identity_assisted_review `
+  --packet './data/veto-collection-001' `
+  --review './data/veto-collection-001-human-review.json' `
+  --output './data/veto-human-import-new'
+```
+
+只有用户明确说明整批已复核玩家的可读性时，才添加 `--readability-statement '用户的原话'`。它补齐这些已提交记录中的空可读性字段，保留原值及声明来源；显式“不可读”、未提交项、未知身份和未确认的几何状态不被改写。原复核 JSON 按字节保存为 `original-review.json`。
+
+导入检查 packet、清单和图片哈希、完整行 provenance、比赛划分及原帧裁剪像素；全部通过后才原子发布新目录。输出 `human-reviewed-manifest.json`、`summary.json` 和 `review.html`。身份、可辨认性和几何资格分别记录；几何未确认不擦除已确认身份，但阻止该裁剪进入可训练区。未勾选几何确认不等于人工判定裁剪错误。导入不修改原批次、现有训练集、模型或 active 指针，也不会因看见建议而把 pending 当作已确认。
+
+复核页默认导出已确认的导入记录；新增候选必须经过明确确认。导出继续携带 packet、源帧与裁剪哈希，可再次通过同一导入器核验。输出批次保持本地忽略，人工记录需在工作树之外另行备份。
+
 ## Veto 补样与固定轮次更新训练
 
 `agent_identity_veto_refresh` 在新目录生成自包含数据包，复用旧原生方图及 RGB128 文件，不覆盖旧数据、人工复核记录或模型。新增人工记录按已确认身份、可读性和几何状态导入；人工纠正的 Sova、Omen、Viper 保持原标签，身份未知只监督可读性。几何未确认、待复核、冲突及重复样本保留在记录中，不自动放入训练。原开发比赛仍隔离，新增来源先按整场比赛分配用途。
