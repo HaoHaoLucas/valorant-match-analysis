@@ -250,12 +250,14 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         surface = trajectory_route_surface.load(source, bundle['frames'])
         flow = trajectory_route_flow.search(bundle, source, surface, events)
         compact_json(stage/'native-flow.json', flow)
+        optional_modules = []
         native_seeds = proposed = None
         if native_positions:
             from . import trajectory_route_native_fusion as fusion
             from . import trajectory_route_native_motion as motion
             from . import trajectory_route_native_observations as native
 
+            optional_modules.extend((fusion, motion, native))
             geometry = source.get('registration') or {}
             if source.get('avatar_diameter_px') and geometry.get('rect') and geometry.get('homography'):
                 proposed = native.recover(original, source, observations, portrait_manifest=camera_models,
@@ -290,6 +292,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         if center_recheck_models is not None:
             from . import trajectory_route_center_recheck as recheck
 
+            optional_modules.append(recheck)
             report = recheck.refine(routes, source, observations, surface, center_recheck_models)
             compact_json(stage/'center-rechecks.json', report)
             supplementary['center_rechecks_sha256'] = sha(stage/'center-rechecks.json')
@@ -298,6 +301,18 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         compact_json(stage/'camera-gaps.json', camera_gaps)
         routes['surface'] = dict(enabled=surface is not None, overview_sha256=source['registration'].get('overview_sha256'),
                                  counts=dict(surface.counts) if surface is not None else {})
+        route_modules = (
+            appearance, trajectory_routes, trajectory_route_competing_centers,
+            trajectory_route_camera_gap, trajectory_route_camera_gap.portraits, trajectory_route_portrait_sequences,
+            trajectory_route_bridge_motion, trajectory_route_prior, trajectory_route_clock_prefix,
+            trajectory_route_camera_peers, trajectory_route_overlay, trajectory_route_portrait_controls,
+            trajectory_route_residual_portraits, trajectory_route_killfeed, trajectory_route_motion_curve,
+            trajectory_route_peer_motion, trajectory_route_occluded_portrait, trajectory_route_continuity,
+            trajectory_route_overlap, trajectory_route_roster, trajectory_route_displacements,
+            trajectory_route_portal_gallery, trajectory_route_portrait_bank, trajectory_route_fragments,
+            trajectory_route_surface, trajectory_route_flow, *optional_modules,
+        )
+        route_code = [Path(__file__), *(Path(module.__file__) for module in route_modules)]
         routes['provenance'] = dict(input_reconstruction_sha256=baseline_sha, appearance_file='appearance.json',
                                     appearance_sha256=sha(stage/'appearance.json'), portrait_controls_sha256=sha(stage/'portrait-controls.json'),
                                     camera_gaps_sha256=sha(stage/'camera-gaps.json'),
@@ -305,9 +320,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
                                     occluded_portraits_sha256=sha(stage/'occluded-portraits.json'),
                                     life_events_sha256=sha(stage/'life-events.json'),
                                     movements_sha256=sha(stage/'movement-events.json'),
-                                    code_sha256={Path(m.__file__).name: sha(Path(m.__file__)) for m in
-                                                 (trajectory_routes, trajectory_route_competing_centers, trajectory_route_camera_gap, trajectory_route_camera_gap.portraits, trajectory_route_portrait_sequences, trajectory_route_bridge_motion, trajectory_route_prior, trajectory_route_clock_prefix, trajectory_route_camera_peers, trajectory_route_overlay, trajectory_route_portrait_controls, trajectory_route_residual_portraits, trajectory_route_killfeed, trajectory_route_motion_curve, trajectory_route_peer_motion, trajectory_route_occluded_portrait, trajectory_route_continuity, trajectory_route_overlap, trajectory_route_roster,
-                                                  trajectory_route_displacements, trajectory_route_portal_gallery, trajectory_route_portrait_bank, trajectory_route_fragments, trajectory_route_surface, trajectory_route_flow)},
+                                    code_sha256={path.name: sha(path) for path in route_code},
                                     external_positions_read_by_route_stage=False)
         compact_json(stage / 'routes.json', routes)
         write_viewer(stage / 'routes.html', original, routes, source)

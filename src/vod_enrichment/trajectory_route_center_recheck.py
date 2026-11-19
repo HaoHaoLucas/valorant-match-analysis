@@ -169,8 +169,10 @@ def refine(routes, source, observations, surface, manifest):
         raise ValueError(
             "Center recheck requires native registration and measured avatar crop geometry"
         )
-    spec = json.loads(Path(manifest).read_bytes())
-    model = _load_detector(spec["detector"])
+    manifest = Path(manifest)
+    spec = json.loads(manifest.read_bytes())
+    detector = spec["detector"]
+    model = _load_detector({**detector, "weights": manifest.parent / detector["weights"]})
 
     def detect(image):
         return _detect(model, image, spec.get("device", "cpu"))
