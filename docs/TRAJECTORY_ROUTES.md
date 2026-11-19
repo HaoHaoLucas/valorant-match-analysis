@@ -187,3 +187,39 @@ named observations on both sides in the same uninterrupted life segment, a uniqu
 reachable step to each adjacent frame. Inspect `existing_owners` and `assigned_uid` to distinguish
 previous ownership from an assignment made by this experiment. Unassigned detections remain
 available in the evidence file. The default export leaves this experiment disabled.
+
+
+## Death locations
+
+The normal `trajectory_reconstruction routes` export writes one record per supported death to
+`routes.json` under `death_events` and to `death-events.json`. The receipt includes the
+sidecar digest. Join `player_uid` to the round roster for the player name and team.
+Coordinates use the same 0–100 map as the route. The replay's 阵亡回放 selector seeks
+to a named casualty. Crosses remain visible during that dead interval; a revival
+ends the display and permits a subsequent death for the same player.
+
+* `video_ms` is the first named killfeed reading or the first dead HUD state in a sustained
+  alive-to-dead transition. `confirmed_ms` retains the later confirming reading.
+  These are native video presentation times. A clip beginning with a dead player alone
+  supplies insufficient evidence to time the death.
+* `observed_death_marker` uses a newly appearing team-coloured X seen at multiple
+  sample times in a registered minimap. `marker.position` is the measured graphic center.
+  When the last assigned living center is covered by the mark within 650 ms,
+  `position` retains the portrait location and `position_basis` is
+  `last_portrait_confirmed_by_cross`. Otherwise it uses `cross_center`.
+  Its `last_absent_ms` and `first_seen_ms` bracket its sampled appearance, and
+  `confirmed_ms` in the marker identifies a subsequent visual witness.
+  A broadcast graphic can be delayed or displaced relative to the in-game kill.
+* `shared_death_area` retains the common region and the other candidate victim UIDs
+  when simultaneous nearby teammates can claim the same cross.
+* `last_seen_estimate` preserves a recent assigned observed or tracked position, its
+  original timestamp and a motion-based uncertainty radius. An unresolved event has
+  `location_source: unknown` and a null position.
+
+A distinct cross can anchor interpolation through a short, reachable gap at the
+end of the victim's living route. Dead player frames retain empty route positions.
+For a departing tracked portrait with exactly two candidate identities, an observed
+death and a subsequent named living portrait can resolve the surviving teammate.
+The frame records the original candidates and the later observation IDs in
+`death_identity_support`. Shared regions and last-seen estimates cannot make this
+assignment. `anchored_frames` and `resolved_survivor_frames` count these changes per event.
