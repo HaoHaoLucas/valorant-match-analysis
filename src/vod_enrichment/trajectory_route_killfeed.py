@@ -159,7 +159,7 @@ def _active_again(native, states, start, stop):
     for i in range(start + 1, stop):
         t = native[i]['video_ms']
         if t-last_valid > 1000:
-            return i
+            first = None
         if not valid(native[i]):
             first = None
             continue

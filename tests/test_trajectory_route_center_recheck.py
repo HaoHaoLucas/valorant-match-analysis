@@ -93,7 +93,7 @@ def test_geometry_needs_unique_continuous_named_support(tmp_path, monkeypatch, c
     elif case == "human":
         player["provenance"] = {"human_confirmed": True}
     spec = tmp_path / "models.json"
-    spec.write_text(json.dumps({"detector": {"model_sha256": "test"}}))
+    spec.write_text(json.dumps({"detector": {"model_sha256": "test", "weights": "centers.pt"}}))
     source = dict(
         media_path="video",
         avatar_diameter_px=8,
@@ -123,7 +123,10 @@ def test_geometry_needs_unique_continuous_named_support(tmp_path, monkeypatch, c
         detections.append(
             dict(detection_id="competitor", center_px=[31, 20], center_plot=[31, 20])
         )
-    monkeypatch.setattr(recheck, "_load_detector", lambda _: None)
+    def load_detector(detector):
+        assert detector["weights"] == spec.parent / "centers.pt"
+
+    monkeypatch.setattr(recheck, "_load_detector", load_detector)
     monkeypatch.setattr(
         recheck, "_detect", lambda *_: [dict(box=[26, 16, 34, 24], score=0.9)]
     )
