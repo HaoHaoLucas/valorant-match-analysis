@@ -18,11 +18,15 @@ The alternative-identity diagnostic compares a video point to other players'
 contemporaneous RIB positions. It flags at least three consecutive samples over
 1.8 seconds when another player is within three plot units, the intended player
 is more than three away, and the distance advantage exceeds two. Other-player
-positions may interpolate only between snapshots no more than 1.5 seconds apart;
+positions may interpolate only within one uninterrupted life between snapshots
+no more than 1.5 seconds apart;
 this diagnostic does not establish a real identity switch. Group-shared points
 can naturally be nearer one member and must be inspected with their ambiguity.
 
-The CLI freezes hashes before opening references and rechecks them afterward.
+The CLI verifies the video asset, map and selected round, including the series
+and map number of a canonical RIB replay path. It freezes hashes before opening
+references, rechecks them afterward and publishes the complete output directory
+only after the checks pass.
 It also reports global time shifts from -1500 to +1500 ms in 250 ms steps. These
 are sensitivity diagnostics, not a fitted replacement alignment. Coverage may
 vary by shift; use identical common cells for cross-shift numerical comparisons.

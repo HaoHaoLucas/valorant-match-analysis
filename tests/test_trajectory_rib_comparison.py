@@ -1,9 +1,11 @@
 import copy
+import json
+import sys
 
 import pytest
 
 from src.vod_enrichment.trajectory_rib_comparison import (
-    compare, fixed_bindings, interpolated_snapshot, nearest_index,
+    compare, fixed_bindings, interpolated_snapshot, nearest_index, main, replay_index,
 )
 
 
@@ -83,7 +85,59 @@ def test_dead_rib_snapshots_are_not_alive_position_references():
 
 
 def test_alternative_interpolation_has_no_extrapolation_or_long_gap_bridge():
-    assert interpolated_snapshot([(0, [0, 0]), (1000, [10, 10])], 500, lambda t: True) == [5, 5]
-    assert interpolated_snapshot([(0, [0, 0]), (3000, [10, 10])], 500, lambda t: True) is None
-    assert interpolated_snapshot([(0, [0, 0]), (1000, [10, 10])], 1500, lambda t: True) is None
-    assert interpolated_snapshot([(0, [0, 0]), (1000, [10, 10])], 500, lambda t: False) is None
+    assert interpolated_snapshot([(0, [0, 0]), (1000, [10, 10])], 500, lambda start, end: True) == [5, 5]
+    assert interpolated_snapshot([(0, [0, 0]), (3000, [10, 10])], 500, lambda start, end: True) is None
+    assert interpolated_snapshot([(0, [0, 0]), (1000, [10, 10])], 1500, lambda start, end: True) is None
+    assert interpolated_snapshot([(0, [0, 0]), (1000, [10, 10])], 500, lambda start, end: False) is None
+
+
+def test_alternative_does_not_bridge_death_and_revival_between_snapshots():
+    _, _, replay, rnd, _ = data()
+    rnd['events'].append(dict(type='kill', targetId='0', t=11200))
+    rnd['playerStates']['0'] = [dict(t=11400, alive=True)]
+    snapshots, alive = replay_index(replay, rnd)
+    for t in (1100, 1300, 1700):
+        assert interpolated_snapshot(snapshots['0'], t, lambda a, b: alive('0', a, b)) is None
+    assert interpolated_snapshot(snapshots['0'], 2000, lambda a, b: alive('0', a, b)) == [10, 20]
+
+
+@pytest.mark.parametrize('mismatch', [None, 'asset', 'round', 'map', 'video', 'replay', 'agent'])
+def test_cli_publishes_only_a_complete_matching_round(tmp_path, monkeypatch, mismatch):
+    before, after, replay, rnd, alignment = data()
+    for bundle in (before, after):
+        bundle.update(map_uid='270-m1', asset_id='asset')
+        for frame in bundle['frames']:
+            frame['round_uid'] = 'video-my-video-test-r013'
+    config = dict(map_id='270-m1', video=dict(asset_id='asset', video_id='my-video'),
+                  rounds=[dict(alignment, round_num=13)])
+    if mismatch == 'asset':
+        after['asset_id'] = 'other'
+    elif mismatch == 'round':
+        for bundle in (before, after):
+            for frame in bundle['frames']:
+                frame['round_uid'] = 'video-my-video-test-r012'
+    elif mismatch == 'map':
+        after['map_uid'] = '270-m2'
+    elif mismatch == 'video':
+        config['video']['video_id'] = 'another-video'
+    elif mismatch == 'agent':
+        before['roster'][0]['agent'] = 'viper'
+    paths = {k: tmp_path / (k+'.json') for k in ('before', 'after', 'alignment')}
+    paths['replay'] = tmp_path / ('271_team' if mismatch == 'replay' else '270_team') / 'm1_test.json'
+    paths['replay'].parent.mkdir()
+    for k, doc in dict(before=before, after=after, alignment=config,
+                       replay=dict(replayData=dict(replay, rounds=[dict(rnd, roundNum=13)]))).items():
+        paths[k].write_text(json.dumps(doc))
+    out = tmp_path / 'out'
+    argv = ['compare', '--round', '13', '--output', str(out)]
+    for name, path in paths.items():
+        argv.extend(['--'+name, str(path)])
+    monkeypatch.setattr(sys, 'argv', argv)
+    if mismatch:
+        with pytest.raises(ValueError):
+            main()
+        assert not out.exists()
+    else:
+        main()
+        receipt = json.loads((out/'receipt.json').read_bytes())
+        assert set(receipt['outputs_sha256']) == {'comparison.json', 'input-freeze.json', 'time-sensitivity.json'}

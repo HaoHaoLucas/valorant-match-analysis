@@ -244,20 +244,24 @@ def main():
             seen.add(k)
     detector = base.index_proposals([json.loads(l) for l in args.detector.read_text().splitlines() if l.strip()])
     tracker = base.index_proposals([json.loads(l) for l in args.tracker.read_text().splitlines() if l.strip()])
-    args.output.mkdir(parents=True, exist_ok=False)
-    (args.output/'policy.json').write_text(json.dumps(POLICY, indent=2))
-    hashes[str((args.output/'policy.json').resolve())] = base.digest(args.output/'policy.json')
+    with base.staged_output(args.output) as stage:
+        write_results(args.output, stage, hashes, windows, detector, tracker)
+
+
+def write_results(output, stage, hashes, windows, detector, tracker):
+    (stage/'policy.json').write_text(json.dumps(POLICY, indent=2))
+    policy_hash = base.digest(stage/'policy.json')
     receipt = dict(input_sha256=hashes, policy=POLICY, rounds=[],
                    new_neural_inference=False, reference_inputs=False,
                    scope='Exposed development inputs; existing visual estimates; no prior/null recovery')
-    streams = {v: (args.output/(v+'.jsonl')).open('x', encoding='utf-8') for v in VARIANTS}
+    streams = {v: (stage/(v+'.jsonl')).open('x', encoding='utf-8') for v in VARIANTS}
     try:
         for path in sorted({w['baseline'] for w in windows}):
             hashes[str(Path(path).resolve())] = actual = base.digest(Path(path))
             if any(w['baseline_sha256'] != actual for w in windows if w['baseline'] == path):
                 raise ValueError('Baseline drift')
             doc = json.loads(Path(path).read_text(encoding='utf-8'))
-            outputs, audit = optimize(doc, windows, detector, tracker)
+            outputs, audit = optimize(doc, base.baseline_windows(doc, windows, path), detector, tracker)
             audit.update(round_uid=doc['frames'][0]['round_uid'], changed_cells={v: len(r) for v, r in outputs.items()})
             receipt['rounds'].append(audit)
             for v, rows in outputs.items():
@@ -270,8 +274,11 @@ def main():
     for path, expected in hashes.items():
         if base.digest(Path(path)) != expected:
             raise ValueError('Input/module/policy drift: '+path)
-    receipt['output_sha256'] = {v: base.digest(args.output/(v+'.jsonl')) for v in VARIANTS}
-    (args.output/'receipt.json').write_text(json.dumps(receipt, indent=2), encoding='utf-8')
+    if base.digest(stage/'policy.json') != policy_hash:
+        raise ValueError('Policy changed during run')
+    hashes[str((output/'policy.json').resolve())] = policy_hash
+    receipt['output_sha256'] = {v: base.digest(stage/(v+'.jsonl')) for v in VARIANTS}
+    (stage/'receipt.json').write_text(json.dumps(receipt, indent=2), encoding='utf-8')
 
 
 if __name__ == '__main__':

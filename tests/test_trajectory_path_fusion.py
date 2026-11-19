@@ -146,3 +146,35 @@ def test_window_boundary_context_is_fixed_and_no_outside_proposals_are_used():
     assert all({p['video_ms'] for p in values}<={100.,200.} for values in result.values())
     doc['frames'][0]['view_valid']=False
     assert optimize(doc,w,d,t)[1]['fixed_boundary_context_cells']==1
+
+
+def test_baseline_windows_keep_same_round_inputs_separate_and_validate_native_pts():
+    import pytest
+    from src.vod_enrichment.trajectory_path_fusion import baseline_windows
+
+    doc = {'frames': [{'round_uid': 'r1', 'video_ms': 1}]}
+    window = dict(baseline='a', round_uid='r1', native_pts=[1])
+    other = dict(baseline='b', round_uid='r1', native_pts=[2])
+    assert baseline_windows(doc, [window, other], 'a') == [window]
+    with pytest.raises(ValueError, match='PTS'):
+        baseline_windows(doc, [window, other], 'b')
+    with pytest.raises(ValueError, match='round'):
+        baseline_windows(doc, [dict(window, round_uid='r2')], 'a')
+
+
+def test_refinement_failure_allows_retry_and_preserves_existing_receipt(tmp_path):
+    import pytest
+    from src.vod_enrichment.trajectory_path_fusion import staged_output
+
+    target = tmp_path/'published'
+    with pytest.raises(ValueError):
+        with staged_output(target) as stage:
+            (stage/'policy.json').write_text('incomplete')
+            raise ValueError('baseline hash mismatch')
+    assert not target.exists()
+    with staged_output(target) as stage:
+        (stage/'policy.json').write_text('complete')
+    with pytest.raises(FileExistsError):
+        with staged_output(target):
+            pytest.fail('existing evidence must remain intact')
+    assert (target/'policy.json').read_text() == 'complete'

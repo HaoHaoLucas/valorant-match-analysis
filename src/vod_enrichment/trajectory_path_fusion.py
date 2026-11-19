@@ -10,6 +10,8 @@ import bisect
 import hashlib
 import json
 import math
+import tempfile
+from contextlib import contextmanager
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -248,6 +250,33 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+@contextmanager
+def staged_output(output):
+    if output.exists():
+        raise FileExistsError(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.refinement-', dir=output.parent) as tmp:
+        stage = Path(tmp) / 'result'
+        stage.mkdir()
+        yield stage
+        stage.rename(output)
+
+
+def baseline_windows(doc, windows, path):
+    selected = [w for w in windows if w['baseline'] == path]
+    frames = doc['frames']
+    rounds = {f['round_uid'] for f in frames}
+    if len(rounds) != 1 or any(w['round_uid'] not in rounds for w in selected):
+        raise ValueError('Window round does not match the frozen baseline')
+    times = [f['video_ms'] for f in frames]
+    if any(b <= a for a, b in zip(times, times[1:])):
+        raise ValueError('Baseline native PTS must be strictly increasing')
+    available = set(times)
+    if any(not available.issuperset(w['native_pts']) for w in selected):
+        raise ValueError('Window PTS missing from the frozen baseline')
+    return selected
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ('windows','detector','tracker','output'):
@@ -258,10 +287,12 @@ def main():
     for name in ('windows','detector','tracker'):
         if digest(getattr(args,name)) != getattr(args,name+'_sha256'):
             raise ValueError('input hash mismatch: '+name)
-    args.output.mkdir(parents=True,exist_ok=True)
-    paths={name:args.output/(name+'.jsonl') for name in VARIANTS}
-    if any(p.exists() for p in paths.values()):
-        raise ValueError('output already frozen; use fresh directory')
+    with staged_output(args.output) as stage:
+        write_results(args, stage)
+
+
+def write_results(args, stage):
+    paths={name:stage/(name+'.jsonl') for name in VARIANTS}
     windows=json.loads(args.windows.read_text())['windows']
     window_cells=set()
     for w in windows:
@@ -277,8 +308,8 @@ def main():
     receipt=dict(policy=POLICY,module_sha256=digest(Path(__file__)),
                  input_sha256={str(p.resolve()):digest(p) for p in (args.windows,args.detector,args.tracker)},rounds=[],
                  scope='frozen windows; no prior/null edits; exposed development inputs; no reference inputs')
-    (args.output/'policy.json').write_text(json.dumps(POLICY,sort_keys=True,indent=2))
-    receipt['policy_sha256']=digest(args.output/'policy.json')
+    (stage/'policy.json').write_text(json.dumps(POLICY,sort_keys=True,indent=2))
+    receipt['policy_sha256']=digest(stage/'policy.json')
     streams={name:p.open('x',encoding='utf-8') for name,p in paths.items()}
     try:
         for path in sorted({w['baseline'] for w in windows}):
@@ -287,7 +318,7 @@ def main():
                    for w in windows if w['baseline']==path):
                 raise ValueError('baseline no longer matches frozen window manifest')
             doc=json.loads(p.read_text(encoding='utf-8'))
-            output,audit=optimize(doc,windows,detector,tracker)
+            output,audit=optimize(doc,baseline_windows(doc, windows, path),detector,tracker)
             audit['round_uid']=doc['frames'][0]['round_uid']
             audit['changed_cells']={k:len(v) for k,v in output.items()}
             receipt['rounds'].append(audit)
@@ -300,9 +331,9 @@ def main():
     for path,expected in receipt['input_sha256'].items():
         if digest(Path(path)) != expected:
             raise ValueError('input changed during run: '+path)
-    if digest(Path(__file__)) != receipt['module_sha256'] or digest(args.output/'policy.json') != receipt['policy_sha256']:
+    if digest(Path(__file__)) != receipt['module_sha256'] or digest(stage/'policy.json') != receipt['policy_sha256']:
         raise ValueError('module or policy changed during run')
-    (args.output/'receipt.json').write_text(json.dumps(receipt,indent=2),encoding='utf-8')
+    (stage/'receipt.json').write_text(json.dumps(receipt,indent=2),encoding='utf-8')
     print(json.dumps(receipt['output_sha256']))
 
 

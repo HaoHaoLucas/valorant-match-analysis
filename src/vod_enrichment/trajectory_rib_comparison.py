@@ -10,6 +10,8 @@ import bisect
 import hashlib
 import json
 import math
+import re
+import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -34,7 +36,7 @@ def fixed_bindings(roster, replay):
         if len(matches) != 1:
             raise ValueError('Name/agent binding must be unique: '+p['player_uid'])
         result[p['player_uid']] = matches[0]
-    if len(result) != 10 or len(set(result.values())) != 10:
+    if len(roster) != 10 or len(result) != 10 or len(set(result.values())) != 10:
         raise ValueError('Ten unique fixed player bindings required')
     teams = defaultdict(set)
     for p in roster:
@@ -90,12 +92,20 @@ def replay_index(replay, rnd):
     for event in rnd['events']:
         if event['type'] == 'kill':
             life[str(event['targetId'])].append((event['t']-freeze, 1, False))
-    for rows in life.values():
+    life_times = {}
+    deaths = {}
+    for pid, rows in life.items():
         rows.sort()
+        life_times[pid] = [r[0] for r in rows]
+        deaths[pid] = [r[0] for r in rows if not r[2]]
 
-    def alive(pid, action):
+    def alive(pid, action, end=None):
         rows = life[pid]
-        i = bisect.bisect_right([r[0] for r in rows], action)
+        i = bisect.bisect_right(life_times.get(pid, ()), action)
+        if end is not None:
+            dead = deaths.get(pid, ())
+            if bisect.bisect_right(dead, end) > bisect.bisect_right(dead, action):
+                return False
         return rows[i-1][2] if i else True
 
     snapshots = defaultdict(list)
@@ -114,13 +124,13 @@ def replay_index(replay, rnd):
     return snapshots, alive
 
 
-def interpolated_snapshot(rows, action, alive):
+def interpolated_snapshot(rows, action, alive_between):
     """Only for alternative-identity diagnostics; never the primary reference."""
     ts = [r[0] for r in rows]
     i = bisect.bisect_left(ts, action)
     if i < len(rows) and abs(ts[i]-action) < 1e-6:
         return rows[i][1]
-    if i == 0 or i == len(rows) or ts[i]-ts[i-1] > 1500 or not alive(action):
+    if i == 0 or i == len(rows) or ts[i]-ts[i-1] > 1500 or not alive_between(ts[i-1], ts[i]):
         return None
     a, b = rows[i-1], rows[i]
     alpha = (action-a[0])/(b[0]-a[0])
@@ -197,7 +207,7 @@ def compare(before, after, replay, rnd, alignment, shift_ms=0.):
                 for other_pid, ss in snapshots.items():
                     if other_pid == pid:
                         continue
-                    p = interpolated_snapshot(ss, action, lambda t: alive(other_pid, t))
+                    p = interpolated_snapshot(ss, action, lambda start, end: alive(other_pid, start, end))
                     if p is not None:
                         alternatives.append((math.dist(row['after_position'], p), other_pid, math.dist(reference, p)))
                 if alternatives:
@@ -217,20 +227,54 @@ def compare(before, after, replay, rnd, alignment, shift_ms=0.):
     return dict(summary=summary, rows=rows, bindings=bindings)
 
 
+def validate_scope(before, after, replay, config, round_num, replay_path):
+    video = config['video']
+    map_uid = config['map_id']
+    video_map = f"video-{video['video_id']}-{replay['map'].lower()}"
+    if config.get('map_name') and config['map_name'].casefold() != replay['map'].casefold():
+        raise ValueError('Alignment map name disagrees with the replay')
+    # Canonical harvested replays carry their series and map number in their path.
+    series = re.match(r'^(\d+)_', replay_path.parent.name)
+    map_number = re.fullmatch(r'm(\d+)_(.+)\.json', replay_path.name, re.IGNORECASE)
+    if series and map_number and f'{series[1]}-m{map_number[1]}' != map_uid:
+        raise ValueError('Alignment map ID disagrees with the replay path')
+    if before['map_uid'] != after['map_uid'] or before['map_uid'] not in {map_uid, video_map}:
+        raise ValueError('Candidate map does not match the alignment')
+    expected_rounds = {f'{uid}-r{round_num:03}' for uid in (map_uid, video_map)}
+    for bundle in (before, after):
+        if bundle['asset_id'] != video['asset_id']:
+            raise ValueError('Candidate video asset does not match the alignment')
+        round_ids = {f['round_uid'] for f in bundle['frames']}
+        if len(round_ids) != 1 or not round_ids.issubset(expected_rounds):
+            raise ValueError('Candidate frames do not belong to the selected map and round')
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ('before', 'after', 'replay', 'alignment', 'output'):
         p.add_argument('--'+name, required=True, type=Path)
     p.add_argument('--round', required=True, type=int)
     args = p.parse_args()
+    if args.output.exists():
+        raise FileExistsError(args.output)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.rib-comparison-', dir=args.output.parent) as tmp:
+        stage = Path(tmp) / 'round'
+        stage.mkdir()
+        summary = write_comparison(args, stage)
+        stage.rename(args.output)
+    print(json.dumps(summary), flush=True)
+
+
+def write_comparison(args, stage):
     hashes = {str(path.resolve()): digest(path) for path in
               (args.before, args.after, args.replay, args.alignment, Path(__file__),
                Path(__file__).with_name('alignment.py'), Path(__file__).parents[1]/'team_analysis/minimap.py')}
-    args.output.mkdir(parents=True, exist_ok=False)
     # Freeze all inputs before opening RIB references. Never modify predictions.
-    (args.output/'input-freeze.json').write_text(json.dumps(hashes, indent=2))
+    (stage/'input-freeze.json').write_text(json.dumps(hashes, indent=2))
     load = lambda path: json.loads(path.read_text(encoding='utf-8-sig'))
     before, after, replay, config = load(args.before), load(args.after), load(args.replay)['replayData'], load(args.alignment)
+    validate_scope(before, after, replay, config, args.round, args.replay)
     rnd = next(r for r in replay['rounds'] if r['roundNum'] == args.round)
     alignment = next(r for r in config['rounds'] if r['round_num'] == args.round)
     primary = compare(before, after, replay, rnd, alignment)
@@ -241,21 +285,21 @@ def main():
         native_video_range=[before['frames'][0]['video_ms'], before['frames'][-1]['video_ms']],
         scope='Fixed roster and existing coarse alignment; RIB snapshot disagreements, not validated frame accuracy',
         alignment_fitted_to_positions=False, prediction_changes=False)
-    (args.output/'comparison.json').write_text(json.dumps(primary, indent=2), encoding='utf-8')
+    (stage/'comparison.json').write_text(json.dumps(primary, indent=2), encoding='utf-8')
     sensitivity = []
     for shift in range(-1500, 1501, 250):
         result = compare(before, after, replay, rnd, alignment, shift)
         sensitivity.append(dict(shift_ms=shift, **result['summary']))
-    (args.output/'time-sensitivity.json').write_text(json.dumps(sensitivity, indent=2), encoding='utf-8')
+    (stage/'time-sensitivity.json').write_text(json.dumps(sensitivity, indent=2), encoding='utf-8')
     for path, h in hashes.items():
         if digest(path) != h:
             raise ValueError('Input changed during comparison: '+path)
-    receipt = dict(inputs_sha256=hashes, outputs_sha256={name: digest(args.output/name) for name in
+    receipt = dict(inputs_sha256=hashes, outputs_sha256={name: digest(stage/name) for name in
                    ('input-freeze.json', 'comparison.json', 'time-sensitivity.json')},
                    predictions_modified=False, positional_identity_matching=False,
                    alignment_optimized_for_error=False)
-    (args.output/'receipt.json').write_text(json.dumps(receipt, indent=2))
-    print(json.dumps(primary['summary']), flush=True)
+    (stage/'receipt.json').write_text(json.dumps(receipt, indent=2))
+    return primary['summary']
 
 
 if __name__ == '__main__':
