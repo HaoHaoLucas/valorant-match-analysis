@@ -2,6 +2,7 @@
 av==18.1.0
 numpy==2.3.5
 opencv-contrib-python==4.10.0.84
+rapidocr-onnxruntime==1.4.4
 paddleocr==3.7.0
 paddlepaddle==3.3.1
 imageio-ffmpeg==0.6.0

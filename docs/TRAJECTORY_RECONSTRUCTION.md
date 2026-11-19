@@ -6,6 +6,8 @@ Dead players have `position: null` and may have `last_known`; unknown life with 
 position is explicitly `conditional_alive`. `prior_only` can cover the entire
 map. Completeness therefore does not establish accuracy.
 
+For continuous native routes, overlap handling and synchronized map playback, see [Continuous native video routes](TRAJECTORY_ROUTES.md).
+
 The CLI is `python -m src.vod_enrichment.trajectory_reconstruction`:
 
 * `prepare-initialization --predictions SOURCE --output DRAFT --config CONFIG

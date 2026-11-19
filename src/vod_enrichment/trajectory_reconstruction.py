@@ -291,6 +291,23 @@ def main(argv=None):
     execute.add_argument('--association-backend', choices=['auto', 'cp_sat', 'greedy'], default='auto')
     execute.add_argument('--schema-version', choices=['trajectory-reconstruction-1', 'trajectory-reconstruction-2'], default='trajectory-reconstruction-1')
     execute.add_argument('--validity', type=Path)
+    routes = sub.add_parser('routes', help='Recover player paths from a registered native video round')
+    routes.add_argument('--reconstruction', required=True, type=Path)
+    routes.add_argument('--config', required=True, type=Path)
+    routes.add_argument('--output', required=True, type=Path)
+    routes.add_argument('--round-uid', help='Select one round from a multi-round native bundle')
+    routes.add_argument('--appearance', type=Path, help='Reuse a frozen native portrait search')
+    routes.add_argument('--appearance-sha256')
+    routes.add_argument('--camera-models', type=Path, help='Pinned center and portrait models for camera-boundary evidence')
+    routes.add_argument('--center-recheck-models', type=Path,
+                        help='Recheck isolated native candidates with a digest-pinned center detector')
+    routes.add_argument('--native-positions', action=argparse.BooleanOptionalAction, default=True,
+                        help='Associate detector centers by repeated portraits and read intervening native motion')
+    routes.add_argument('--route-prior', type=Path, help='Aggregate movement prior trained on other series of this map')
+    routes.add_argument('--observations', type=Path, help='Stage 1 video-evidence.json for this round')
+    routes.add_argument('--portrait-round', action='append', default=[], type=Path,
+                        help='Another registered native round of this same video and roster')
+    routes.add_argument('--transitions', type=Path, help='Verified native skill/portal displacement records')
     graph = sub.add_parser('associate-tracking', help='Build/solve an actual native candidate graph without GPU')
     graph.add_argument('--predictions', required=True, type=Path)
     graph.add_argument('--tracking', required=True, type=Path)
@@ -300,7 +317,15 @@ def main(argv=None):
     graph.add_argument('--top-k', type=int, default=5)
     graph.add_argument('--time-limit', type=float, default=30.)
     args = parser.parse_args(argv)
-    if args.command == 'prepare-initialization':
+    if args.command == 'routes':
+        from .trajectory_route_export import run as export_routes
+        result = export_routes(args.reconstruction, args.config, args.output,
+                               cached=args.appearance, cache_sha256=args.appearance_sha256,
+                               observation_path=args.observations, transitions_path=args.transitions,
+                               portrait_rounds=args.portrait_round, round_uid=args.round_uid, route_prior=args.route_prior,
+                               camera_models=args.camera_models, native_positions=args.native_positions,
+                               center_recheck_models=args.center_recheck_models)
+    elif args.command == 'prepare-initialization':
         result = prepare_initialization(args.predictions, args.output, anchor_set_path=args.anchor_set)
         if args.review_output:
             from .trajectory_reconstruction_review import initialization_review

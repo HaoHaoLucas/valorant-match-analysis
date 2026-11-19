@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>选手路线回放</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10171d;color:#e4ecee;font:15px "Segoe UI","Microsoft YaHei",sans-serif}main{max-width:1350px;margin:auto;padding:20px}
+h1{font-size:22px;margin:0 0 14px}section,aside{background:#18232b;border:1px solid #31404a;border-radius:8px;padding:13px}
+fieldset{border:0;padding:0;margin:0}.tools,.play{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+label{font-size:13px;color:#c2cfd5}select,button{font:inherit;color:inherit;background:#273944;border:1px solid #526774;border-radius:5px;padding:5px 8px}
+button{cursor:pointer}button:hover,select:hover{border-color:#a9c7d3}.play input{flex:1;min-width:110px;accent-color:#57d6c3}output{font:14px Consolas,monospace}
+.layout{display:grid;grid-template-columns:minmax(360px,1.25fr) minmax(315px,1fr);gap:12px;margin:12px 0}canvas{width:100%;aspect-ratio:1;display:block;background:#111a20;border-radius:6px}
+#nativeCrop{width:auto;max-width:100%;height:auto;max-height:415px;margin:auto;aspect-ratio:auto}#nativeCrop[hidden],video[hidden]{display:none}#cropToggle{font-size:13px;margin-top:4px}
+video{width:100%;max-height:290px;background:#0d1318}table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px;text-align:left}
+td,th{padding:5px 4px;border-bottom:1px solid #31404a}th{color:#98acb9}tr.selected{background:#243640}.key{font-size:13px;color:#b8c6ce;line-height:1.7;margin:.6em 0 0}
+@media(max-width:780px){main{padding:8px}.layout{grid-template-columns:1fr}}
+</style>
+<main><h1 id="title"></h1>
+<section class="tools">
+<label>路线 <select id="version"><option value="after">本次恢复</option><option value="before">原轨迹</option></select></label>
+<label>选手 <select id="player"><option value="-1">全部选手</option></select></label>
+<label>轨迹长度 <select id="trail"><option value="4">最近 4 秒</option><option value="10">最近 10 秒</option><option value="999">本回合至当前</option></select></label>
+<label><input type="checkbox" id="uncertainty">显示估计范围</label>
+<label><input type="checkbox" id="conditional" checked>显示生死待定的位置</label><button id="jump" hidden>下一次技能或传送门位移</button><button id="crowd" hidden>下一段头像重叠</button></section>
+<div class="layout"><section><canvas id="map" width="720" height="720" aria-label="小地图选手轨迹"></canvas>
+<p class="key">实线为观测或跟踪，虚线为插值或共享位置，点线为先验估计。空心标记表示身份未确定。名字旁的问号表示生死待定。</p></section>
+<aside><div style="position:relative"><span id="mediaStatus" role="status" style="position:absolute;z-index:1;left:8px;top:8px;background:#101820;color:#fff;padding:3px 6px;border-radius:4px" hidden></span><video id="video" muted playsinline preload="metadata" aria-label="对应录像画面"></video><canvas id="nativeCrop" aria-label="原始录像中的小地图" hidden></canvas></div>
+<button id="cropToggle" aria-pressed="false" hidden>放大录像小地图</button>
+<table><thead><tr><th>选手</th><th>位置来源</th><th>身份</th><th>生命</th></tr></thead><tbody id="list"></tbody></table><p class="key" id="detail" aria-live="polite"></p></aside></div>
+<section class="play"><button id="play">播放</button><button id="prev" aria-label="上一帧">−1 帧</button>
+<button id="next" aria-label="下一帧">+1 帧</button><input type="range" min="0" value="0" id="time" aria-label="视频时间"><output id="clock"></output></section></main>
+<script type="application/json" id="routeData">__DATA__</script>
+<script>
+'use strict';
+const d=JSON.parse(document.getElementById('routeData').textContent), el=id=>document.getElementById(id);
+const ctx=el('map').getContext('2d'), slider=el('time'), video=el('video'), img=new Image();
+const crop=el('nativeCrop'),cropToggle=el('cropToggle'),rect=d.minimap_rect;
+let cropped=false;
+function drawCrop(){
+ if(cropped&&video.readyState>=2&&!video.seeking){
+  crop.getContext('2d').drawImage(video,...rect,0,0,crop.width,crop.height);
+ }
+}
+function setCrop(enabled){
+ cropped=enabled;
+ crop.hidden=!enabled;video.hidden=enabled;
+ cropToggle.setAttribute('aria-pressed',String(enabled));
+ cropToggle.textContent=enabled?'返回完整录像':'放大录像小地图';
+ drawCrop();
+}
+function configureCrop(){
+ const available=Array.isArray(rect)&&rect.length===4&&rect.every(Number.isFinite)&&
+  rect[0]>=0&&rect[1]>=0&&rect[2]>0&&rect[3]>0&&
+  rect[0]+rect[2]<=video.videoWidth&&rect[1]+rect[3]<=video.videoHeight;
+ cropToggle.hidden=!available;
+ if(available){crop.width=rect[2];crop.height=rect[3];}
+ else setCrop(false);
+}
+cropToggle.onclick=()=>setCrop(!cropped);
+video.addEventListener('loadedmetadata',configureCrop);
+video.addEventListener('loadeddata',drawCrop);
+video.addEventListener('seeked',drawCrop);
+video.addEventListener('error',()=>{setCrop(false);cropToggle.hidden=true;});
+const colors=['#66ebdc','#68d0ff','#a3e79b','#4dc6bd','#acaaff','#ff907b','#ffbc68','#f48cb8','#f6dd7e','#dca5ff'];
+const source={observed:'直接观测',tracked:'视觉跟踪',interpolated:'插值',group_shared:'共享位置',prior_only:'先验估计',extrapolated:'短时外推'};
+const identity={assigned:'已分配',ambiguous:'不确定',unassigned:'未分配'},life={alive:'存活',dead:'死亡',unknown:'未知'};
+const teams=[...new Set(d.roster.map(p=>p.team_uid))];
+const color=d.roster.map((p,j)=>colors[(teams.indexOf(p.team_uid)*5+d.roster.slice(0,j).filter(q=>q.team_uid===p.team_uid).length)%colors.length]);
+const roundNumber=d.round.match(/(?:^|-)r(\d+)$/);
+el('title').textContent=d.map_name+' · '+(roundNumber?'第 '+Number(roundNumber[1])+' 回合':d.round)+' · 选手路线回放';
+for(const [i,p] of d.roster.entries()){el('player').add(new Option(p.name||p.player_uid,i));}
+slider.max=d.pts.length-1;video.src=d.video;
+const rows=d.roster.map((p,j)=>{const tr=el('list').insertRow();tr.tabIndex=0;tr.style.cursor='pointer';
+ const select=()=>{el('player').value=j;draw();};tr.onclick=select;tr.onkeydown=e=>{if(e.key==='Enter')select();};for(let j=0;j<4;j++)tr.insertCell();return tr;});
+let i=0,playing=false,wall=0,startedAt=0,mediaPlaying=false;
+const events=[];d.after.forEach((frame,k)=>frame.forEach((p,j)=>{if(p[9])events.push({k,j,label:p[9]});}));
+el('jump').hidden=!events.length;
+el('jump').onclick=()=>{const e=events.find(e=>e.k>i)||events[0];el('player').value=e.j;el('version').value='after';seek(e.k);};
+const crowdEpisodes=[],lastCrowd=new Map();
+d.after.forEach((frame,k)=>frame.forEach((p,j)=>{
+ if(!['occluded_portrait','crowded_teammate_position_prior'].includes(p[7]))return;
+ if(!lastCrowd.has(j)||d.pts[k]-lastCrowd.get(j)>600)crowdEpisodes.push({k,j});
+ lastCrowd.set(j,d.pts[k]);
+}));
+el('crowd').hidden=!crowdEpisodes.length;
+el('crowd').onclick=()=>{
+ const pick=Number(el('player').value),subset=crowdEpisodes.filter(e=>e.j===pick);
+ const options=subset.length?subset:crowdEpisodes;
+ const e=options.find(e=>e.k>i)||options[0];
+ el('player').value=e.j;el('version').value='after';seek(e.k);
+};
+const params=new URLSearchParams(location.hash.slice(1));const initial=d.roster.findIndex(p=>p.player_uid===params.get('player'));
+if(initial>=0)el('player').value=initial;
+if(params.has('seconds')&&Number.isFinite(Number(params.get('seconds'))))i=idx(d.pts[0]+1000*Number(params.get('seconds')));
+function stamp(t){return (t/1000).toFixed(3)+' s';}
+function idx(t){let a=0,b=d.pts.length;while(a<b){const m=(a+b)>>1;if(d.pts[m]<=t)a=m+1;else b=m;}return Math.max(0,a-1);}
+function dash(s){return s==='prior_only'||s==='extrapolated'?[2,7]:s==='interpolated'||s==='group_shared'?[6,4]:[];}
+function draw(){
+ drawCrop();
+ const data=d[el('version').value],pick=Number(el('player').value),first=idx(d.pts[i]-Number(el('trail').value)*1000),scale=7.2;
+ const labels=[],showConditional=el('conditional').checked;
+ ctx.clearRect(0,0,720,720);if(img.naturalWidth)ctx.drawImage(img,0,0,720,720);ctx.lineJoin='round';
+ for(let j=0;j<d.roster.length;j++){
+  const c=data[i][j],row=rows[j];row.className=j===pick?'selected':'';
+  row.cells[0].textContent=d.roster[j].name||d.roster[j].player_uid;row.cells[0].style.color=color[j];row.cells[1].textContent=c[7]?.startsWith('camera_gap_')?'切镜估计':source[c[2]]||'无位置';
+  row.cells[2].textContent=identity[c[3]]||'未知';row.cells[3].textContent=c[7]==='named_opponent_killfeed'?'阵亡（击杀栏）':life[c[4]];if(pick>=0&&pick!==j)continue;
+  ctx.strokeStyle=color[j];ctx.fillStyle=color[j];ctx.lineWidth=pick<0?2:3;
+  // Keep the dash phase across many native segments so dotted priors remain visible.
+  let style=null,open=false;
+  function finish(){if(open)ctx.stroke();open=false;}
+  for(let k=first+1;k<=i;k++){const a=data[k-1][j],b=data[k][j];
+   if(a[0]===null||b[0]===null||b[5]||(!showConditional&&(a[4]==='unknown'||b[4]==='unknown'))){finish();continue;}
+   const nextStyle=dash(b[2]).join(',');
+   if(!open||nextStyle!==style){finish();style=nextStyle;ctx.setLineDash(dash(b[2]));ctx.beginPath();ctx.moveTo(a[0]*scale,a[1]*scale);open=true;}
+   ctx.lineTo(b[0]*scale,b[1]*scale);
+  }finish();
+  if(c[0]===null||(!showConditional&&c[4]==='unknown'))continue;
+  const x=c[0]*scale,y=c[1]*scale;ctx.setLineDash([]);
+  if(el('uncertainty').checked&&c[6]>0){ctx.save();ctx.globalAlpha=.15;ctx.beginPath();ctx.arc(x,y,c[6]*scale,0,Math.PI*2);ctx.fill();ctx.restore();}
+  ctx.beginPath();ctx.arc(x,y,pick<0?4:6,0,2*Math.PI);if(c[3]==='assigned')ctx.fill();else ctx.stroke();
+  labels.push({x,y,name:(d.roster[j].name||d.roster[j].player_uid)+(c[4]==='unknown'?' ?':''),color:color[j]});
+ }
+ // The marker stays at its measured center. Only the text can move.
+ const boxes=[];ctx.font='bold 13px Segoe UI, sans-serif';
+ labels.sort((a,b)=>a.y-b.y||a.x-b.x||a.name.localeCompare(b.name));
+ for(const q of labels){
+  const w=ctx.measureText(q.name).width+6;let best,score=Infinity;
+  for(const dy of [-5,13,-22,30,-39,47,-56,64,-73,81]){
+   for(const dx of [8,-w-8]){
+    const x=Math.max(2,Math.min(717-w,q.x+dx)),y=Math.max(14,Math.min(717,q.y+dy));
+    const r={x,y,w};let penalty=Math.hypot(x+Math.min(w/2,8)-q.x,y-q.y);
+    for(const b of boxes){
+     const overlap=Math.max(0,Math.min(x+w,b.x+b.w)-Math.max(x,b.x))*Math.max(0,15-Math.abs(y-b.y));
+     penalty+=overlap*3;
+    }
+    for(const p of labels)if(p.x>x-3&&p.x<x+w+3&&p.y>y-15&&p.y<y+4)penalty+=100;
+    if(penalty<score){score=penalty;best=r;}
+   }
+  }
+  boxes.push(best);const {x,y}=best;
+  ctx.setLineDash([]);ctx.lineWidth=1;ctx.strokeStyle=q.color;ctx.beginPath();ctx.moveTo(q.x,q.y);
+  ctx.lineTo(Math.max(x,Math.min(x+w,q.x)),Math.max(y-10,Math.min(y,q.y)));ctx.stroke();
+  ctx.lineWidth=3;ctx.strokeStyle='#101820';ctx.fillStyle=q.color;
+  ctx.strokeText(q.name,x+3,y);ctx.fillText(q.name,x+3,y);
+ }
+ let detail='点击选手可单独查看路线和位置依据。';
+ if(pick>=0){const p=data[i][pick],parts=[d.roster[pick].name||d.roster[pick].player_uid,source[p[2]]||'无位置'];
+  if(p[0]!==null)parts.push('坐标 ('+p[0].toFixed(1)+', '+p[1].toFixed(1)+')');
+  if(p[0]!==null&&p[4]==='unknown')parts.push('生死待定，坐标按仍存活估计');
+  if(p[6]>=100)parts.push('位置范围可能覆盖全图');
+  else if(p[6]>0)parts.push('估计半径 '+p[6].toFixed(1)+' 图幅单位');
+  if(p[8]?.length)parts.push('可能涉及 '+p[8].map(j=>d.roster[j].name).join('、'));
+  if(p[7]==='crowded_teammate_position_prior')parts.push('依据队友重叠区域估计，个人中心待定');
+  if(p[7]==='continuous_overlay_portrait')parts.push('切镜期间，小地图头像在两端原片中匹配');
+  if(p[7]==='continuous_overlay_bridge')parts.push('小地图在切镜期间保持连续，按两端位置插值');
+  if(p[7]==='camera_gap_shared_bridge')parts.push('切镜一侧多个头像重叠，按共享区域和另一侧的独立位置估计');
+  if(p[10]==='edge_pace')parts.push('按遮挡前后可见的速度估计沿路线的进度');
+  if(p[7]==='repeated_detector_portrait')parts.push('多帧头像与队色一致，身份待定');
+  if(p[10]==='edge_velocity_bridge')parts.push('按遮挡边缘可见的速度和方向估计途中转向');
+  if(p[7]==='camera_gap_bridge')parts.push('录像此时没有可用的小地图，按同一回合两端的位置估计');
+  if(p[7]==='camera_gap_historical_bridge')parts.push('小地图缺失，按两端可见位置和其他比赛的历史路线估计');
+  if(p[7]==='historical_route_prior')parts.push('两端有录像位置，缺口内按其他比赛的历史路线估计');
+  if(p[7]==='camera_gap_backward_hold')parts.push('录像此时没有可用的小地图，仅依据恢复画面后的选手位置估计');
+  if(p[7]==='camera_gap_forward_hold')parts.push('录像此时没有可用的小地图，仅依据切走前的选手位置估计');
+  if(p[7]==='camera_gap_forward_motion')parts.push('小地图缺失，根据切走前的移动方向估计，速度逐渐衰减');
+  if(p[7]==='camera_gap_backward_motion')parts.push('小地图缺失，根据恢复画面后的移动方向反推，速度逐渐衰减');
+  if(p[7]==='camera_gap_teammate_motion')parts.push('小地图缺失，结合选手可见时的速度和两名附近队友在切镜前后的位移估计');
+  if(p[7]==='camera_gap_inherited_prior')parts.push('录像此时没有可用的小地图，沿用恢复画面时已有的全图范围猜测');
+  if(p[7]==='relative_velocity_prior')parts.push('按自身速度和同一名可见队友的位移外推');
+  if(p[7]==='damped_velocity_prior')parts.push('从最近可见位置按逐渐衰减的速度外推');
+  if(p[7]==='motion_curve_interpolation'||p[7]==='motion_curve_prior')parts.push('按缺口前后的运动方向估计');
+  if(p[7]==='occluded_portrait')parts.push('按未被挡住的头像像素定位，身份待定');
+  if(p[7]==='interpolated_occluded_portraits')parts.push('在两次部分头像读数之间插值');
+  if(p[7]==='prior_bridged_to_occluded_portrait')parts.push('从原有估计衔接到部分头像读数');
+  if(p[7]==='nearby_teammate_motion_prior')parts.push('按附近队友运动估计，身份待定');
+  if(p[9]){
+   const names={'from-the-shadows':'Omen 大招','rendezvous':'Chamber 传送','B Long → A Lobby':'传送门 B 长廊 → A 大厅','A Short → B Short':'传送门 A 小道 → B 小道'};
+   parts.push((names[p[9]]||p[9])+' · 录像位移断点');
+  }
+  detail=parts.join(' · ');
+ }
+ el('detail').textContent=detail;
+ slider.value=i;el('clock').textContent=stamp(d.pts[i]-d.pts[0])+' / '+stamp(d.pts.at(-1)-d.pts[0]);
+}
+function pause(){playing=false;mediaPlaying=false;video.pause();el('play').textContent='播放';}
+function seek(k){pause();i=Math.max(0,Math.min(d.pts.length-1,k));if(video.readyState)video.currentTime=d.pts[i]/1000;draw();}
+function tick(){
+ if(!playing)return;
+ const target=mediaPlaying&&!video.paused?video.currentTime*1000:startedAt+performance.now()-wall;
+ i=idx(target);draw();if(i===d.pts.length-1)pause();else requestAnimationFrame(tick);
+}
+el('play').onclick=()=>{if(playing){pause();return;}if(i===d.pts.length-1)i=0;
+ wall=performance.now();startedAt=d.pts[i];playing=true;el('play').textContent='暂停';
+ if(video.readyState){video.currentTime=d.pts[i]/1000;video.play().then(()=>{if(playing)mediaPlaying=true;else video.pause();}).catch(()=>{});}
+ requestAnimationFrame(tick);};
+slider.oninput=()=>seek(Number(slider.value));el('prev').onclick=()=>seek(i-1);el('next').onclick=()=>seek(i+1);
+for(const id of ['player','version','trail','uncertainty','conditional'])el(id).onchange=draw;
+video.onseeking=()=>{el('mediaStatus').textContent='录像定位中';el('mediaStatus').hidden=false;};
+video.onseeked=()=>{el('mediaStatus').hidden=true;};
+video.onerror=()=>{el('mediaStatus').textContent='原录像无法读取，路线可单独播放';el('mediaStatus').hidden=false;};
+video.onloadedmetadata=()=>{video.currentTime=d.pts[i]/1000;};img.onload=draw;if(d.map)img.src=d.map;draw();
+</script></html>

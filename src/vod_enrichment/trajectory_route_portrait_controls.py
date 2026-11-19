@@ -1,0 +1,149 @@
+"""Test whether a portrait exemplar is reproducible at its training site with the player elsewhere."""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+import math
+
+import numpy as np
+
+from . import trajectory_route_appearance as visual
+from .trajectory_reconstruction_review import _inverse
+
+
+def _locations(bundle, registration, wanted):
+    inverse = _inverse(registration["homography"])
+    x, y = registration["rect"][:2]
+    named, roots = defaultdict(list), {}
+    for frame in bundle["frames"]:
+        if not visual.valid(frame):
+            continue
+        owners = Counter(o for p in frame["players"] for o in set(p.get("observation_ids") or ()))
+        t = frame["video_ms"]
+        for p in frame["players"]:
+            if not visual.named_root(p) or not all(owners[o] == 1 for o in p["observation_ids"]):
+                continue
+            uid = p["player_uid"]
+            a, b = visual.project(inverse, p["position"])
+            center = (round(a - x), round(b - y))
+            named[uid].append((t, center))
+            for key in p["observation_ids"]:
+                if wanted.get(key) == uid:
+                    roots[key] = (t, center, uid)
+    return named, roots
+
+
+def _controls(readings, t, center, diameter):
+    choices = []
+    for tt, xy in readings:
+        if abs(tt - t) < 1000 or math.dist(center, xy) <= 2.5 * diameter:
+            continue
+        if not choices or tt - choices[-1][0] >= 350:
+            choices.append((tt, xy))
+    return [choices[k] for k in np.linspace(0, len(choices) - 1, min(30, len(choices)), dtype=int)]
+
+
+def _repeat(positive, negatives, disk):
+    feature = visual._unit_vector(positive, disk)
+    pixels = positive[disk].astype(np.int16)
+    hits = []
+    for t, xy, patch in negatives:
+        if hits and t - hits[-1]["video_ms"] < 750:
+            continue
+        similarity = float(feature @ visual._unit_vector(patch, disk))
+        if similarity >= 0.78 and float(np.abs(pixels - patch[disk]).mean()) < 40.0:
+            hits.append(dict(video_ms=t, elsewhere_px=list(xy), similarity=round(similarity, 5)))
+    return hits
+
+
+def _audit(bundle, source, wanted):
+    reg = source["registration"]
+    diameter = source["avatar_diameter_px"]
+    radius = round(diameter / 2)
+    named, roots = _locations(bundle, reg, wanted)
+    staged = defaultdict(list)
+    negative = {}
+    readings = defaultdict(dict)
+    for key, (t, center, uid) in roots.items():
+        refs = _controls(named[uid], t, center, diameter)
+        if len(refs) < 3:
+            continue
+        negative[key] = refs
+        for tt in [t, *[v[0] for v in refs]]:
+            staged[tt].append((key, center))
+    for tt, roi in visual._crops_at(source["media_path"], reg["rect"], staged):
+        for key, (x, y) in staged[tt]:
+            patch = visual._patch(roi, x, y, radius)
+            if patch is not None:
+                readings[key][tt] = patch.copy()
+    yy, xx = np.ogrid[-radius : radius + 1, -radius : radius + 1]
+    disk = xx * xx + yy * yy <= (0.88 * radius) ** 2
+    tested, failures = set(), {}
+    for key, refs in negative.items():
+        t, center, uid = roots[key]
+        patches = readings[key]
+        if t not in patches:
+            continue
+        samples = [(tt, xy, patches[tt]) for tt, xy in refs if tt in patches]
+        if len(samples) < 3:
+            continue
+        tested.add(key)
+        hits = _repeat(patches[t], samples, disk)
+        if len(hits) >= 3:
+            failures[key] = dict(
+                player_uid=uid,
+                round_uid=bundle["frames"][0]["round_uid"],
+                seed_ms=t,
+                center_px=list(center),
+                negative_observations=hits,
+            )
+    return tested, failures
+
+
+def filter_evidence(bundle, source, evidence, peers=()):
+    """Keep raw detector observations; remove non-identifying templates and all their derived matches."""
+    examples = evidence.get("exemplars", [])
+    # The representative actually used by the matcher and its independent support
+    # must both fail. A lone background-looking view never vetoes a template.
+    groups = [list(dict.fromkeys([e["seed_observation"], *e["support"]]))[:4] for e in examples]
+    wanted = {s: e["uid"] for group, e in zip(groups, examples) if len(group) >= 2 for s in group}
+    tested, failures = set(), {}
+    if wanted:
+        for doc in (bundle, *peers):
+            checked, misses = _audit(doc, source, wanted)
+            tested.update(checked)
+            failures.update(misses)
+    rejected = {
+        i
+        for i, group in enumerate(groups)
+        if len(group) >= 2
+        and all(s in failures for s in group)
+        and len({(failures[s]["round_uid"], failures[s]["seed_ms"]) for s in group}) >= 2
+    }
+    audit = dict(
+        tested_seeds=len(tested),
+        tested_exemplars=sum(len(g) >= 2 and all(s in tested for s in g) for g in groups),
+        rejected=[
+            dict(
+                original_exemplar=i,
+                player_uid=examples[i]["uid"],
+                seeds=[dict(observation_id=s, **failures[s]) for s in groups[i]],
+            )
+            for i in sorted(rejected)
+        ],
+        removed_matches=0,
+    )
+    if not rejected:
+        return evidence, audit
+    retained = [i for i in range(len(examples)) if i not in rejected]
+    remap = {old: new for new, old in enumerate(retained)}
+    rows = []
+    for row in evidence["frames"]:
+        matches = {}
+        for uid, m in row["matches"].items():
+            if m["exemplar"] in rejected:
+                audit["removed_matches"] += 1
+            else:
+                matches[uid] = dict(m, exemplar=remap[m["exemplar"]])
+        rows.append(dict(row, matches=matches))
+    return dict(evidence, exemplars=[examples[i] for i in retained], frames=rows), audit
