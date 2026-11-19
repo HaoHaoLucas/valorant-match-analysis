@@ -76,8 +76,11 @@ def distinct_centers(routes, source, measurements):
     inverse = _inverse(reg["homography"])
     threshold = 0.35 * source["avatar_diameter_px"]
     result = {}
+    candidate_times = {t for t, _ in measurements}
     for frame in routes["frames"]:
         t = frame["video_ms"]
+        if t not in candidate_times:
+            continue
         centers = []
         candidates = []
         for p in frame["players"]:
