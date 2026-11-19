@@ -1,7 +1,7 @@
 """Paired trajectory diagnostics at identical native frame and player keys."""
 
 from collections import Counter
-from math import dist
+from math import dist, isfinite
 
 from .trajectory_route_benchmark import metrics
 
@@ -14,6 +14,20 @@ def display(state):
     )
 
 
+def source_validity(frame):
+    flags = frame.get("validity") or {}
+    if (
+        "overlay_continuity_index" in frame
+        and flags.get("source_picture_cut") is True
+        and flags.get("cut") is False
+        and frame.get("view_valid") is True
+    ):
+        flags = dict(flags, cut=True)
+        del flags["source_picture_cut"]
+        return False, flags
+    return frame.get("view_valid"), flags
+
+
 def compare(before, after, references):
     if (
         before["roster"] != after["roster"]
@@ -24,17 +38,32 @@ def compare(before, after, references):
     ):
         raise ValueError("Incompatible route inputs")
     expected = {p["player_uid"] for p in before["roster"]}
+    if len(expected) != len(before["roster"]):
+        raise ValueError("Duplicate roster player")
     refs = {}
     for row in references:
         key = row["round_uid"], row["video_ms"], row["player_uid"]
-        if key in refs or row["player_uid"] not in expected:
+        cohort = refs.setdefault(key, {})
+        kind = row["kind"]
+        if kind in cohort or row["player_uid"] not in expected:
             raise ValueError("Duplicate or unknown reference")
-        refs[key] = row
+        target = row["position"]
+        if (
+            not isinstance(target, (list, tuple))
+            or len(target) != 2
+            or any(
+                type(v) not in (int, float) or not isfinite(v) or not 0 <= v <= 100
+                for v in target
+            )
+        ):
+            raise ValueError("Expected finite plot-percent reference coordinates")
+        cohort[kind] = row
     scored = []
     counts = Counter()
     sources = Counter()
     missing = [{}, {}]
     longest = [0, 0]
+    segments = {}
     previous = None
     seen_rounds = set()
     for a, b in zip(before["frames"], after["frames"], strict=True):
@@ -42,15 +71,20 @@ def compare(before, after, references):
         if (
             key != (b["round_uid"], b["video_ms"])
             or a["frame_id"] != b["frame_id"]
-            or a.get("view_valid") != b.get("view_valid")
-            or a.get("validity") != b.get("validity")
+            or a.get("action_ms") != b.get("action_ms")
+            or source_validity(a) != source_validity(b)
         ):
             raise ValueError("Native frame or validity changed")
+        counts["display_validity_changed"] += (
+            a.get("view_valid"),
+            a.get("validity"),
+        ) != (b.get("view_valid"), b.get("validity"))
         if previous is None or previous[0] != key[0]:
             if key[0] in seen_rounds:
                 raise ValueError("Discontinuous round")
             seen_rounds.add(key[0])
             missing = [{}, {}]
+            segments.clear()
         elif key[1] <= previous[1]:
             raise ValueError("Native timestamps must increase")
         previous = key
@@ -72,6 +106,11 @@ def compare(before, after, references):
                 q.get("life_segment_id"),
             ):
                 raise ValueError("Frozen life eligibility changed")
+            segment = p.get("life_segment_id")
+            if segments.get(uid) != segment:
+                for lookup in missing:
+                    lookup.pop(uid, None)
+            segments[uid] = segment
             x, y = display(p), display(q)
             xy = x.get("position"), y.get("position")
             counts["player_frames"] += 1
@@ -99,12 +138,13 @@ def compare(before, after, references):
                 counts["eligible"] += 1
                 counts["lost"] += xy[0] is not None and xy[1] is None
                 counts["gained"] += xy[0] is None and xy[1] is not None
-                if (
-                    xy[0] is not None
-                    and xy[1] is None
-                    and p.get("position_source") in ("observed", "tracked")
-                ):
-                    counts["lost_measurements"] += 1
+                measured = [
+                    point is not None
+                    and state.get("position_source") in ("observed", "tracked")
+                    for point, state in zip(xy, (x, y))
+                ]
+                counts["lost_measurements"] += measured[0] and not measured[1]
+                counts["gained_measurements"] += measured[1] and not measured[0]
                 for j, point in enumerate(xy):
                     complete[j] &= point is not None
                     counts[("before_located", "after_located")[j]] += point is not None
@@ -116,8 +156,9 @@ def compare(before, after, references):
             else:
                 for lookup in missing:
                     lookup.pop(uid, None)
-            ref = refs.pop((*key, uid), None)
-            if ref is not None:
+            for ref in refs.pop((*key, uid), {}).values():
+                if p["life_state"] == "dead":
+                    raise ValueError("Position reference belongs to a dead player")
                 scored.append(
                     dict(
                         round_uid=key[0],
@@ -173,6 +214,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("before", "after", "references", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument(
+        "--allow-reconstruction-change",
+        action="store_true",
+        help="Compare deliberately different upstream reconstruction inputs",
+    )
     args = parser.parse_args(argv)
     if args.output.exists():
         raise FileExistsError(args.output)
@@ -185,10 +231,16 @@ def main(argv=None):
             raise ValueError("Route digest does not match export receipt")
         inputs.append(receipt)
         bundles.append(read(path))
-    for field in ("config_sha256", "media_sha256"):
+    fields = ["config_sha256", "media_sha256", "search_sha256"]
+    if not args.allow_reconstruction_change:
+        fields.append("reconstruction_sha256")
+    for field in fields:
         if inputs[0]["inputs"][field] != inputs[1]["inputs"][field]:
             raise ValueError(f"Changed comparison input: {field}")
     result = compare(*bundles, read(args.references))
+    result["reconstruction_sha256"] = [
+        r["inputs"]["reconstruction_sha256"] for r in inputs
+    ]
     result["receipts"] = [
         sha(folder / "receipt.json") for folder in (args.before, args.after)
     ]

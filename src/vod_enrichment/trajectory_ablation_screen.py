@@ -13,6 +13,7 @@ from . import trajectory_route_native_motion as native
 from . import trajectory_route_surface as surface
 from .store import atomic_json
 from .trajectory_ablation_metrics import compare
+from .trajectory_route_ablation import staged_output
 from .trajectory_reconstruction import read, sha
 from .trajectory_route_export import select_round, measure
 
@@ -87,9 +88,13 @@ def screen(case_path, output, arms=ARMS):
         (c["video_ms"], c["player_uid"]): c
         for c in provenance["supplementary"].get("center_corrections", [])
     }
+    if len(corrections) != len(
+        provenance["supplementary"].get("center_corrections", [])
+    ):
+        raise ValueError("Duplicate center correction")
     for frame in bundle["frames"]:
         for state in frame["players"]:
-            change = corrections.get((frame["video_ms"], state["player_uid"]))
+            change = corrections.pop((frame["video_ms"], state["player_uid"]), None)
             if change:
                 if state.get("observation_ids") != [change["previous_id"]]:
                     raise ValueError("Correction does not match its seed")
@@ -97,56 +102,76 @@ def screen(case_path, output, arms=ARMS):
                     position=change["position"],
                     observation_ids=[change["detection_id"]],
                 )
+    if corrections:
+        raise ValueError("Correction outside the frozen player/frame grid")
     terrain = surface.load(source, bundle["frames"])
-    if case["proposals"] is not None:
-        rows = checked(case["proposals"])
+    proposal_spec = case.get("proposals")
+    if proposal_spec is not None:
+        rows = checked(proposal_spec)
         proposals = {(r["video_ms"], r["player_uid"]): r for r in rows}
         if len(proposals) != len(rows):
             raise ValueError("Duplicate native proposal")
+        player_ids = {p["player_uid"] for p in bundle["roster"]}
+        timestamps = {f["video_ms"] for f in bundle["frames"]}
+        if any(t not in timestamps or uid not in player_ids for t, uid in proposals):
+            raise ValueError("Native proposal outside the frozen player/frame grid")
         seeds = native.distinct_centers(bundle, source, proposals)
     else:
         seeds = {}
     baseline = None
     elapsed = {}
-    output.mkdir(parents=True, exist_ok=True)
-    for arm in dict.fromkeys(("baseline", *arms)):
-        start = perf_counter()
-        routes = replay(bundle, gallery, centers, events, flow, terrain, seeds, arm)
-        elapsed[arm] = perf_counter() - start
-        # Freeze predictions before opening position references.
-        encoded = json.dumps(
-            routes["frames"], allow_nan=False, separators=(",", ":")
-        ).encode()
-        digest = hashlib.sha256(encoded).hexdigest()
-        del encoded
-        if baseline is None:
-            baseline = routes
-            baseline_digest = digest
-        if arm == "repeat" and digest != baseline_digest:
-            raise ValueError("Baseline A/A player states changed")
-        refs = checked(case["references"])
-        result = compare(baseline, routes, refs)
-        result.update(
-            round_uid=rid,
-            stage="solver_before_killfeed_and_final_fusion",
-            arm=arm,
-            case_sha256=sha(case_path),
-            solver_sha256=sha(Path(solver.__file__)),
-            baseline_digest=baseline_digest,
-            digest=digest,
-            baseline_seconds=elapsed["baseline"],
-            seconds=elapsed[arm],
-            measurement=measure(routes),
-            native_seed_count=len(seeds),
-        )
-        atomic_json(output / (arm + ".json"), result)
-        print(
-            rid,
-            arm,
-            result["counts"]["coordinates_changed"],
-            round(elapsed[arm], 2),
-            flush=True,
-        )
+    with staged_output(output) as stage:
+        stage.mkdir()
+        for arm in dict.fromkeys(("baseline", *arms)):
+            if arm == "no_native_seeds" and proposal_spec is None:
+                atomic_json(
+                    stage / (arm + ".json"),
+                    dict(
+                        round_uid=rid,
+                        arm=arm,
+                        status="unavailable",
+                        reason="native_proposals_not_supplied",
+                        case_sha256=sha(case_path),
+                    ),
+                )
+                continue
+            start = perf_counter()
+            routes = replay(bundle, gallery, centers, events, flow, terrain, seeds, arm)
+            elapsed[arm] = perf_counter() - start
+            # Freeze predictions before opening position references.
+            encoded = json.dumps(
+                routes["frames"], allow_nan=False, separators=(",", ":")
+            ).encode()
+            digest = hashlib.sha256(encoded).hexdigest()
+            del encoded
+            if baseline is None:
+                baseline = routes
+                baseline_digest = digest
+            if arm == "repeat" and digest != baseline_digest:
+                raise ValueError("Baseline A/A player states changed")
+            refs = checked(case["references"])
+            result = compare(baseline, routes, refs)
+            result.update(
+                round_uid=rid,
+                stage="solver_before_killfeed_and_final_fusion",
+                arm=arm,
+                case_sha256=sha(case_path),
+                solver_sha256=sha(Path(solver.__file__)),
+                baseline_digest=baseline_digest,
+                digest=digest,
+                baseline_seconds=elapsed["baseline"],
+                seconds=elapsed[arm],
+                measurement=measure(routes),
+                native_seed_count=len(seeds) if proposal_spec is not None else None,
+            )
+            atomic_json(stage / (arm + ".json"), result)
+            print(
+                rid,
+                arm,
+                result["counts"]["coordinates_changed"],
+                round(elapsed[arm], 2),
+                flush=True,
+            )
 
 
 def main(argv=None):

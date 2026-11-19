@@ -8,6 +8,7 @@ The evaluator consumes the two completed exports separately.
 import argparse
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from . import trajectory_route_export as export
@@ -15,6 +16,18 @@ from . import trajectory_route_native_fusion as fusion
 from . import trajectory_route_native_motion as pixels
 from .store import atomic_json
 from .trajectory_reconstruction import read, sha
+
+
+@contextmanager
+def staged_output(output):
+    output = Path(output)
+    if output.exists():
+        raise FileExistsError(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".ablation-", dir=output.parent) as tmp:
+        stage = Path(tmp) / "result"
+        yield stage
+        stage.rename(output)
 
 
 @contextmanager
@@ -89,19 +102,20 @@ def run(case, output, disabled=()):
     if "centers" in disabled:
         options.pop("cached", None)
         options.pop("cache_sha256", None)
-    with intervention(disabled):
-        receipt = export.run(
-            manifest["reconstruction"], manifest["config"], output, **options
+    with staged_output(output) as stage:
+        with intervention(disabled):
+            receipt = export.run(
+                manifest["reconstruction"], manifest["config"], stage, **options
+            )
+        atomic_json(
+            stage / "ablation.json",
+            dict(
+                disabled=sorted(set(disabled)),
+                case_sha256=sha(case),
+                harness_sha256=sha(Path(__file__)),
+                reference_labels_read=False,
+            ),
         )
-    atomic_json(
-        Path(output) / "ablation.json",
-        dict(
-            disabled=sorted(set(disabled)),
-            case_sha256=sha(case),
-            harness_sha256=sha(Path(__file__)),
-            reference_labels_read=False,
-        ),
-    )
     return receipt
 
 
