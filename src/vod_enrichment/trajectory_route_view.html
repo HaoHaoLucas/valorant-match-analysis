@@ -196,7 +196,8 @@ function draw(){
   if(p[7]==='nearby_teammate_motion_prior')parts.push('按附近队友运动估计，身份待定');
   const death=data===d.after&&deaths.find(e=>e.player_uid===d.roster[pick].player_uid&&d.pts[i]>=e.video_ms-.001&&d.pts[i]>=e.dead_from_ms&&d.pts[i]<=e.dead_through_ms);
   if(death){
-   parts.push((death.time_source==='named_opponent_killfeed'?'击杀栏首次读到':'生命状态转为阵亡')+' '+stamp(death.video_ms-d.pts[0]),deathSources[death.location_source]);
+   parts[1]=deathSources[death.location_source];
+   parts.push((death.time_source==='named_opponent_killfeed'?'击杀栏首次读到':'生命状态转为阵亡')+' '+stamp(death.video_ms-d.pts[0]));
    if(death.position_basis==='last_portrait_confirmed_by_cross')parts.push('采用最后可见头像位置，死亡标记与其重合');
    if(death.marker)parts.push('实测叉心 ('+death.marker.position.map(x=>x.toFixed(1)).join(', ')+')');
    if(death.marker)parts.push('小地图标记出现于 '+stamp(death.marker.last_absent_ms-d.pts[0])+' 至 '+stamp(death.marker.first_seen_ms-d.pts[0]));
