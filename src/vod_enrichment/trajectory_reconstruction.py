@@ -299,6 +299,8 @@ def main(argv=None):
     routes.add_argument('--appearance', type=Path, help='Reuse a frozen native portrait search')
     routes.add_argument('--appearance-sha256')
     routes.add_argument('--camera-models', type=Path, help='Pinned center and portrait models for camera-boundary evidence')
+    routes.add_argument('--center-recheck-models', type=Path,
+                        help='Recheck isolated native candidates with a digest-pinned center detector')
     routes.add_argument('--native-positions', action=argparse.BooleanOptionalAction, default=True,
                         help='Associate detector centers by repeated portraits and read intervening native motion')
     routes.add_argument('--route-prior', type=Path, help='Aggregate movement prior trained on other series of this map')
@@ -321,7 +323,8 @@ def main(argv=None):
                                cached=args.appearance, cache_sha256=args.appearance_sha256,
                                observation_path=args.observations, transitions_path=args.transitions,
                                portrait_rounds=args.portrait_round, round_uid=args.round_uid, route_prior=args.route_prior,
-                               camera_models=args.camera_models, native_positions=args.native_positions)
+                               camera_models=args.camera_models, native_positions=args.native_positions,
+                               center_recheck_models=args.center_recheck_models)
     elif args.command == 'prepare-initialization':
         result = prepare_initialization(args.predictions, args.output, anchor_set_path=args.anchor_set)
         if args.review_output:

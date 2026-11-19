@@ -163,3 +163,17 @@ python -m src.vod_enrichment.trajectory_route_bridge_benchmark \
 ```
 
 Pass the same optional `--route-prior` as in export. Multiple masks of one reference are correlated. Evaluate coverage, natural camera gaps and unmasked identity separately.
+
+### Experimental native center recheck
+
+Pass `--center-recheck-models models.json` to the routes command to inspect unclaimed detector
+centers and nearby competing candidates. The manifest supplies `detector.weights`,
+`detector.model_sha256` and an optional `device`. The exporter crops at the registered avatar size
+and places the original pixels back on a neutral minimap-sized canvas before running the detector.
+It records each result in `center-rechecks.json`. The video reader verifies the requested timestamps.
+
+A centered response provides position evidence. To attach a player, the exporter also requires
+named observations on both sides in the same uninterrupted life segment, a unique match and a
+reachable step to each adjacent frame. Inspect `existing_owners` and `assigned_uid` to distinguish
+previous ownership from an assignment made by this experiment. Unassigned detections remain
+available in the evidence file. The default export leaves this experiment disabled.

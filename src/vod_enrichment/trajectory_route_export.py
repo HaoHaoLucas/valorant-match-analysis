@@ -117,7 +117,7 @@ def write_viewer(path, baseline, routes, source):
 
 def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
         observation_path=None, transitions_path=None, portrait_rounds=(), round_uid=None, route_prior=None, camera_models=None,
-        native_positions=True):
+        native_positions=True, center_recheck_models=None):
     reconstruction, config, output = map(Path, (reconstruction, config, output))
     if output.exists():
         raise FileExistsError(output)
@@ -141,7 +141,7 @@ def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
     def build(rid, target):
         selected = select_round(bundle,rid) if len(round_ids) > 1 else bundle
         return _run_round(selected, source, target, baseline_sha, config_sha, media_sha,
-                          len(round_ids) > 1, cached, cache_sha256, observation_path, transitions_path, portrait_rounds, prior, camera_models, native_positions)
+                          len(round_ids) > 1, cached, cache_sha256, observation_path, transitions_path, portrait_rounds, prior, camera_models, native_positions, center_recheck_models)
 
     if round_uid is not None or len(round_ids) == 1:
         return build(round_uid or round_ids[0],output)
@@ -171,7 +171,7 @@ def select_round(bundle, rid):
 
 def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, selected_from_map,
                cached, cache_sha256, observation_path, transitions_path, portrait_rounds, prior=None, camera_models=None,
-               native_positions=False):
+               native_positions=False, center_recheck_models=None):
     trajectory_routes._check_bundle(bundle)
     inputs = dict(reconstruction_sha256=baseline_sha, config_sha256=config_sha, media_sha256=media_sha,
                   search_sha256=sha(Path(appearance.__file__)))
@@ -280,6 +280,14 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
             supplementary['native_observations_sha256'] = sha(stage/'native-observations.json')
             supplementary['native_position_code_sha256'] = {
                 Path(module.__file__).name: sha(Path(module.__file__)) for module in (fusion, motion, native)}
+        if center_recheck_models is not None:
+            from . import trajectory_route_center_recheck as recheck
+
+            report = recheck.refine(routes, source, observations, surface, center_recheck_models)
+            compact_json(stage/'center-rechecks.json', report)
+            supplementary['center_rechecks_sha256'] = sha(stage/'center-rechecks.json')
+            supplementary['center_recheck_model_manifest_sha256'] = sha(Path(center_recheck_models))
+            supplementary['center_recheck_code_sha256'] = sha(Path(recheck.__file__))
         compact_json(stage/'camera-gaps.json', camera_gaps)
         routes['surface'] = dict(enabled=surface is not None, overview_sha256=source['registration'].get('overview_sha256'),
                                  counts=dict(surface.counts) if surface is not None else {})
