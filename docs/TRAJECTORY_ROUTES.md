@@ -177,7 +177,7 @@ supporting observations.
 ### Experimental native center recheck
 
 Pass `--center-recheck-models models.json` to the routes command to inspect unclaimed detector
-centers and nearby competing candidates. The manifest supplies `detector.weights`,
+centers and nearby competing candidates. The manifest supplies `detector.weights` relative to its directory,
 `detector.model_sha256` and an optional `device`. The exporter crops at the registered avatar size
 and places the original pixels back on a neutral minimap-sized canvas before running the detector.
 It records each result in `center-rechecks.json`. The video reader verifies the requested timestamps.

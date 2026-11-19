@@ -326,6 +326,13 @@ def test_map_command_exports_each_round_without_cross_round_continuity(tmp_path,
     native_report = tmp_path/'one'/'native-observations.json'
     assert json.loads(native_report.read_text())['status'] == 'native_geometry_unavailable'
     assert result['provenance']['supplementary']['native_observations_sha256'] == export.sha(native_report)
+    code = result['provenance']['code_sha256']
+    assert code['trajectory_route_export.py'] == export.sha(export.Path(export.__file__))
+    for module in (export.trajectory_route_deaths, export.trajectory_route_deaths.transitions):
+        path = export.Path(module.__file__)
+        assert code[path.name] == export.sha(path)
+    native_code = result['provenance']['supplementary']['native_position_code_sha256']
+    assert len(native_code) == 3 and native_code.items() <= code.items()
     compatibility = export.run(original,cfg,tmp_path/'baseline',round_uid='r003',native_positions=False)
     assert 'native_observations_sha256' not in compatibility['provenance']['supplementary']
     with pytest.raises(ValueError,match='missing'):
@@ -641,3 +648,24 @@ def test_crowd_contact_cannot_cross_life_view_or_motion_boundary(barrier):
         assign(b, 0, 1, 11.)
     hints = {'0': {len(b['frames'])-1: dict(kind='crowd_hint', nearby_teammates=['1'])}}
     assert partial._contact_anchors(b['frames'], hints) == {}
+
+
+@pytest.mark.parametrize('interruption', ['invalid_view', 'pts_gap'])
+def test_killfeed_needs_positive_life_evidence_after_a_gap(interruption):
+    from src.vod_enrichment import trajectory_route_killfeed as feed
+
+    b = bundle(41)
+    b['roster'][0]['agent'] = 'clove'
+    for i, frame in enumerate(b['frames']):
+        assign(b, i)
+        player(b, i)['life_state'] = 'alive' if i >= 30 else 'unknown'
+        if interruption == 'invalid_view' and 7 <= i < 23:
+            frame['view_valid'] = False
+        elif interruption == 'pts_gap' and i >= 7:
+            frame['video_ms'] += 1500
+    evidence = dict(asset_id=b['asset_id'], round_uid='r002',
+                    events=[dict(player_uid='0', video_ms=500, last_seen_ms=750)])
+    feed.apply(b, evidence)
+    assert all(player(b, i)['life_state'] == 'dead' and player(b, i)['position'] is None
+               for i in range(5, 30))
+    assert player(b, 30)['life_state'] == 'alive' and player(b, 30)['break_before']
