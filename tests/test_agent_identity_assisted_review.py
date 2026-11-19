@@ -27,12 +27,12 @@ def packet(tmp_path):
     for sid in ("known", "unknown", "rejected", "pending"):
         candidates.append({"sample_id": sid, "candidate_agent": "veto",
                            "series_id": "series-a", "split": "train_candidate",
-                           "frame": {"path": str(p / "frame.png"), "sha256": sha256(p / "frame.png"),
+                           "frame": {"path": "frame.png", "sha256": sha256(p / "frame.png"),
                                      "video_id": "video-a", "source_video_time_s": 100},
-                           "native_path": str(p / "native.png"),
+                           "native_path": "native.png",
                            "native_path_sha256": sha256(p / "native.png"),
                            "native_size_px": [20, 20], "source_box_xyxy": [60, 60, 80, 80],
-                           "context_path": str(p / "context.png"),
+                           "context_path": "context.png",
                            "context_path_sha256": sha256(p / "context.png"), "center_xy": [70, 70],
                            "scale_measurement_id": "scale-a",
                            "geometry": {"scale_measurement_id": "scale-a"}})

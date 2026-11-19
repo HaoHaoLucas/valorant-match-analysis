@@ -112,6 +112,7 @@ def validate_packet(packet, expected_hash):
 
 
 def prepare_import(packet, review_path, expected_hash=None, readability_statement=None):
+    packet = Path(packet).resolve()
     review_path = Path(review_path)
     original_bytes = review_path.read_bytes()
     review = json.loads(original_bytes.decode("utf-8-sig"))
@@ -172,8 +173,9 @@ def prepare_import(packet, review_path, expected_hash=None, readability_statemen
         ledger.append({"sample_id": c["sample_id"], "candidate_agent": c["candidate_agent"],
                        "provenance": provenance(c, candidate_hash), "split": c["split"],
                        "series_id": c["series_id"], "video_id": c["frame"]["video_id"],
-                       "native_path": c["native_path"], "context_path": c["context_path"],
-                       "source_frame_path": c["frame"]["path"], "label": label,
+                       "native_path": str(evidence_path(packet, c["native_path"])),
+                       "context_path": str(evidence_path(packet, c["context_path"])),
+                       "source_frame_path": str(evidence_path(packet, c["frame"]["path"])), "label": label,
                        "review_status": state, "reviewed": s is not None,
                        "geometry_eligible": bool(s and label["geometry_confirmed"]),
                        "identity_eligible": identity_eligible,

@@ -190,9 +190,9 @@ batch = next(iter(DataLoader(mixed_train, batch_size=32)))
 
 ```powershell
 python -m src.vod_enrichment.agent_identity_assisted_review `
-  --packet 'D:/data/veto-collection-001' `
-  --review 'D:/data/veto-collection-001-human-review.json' `
-  --output 'D:/data/veto-human-import-new'
+  --packet './data/veto-collection-001' `
+  --review './data/veto-collection-001-human-review.json' `
+  --output './data/veto-human-import-new'
 ```
 
 只有用户明确说明整批已复核玩家的可读性时，才添加 `--readability-statement '用户的原话'`。它补齐这些已提交记录中的空可读性字段，保留原值及声明来源；显式“不可读”、未提交项、未知身份和未确认的几何状态不被改写。原复核 JSON 按字节保存为 `original-review.json`。
