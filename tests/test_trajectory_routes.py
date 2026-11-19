@@ -643,7 +643,6 @@ def test_crowd_contact_cannot_cross_life_view_or_motion_boundary(barrier):
     assert partial._contact_anchors(b['frames'], hints) == {}
 
 
-
 @pytest.mark.parametrize('reviewed', [True, False])
 def test_reviewed_tracked_center_survives_solver_and_native_fusion(reviewed):
     from src.vod_enrichment import trajectory_route_native_fusion as fusion
@@ -661,3 +660,15 @@ def test_reviewed_tracked_center_survives_solver_and_native_fusion(reviewed):
     assert target['observation_ids'] == (['obs3-0'] if reviewed else ['other-center'])
     assert target.get('provenance', {}).get('human_confirmed', False) is reviewed
     assert not player(solved, 2).get('provenance', {}).get('human_confirmed')
+
+
+def test_duplicate_detector_resource_does_not_confirm_a_derived_shared_center():
+    source = bundle(1)
+    for uid in (0, 1):
+        assign(source, 0, uid=uid)
+        player(source, 0, uid).update(observation_ids=['shared'], provenance={'human_confirmed': True})
+    solved = recover(source)
+    for uid in (0, 1):
+        state = player(solved, 0, uid)
+        assert state['position_source'] == 'group_shared'
+        assert not state.get('provenance', {}).get('human_confirmed')

@@ -535,10 +535,11 @@ def recover(bundle, appearance, *, centers=None, events=(), surface=None, flow=(
         row['players'] = []
         for p in f['players']:
             state = routes[p['player_uid']][i]
-            if (p.get('provenance', {}).get('human_confirmed') is True
-                    and state.get('position') is not None and state['position'] == p.get('position')
+            reviewed_input = originals[p['player_uid']][i]
+            if (reviewed_input.get('provenance', {}).get('human_confirmed') is True
+                    and state.get('position') is not None and state['position'] == reviewed_input.get('position')
                     and state['method'] in ('input_reconstruction', 'shared_input_detection')):
-                state['provenance'] = {'human_confirmed': True}
+                state['provenance'] = dict(reviewed_input['provenance'])
             row['players'].append(state)
         output_frames.append(row)
     return dict(schema_version='video-player-routes-1', coordinate_space='plot_percent',
