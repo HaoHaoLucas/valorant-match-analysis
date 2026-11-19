@@ -641,3 +641,23 @@ def test_crowd_contact_cannot_cross_life_view_or_motion_boundary(barrier):
         assign(b, 0, 1, 11.)
     hints = {'0': {len(b['frames'])-1: dict(kind='crowd_hint', nearby_teammates=['1'])}}
     assert partial._contact_anchors(b['frames'], hints) == {}
+
+
+
+@pytest.mark.parametrize('reviewed', [True, False])
+def test_reviewed_tracked_center_survives_solver_and_native_fusion(reviewed):
+    from src.vod_enrichment import trajectory_route_native_fusion as fusion
+
+    source = bundle(7)
+    for i in (0, 3, 6):
+        assign(source, i)
+    player(source, 3).update(position_source='tracked', provenance={'human_confirmed': reviewed})
+    solved = recover(source)
+    measurement = dict(video_ms=300., detection_id='other-center', position=[10.2, 10.],
+                       similarity=.99, witness_ids=['left', 'right'])
+    fusion.apply(solved, {(300., '0'): measurement}, {})
+    target = player(solved, 3)
+    assert target['position'] == ([10., 10.] if reviewed else measurement['position'])
+    assert target['observation_ids'] == (['obs3-0'] if reviewed else ['other-center'])
+    assert target.get('provenance', {}).get('human_confirmed', False) is reviewed
+    assert not player(solved, 2).get('provenance', {}).get('human_confirmed')

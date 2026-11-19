@@ -532,7 +532,14 @@ def recover(bundle, appearance, *, centers=None, events=(), surface=None, flow=(
         row = {k: f[k] for k in ('round_uid','frame_id','video_ms','action_ms','view_valid') if k in f}
         row['validity'] = {k: v for k, v in f.get('validity', {}).items()
                            if k in ('layout_valid', 'registration_valid', 'cut')}
-        row['players'] = [routes[p['player_uid']][i] for p in f['players']]
+        row['players'] = []
+        for p in f['players']:
+            state = routes[p['player_uid']][i]
+            if (p.get('provenance', {}).get('human_confirmed') is True
+                    and state.get('position') is not None and state['position'] == p.get('position')
+                    and state['method'] in ('input_reconstruction', 'shared_input_detection')):
+                state['provenance'] = {'human_confirmed': True}
+            row['players'].append(state)
         output_frames.append(row)
     return dict(schema_version='video-player-routes-1', coordinate_space='plot_percent',
                 mode=bundle['mode'], asset_id=bundle['asset_id'], map_uid=bundle['map_uid'],
