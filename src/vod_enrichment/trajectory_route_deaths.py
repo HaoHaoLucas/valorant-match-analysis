@@ -15,24 +15,23 @@ from .trajectory_routes import SPEED, _estimate
 
 def _last_seen(frames, states, start):
     end = frames[start]["video_ms"]
+    segment = None
     for i in range(start - 1, -1, -1):
         t = frames[i]["video_ms"]
         state = states[i]
+        current_segment = state.get("life_segment_id")
         if (
             end - t > 1100
             or frames[i + 1]["video_ms"] - t > 300
             or not visual.valid(frames[i])
             or state["life_state"] == "dead"
-            or (
-                i + 1 < start
-                and (
-                    states[i + 1].get("break_before")
-                    or states[i + 1].get("life_segment_id")
-                    != state.get("life_segment_id")
-                )
-            )
+            or (i + 1 < start and states[i + 1].get("break_before"))
+            or (segment and current_segment and current_segment != segment)
         ):
             break
+        # The HUD can lose the life ID briefly as the portrait disappears.
+        # Keep the nearest known life on this side of any explicit boundary.
+        segment = current_segment or segment
         if (
             state.get("identity_status") == "assigned"
             and state.get("position") is not None

@@ -196,9 +196,16 @@ The normal `trajectory_reconstruction routes` export writes one record per suppo
 sidecar digest. Join `player_uid` to the round roster for the player name and team.
 Coordinates use the same 0–100 map as the route. The replay's 阵亡回放 selector seeks
 to a named casualty. Crosses remain visible during that dead interval; a revival
-ends the display and permits a subsequent death for the same player. Visual evidence
+ends the display and permits a subsequent death for the same player. Position evidence
 for each death is limited to the frames from `search_from_ms` (the start of the clip
 or the first frame after the previous dead interval) through `dead_through_ms`.
+The killfeed scan also reads the final registered frame. A victim name already
+visible on it can be confirmed by the same banner immediately after the clip.
+The event timestamp stays inside the clip, and the export retains the actual
+confirmation timestamp. Only the minimap supplies position evidence. A brief
+unknown HUD life ID can retain a recent named minimap observation within the
+same continuous track. Cuts, explicit track breaks, deaths and different known
+life IDs bound that search.
 
 * `video_ms` is the first named killfeed reading or the first dead HUD state in a sustained
   alive-to-dead transition. `confirmed_ms` retains the later confirming reading.
@@ -229,6 +236,10 @@ or the first frame after the previous dead interval) through `dead_through_ms`.
   cut is examined separately. When both shots retain the registered minimap,
   matching map edges in three surrounding quadrants and a persistent new glyph
   can verify a transition across a short shot boundary.
+  When a lone cross has no recent named observation and conflicts with the route,
+  a distinct, verified portrait disappearance within half an icon of the search
+  location can supply the endpoint. The event preserves the displaced cross in
+  `alternative_marker` for review.
 * `shared_death_area` retains the common region and the other candidate victim UIDs
   when simultaneous nearby teammates can claim the same cross or disappearing portrait.
 * `occluded_marker_area` records the nearby footprint of one or more competing new minimap marks

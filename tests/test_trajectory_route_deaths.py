@@ -37,6 +37,56 @@ REG = dict(rect=[0, 0, 100, 100], homography=np.eye(3).tolist())
 SOURCE = dict(media_path="test", registration=REG, avatar_diameter_px=18)
 
 
+@pytest.mark.parametrize("boundary", ["unknown", "revived", "dead", "cut", "break"])
+def test_recent_minimap_observation_survives_only_missing_life_ids(boundary):
+    frames = scene()["frames"]
+    states = [f["players"][0] for f in frames]
+    for state in states[:7]:
+        state["life_segment_id"] = "first"
+    for state in states[7:10]:
+        state.update(life_state="unknown", life_segment_id=None)
+    if boundary == "revived":
+        states[9].update(life_state="alive", life_segment_id="second")
+    elif boundary == "dead":
+        states[8]["life_state"] = "dead"
+    elif boundary == "cut":
+        frames[8]["validity"] = dict(cut=True)
+    elif boundary == "break":
+        states[8]["break_before"] = True
+    reading = deaths._last_seen(frames, states, 10)
+    if boundary == "unknown":
+        assert reading == dict(video_ms=600, position=[48.0, 50.0], source="observed")
+    else:
+        assert reading is None
+
+
+@pytest.mark.parametrize("valid_end", [True, False])
+def test_final_frame_banner_requires_in_window_identity(monkeypatch, valid_end):
+    from src.vod_enrichment import trajectory_route_killfeed as feed
+
+    native = [
+        dict(video_ms=t, view_valid=t < 1000 or valid_end) for t in (0, 975, 1000)
+    ]
+
+    def frames(path, start, end, fps):
+        points = [0, 975] if fps == 4 else [1000, 1125, 1250]
+        return ((t, t) for t in points)
+
+    def read(t, image, roster, recognizer):
+        names = [] if t == 0 else ["victim"] if t < 1125 else ["victim", "outside"]
+        return [dict(video_ms=t, player_uid=uid, color="red") for uid in names]
+
+    monkeypatch.setattr(feed, "frames", frames)
+    monkeypatch.setattr(feed, "_read_frame", read)
+    events = feed._events(feed._scan_readings(native, "test", [], None))
+    if valid_end:
+        (event,) = events
+        assert event["player_uid"] == "victim"
+        assert [r["video_ms"] for r in event["readings"]] == [975, 1125]
+    else:
+        assert events == []
+
+
 def mark(roi, x=50, y=50):
     cv2.line(roi, (x - 5, y - 5), (x + 5, y + 5), (20, 20, 190), 2)
     cv2.line(roi, (x + 5, y - 5), (x - 5, y + 5), (20, 20, 190), 2)
@@ -266,7 +316,18 @@ def test_killfeed_mask_cannot_supply_its_own_hud_witness():
 
 
 @pytest.mark.parametrize(
-    "kind", ["death", "walk", "return", "cut", "registered_cut", "missing_identity"]
+    "kind",
+    [
+        "death",
+        "walk",
+        "return",
+        "cut",
+        "registered_cut",
+        "missing_identity",
+        "disputed",
+        "disputed_walk",
+        "corroborated",
+    ],
 )
 def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
     monkeypatch, kind
@@ -303,6 +364,13 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
         last_seen=None,
         victim_color="red",
     )
+    marker = dict(color="red", center_px=[76, 50], position=[76, 50])
+    if kind in ("disputed", "disputed_walk", "corroborated"):
+        event.update(
+            location_source="observed_death_marker", marker=marker, position=[76, 50]
+        )
+    if kind == "corroborated":
+        event["last_seen"] = dict(video_ms=858, position=[74, 50])
 
     def crops(path, rect, times):
         for t in sorted(times):
@@ -311,7 +379,11 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
                 cv2.rectangle(im, (15, 15), (85, 85), (180, 180, 180), 1)
             if t >= 891:
                 mark(im)
-            if t < 891 or kind == "walk" or (kind == "return" and t >= 1056):
+            if (
+                t < 891
+                or kind in ("walk", "disputed_walk")
+                or (kind == "return" and t >= 1056)
+            ):
                 x = 50 if t < 891 else 58
                 cv2.circle(im, (x, 50), 9, (70, 70, 230), -1)
                 cv2.circle(im, (x, 50), 8, (210, 198, 190), 1)
@@ -321,7 +393,9 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
 
     monkeypatch.setattr(deaths.visual, "_crops_at", crops)
     transitions.recover(route, SOURCE, [event], None)
-    if kind in ("death", "registered_cut"):
+    if kind in ("death", "registered_cut", "disputed"):
+        if kind == "disputed":
+            assert event["alternative_marker"] == marker and event["marker"] is None
         if kind == "registered_cut":
             assert (
                 event["transition"]["shot_boundary_ms"][0]
@@ -333,6 +407,10 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
         assert max(event["transition"]["portrait_witness_ms"]) < min(
             event["transition"]["absent_witness_ms"]
         )
+    elif kind in ("corroborated", "disputed_walk"):
+        assert event["location_source"] == "observed_death_marker"
+        assert event["marker"] == marker and event["position"] == [76, 50]
+        assert "alternative_marker" not in event
     else:
         assert event["location_source"] == "unknown"
 
