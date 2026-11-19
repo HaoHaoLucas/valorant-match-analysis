@@ -200,6 +200,10 @@ ends the display and permits a subsequent death for the same player.
 
 * `video_ms` is the first named killfeed reading or the first dead HUD state in a sustained
   alive-to-dead transition. `confirmed_ms` retains the later confirming reading.
+  A short continuous unknown HUD interval can bracket the transition. When both
+  sources are present, the earlier boundary supplies the time. `hud_boundary`
+  preserves last alive, first dead and confirmation times; `killfeed_first_ms`
+  and `identity_source` retain the independent name evidence.
   These are native video presentation times. A clip beginning with a dead player alone
   supplies insufficient evidence to time the death.
 * `observed_death_marker` uses a newly appearing team-coloured X seen at multiple

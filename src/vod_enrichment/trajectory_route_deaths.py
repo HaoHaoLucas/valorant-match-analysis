@@ -43,6 +43,34 @@ def _last_seen(frames, states, start):
     return None
 
 
+def _hud_boundary(frames, states, times, start, stop):
+    """Bracket a sustained death even if the animated HUD briefly reads unknown."""
+    confirmed = bisect_left(times, times[start] + 200, start, stop)
+    if confirmed == stop:
+        return None
+    previous = start - 1
+    while previous >= 0 and states[previous]["life_state"] == "unknown":
+        if times[start] - times[previous] > 500:
+            return None
+        previous -= 1
+    if (
+        previous < 0
+        or states[previous]["life_state"] != "alive"
+        or times[start] - times[previous] > 500
+    ):
+        return None
+    for k in range(previous, confirmed + 1):
+        if not visual.valid(frames[k]) or (
+            k > previous and times[k] - times[k - 1] > 300
+        ):
+            return None
+    return dict(
+        last_alive_ms=times[previous],
+        first_dead_ms=times[start],
+        confirmed_ms=times[confirmed],
+    )
+
+
 def _episodes(routes, life):
     frames = routes["frames"]
     times = [f["video_ms"] for f in frames]
@@ -69,22 +97,26 @@ def _episodes(routes, life):
                 ),
                 None,
             )
-            # Already dead on entry, or an isolated uncertain HUD read, supplies no death onset.
-            if not banner and (
-                not start
-                or times[i - 1] - times[start] < 200
-                or states[start - 1]["life_state"] != "alive"
-            ):
+            hud = _hud_boundary(frames, states, times, start, i)
+            if not banner and not hud:
                 continue
-            t = banner["video_ms"] if banner else times[start]
+            use_hud = hud is not None and (
+                not banner or hud["first_dead_ms"] < banner["video_ms"] - 1
+            )
+            t = hud["first_dead_ms"] if use_hud else banner["video_ms"]
             # An existing HUD boundary and a later banner can refer to the same dead interval.
             event = dict(
                 player_uid=uid,
                 round_uid=frames[start]["round_uid"],
                 video_ms=t,
-                time_source="named_opponent_killfeed"
+                time_source="hud_life_transition"
+                if use_hud
+                else "named_opponent_killfeed",
+                identity_source="named_opponent_killfeed"
                 if banner
-                else "hud_life_transition",
+                else "roster_hud_slot",
+                killfeed_first_ms=banner["video_ms"] if banner else None,
+                hud_boundary=hud,
                 dead_from_ms=times[start],
                 dead_through_ms=times[i - 1],
                 last_seen=_last_seen(frames, states, start),
@@ -93,7 +125,9 @@ def _episodes(routes, life):
                 marker=None,
             )
             event["confirmed_ms"] = (
-                banner["readings"][1]["video_ms"]
+                hud["confirmed_ms"]
+                if use_hud
+                else banner["readings"][1]["video_ms"]
                 if banner and len(banner.get("readings", [])) >= 2
                 else times[min(i - 1, bisect_left(times, times[start] + 200))]
             )

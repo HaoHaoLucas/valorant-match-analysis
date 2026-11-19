@@ -67,6 +67,9 @@ def test_visual_death_requires_new_local_persistent_marker(monkeypatch, kind, ex
             yield t, roi
 
     monkeypatch.setattr(deaths.visual, "_crops_at", crops)
+    if kind == "cut":
+        assert deaths.apply(route, SOURCE, {}) == []
+        return
     (event,) = deaths.apply(route, SOURCE, {})
     assert event["location_source"] == expected
     assert (
@@ -128,8 +131,8 @@ def test_revival_gap_and_banner_deduplication():
         route["frames"][k]["players"][0].update(life_state="alive", position=None)
     a, b = deaths.apply(route, {}, dict(events=[event]))
     assert (
-        a["time_source"] == "named_opponent_killfeed"
-        and a["confirmed_ms"] == 1350
+        a["time_source"] == "hud_life_transition"
+        and a["confirmed_ms"] == 1200
         and a["dead_through_ms"] == 1500
     )
     assert (
@@ -201,3 +204,40 @@ def test_missing_portrait_single_named_cross_or_multiple_competitors(monkeypatch
         (event,) = deaths.apply(route, SOURCE, dict(events=[banner]))
         assert event["position_basis"] == expected and event["anchored_frames"] == 0
         assert event["last_seen"] is None
+
+
+@pytest.mark.parametrize("cut", [False, True])
+def test_short_unknown_hud_transition_retains_both_clocks(cut):
+    route = scene()
+    for k in (8, 9):
+        route["frames"][k]["players"][0]["life_state"] = "unknown"
+    if cut:
+        route["frames"][9]["view_valid"] = False
+    hud_only = deepcopy(route)
+    events = deaths.apply(hud_only, {}, {})
+    if cut:
+        assert events == []
+    else:
+        assert events[0]["hud_boundary"] == dict(
+            last_alive_ms=700, first_dead_ms=1000, confirmed_ms=1200
+        )
+    for f in route["frames"][13:]:
+        f["players"][0]["killfeed_video_ms"] = 1300
+    feed = dict(
+        events=[
+            dict(
+                player_uid="victim",
+                video_ms=1300,
+                readings=[
+                    dict(color="red", video_ms=1300),
+                    dict(color="red", video_ms=1550),
+                ],
+            )
+        ]
+    )
+    (event,) = deaths.apply(route, {}, feed)
+    assert event["video_ms"] == (1300 if cut else 1000)
+    assert (
+        event["killfeed_first_ms"] == 1300
+        and event["identity_source"] == "named_opponent_killfeed"
+    )
