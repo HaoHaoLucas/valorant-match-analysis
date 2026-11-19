@@ -387,7 +387,9 @@ def _occluded_area(event, markers, routes, times, teams, reg, diameter):
                 for p in peers
             )
         ]
-        if len(nearby) < 2:
+        if not nearby or (
+            len(nearby) == 1 and math.dist(center, nearby[0]["center_px"]) > diameter
+        ):
             continue
         position = np.mean([m["position"] for m in nearby], axis=0).tolist()
         event.update(
@@ -415,6 +417,114 @@ def _occluded_area(event, markers, routes, times, teams, reg, diameter):
             math.dist(position, point) for point in limits
         )
         return
+
+
+def _revealed_cross(event, events, teams, frames, times, source):
+    """Confirm a faint early cross when nearby players later uncover its shape."""
+    seen = event["last_seen"]
+    if (
+        event["location_source"] != "last_seen_estimate"
+        or not seen
+        or not event.get("victim_color")
+    ):
+        return
+    reg = source["registration"]
+    dia = source["avatar_diameter_px"]
+    rect = reg["rect"]
+    origin = rect[:2]
+    t = event["video_ms"]
+    center = np.subtract(
+        visual.project(np.linalg.inv(reg["homography"]), seen["position"]), origin
+    )
+    next_death = min(
+        (
+            e["video_ms"]
+            for e in events
+            if e is not event
+            and e["video_ms"] >= t
+            and teams[e["player_uid"]] == teams[event["player_uid"]]
+        ),
+        default=math.inf,
+    )
+    timeset = []
+    last = None
+    for offset in range(-800, 5501, 150):
+        i = bisect_left(times, t + offset)
+        if (
+            i == len(times)
+            or times[i] > event["dead_through_ms"]
+            or times[i] >= next_death
+        ):
+            break
+        if last is not None and (
+            times[i] - times[last] > 250
+            or any(not visual.valid(f) for f in frames[last + 1 : i + 1])
+        ):
+            if times[i] > t:
+                break
+            timeset.clear()
+        if visual.valid(frames[i]):
+            timeset.append(times[i])
+        last = i
+    if len(timeset) < 8 or timeset[-1] - t < 1200:
+        return
+    x, y = np.rint(center).astype(int)
+    r = round(dia * 2)
+    x0, y0 = max(0, x - r), max(0, y - r)
+    hits = []
+    for ms, roi in visual._crops_at(source["media_path"], rect, timeset):
+        local = roi[
+            y0 : min(roi.shape[0], y + r + 1), x0 : min(roi.shape[1], x + r + 1)
+        ]
+        if min(local.shape[:2]) < dia:
+            continue
+        for color, u, v, score in _crosses(local, dia):
+            point = [x0 + u, y0 + v]
+            if color == event["victim_color"] and math.dist(point, center) <= dia:
+                hits.append((ms, point, score))
+    if sum(ms < t - 300 for ms in timeset) < 2:
+        return
+    candidates = []
+    for early, point, _ in hits:
+        if not -400 <= early - t <= 1100:
+            continue
+        radius = dia * 0.19
+        if any(ms < t - 400 and math.dist(xy, point) <= radius for ms, xy, _ in hits):
+            continue
+        stable = [
+            (ms, xy, sc)
+            for ms, xy, sc in hits
+            if ms >= max(early, t + 1200)
+            and sc >= 0.65
+            and math.dist(xy, point) <= radius
+        ]
+        if len(stable) < 3 or stable[-1][0] - stable[0][0] < 300:
+            continue
+        if any(math.dist(point, p["center_px"]) <= radius for p in candidates):
+            continue
+        xy = np.median([p for _, p, _ in stable], axis=0).tolist()
+        pos = list(visual.project(reg["homography"], np.add(xy, origin)))
+        if not all(0 <= u <= 100 for u in pos):
+            continue
+        candidates.append(
+            dict(
+                color=event["victim_color"],
+                center_px=xy,
+                position=pos,
+                first_seen_ms=early,
+                confirmed_ms=stable[-1][0],
+                late_witness_ms=[ms for ms, _, _ in stable],
+                last_absent_ms=max(ms for ms in timeset if ms < early),
+                shape_score=round(float(np.median([sc for _, _, sc in stable])), 3),
+            )
+        )
+    if len(candidates) == 1:
+        marker = candidates[0]
+        event.update(
+            marker=marker,
+            position=marker["position"],
+            location_source="observed_death_marker",
+        )
 
 
 def _anchor(routes, event, surface):
@@ -607,6 +717,8 @@ def apply(routes, source, life, surface=None):
     if reg.get("rect") and reg.get("homography") and dia:
         transitions.recover(routes, source, events, surface)
     for event, markers in zip(events, candidates, strict=True):
+        if reg.get("rect") and reg.get("homography") and dia:
+            _revealed_cross(event, events, teams, frames, times, source)
         _occluded_area(event, markers, routes, times, teams, reg, dia)
         reading = event.get("transition") or event["marker"]
         if reading:

@@ -358,7 +358,7 @@ def test_marker_transition_collision_demotes_both_events_in_any_order():
 
 
 @pytest.mark.parametrize("observed_peer", [True, False])
-def test_uncertain_area_requires_two_local_marks_and_a_visually_located_teammate(
+def test_uncertain_area_uses_local_marks_and_a_visually_located_teammate(
     observed_peer,
 ):
     route = scene()
@@ -388,6 +388,13 @@ def test_uncertain_area_requires_two_local_marks_and_a_visually_located_teammate
         assert (
             event["position"] == [51.5, 50] and event["estimate_radius_percent"] >= 13.5
         )
+        event.update(location_source="unknown", position=None)
+        deaths._occluded_area(
+            event, [markers[0], markers[2]], dict(frames=[f]), [900], teams, REG, 18
+        )
+        assert event["location_source"] == "occluded_marker_area" and event[
+            "area_markers"
+        ] == [markers[0]]
     else:
         assert event["location_source"] == "unknown" and event["position"] is None
 
@@ -421,3 +428,45 @@ def test_distant_unique_cross_cannot_override_a_recent_uncertain_minimap_track(
     )
     assert event["victim_color"] == "red"
     assert event["position"] is None and event["location_source"] == "unknown"
+
+
+@pytest.mark.parametrize(
+    "condition", ["revealed", "old", "cut", "second_death", "no_early_signal"]
+)
+def test_late_exposure_requires_the_same_early_glyph(monkeypatch, condition):
+    times = list(range(0, 8100, 50))
+    frames = [dict(view_valid=True) for _ in times]
+    if condition == "cut":
+        frames[50]["validity"] = {"cut": True}
+    event = dict(
+        player_uid="u",
+        video_ms=1500,
+        dead_through_ms=7600,
+        last_seen=dict(position=[50, 50]),
+        victim_color="red",
+        location_source="last_seen_estimate",
+        position=[50, 50],
+    )
+    events = [event]
+    if condition == "second_death":
+        events.append(dict(player_uid="v", video_ms=2400))
+
+    def crops(path, rect, requested):
+        for t in sorted(requested):
+            im = np.zeros((100, 100, 3), np.uint8)
+            offset = t - 1500
+            if (
+                (condition == "old" and offset < -400)
+                or (condition != "no_early_signal" and 400 <= offset < 600)
+                or offset >= 2200
+            ):
+                mark(im)
+            yield t, im
+
+    monkeypatch.setattr(deaths.visual, "_crops_at", crops)
+    deaths._revealed_cross(event, events, {"u": "a", "v": "a"}, frames, times, SOURCE)
+    if condition == "revealed":
+        assert event["marker"]["first_seen_ms"] < 2500 < event["marker"]["confirmed_ms"]
+        assert len(event["marker"]["late_witness_ms"]) >= 3
+    else:
+        assert event["location_source"] == "last_seen_estimate"

@@ -213,7 +213,11 @@ ends the display and permits a subsequent death for the same player.
   `last_portrait_confirmed_by_cross`. Otherwise it uses `cross_center`.
   Its `last_absent_ms` and `first_seen_ms` bracket its sampled appearance, and
   `confirmed_ms` in the marker identifies a subsequent visual witness.
-  A broadcast graphic can be delayed or displaced relative to the in-game kill.
+  A faint early X can be confirmed after nearby players move. The exporter
+  requires the same location in at least three later clear readings spanning
+  300 ms, with uninterrupted minimap registration. A subsequent same-team
+  casualty or a new life ends the search. The marker records `late_witness_ms`
+  when it uses this evidence. A graphic can appear after the in-game kill.
 * `observed_portrait_transition` measures the last living portrait center in a
   continuous series of native minimap frames. A recent player position selects
   the search region. The exporter checks preceding portrait matches, subsequent
@@ -225,7 +229,7 @@ ends the display and permits a subsequent death for the same player.
   can verify a transition across a short shot boundary.
 * `shared_death_area` retains the common region and the other candidate victim UIDs
   when simultaneous nearby teammates can claim the same cross or disappearing portrait.
-* `occluded_marker_area` records a region around competing new minimap marks
+* `occluded_marker_area` records the nearby footprint of one or more competing new minimap marks
   when a victim with ambiguous identity overlaps a visually tracked teammate.
   The event retains the candidate marks, nearby player UIDs and a radius
   covering their footprints. This region is excluded from individual route anchoring.
