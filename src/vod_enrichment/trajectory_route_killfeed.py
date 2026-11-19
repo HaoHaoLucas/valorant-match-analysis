@@ -106,14 +106,57 @@ def _events(readings):
             if run and (item is None or item['video_ms'] - run[-1]['video_ms'] > 850):
                 if len(run) >= 2 and run[-1]['video_ms'] - run[0]['video_ms'] >= 120:
                     special = next((r for r in run if r.get('victim_status_badge')), None)
+                    confirmation = next(r for r in run if r['video_ms'] - run[0]['video_ms'] >= 120)
                     events.append(dict(player_uid=uid, video_ms=run[0]['video_ms'],
                                        last_seen_ms=run[-1]['video_ms'], source='named_opponent_killfeed',
-                                       victim_status_badge=bool(special), readings=run[:2],
+                                       victim_status_badge=bool(special), readings=[run[0], confirmation],
                                        badge_reading=special))
                 run = []
             if item is not None and (not run or item['video_ms'] > run[-1]['video_ms']):
                 run.append(item)
     return sorted(events, key=lambda e: e['video_ms'])
+
+
+def _read_frame(t, image, roster, recognizer):
+    crops = list(_banner_crops(image))
+    if not crops:
+        return []
+    labels, _ = recognizer.text_rec([crop for _, crop, _, _ in crops])
+    readings = []
+    for (row, _, sign, badge), (text, confidence) in zip(crops, labels):
+        uid = _victim(text, roster)
+        if uid and confidence >= .84:
+            readings.append(dict(player_uid=uid, video_ms=t, row=row, text=text,
+                                 color='red' if sign > 0 else 'teal', victim_status_badge=badge,
+                                 ocr_score=round(float(confidence), 4)))
+    return readings
+
+
+def _scan_readings(native, path, roster, recognizer):
+    times = [f['video_ms'] for f in native]
+    readings = []
+    for t, image in frames(path, times[0], times[-1]+.001, fps=4):
+        i = bisect_left(times, t)
+        j = min((k for k in (i-1, i) if 0 <= k < len(times)), key=lambda k: abs(times[k]-t))
+        if abs(times[j]-t) > 50 or not valid(native[j]):
+            continue
+        readings.extend(_read_frame(t, image, roster, recognizer))
+    if valid(native[-1]):
+        # A round can close on the first frame of its final elimination banner.
+        # Post-window frames may confirm only names already visible on that frame.
+        visible = set()
+        for t, image in frames(path, times[-1], times[-1]+300, fps=8):
+            inside = abs(t-times[-1]) <= .001
+            if not inside and not visible:
+                break
+            rows = _read_frame(t, image, roster, recognizer)
+            names = {(r['player_uid'], r['color']) for r in rows}
+            if inside:
+                visible = names
+            else:
+                visible.intersection_update(names)
+            readings.extend(r for r in rows if (r['player_uid'], r['color']) in visible)
+    return readings
 
 
 def scan(bundle, source):
@@ -123,26 +166,10 @@ def scan(bundle, source):
     from importlib.metadata import version
     from .trajectory_reconstruction import sha
     native = bundle['frames']
-    times = [f['video_ms'] for f in native]
     recognizer = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
-    readings = []
-    for t, image in frames(Path(source['media_path']), times[0], times[-1]+1, fps=4):
-        i = bisect_left(times, t)
-        j = min((k for k in (i-1, i) if 0 <= k < len(times)), key=lambda k: abs(times[k]-t))
-        if abs(times[j]-t) > 50 or not valid(native[j]):
-            continue
-        crops = list(_banner_crops(image))
-        if not crops:
-            continue
-        labels, _ = recognizer.text_rec([crop for _, crop, _, _ in crops])
-        for (row, _, sign, badge), (text, confidence) in zip(crops, labels):
-            uid = _victim(text, bundle['roster'])
-            if uid and confidence >= .84:
-                readings.append(dict(player_uid=uid, video_ms=t, row=row, text=text,
-                                     color='red' if sign > 0 else 'teal', victim_status_badge=badge,
-                                     ocr_score=round(float(confidence), 4)))
+    readings = _scan_readings(native, Path(source['media_path']), bundle['roster'], recognizer)
     module = Path(find_spec('rapidocr_onnxruntime').origin).parent
-    events = [e for e in _events(readings) if e['video_ms'] - times[0] > 850]
+    events = [e for e in _events(readings) if e['video_ms'] - native[0]['video_ms'] > 850]
     return dict(status='scanned', alias_sha256=sha(Path(__file__).with_name('hud_sources.json')),
                 asset_id=bundle['asset_id'], round_uid=native[0]['round_uid'],
                 engine_version=version('rapidocr-onnxruntime'),

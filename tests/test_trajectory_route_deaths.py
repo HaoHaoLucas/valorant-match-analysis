@@ -37,6 +37,56 @@ REG = dict(rect=[0, 0, 100, 100], homography=np.eye(3).tolist())
 SOURCE = dict(media_path="test", registration=REG, avatar_diameter_px=18)
 
 
+@pytest.mark.parametrize("boundary", ["unknown", "revived", "dead", "cut", "break"])
+def test_recent_minimap_observation_survives_only_missing_life_ids(boundary):
+    frames = scene()["frames"]
+    states = [f["players"][0] for f in frames]
+    for state in states[:7]:
+        state["life_segment_id"] = "first"
+    for state in states[7:10]:
+        state.update(life_state="unknown", life_segment_id=None)
+    if boundary == "revived":
+        states[9].update(life_state="alive", life_segment_id="second")
+    elif boundary == "dead":
+        states[8]["life_state"] = "dead"
+    elif boundary == "cut":
+        frames[8]["validity"] = dict(cut=True)
+    elif boundary == "break":
+        states[8]["break_before"] = True
+    reading = deaths._last_seen(frames, states, 10)
+    if boundary == "unknown":
+        assert reading == dict(video_ms=600, position=[48.0, 50.0], source="observed")
+    else:
+        assert reading is None
+
+
+@pytest.mark.parametrize("valid_end", [True, False])
+def test_final_frame_banner_requires_in_window_identity(monkeypatch, valid_end):
+    from src.vod_enrichment import trajectory_route_killfeed as feed
+
+    native = [
+        dict(video_ms=t, view_valid=t < 1000 or valid_end) for t in (0, 975, 1000)
+    ]
+
+    def frames(path, start, end, fps):
+        points = [0, 975] if fps == 4 else [1000, 1125, 1250]
+        return ((t, t) for t in points)
+
+    def read(t, image, roster, recognizer):
+        names = [] if t == 0 else ["victim"] if t < 1125 else ["victim", "outside"]
+        return [dict(video_ms=t, player_uid=uid, color="red") for uid in names]
+
+    monkeypatch.setattr(feed, "frames", frames)
+    monkeypatch.setattr(feed, "_read_frame", read)
+    events = feed._events(feed._scan_readings(native, "test", [], None))
+    if valid_end:
+        (event,) = events
+        assert event["player_uid"] == "victim"
+        assert [r["video_ms"] for r in event["readings"]] == [975, 1125]
+    else:
+        assert events == []
+
+
 def mark(roi, x=50, y=50):
     cv2.line(roi, (x - 5, y - 5), (x + 5, y + 5), (20, 20, 190), 2)
     cv2.line(roi, (x + 5, y - 5), (x - 5, y + 5), (20, 20, 190), 2)
