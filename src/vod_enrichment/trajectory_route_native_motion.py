@@ -8,7 +8,7 @@ import numpy as np
 
 from . import trajectory_route_appearance as visual
 from .trajectory_reconstruction_review import _inverse
-from .trajectory_routes import SPEED
+from .trajectory_routes import NATIVE_SUPPORT_GAP, SPEED
 
 
 def _patch(roi, xy, radius):
@@ -154,7 +154,7 @@ def read_motion(routes, source, extra):
                 duration = t - earlier[0]
                 if (
                     k + 1 < i
-                    and 0 < duration <= 650
+                    and 0 < duration <= NATIVE_SUPPORT_GAP
                     and math.dist(left["position"], row["position"]) <= SPEED * duration
                 ):
                     for m in range(k + 1, i):

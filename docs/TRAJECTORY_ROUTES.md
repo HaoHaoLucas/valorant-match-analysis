@@ -164,6 +164,16 @@ python -m src.vod_enrichment.trajectory_route_bridge_benchmark \
 
 Pass the same optional `--route-prior` as in export. Multiple masks of one reference are correlated. Evaluate coverage, natural camera gaps and unmasked identity separately.
 
+### Native observations in an empty route segment
+
+The default native-position pipeline collects portrait-confirmed detector centers before solving
+each round. The solver and the subsequent pixel-motion pass reuse these measurements. A valid life
+segment with no existing positions can start from two distinct, reachable detector observations
+of one player. Only the measured instants are marked observed. Intervening frames use the ordinary
+route interpolation rules. Single-sided estimates retain uncertain identity and extend at most
+two seconds beyond the outer measurements. A cut, death, or verified displacement separates the
+supporting observations.
+
 ### Experimental native center recheck
 
 Pass `--center-recheck-models models.json` to the routes command to inspect unclaimed detector

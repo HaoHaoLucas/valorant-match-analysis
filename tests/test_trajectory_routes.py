@@ -38,6 +38,51 @@ def player(b, i, uid=0):
     return b['frames'][i]['players'][uid]
 
 
+@pytest.mark.parametrize('barrier', [None, 'cut', 'death', 'new_life', 'break', 'same_id', 'jump', 'singleton', 'shared'])
+def test_repeated_native_centers_can_initialize_an_empty_route(barrier):
+    b = bundle()
+    rows = {(100.*i, '0'): dict(video_ms=100.*i, player_uid='0', position=[10.+i*.1, 20.],
+                                detection_id=f'center-{i}', witness_ids=['portrait-a', 'portrait-b'],
+                                similarity=.94) for i in (2, 4)}
+    if barrier == 'cut':
+        b['frames'][3]['view_valid'] = False
+    elif barrier == 'death':
+        player(b, 3)['life_state'] = 'dead'
+    elif barrier == 'new_life':
+        for i in range(8):
+            player(b, i)['life_segment_id'] = str(i >= 3)
+    elif barrier == 'break':
+        player(b, 3)['break_before'] = True
+    elif barrier == 'same_id':
+        rows[400., '0']['detection_id'] = 'center-2'
+    elif barrier == 'jump':
+        rows[400., '0']['position'] = [90., 90.]
+    elif barrier == 'singleton':
+        del rows[400., '0']
+    elif barrier == 'shared':
+        player(b, 3).update(position=[11., 20.], position_source='group_shared', identity_status='ambiguous',
+                            group_id='pair', identity_candidates=['0','1'])
+    result = routes.recover(b, {'frames': []}, native_centers=rows)
+    if barrier:
+        assert all(player(result, i)['position_source'] != 'observed' for i in range(8))
+        return
+    assert player(result, 2)['observation_ids'] == ['center-2']
+    assert player(result, 4)['support'][0]['observation_ids'] == ['portrait-a','portrait-b']
+    assert player(result, 3)['position_source'] == 'interpolated'
+    assert player(result, 0)['identity_status'] == 'ambiguous'
+    assert all(player(result, i, 1)['position'] is None for i in range(8))
+
+
+def test_native_initialization_keeps_long_unsupported_edges_missing():
+    b = bundle(60)
+    rows = {(100.*i, '0'): dict(video_ms=100.*i, position=[10., 20.], detection_id=str(i),
+                                witness_ids=['a','b'], similarity=.94) for i in (25, 27)}
+    o = routes.recover(b, {'frames': []}, native_centers=rows)
+    assert player(o, 4)['position'] is None and player(o, 48)['position'] is None
+    assert all(player(o, i)['identity_status'] == 'ambiguous' for i in (5, 47))
+    assert all(player(o, i)['position_source'] == 'observed' for i in (25, 27))
+
+
 def test_rejects_an_outlier_without_hiding_numerical_displacement():
     b = bundle()
     for i in range(8):

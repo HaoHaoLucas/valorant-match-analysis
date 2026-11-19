@@ -17,6 +17,8 @@ from .trajectory_route_surface import apply_detour, constrain_matches
 SPEED = .018
 MAX_NATIVE_GAP = 300.
 SHORT_GAP = 2000.
+# Maximum interval between supporting measurements for native portrait motion.
+NATIVE_SUPPORT_GAP = 650.
 
 
 def _direct_or_tracked(p):
@@ -39,7 +41,8 @@ def _intervals(frames, states, transitions=()):
         elif life == 'alive' or new_life:
             dead = False
         eligible = valid(f) and not dead
-        split = new_life or i in transitions or (i > 0 and f['video_ms'] - frames[i-1]['video_ms'] > MAX_NATIVE_GAP)
+        split = (new_life or i in transitions or p.get('break_before') or
+                 (i > 0 and f['video_ms'] - frames[i-1]['video_ms'] > MAX_NATIVE_GAP))
         if start is not None and (not eligible or split):
             yield start, i
             start = None
@@ -278,7 +281,37 @@ def _contradicted_roots(times, originals, residual, start, stop):
     return contradicted
 
 
-def _recover_segment(times, originals, states, points, start, stop, residual=None, surface=None, flow=None, portal_points=None):
+def store_native_measurement(state, xy, row):
+    direct = row.get('detection_id')
+    method = 'native_portrait_detection' if direct else 'two_endpoint_pixel_match'
+    support = dict(video_ms=row['video_ms'], source=method, observation_ids=row['witness_ids'],
+                   similarity=row['similarity'])
+    _estimate(state, xy, 'observed' if direct else 'tracked', method, 1., [support], assigned=True)
+    state['observation_ids'] = [direct] if direct else []
+
+
+def _native_anchors(times, states, centers, start, stop, surface):
+    """Require repeated independently identified centers before initializing an empty life span."""
+    if not centers or any(states[i].get('position') is not None for i in range(start, stop)):
+        return []
+    candidates = sorted(i for i, row in centers.items() if start <= i < stop
+                        and (surface is None or surface.distance_at(row['position']) <= 1.5))
+    anchors = set()
+    for a, b in zip(candidates, candidates[1:]):
+        dt = times[b] - times[a]
+        if (0 < dt <= NATIVE_SUPPORT_GAP and centers[a]['detection_id'] != centers[b]['detection_id']
+                and math.dist(centers[a]['position'], centers[b]['position']) <= SPEED * dt):
+            anchors.update((a, b))
+    anchors = sorted(anchors)
+    if any(math.dist(centers[a]['position'], centers[b]['position']) > SPEED * (times[b] - times[a])
+           for a, b in zip(anchors, anchors[1:])):
+        return []
+    for i in anchors:
+        store_native_measurement(states[i], centers[i]['position'], centers[i])
+    return anchors
+
+
+def _recover_segment(times, originals, states, points, start, stop, residual=None, surface=None, flow=None, portal_points=None, *, native_centers=None):
     contradicted = _contradicted_roots(times, originals, residual, start, stop)
     rejected_ids = {key for i in contradicted for key in originals[i]['observation_ids']}
     for i in _accept_tracklets(times, points, start, stop):
@@ -340,7 +373,12 @@ def _recover_segment(times, originals, states, points, start, stop, residual=Non
             states[i]['contradictory_detection_ids'] = detections
         anchors = [i for i in anchors if i not in contradicted]
     if not anchors:
-        return
+        anchors = [] if contradicted else _native_anchors(times, states, native_centers, start, stop, surface)
+        if not anchors:
+            return
+        # Extrapolate only locally when this span was initialized exclusively by the gallery.
+        start = bisect.bisect_left(times, times[anchors[0]] - SHORT_GAP, start, anchors[0])
+        stop = bisect.bisect_right(times, times[anchors[-1]] + SHORT_GAP, anchors[-1], stop)
     # Reject incompatible measurements before interpolating. Otherwise thousands
     # of estimated descendants can keep pulling the route toward a rejected icon.
     accepted = choose(times, states, originals, anchors, SPEED)
@@ -426,7 +464,7 @@ def transition_indices(bundle, events):
     return by_player
 
 
-def recover(bundle, appearance, *, centers=None, events=(), surface=None, flow=()):
+def recover(bundle, appearance, *, centers=None, events=(), surface=None, flow=(), native_centers=None):
     roster = _check_bundle(bundle)
     frames = bundle['frames']
     times = [f['video_ms'] for f in frames]
@@ -444,6 +482,9 @@ def recover(bundle, appearance, *, centers=None, events=(), surface=None, flow=(
     transitions = transition_indices(bundle, events)
     portal_points = {u:{} for u in roster}
     by_time = {t:i for i,t in enumerate(times)}
+    native_by_player = defaultdict(dict)
+    for (t, uid), row in (native_centers or {}).items():
+        native_by_player[uid][by_time[t]] = row
     for uid,displacements in transitions.items():
         for event in displacements.values():
             if event.get('source') != 'registered_portal_and_native_icon_relocation':
@@ -469,9 +510,11 @@ def recover(bundle, appearance, *, centers=None, events=(), surface=None, flow=(
     for uid, states in routes.items():
         original = originals[uid]
         for start, stop in scopes[uid]:
-            if residuals.get(uid) or motion[uid]:
+            if residuals.get(uid) or motion[uid] or native_by_player.get(uid):
                 states[start:stop] = [_base(p) for p in original[start:stop]]
-                _recover_segment(times, original, states, matches[uid], start, stop, residuals.get(uid), surface, motion[uid], portal_points[uid])
+                _recover_segment(times, original, states, matches[uid], start, stop,
+                                 residuals.get(uid), surface, motion[uid], portal_points[uid],
+                                 native_centers=native_by_player.get(uid))
             reconcile(times, states, original, start, stop, SPEED, _fill)
             states[start]['break_before'] = True
         for i, e in transitions[uid].items():

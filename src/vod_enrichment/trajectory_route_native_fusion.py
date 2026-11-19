@@ -7,7 +7,7 @@ import math
 import numpy as np
 
 from .trajectory_route_native_motion import _eligible, player_timelines
-from .trajectory_routes import SPEED, _estimate
+from .trajectory_routes import NATIVE_SUPPORT_GAP, SPEED, _estimate, store_native_measurement
 
 
 def _segment(frames, states):
@@ -67,30 +67,12 @@ def _store(p, xy, row, supports, assigned):
             assigned=assigned,
         )
         return
-    direct = row.get("detection_id")
-    method = "native_portrait_detection" if direct else "two_endpoint_pixel_match"
-    _estimate(
-        p,
-        xy,
-        "observed" if direct else "tracked",
-        method,
-        1.0,
-        [
-            dict(
-                video_ms=row["video_ms"],
-                source=method,
-                observation_ids=row["witness_ids"],
-                similarity=row["similarity"],
-            )
-        ],
-        assigned=True,
-    )
-    p["observation_ids"] = [direct] if direct else []
+    store_native_measurement(p, xy, row)
 
 
 def _neighbor(frames, states, times, i, step):
     j = i + step
-    while 0 <= j < len(states) and 0 < abs(times[j] - times[i]) <= 650:
+    while 0 <= j < len(states) and 0 < abs(times[j] - times[i]) <= NATIVE_SUPPORT_GAP:
         if (
             not _eligible(frames[j], states[j])
             or states[max(j, j - step)].get("break_before")
@@ -247,17 +229,19 @@ def refine(
     camera_models,
     classifications=None,
 ):
-    from . import trajectory_route_native_motion as pixels
     from . import trajectory_route_native_observations as portraits
 
     proposed = portraits.recover(
-        bundle,
-        source,
-        observations,
-        portrait_manifest=camera_models,
-        centers=centers,
-        classifications=classifications,
+        bundle, source, observations, portrait_manifest=camera_models,
+        centers=centers, classifications=classifications,
     )
+    return place(routes, source, proposed, surface)
+
+
+def place(routes, source, proposed, surface):
+    """Fit a solved route to the same measurements used for initialization."""
+    from . import trajectory_route_native_motion as pixels
+
     direct = pixels.distinct_centers(routes, source, proposed)
     motion = pixels.distinct_centers(
         routes, source, pixels.read_motion(routes, source, direct)

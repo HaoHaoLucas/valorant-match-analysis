@@ -250,7 +250,19 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         surface = trajectory_route_surface.load(source, bundle['frames'])
         flow = trajectory_route_flow.search(bundle, source, surface, events)
         compact_json(stage/'native-flow.json', flow)
-        routes = trajectory_routes.recover(bundle, evidence, centers=centers, events=events, surface=surface, flow=flow)
+        native_seeds = proposed = None
+        if native_positions:
+            from . import trajectory_route_native_fusion as fusion
+            from . import trajectory_route_native_motion as motion
+            from . import trajectory_route_native_observations as native
+
+            geometry = source.get('registration') or {}
+            if source.get('avatar_diameter_px') and geometry.get('rect') and geometry.get('homography'):
+                proposed = native.recover(original, source, observations, portrait_manifest=camera_models,
+                                          centers=centers, classifications=classifications)
+                native_seeds = motion.distinct_centers(bundle, source, proposed)
+        routes = trajectory_routes.recover(bundle, evidence, centers=centers, events=events, surface=surface,
+                                          flow=flow, native_centers=native_seeds)
         life = trajectory_route_killfeed.scan(bundle, source)
         trajectory_route_killfeed.apply(routes, life)
         compact_json(stage/'life-events.json', life)
@@ -267,13 +279,8 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         if camera_models is not None:
             supplementary['camera_models_manifest_sha256'] = sha(Path(camera_models))
         if native_positions:
-            from . import trajectory_route_native_fusion as fusion
-            from . import trajectory_route_native_motion as motion
-            from . import trajectory_route_native_observations as native
-
-            geometry = source.get('registration') or {}
-            if source.get('avatar_diameter_px') and geometry.get('rect') and geometry.get('homography'):
-                report = fusion.refine(routes, original, source, observations, centers, surface, camera_models, classifications)
+            if proposed is not None:
+                report = fusion.place(routes, source, proposed, surface)
             else:
                 report = dict(status='native_geometry_unavailable', centers=[], applied={})
             compact_json(stage/'native-observations.json', report)
