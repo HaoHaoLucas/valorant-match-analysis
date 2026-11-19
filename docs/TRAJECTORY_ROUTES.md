@@ -214,13 +214,26 @@ ends the display and permits a subsequent death for the same player.
   Its `last_absent_ms` and `first_seen_ms` bracket its sampled appearance, and
   `confirmed_ms` in the marker identifies a subsequent visual witness.
   A broadcast graphic can be delayed or displaced relative to the in-game kill.
+* `observed_portrait_transition` measures the last living portrait center in a
+  continuous series of native minimap frames. A recent player position selects
+  the search region. The exporter checks preceding portrait matches, subsequent
+  disappearance and the emergence of a team-coloured casualty glyph. The
+  `transition` object records both pixel centers and the witness timestamps.
+  Competing locations can leave the result unresolved. Each side of a broadcast
+  cut is examined separately. When both shots retain the registered minimap,
+  matching map edges in three surrounding quadrants and a persistent new glyph
+  can verify a transition across a short shot boundary.
 * `shared_death_area` retains the common region and the other candidate victim UIDs
-  when simultaneous nearby teammates can claim the same cross.
+  when simultaneous nearby teammates can claim the same cross or disappearing portrait.
+* `occluded_marker_area` records a region around competing new minimap marks
+  when a victim with ambiguous identity overlaps a visually tracked teammate.
+  The event retains the candidate marks, nearby player UIDs and a radius
+  covering their footprints. This region is excluded from individual route anchoring.
 * `last_seen_estimate` preserves a recent assigned observed or tracked position, its
   original timestamp and a motion-based uncertainty radius. An unresolved event has
   `location_source: unknown` and a null position.
 
-A distinct cross can anchor interpolation through a short, reachable gap at the
+A distinct cross or a measured portrait disappearance can anchor interpolation through a short, reachable gap at the
 end of the victim's living route. Dead player frames retain empty route positions.
 For a departing tracked portrait with exactly two candidate identities, an observed
 death and a subsequent named living portrait can resolve the surviving teammate.

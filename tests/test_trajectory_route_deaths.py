@@ -262,3 +262,162 @@ def test_killfeed_mask_cannot_supply_its_own_hud_witness():
         f["players"][0]["life_before_feed"] = "dead"
     (event,) = deaths.apply(route, {}, dict(events=[banner]))
     assert event["video_ms"] == 1000 and event["hud_boundary"]["first_dead_ms"] == 1400
+
+
+@pytest.mark.parametrize(
+    "kind", ["death", "walk", "return", "cut", "registered_cut", "missing_identity"]
+)
+def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
+    monkeypatch, kind
+):
+    from src.vod_enrichment import trajectory_route_death_transitions as transitions
+
+    route = scene()
+    frames = []
+    for t in range(0, 2401, 33):
+        f = deepcopy(route["frames"][min(t // 100, 24)])
+        f["video_ms"] = t
+        if t < 1056:
+            f["players"][0].update(
+                life_state="alive", position=[48, 50], position_source="tracked"
+            )
+        for state in f["players"]:
+            if kind == "missing_identity":
+                state.update(position=None, position_source=None)
+        if kind in ("cut", "registered_cut") and t == 891:
+            f["validity"] = {
+                "cut": True,
+                "layout_valid": True,
+                "registration_valid": True,
+            }
+        frames.append(f)
+    route["frames"] = frames
+    event = dict(
+        player_uid="victim",
+        video_ms=1056,
+        dead_from_ms=1056,
+        location_source="unknown",
+        last_seen=None,
+        victim_color="red",
+    )
+
+    def crops(path, rect, times):
+        for t in sorted(times):
+            im = np.full((100, 100, 3), 70, np.uint8)
+            if kind == "registered_cut":
+                cv2.rectangle(im, (15, 15), (85, 85), (180, 180, 180), 1)
+            if t >= 891:
+                mark(im)
+            if t < 891 or kind == "walk" or (kind == "return" and t >= 1056):
+                x = 50 if t < 891 else 58
+                cv2.circle(im, (x, 50), 9, (70, 70, 230), -1)
+                cv2.circle(im, (x, 50), 8, (210, 198, 190), 1)
+                cv2.circle(im, (x - 2, 48), 3, (65, 85, 120), -1)
+                cv2.line(im, (x - 3, 52), (x + 4, 54), (220, 220, 220), 2)
+            yield t, im
+
+    monkeypatch.setattr(deaths.visual, "_crops_at", crops)
+    transitions.recover(route, SOURCE, [event], None)
+    if kind in ("death", "registered_cut"):
+        if kind == "registered_cut":
+            assert (
+                event["transition"]["shot_boundary_ms"][0]
+                < 891
+                < event["transition"]["shot_boundary_ms"][1]
+            )
+        assert event["location_source"] == "observed_portrait_transition"
+        assert event["position"] == pytest.approx([50, 50], abs=4)
+        assert max(event["transition"]["portrait_witness_ms"]) < min(
+            event["transition"]["absent_witness_ms"]
+        )
+    else:
+        assert event["location_source"] == "unknown"
+
+
+def test_marker_transition_collision_demotes_both_events_in_any_order():
+    from src.vod_enrichment import trajectory_route_death_transitions as transitions
+
+    marker = dict(
+        player_uid="first",
+        video_ms=400,
+        marker=dict(color="red", center_px=[30, 22]),
+        location_source="observed_death_marker",
+    )
+    change = dict(
+        player_uid="second",
+        video_ms=500,
+        transition=dict(color="red", center_px=[32, 22], before_ms=430),
+        location_source="observed_portrait_transition",
+    )
+    for original in [[marker, change], [change, marker]]:
+        events = deepcopy(original)
+        transitions._share(events, 18, {"first": "a", "second": "a"})
+        assert all(e["location_source"] == "shared_death_area" for e in events)
+        assert events[0]["shared_with"] == [events[1]["player_uid"]]
+        assert events[1]["shared_with"] == [events[0]["player_uid"]]
+
+
+@pytest.mark.parametrize("observed_peer", [True, False])
+def test_uncertain_area_requires_two_local_marks_and_a_visually_located_teammate(
+    observed_peer,
+):
+    route = scene()
+    f = route["frames"][9]
+    f["players"][0].update(
+        identity_status="ambiguous", identity_candidates=["victim", "peer"]
+    )
+    if not observed_peer:
+        f["players"][1]["position_source"] = "prior_only"
+    event = dict(
+        player_uid="victim",
+        dead_from_ms=1000,
+        location_source="unknown",
+        victim_color="red",
+        position=None,
+    )
+    markers = [
+        dict(color="red", center_px=[x, 50], position=[x, 50]) for x in (47, 56, 95)
+    ]
+    teams = {"victim": "a", "peer": "a"}
+    deaths._occluded_area(event, markers, dict(frames=[f]), [900], teams, REG, 18)
+    if observed_peer:
+        assert event["location_source"] == "occluded_marker_area"
+        assert event["area_markers"] == markers[:2] and event["nearby_players"] == [
+            "peer"
+        ]
+        assert (
+            event["position"] == [51.5, 50] and event["estimate_radius_percent"] >= 13.5
+        )
+    else:
+        assert event["location_source"] == "unknown" and event["position"] is None
+
+
+def test_distant_unique_cross_cannot_override_a_recent_uncertain_minimap_track(
+    monkeypatch,
+):
+    route = scene()
+    for f in route["frames"]:
+        state = f["players"][0]
+        if state["life_state"] != "dead":
+            state.update(identity_status="ambiguous", position_source="prior_only")
+        else:
+            state["killfeed_video_ms"] = 1000
+    marker = dict(color="red", center_px=[90, 90], position=[90, 90])
+    monkeypatch.setattr(deaths.visual, "_crops_at", lambda *args: [])
+    monkeypatch.setattr(deaths, "_new_markers", lambda *args: [marker])
+    monkeypatch.setattr(deaths.transitions, "recover", lambda *args: None)
+    (event,) = deaths.apply(
+        route,
+        SOURCE,
+        dict(
+            events=[
+                dict(
+                    player_uid="victim",
+                    video_ms=1000,
+                    readings=[dict(color="red", video_ms=1000)],
+                )
+            ]
+        ),
+    )
+    assert event["victim_color"] == "red"
+    assert event["position"] is None and event["location_source"] == "unknown"

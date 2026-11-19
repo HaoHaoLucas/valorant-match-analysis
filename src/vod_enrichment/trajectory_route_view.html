@@ -88,7 +88,7 @@ el('crowd').onclick=()=>{
  const e=options.find(e=>e.k>i)||options[0];
  el('player').value=e.j;el('version').value='after';seek(e.k);
 };
-const deathSources={observed_death_marker:'录像死亡标记',shared_death_area:'共享死亡区域',last_seen_estimate:'最后可见位置估计',unknown:'地点未知'};
+const deathSources={observed_death_marker:'录像死亡标记',observed_portrait_transition:'原片头像消失位置',occluded_marker_area:'重叠区域估计',shared_death_area:'共享死亡区域',last_seen_estimate:'最后可见位置估计',unknown:'地点未知'};
 const deaths=d.deaths||[];
 el('deathLabel').hidden=!deaths.length;
 for(const [j,e] of deaths.entries()){
@@ -130,8 +130,11 @@ function draw(){
    row.cells[1].textContent=deathSources[death.location_source];
    if(death.position){
     const x=death.position[0]*scale,y=death.position[1]*scale,r=6;
-    ctx.setLineDash(death.location_source==='observed_death_marker'?[]:[3,2]);ctx.lineWidth=2;ctx.beginPath();
-    ctx.moveTo(x-r,y-r);ctx.lineTo(x+r,y+r);ctx.moveTo(x+r,y-r);ctx.lineTo(x-r,y+r);ctx.stroke();ctx.setLineDash([]);
+    const area=death.location_source==='occluded_marker_area'||death.location_source==='shared_death_area';
+    ctx.setLineDash(['observed_death_marker','observed_portrait_transition'].includes(death.location_source)?[]:[3,2]);ctx.lineWidth=2;ctx.beginPath();
+    if(area){ctx.arc(x,y,Math.max(r,(death.estimate_radius_percent||death.marker_radius_percent||1)*scale),0,2*Math.PI);}
+    else{ctx.moveTo(x-r,y-r);ctx.lineTo(x+r,y+r);ctx.moveTo(x+r,y-r);ctx.lineTo(x-r,y+r);}
+    ctx.stroke();ctx.setLineDash([]);
     labels.push({x,y,color:color[j],name:(d.roster[j].name||d.roster[j].player_uid)+' ×'});
    }
   }
@@ -200,6 +203,8 @@ function draw(){
    parts.push((death.time_source==='named_opponent_killfeed'?'击杀栏首次读到':'生命状态转为阵亡')+' '+stamp(death.video_ms-d.pts[0]));
    if(death.killfeed_first_ms!=null&&death.time_source==='hud_life_transition')parts.push('击杀栏读到名字 '+stamp(death.killfeed_first_ms-d.pts[0]));
    if(death.position_basis==='last_portrait_confirmed_by_cross')parts.push('采用最后可见头像位置，死亡标记与其重合');
+   if(death.area_markers)parts.push(death.area_markers.length+' 个候选死亡标记，个人位置无法分辨');
+   if(death.transition)parts.push('原片头像于 '+stamp(death.transition.before_ms-d.pts[0])+' 至 '+stamp(death.transition.after_ms-d.pts[0])+' 消失，随后多帧出现阵亡图形');
    if(death.marker)parts.push('实测叉心 ('+death.marker.position.map(x=>x.toFixed(1)).join(', ')+')');
    if(death.marker)parts.push('小地图标记出现于 '+stamp(death.marker.last_absent_ms-d.pts[0])+' 至 '+stamp(death.marker.first_seen_ms-d.pts[0]));
    if(death.estimate_radius_percent)parts.push('估计半径 '+death.estimate_radius_percent.toFixed(1)+' 图幅单位');

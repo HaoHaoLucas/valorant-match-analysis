@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 
 from . import trajectory_route_appearance as visual
+from . import trajectory_route_death_transitions as transitions
 from .trajectory_routes import SPEED, _estimate
 
 
@@ -332,10 +333,98 @@ def _bind(events, candidates, diameter, teams, registration):
         event.update(position=marker["position"], location_source=source, marker=marker)
 
 
+def _occluded_area(event, markers, routes, times, teams, reg, diameter):
+    """Keep a measured region when an unresolved victim overlaps a known teammate."""
+    if (
+        event["location_source"] != "unknown"
+        or not event.get("victim_color")
+        or len(markers) < 2
+    ):
+        return
+    uid = event["player_uid"]
+    inverse = np.linalg.inv(reg["homography"])
+    origin = reg["rect"][:2]
+
+    def pixels(position):
+        return np.subtract(visual.project(inverse, position), origin)
+
+    stop = bisect_left(times, event["dead_from_ms"])
+    for k in range(stop - 1, -1, -1):
+        frame = routes["frames"][k]
+        if event["dead_from_ms"] - times[k] > 650 or not visual.valid(frame):
+            break
+        states = {p["player_uid"]: p for p in frame["players"]}
+        victim = states[uid]
+        if victim["life_state"] == "dead":
+            break
+        if (
+            victim.get("position") is None
+            or victim.get("identity_status") != "ambiguous"
+        ):
+            continue
+        center = pixels(victim["position"])
+        peers = [
+            p
+            for peer in victim.get("identity_candidates") or []
+            if peer != uid
+            and peer in states
+            and teams[peer] == teams[uid]
+            and (p := states[peer]).get("identity_status") == "assigned"
+            and p.get("life_state") != "dead"
+            and p.get("position") is not None
+            and p.get("position_source") in ("tracked", "observed")
+            and math.dist(pixels(p["position"]), center) <= diameter
+        ]
+        if not peers:
+            continue
+        nearby = [
+            m
+            for m in markers
+            if m["color"] == event["victim_color"]
+            and math.dist(center, m["center_px"]) <= diameter * 1.25
+            and any(
+                math.dist(pixels(p["position"]), m["center_px"]) <= diameter * 1.25
+                for p in peers
+            )
+        ]
+        if len(nearby) < 2:
+            continue
+        position = np.mean([m["position"] for m in nearby], axis=0).tolist()
+        event.update(
+            location_source="occluded_marker_area",
+            position=position,
+            area_markers=nearby,
+            nearby_players=sorted(p["player_uid"] for p in peers),
+            overlap_witness_ms=times[k],
+        )
+        px, py = reg["rect"][:2]
+        limits = [
+            visual.project(
+                reg["homography"],
+                (px + m["center_px"][0] + dx, py + m["center_px"][1] + dy),
+            )
+            for m in nearby
+            for dx, dy in (
+                (diameter / 2, 0),
+                (-diameter / 2, 0),
+                (0, diameter / 2),
+                (0, -diameter / 2),
+            )
+        ]
+        event["estimate_radius_percent"] = max(
+            math.dist(position, point) for point in limits
+        )
+        return
+
+
 def _anchor(routes, event, surface):
     """Join only the unobserved tail of this life to a distinct measured death cross."""
     seen = event["last_seen"]
-    if event["location_source"] != "observed_death_marker" or not seen:
+    if (
+        event["location_source"]
+        not in ("observed_death_marker", "observed_portrait_transition")
+        or not seen
+    ):
         return 0
     frames = routes["frames"]
     times = [f["video_ms"] for f in frames]
@@ -352,7 +441,11 @@ def _anchor(routes, event, surface):
     xy = event["position"]
     # A visible cross can precede the sampled HUD boundary. Hold its location
     # after arrival, but preserve the frame's original life/identity evidence.
-    arrival = min(times[stop], event["marker"]["first_seen_ms"])
+    transition = event.get("transition")
+    measured_ms = (
+        transition["before_ms"] if transition else event["marker"]["first_seen_ms"]
+    )
+    arrival = min(times[stop], measured_ms)
     span = arrival - times[start]
     if span <= 0 or math.dist(seen["position"], xy) > SPEED * span:
         return 0
@@ -399,8 +492,10 @@ def _anchor(routes, event, surface):
             [
                 seen,
                 dict(
-                    video_ms=event["marker"]["first_seen_ms"],
-                    source="death_marker",
+                    video_ms=measured_ms,
+                    source="observed_portrait_transition"
+                    if transition
+                    else "death_marker",
                     player_uid=uid,
                 ),
             ],
@@ -487,11 +582,35 @@ def apply(routes, source, life, surface=None):
         candidates = [
             _new_markers(e, ts, readings, reg, dia) for e, ts in zip(events, samples)
         ]
+    if any(
+        len(marks) == 1 and not e["last_seen"] for e, marks in zip(events, candidates)
+    ):
+        inverse = np.linalg.inv(reg["homography"])
+        slots = {p["player_uid"]: i for i, p in enumerate(frames[0]["players"])}
+        for event, marks in zip(events, candidates):
+            if len(marks) != 1 or event["last_seen"]:
+                continue
+            hint = transitions._hint(
+                event,
+                frames,
+                times,
+                slots[event["player_uid"]],
+                inverse,
+                reg["rect"][:2],
+            )
+            if hint is not None and math.dist(hint, marks[0]["center_px"]) > 2.4 * dia:
+                # A unique team-coloured X can be a distant map decoration. A
+                # conflicting minimap track requires an observed local transition.
+                marks.clear()
     teams = {p["player_uid"]: p["team_uid"] for p in routes["roster"]}
     _bind(events, candidates, dia or 0, teams, reg)
-    for event in events:
-        if event["marker"]:
-            x, y = event["marker"]["center_px"]
+    if reg.get("rect") and reg.get("homography") and dia:
+        transitions.recover(routes, source, events, surface)
+    for event, markers in zip(events, candidates, strict=True):
+        _occluded_area(event, markers, routes, times, teams, reg, dia)
+        reading = event.get("transition") or event["marker"]
+        if reading:
+            x, y = reading["center_px"]
             rx, ry = reg["rect"][:2]
             rim = [
                 visual.project(reg["homography"], (rx + x + dx, ry + y + dy))
