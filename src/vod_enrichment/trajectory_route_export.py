@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 
 from . import trajectory_route_appearance as appearance
-from . import trajectory_route_competing_centers
+from . import trajectory_route_competing_centers, trajectory_route_deaths
 from . import trajectory_route_overlay, trajectory_route_portrait_controls
 from . import trajectory_route_residual_portraits
 from . import trajectory_route_camera_gap, trajectory_route_clock_prefix, trajectory_route_camera_peers
@@ -107,7 +107,8 @@ def write_viewer(path, baseline, routes, source):
     image = map_image(source)
     page_data = dict(roster=routes['roster'], map_name=image.stem.title() if image else routes['map_uid'], round=routes['frames'][0]['round_uid'],
                      pts=[f['video_ms'] for f in routes['frames']], before=_viewer_frames(baseline, roster),
-                     after=_viewer_frames(routes, roster), minimap_rect=source.get('registration', {}).get('rect'),
+                     after=_viewer_frames(routes, roster), deaths=routes.get('death_events', []),
+                     minimap_rect=source.get('registration', {}).get('rect'),
                      video=Path(source['media_path']).resolve().as_uri(),
                      map=('data:image/png;base64,' + base64.b64encode(image.read_bytes()).decode() if image else None))
     payload = json.dumps(page_data, allow_nan=False, separators=(',', ':')).replace('<', '\\u003c')
@@ -298,6 +299,8 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
             supplementary['center_rechecks_sha256'] = sha(stage/'center-rechecks.json')
             supplementary['center_recheck_model_manifest_sha256'] = sha(Path(center_recheck_models))
             supplementary['center_recheck_code_sha256'] = sha(Path(recheck.__file__))
+        deaths = trajectory_route_deaths.apply(routes, source, life, surface)
+        compact_json(stage/'death-events.json', deaths)
         compact_json(stage/'camera-gaps.json', camera_gaps)
         routes['surface'] = dict(enabled=surface is not None, overview_sha256=source['registration'].get('overview_sha256'),
                                  counts=dict(surface.counts) if surface is not None else {})
@@ -306,7 +309,8 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
             trajectory_route_camera_gap, trajectory_route_camera_gap.portraits, trajectory_route_portrait_sequences,
             trajectory_route_bridge_motion, trajectory_route_prior, trajectory_route_clock_prefix,
             trajectory_route_camera_peers, trajectory_route_overlay, trajectory_route_portrait_controls,
-            trajectory_route_residual_portraits, trajectory_route_killfeed, trajectory_route_motion_curve,
+            trajectory_route_residual_portraits, trajectory_route_killfeed, trajectory_route_deaths,
+            trajectory_route_deaths.transitions, trajectory_route_motion_curve,
             trajectory_route_peer_motion, trajectory_route_occluded_portrait, trajectory_route_continuity,
             trajectory_route_overlap, trajectory_route_roster, trajectory_route_displacements,
             trajectory_route_portal_gallery, trajectory_route_portrait_bank, trajectory_route_fragments,
@@ -318,7 +322,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
                                     camera_gaps_sha256=sha(stage/'camera-gaps.json'),
                                     team_centers_sha256=sha(stage/'team-centers.json'), flow_sha256=sha(stage/'native-flow.json'), supplementary=supplementary,
                                     occluded_portraits_sha256=sha(stage/'occluded-portraits.json'),
-                                    life_events_sha256=sha(stage/'life-events.json'),
+                                    life_events_sha256=sha(stage/'life-events.json'), death_events_sha256=sha(stage/'death-events.json'),
                                     movements_sha256=sha(stage/'movement-events.json'),
                                     code_sha256={path.name: sha(path) for path in route_code},
                                     external_positions_read_by_route_stage=False)

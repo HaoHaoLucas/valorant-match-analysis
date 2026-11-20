@@ -1,0 +1,492 @@
+"""Measure a living minimap portrait disappearing into a casualty glyph."""
+
+from bisect import bisect_left
+from functools import lru_cache
+import math
+
+import cv2
+import numpy as np
+
+from . import trajectory_route_appearance as visual
+
+
+@lru_cache(maxsize=32)
+def _disk(radius):
+    return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * radius + 1,) * 2)
+
+
+@lru_cache(maxsize=32)
+def _silhouettes(diameter):
+    kernels = []
+    for r in sorted(
+        {max(2, round(diameter * f)) for f in (0.15, 0.20, 0.25, 0.31, 0.37)}
+    ):
+        n = 2 * r + 5
+        kernel = np.zeros((n, n), np.float32)
+        for a, b in [((2, 2), (n - 3, n - 3)), ((2, n - 3), (n - 3, 2))]:
+            cv2.line(kernel, a, b, 1, max(1, round(r * 0.5)))
+        kernel = cv2.GaussianBlur(kernel, (3, 3), 0.7)
+        kernel -= kernel.mean()
+        kernels.append(kernel / kernel[kernel > 0].sum())
+    return kernels
+
+
+def _features(image, diameter, color):
+    b, g, r = cv2.split(image.astype(np.float32))
+    if color == "red":
+        chroma, team = r - (g + b) * 0.5, r - g
+    else:
+        chroma, team = b - (g * 0.75 + r * 0.25), g - r
+    shape = np.maximum.reduce(
+        [cv2.filter2D(chroma, -1, k) for k in _silhouettes(diameter)]
+    )
+    shape = np.minimum(shape, cv2.GaussianBlur(chroma, (3, 3), 0.8))
+    # Local texture is valuable on a white POV arrow and through broadcast flashes.
+    texture = sum(np.abs(z - cv2.GaussianBlur(z, (0, 0), 1.8)) for z in (r, g, b)) * 0.7
+    return (
+        shape,
+        np.clip(team - 20, 0, 180),
+        np.minimum.reduce([b, g, r]),
+        np.maximum.reduce([b, g, r]),
+        texture,
+    )
+
+
+def _changes(images, times, event_ms, diameter, side):
+    features = [_features(im, diameter, side) for im in images]
+    around = _disk(max(1, round(diameter * 0.13)))
+    radius = max(2, round(diameter * 0.37))
+    footprint = _disk(radius)
+    kernel = footprint.astype(np.float32) / footprint.sum()
+
+    def average(a):
+        return cv2.filter2D(a, -1, kernel)
+
+    def loss(a, b):
+        return sum(
+            np.maximum(0, x - cv2.dilate(y, around)) * w
+            for x, y, w in zip(a[1:], b[1:], (0.85, 0.35, 0.35, 1.2), strict=True)
+        )
+
+    shapes = [cv2.dilate(f[0], around) for f in features]
+    for i in range(2, len(times) - 3):
+        if not -1000 < times[i] - event_ms < 420:
+            continue
+        departure = np.sqrt(
+            np.maximum(0, average(loss(features[i], features[i + 1])))
+            * np.maximum(0, average(loss(features[i - 1], features[i + 2])))
+        )
+        departure *= np.clip((average(features[i][1]) + 16) / 29, 0.5, 1)
+        stop = bisect_left(times, times[i] + 1350, i + 1)
+        if stop - i < 4:
+            continue
+        # A cross may bloom or slide before settling. Require three later reads
+        # and subtract a cross already present before the portrait disappeared.
+        later = np.partition(np.stack(shapes[i + 1 : stop]), -3, axis=0)[-3]
+        growth = np.maximum(
+            0, later - np.maximum(0, np.minimum(shapes[i - 2], shapes[i - 1])) * 0.85
+        )
+        result = departure * np.clip(cv2.dilate(growth, footprint) / 16, 0.2, 1.8)
+        ys, xs = np.where((result >= cv2.dilate(result, footprint)) & (result >= 2))
+        for j in np.argsort(result[ys, xs])[-50:]:
+            x, y = int(xs[j]), int(ys[j])
+            if not (
+                radius <= x < result.shape[1] - radius
+                and radius <= y < result.shape[0] - radius
+            ):
+                continue
+            _, strength, _, (dx, dy) = cv2.minMaxLoc(
+                growth[y - radius : y + radius + 1, x - radius : x + radius + 1]
+            )
+            cx, cy = x - radius + dx, y - radius + dy
+            if strength < 3:
+                continue
+            # Equal-strength frames on a static glyph are common. Keep temporal
+            # extent as well as peak strength, rather than the first three ties.
+            support = [
+                k
+                for k in range(i + 1, stop)
+                if shapes[k][cy, cx] >= later[cy, cx] * 0.8
+            ]
+            if len(support) < 3:
+                continue
+            middle = max(support[1:-1], key=lambda k: shapes[k][cy, cx])
+            witness = [support[0], middle, support[-1]]
+            yield dict(
+                i=i,
+                x=x,
+                y=y,
+                color=side,
+                score=float(result[y, x]),
+                glyph=(cx, cy),
+                glyph_growth=float(strength),
+                witnesses=sorted(times[k] for k in witness),
+            )
+
+
+def _center(image, x, y, diameter, hint):
+    angles = np.arange(24) * 2 * np.pi / 24
+    radius = max(2, round(0.43 * diameter))
+    xx, yy = np.meshgrid(
+        np.arange(x - radius, x + radius + 1), np.arange(y - radius, y + radius + 1)
+    )
+    xx, yy = xx.ravel(), yy.ravel()
+
+    def ring(r):
+        u = np.clip(
+            np.rint(xx[:, None] + r * np.cos(angles)).astype(int), 0, image.shape[1] - 1
+        )
+        v = np.clip(
+            np.rint(yy[:, None] + r * np.sin(angles)).astype(int), 0, image.shape[0] - 1
+        )
+        return image[v, u].astype(np.float32)
+
+    quality = np.zeros(len(xx))
+    for r in (0.36 * diameter, 0.42 * diameter, 0.47 * diameter):
+        rim = ring(r)
+        edge = np.linalg.norm(ring(r + 2) - rim, axis=-1) + 0.4 * np.linalg.norm(
+            rim - ring(r - 1.5), axis=-1
+        )
+        quality = np.maximum(
+            quality,
+            0.7 * np.median(edge, axis=1) + 0.3 * np.percentile(edge, 25, axis=1),
+        )
+    quality *= np.exp(-0.5 * ((xx - x) ** 2 + (yy - y) ** 2) / (0.35 * diameter) ** 2)
+    if hint is not None:
+        quality *= np.exp(
+            -0.5 * ((xx - hint[0]) ** 2 + (yy - hint[1]) ** 2) / (0.5 * diameter) ** 2
+        )
+    j = quality.argmax()
+    return int(xx[j]), int(yy[j]), float(quality[j])
+
+
+def _verify(candidate, images, times, diameter, hint):
+    i = candidate["i"]
+    u, v, rim = _center(images[i], candidate["x"], candidate["y"], diameter, hint)
+    radius = max(3, round(diameter * 0.34))
+    patch = visual._patch(images[i], u, v, radius)
+    if patch is None:
+        return None
+    texture = float(np.std(patch.astype(float), axis=(0, 1)).mean())
+
+    def match(j):
+        r = radius + round(diameter * 0.55 + abs(times[i] - times[j]) * 0.018)
+        box = images[j][max(0, v - r) : v + r + 1, max(0, u - r) : u + r + 1]
+        return float(cv2.matchTemplate(box, patch, cv2.TM_CCOEFF_NORMED).max())
+
+    before = min(match(i - 2), match(i - 1))
+    # Rotation or a moving arrow can briefly change the best local match.
+    # Reappearance of the same texture in its reachable neighbourhood vetoes
+    # the disappearance, including frames after a short occlusion.
+    after_indices = {i + 2, i + 3}
+    for lag in (250, 400, 600):
+        j = bisect_left(times, times[i] + lag, i + 2)
+        if j < len(times):
+            after_indices.add(j)
+    after = max(match(j) for j in after_indices)
+    if before < 0.72 or before - after < 0.25 or texture < 9 or rim < 8:
+        return None
+    score = (
+        candidate["score"]
+        * np.clip(rim / 45, 0.2, 1.4)
+        * np.clip(texture / 26, 0.25, 1.2)
+        * np.clip((before - 0.35) * 2, 0.05, 1.2)
+        * np.clip((before - after) * 4, 0.025, 1.4)
+    )
+    return dict(
+        center_px=[u, v],
+        color=candidate["color"],
+        before_ms=times[i],
+        after_ms=times[i + 1],
+        portrait_witness_ms=[times[i - 2], times[i - 1]],
+        absent_witness_ms=[times[j] for j in sorted(after_indices)],
+        glyph_witness_ms=candidate["witnesses"],
+        glyph_center_px=list(candidate["glyph"]),
+        glyph_growth=candidate["glyph_growth"],
+        before_match=before,
+        after_match=after,
+        score=float(score),
+    )
+
+
+def _options(event, samples, origin, hint, diameter, registration, surface):
+    times = sorted(samples)
+    if len(times) < 8 or any(b - a > 125 for a, b in zip(times, times[1:])):
+        return []
+    images = [samples[t] for t in times]
+    strong = bool(event["last_seen"])
+    local = np.subtract(hint, origin) if hint is not None else None
+    sides = [event["victim_color"]] if event["victim_color"] else ["red", "teal"]
+    candidates = []
+    for side in sides:
+        for c in _changes(images, times, event["video_ms"], diameter, side):
+            dt = times[c["i"]] - event["video_ms"]
+            distance = math.dist((c["x"], c["y"]), local) if local is not None else 0
+            c["score"] *= math.exp(
+                -0.5 * (distance / (diameter * (0.6 if strong else 0.95))) ** 2
+                - 0.5 * ((dt + 200) / 230) ** 2
+            )
+            candidates.append(c)
+    verified = []
+    x0, y0 = registration["rect"][:2]
+    for c in sorted(candidates, key=lambda c: -c["score"])[:50]:
+        p = _verify(c, images, times, diameter, local if strong else None)
+        if p is None:
+            continue
+        for key in ("center_px", "glyph_center_px"):
+            p[key] = [int(a + b) for a, b in zip(p[key], origin)]
+        x, y = p["center_px"]
+        position = list(visual.project(registration["homography"], (x + x0, y + y0)))
+        if all(0 <= v <= 100 for v in position) and (
+            surface is None or surface.distance_at(position) <= 1.5
+        ):
+            verified.append(dict(p, position=position))
+    return sorted(verified, key=lambda p: -p["score"])
+
+
+def _hint(event, frames, times, index, inverse, origin):
+    seen = event["last_seen"]
+    pos = seen["position"] if seen else None
+    if pos is None:
+        # A cut or an empty output splits the route. A recent location can still
+        # guide a search on either side; it cannot supply the death coordinate.
+        stop = bisect_left(times, event["dead_from_ms"])
+        best = None
+        for i in range(stop - 1, -1, -1):
+            players = frames[i]["players"]
+            p = players[index]
+            if p["player_uid"] != event["player_uid"]:
+                p = next(q for q in players if q["player_uid"] == event["player_uid"])
+            age = event["dead_from_ms"] - times[i]
+            if age > 3000 or p["life_state"] == "dead":
+                break
+            if not visual.valid(frames[i]) or p.get("position") is None:
+                continue
+            # A recent named pixel location is more informative than a later
+            # motion prior, which can jump to a group at the loss boundary.
+            measured = p.get("position_source") in (
+                "observed",
+                "tracked",
+                "group_shared",
+            )
+            allowance = (
+                1000
+                if measured and p.get("identity_status") == "assigned"
+                else 500
+                if measured
+                else 0
+            )
+            rank = age - allowance
+            if best is None or rank < best:
+                best, pos = rank, p["position"]
+    if pos is not None:
+        return np.subtract(visual.project(inverse, pos), origin).tolist()
+    return None
+
+
+def _same_overlay(a, b, center, diameter):
+    """Compare map linework around the victim on both sides of a shot change."""
+    edges = []
+    for im in (a, b):
+        gray = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
+        edge = cv2.Canny(gray, 40, 110)
+        edge[np.ptp(im, axis=2) > 45] = 0
+        cv2.circle(edge, tuple(map(round, center)), round(diameter * 0.85), 0, -1)
+        edges.append(edge)
+    h, w = edges[0].shape
+    stable = 0
+    for y in (0, h // 2):
+        for x in (0, w // 2):
+            slices = [edge[y : y + h // 2, x : x + w // 2] for edge in edges]
+            if min(np.count_nonzero(z) for z in slices) < diameter:
+                continue
+            a1, b1 = slices
+            if all(
+                np.count_nonzero(u & cv2.dilate(v, _disk(1)))
+                >= 0.55 * np.count_nonzero(u)
+                for u, v in ((a1, b1), (b1, a1))
+            ):
+                stable += 1
+    return stable >= 3
+
+
+def recover(routes, source, events, surface):
+    """Collect only relevant native regions; a weak route may locate a search window."""
+    pending = [
+        e
+        for e in events
+        if e["location_source"] in ("unknown", "last_seen_estimate")
+        or (e["location_source"] == "observed_death_marker" and not e["last_seen"])
+    ]
+    if not pending:
+        return
+    reg = source["registration"]
+    rect = reg["rect"]
+    dia = source["avatar_diameter_px"]
+    frames = routes["frames"]
+    times = [f["video_ms"] for f in frames]
+    slots = {p["player_uid"]: j for j, p in enumerate(frames[0]["players"])}
+    inverse = np.linalg.inv(reg["homography"])
+    groups = []
+    requests = {}
+    disputed = {}
+    shot_boundaries = []
+    for event in pending:
+        target = event["video_ms"]
+        hint = _hint(
+            event, frames, times, slots[event["player_uid"]], inverse, rect[:2]
+        )
+        if hint is None:
+            # Timing and team alone cannot name a disappearance anywhere on the map.
+            continue
+        if event["location_source"] == "observed_death_marker":
+            # With no named observation a single global X may belong to a live
+            # portrait. Check a conflicting search region for a local death.
+            if math.dist(hint, event["marker"]["center_px"]) <= dia:
+                continue
+            disputed[id(event)] = hint
+        radius = round(dia * 2.4)
+        width, height = rect[2:]
+        x = max(0, round(hint[0]) - radius)
+        y = max(0, round(hint[1]) - radius)
+        w = min(width - x, 2 * radius + 1)
+        h = min(height - y, 2 * radius + 1)
+        if min(w, h) < dia * 1.5:
+            continue
+        # Search contiguous valid intervals independently. A named banner can
+        # arrive after an observer cut while the death itself is visible before it.
+        samples = None
+        previous = None
+        # Near a shot boundary retain every other native frame: the portrait and
+        # its first death glyph can both be visible for only a fraction of a second.
+        lo = bisect_left(times, target - 1200)
+        hi = bisect_left(times, target + 1534)
+        step = 33 if any(not visual.valid(f) for f in frames[lo:hi]) else 67
+        for offset in range(-1200, 1534, step):
+            j = bisect_left(times, target + offset)
+            if (
+                j >= len(times)
+                or not event["search_from_ms"] <= times[j] <= event["dead_through_ms"]
+                or abs(times[j] - target - offset) >= step
+                or not visual.valid(frames[j])
+            ):
+                continue
+            if previous == j:
+                continue
+            if (
+                previous is None
+                or times[j] - times[previous] > 125
+                or any(not visual.valid(frames[k]) for k in range(previous + 1, j))
+            ):
+                before_cut = samples
+                samples = {}
+                if previous is not None and times[j] - times[previous] <= 125:
+                    gap = [
+                        frames[k]
+                        for k in range(previous + 1, j)
+                        if not visual.valid(frames[k])
+                    ]
+                    if gap and all(
+                        f.get("validity", {}).get("cut")
+                        and f["validity"].get("registration_valid") is True
+                        and f["validity"].get("layout_valid") is True
+                        for f in gap
+                    ):
+                        shot_boundaries.append(
+                            (event, before_cut, samples, (x, y), hint)
+                        )
+                groups.append((event, samples, (x, y), hint))
+            requests.setdefault(times[j], []).append((samples, x, y, w, h))
+            previous = j
+    for t, roi in visual._crops_at(source["media_path"], rect, requests):
+        for samples, x, y, w, h in requests[t]:
+            samples[t] = roi[y : y + h, x : x + w].copy()
+    proposals = []
+    options = {}
+    for event, samples, origin, hint in groups:
+        options.setdefault(id(event), []).extend(
+            _options(event, samples, origin, hint, dia, reg, surface)
+        )
+    for event, before, after, origin, hint in shot_boundaries:
+        if len(before) < 3 or len(after) < 4:
+            continue
+        # A late kill banner can coincide with a full-camera shot change. Only
+        # admit the local before/after comparison when the minimap linework
+        # around the player remains registered and the glyph persists afterward.
+        left, right = max(before), min(after)
+        center = np.subtract(hint, origin)
+        if not _same_overlay(before[left], after[right], center, dia):
+            continue
+        for p in _options(event, {**before, **after}, origin, hint, dia, reg, surface):
+            if (
+                p["before_ms"] <= left
+                and p["after_ms"] >= right
+                and p["glyph_witness_ms"][-1] - p["after_ms"] >= 150
+            ):
+                p["shot_boundary_ms"] = [left, right]
+                options.setdefault(id(event), []).append(p)
+    for event in pending:
+        opts = sorted(options.get(id(event), ()), key=lambda p: -p["score"])
+        if not opts:
+            continue
+        chosen = opts[0]
+        rival = next(
+            (
+                p
+                for p in opts
+                if math.dist(p["center_px"], chosen["center_px"]) > dia * 0.8
+            ),
+            None,
+        )
+        if chosen["score"] < 3 or (rival and rival["score"] > chosen["score"] * 0.82):
+            continue
+        if id(event) in disputed:
+            hint = disputed[id(event)]
+            if (
+                math.dist(chosen["center_px"], hint) > dia / 2
+                or math.dist(chosen["center_px"], event["marker"]["center_px"]) <= dia
+            ):
+                continue
+            event["alternative_marker"] = event["marker"]
+            event["marker"] = None
+        proposals.append((event, chosen))
+    for event, reading in proposals:
+        event.update(
+            position=list(reading["position"]),
+            transition=reading,
+            location_source="observed_portrait_transition",
+        )
+
+
+def resolve_shared_claims(events, diameter, teams):
+    """Record reciprocal ownership of one visual change before route anchoring."""
+    for i, event in enumerate(events):
+        a = event.get("transition") or event.get("marker")
+        if not a:
+            continue
+        for other in events[i + 1 :]:
+            b = other.get("transition") or other.get("marker")
+            if (
+                not b
+                or teams[event["player_uid"]] != teams[other["player_uid"]]
+                or a["color"] != b["color"]
+                or event["player_uid"] == other["player_uid"]
+                or abs(event["video_ms"] - other["video_ms"]) >= 650
+                or math.dist(a["center_px"], b["center_px"]) >= diameter * 0.65
+            ):
+                continue
+            if event.get("transition") and other.get("transition"):
+                if abs(a["before_ms"] - b["before_ms"]) >= 140:
+                    continue
+            elif not (
+                event.get("transition")
+                or other.get("transition")
+                or a.get("late_witness_ms")
+                or b.get("late_witness_ms")
+            ):
+                continue
+            for current, peer in ((event, other), (other, event)):
+                current["location_source"] = "shared_death_area"
+                current["shared_with"] = sorted(
+                    set(current.get("shared_with", [])) | {peer["player_uid"]}
+                )

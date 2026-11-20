@@ -19,7 +19,8 @@ td,th{padding:5px 4px;border-bottom:1px solid #31404a}th{color:#98acb9}tr.select
 <label>选手 <select id="player"><option value="-1">全部选手</option></select></label>
 <label>轨迹长度 <select id="trail"><option value="4">最近 4 秒</option><option value="10">最近 10 秒</option><option value="999">本回合至当前</option></select></label>
 <label><input type="checkbox" id="uncertainty">显示估计范围</label>
-<label><input type="checkbox" id="conditional" checked>显示生死待定的位置</label><button id="jump" hidden>下一次技能或传送门位移</button><button id="crowd" hidden>下一段头像重叠</button></section>
+<label><input type="checkbox" id="conditional" checked>显示生死待定的位置</label><button id="jump" hidden>下一次技能或传送门位移</button><button id="crowd" hidden>下一段头像重叠</button>
+<label id="deathLabel" hidden>阵亡回放 <select id="death"><option value="">选择事件</option></select></label></section>
 <div class="layout"><section><canvas id="map" width="720" height="720" aria-label="小地图选手轨迹"></canvas>
 <p class="key">实线为观测或跟踪，虚线为插值或共享位置，点线为先验估计。空心标记表示身份未确定。名字旁的问号表示生死待定。</p></section>
 <aside><div style="position:relative"><span id="mediaStatus" role="status" style="position:absolute;z-index:1;left:8px;top:8px;background:#101820;color:#fff;padding:3px 6px;border-radius:4px" hidden></span><video id="video" muted playsinline preload="metadata" aria-label="对应录像画面"></video><canvas id="nativeCrop" aria-label="原始录像中的小地图" hidden></canvas></div>
@@ -87,6 +88,18 @@ el('crowd').onclick=()=>{
  const e=options.find(e=>e.k>i)||options[0];
  el('player').value=e.j;el('version').value='after';seek(e.k);
 };
+const deathSources={observed_death_marker:'录像死亡标记',observed_portrait_transition:'原片头像消失位置',occluded_marker_area:'重叠区域估计',shared_death_area:'共享死亡区域',last_seen_estimate:'最后可见位置估计',unknown:'地点未知'};
+const deaths=d.deaths||[];
+el('deathLabel').hidden=!deaths.length;
+for(const [j,e] of deaths.entries()){
+ const who=d.roster.find(p=>p.player_uid===e.player_uid);
+ el('death').add(new Option(stamp(e.video_ms-d.pts[0])+' · '+(who?.name||e.player_uid)+' · '+deathSources[e.location_source],j));
+}
+el('death').onchange=()=>{
+ if(el('death').value==='')return;
+ const e=deaths[Number(el('death').value)];el('player').value=d.roster.findIndex(p=>p.player_uid===e.player_uid);
+ el('version').value='after';seek(idx(Math.max(e.dead_from_ms,e.video_ms)+.01));el('death').value='';
+};
 const params=new URLSearchParams(location.hash.slice(1));const initial=d.roster.findIndex(p=>p.player_uid===params.get('player'));
 if(initial>=0)el('player').value=initial;
 if(params.has('seconds')&&Number.isFinite(Number(params.get('seconds'))))i=idx(d.pts[0]+1000*Number(params.get('seconds')));
@@ -112,6 +125,19 @@ function draw(){
    if(!open||nextStyle!==style){finish();style=nextStyle;ctx.setLineDash(dash(b[2]));ctx.beginPath();ctx.moveTo(a[0]*scale,a[1]*scale);open=true;}
    ctx.lineTo(b[0]*scale,b[1]*scale);
   }finish();
+  const death=data===d.after&&c[4]==='dead'&&deaths.find(e=>e.player_uid===d.roster[j].player_uid&&d.pts[i]>=e.dead_from_ms&&d.pts[i]>=e.video_ms-.001&&d.pts[i]<=e.dead_through_ms);
+  if(death){
+   row.cells[1].textContent=deathSources[death.location_source];
+   if(death.position){
+    const x=death.position[0]*scale,y=death.position[1]*scale,r=6;
+    const area=death.location_source==='occluded_marker_area'||death.location_source==='shared_death_area';
+    ctx.setLineDash(['observed_death_marker','observed_portrait_transition'].includes(death.location_source)?[]:[3,2]);ctx.lineWidth=2;ctx.beginPath();
+    if(area){ctx.arc(x,y,Math.max(r,(death.estimate_radius_percent||death.marker_radius_percent||1)*scale),0,2*Math.PI);}
+    else{ctx.moveTo(x-r,y-r);ctx.lineTo(x+r,y+r);ctx.moveTo(x+r,y-r);ctx.lineTo(x-r,y+r);}
+    ctx.stroke();ctx.setLineDash([]);
+    labels.push({x,y,color:color[j],name:(d.roster[j].name||d.roster[j].player_uid)+' ×'});
+   }
+  }
   if(c[0]===null||(!showConditional&&c[4]==='unknown'))continue;
   const x=c[0]*scale,y=c[1]*scale;ctx.setLineDash([]);
   if(el('uncertainty').checked&&c[6]>0){ctx.save();ctx.globalAlpha=.15;ctx.beginPath();ctx.arc(x,y,c[6]*scale,0,Math.PI*2);ctx.fill();ctx.restore();}
@@ -171,6 +197,22 @@ function draw(){
   if(p[7]==='interpolated_occluded_portraits')parts.push('在两次部分头像读数之间插值');
   if(p[7]==='prior_bridged_to_occluded_portrait')parts.push('从原有估计衔接到部分头像读数');
   if(p[7]==='nearby_teammate_motion_prior')parts.push('按附近队友运动估计，身份待定');
+  const death=data===d.after&&deaths.find(e=>e.player_uid===d.roster[pick].player_uid&&d.pts[i]>=e.video_ms-.001&&d.pts[i]>=e.dead_from_ms&&d.pts[i]<=e.dead_through_ms);
+  if(death){
+   parts[1]=deathSources[death.location_source];
+   parts.push((death.time_source==='named_opponent_killfeed'?'击杀栏首次读到':'生命状态转为阵亡')+' '+stamp(death.video_ms-d.pts[0]));
+   if(death.killfeed_first_ms!=null&&death.time_source==='hud_life_transition')parts.push('击杀栏读到名字 '+stamp(death.killfeed_first_ms-d.pts[0]));
+   if(death.position_basis==='last_portrait_confirmed_by_cross')parts.push('采用最后可见头像位置，死亡标记与其重合');
+   if(death.area_markers)parts.push(death.area_markers.length+' 个附近的死亡标记，个人归属不确定');
+   if(death.transition)parts.push('原片头像于 '+stamp(death.transition.before_ms-d.pts[0])+' 至 '+stamp(death.transition.after_ms-d.pts[0])+' 消失，随后多帧出现阵亡图形');
+   if(death.marker)parts.push('实测叉心 ('+death.marker.position.map(x=>x.toFixed(1)).join(', ')+')');
+   if(death.marker)parts.push('小地图标记出现于 '+stamp(death.marker.last_absent_ms-d.pts[0])+' 至 '+stamp(death.marker.first_seen_ms-d.pts[0]));
+   if(death.marker?.late_witness_ms)parts.push('死亡标记在 '+stamp(death.marker.confirmed_ms-d.pts[0])+' 经后续清晰画面确认');
+   if(death.estimate_radius_percent)parts.push('估计半径 '+death.estimate_radius_percent.toFixed(1)+' 图幅单位');
+   if(death.position)parts.push('阵亡坐标 ('+death.position.map(x=>x.toFixed(1)).join(', ')+')');
+   if(death.shared_with)parts.push('同区阵亡：'+death.shared_with.map(u=>d.roster.find(q=>q.player_uid===u)?.name||u).join('、'));
+  }
+  if(p[7]==='death_marker_bridge')parts.push('依据阵亡前可见位置和录像死亡标记插值');
   if(p[9]){
    const names={'from-the-shadows':'Omen 大招','rendezvous':'Chamber 传送','B Long → A Lobby':'传送门 B 长廊 → A 大厅','A Short → B Short':'传送门 A 小道 → B 小道'};
    parts.push((names[p[9]]||p[9])+' · 录像位移断点');

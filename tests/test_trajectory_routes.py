@@ -328,6 +328,9 @@ def test_map_command_exports_each_round_without_cross_round_continuity(tmp_path,
     assert result['provenance']['supplementary']['native_observations_sha256'] == export.sha(native_report)
     code = result['provenance']['code_sha256']
     assert code['trajectory_route_export.py'] == export.sha(export.Path(export.__file__))
+    for module in (export.trajectory_route_deaths, export.trajectory_route_deaths.transitions):
+        path = export.Path(module.__file__)
+        assert code[path.name] == export.sha(path)
     native_code = result['provenance']['supplementary']['native_position_code_sha256']
     assert len(native_code) == 3 and native_code.items() <= code.items()
     compatibility = export.run(original,cfg,tmp_path/'baseline',round_uid='r003',native_positions=False)

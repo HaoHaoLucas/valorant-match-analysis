@@ -187,3 +187,73 @@ named observations on both sides in the same uninterrupted life segment, a uniqu
 reachable step to each adjacent frame. Inspect `existing_owners` and `assigned_uid` to distinguish
 previous ownership from an assignment made by this experiment. Unassigned detections remain
 available in the evidence file. The default export leaves this experiment disabled.
+
+
+## Death locations
+
+The normal `trajectory_reconstruction routes` export writes one record per supported death to
+`routes.json` under `death_events` and to `death-events.json`. The receipt includes the
+sidecar digest. Join `player_uid` to the round roster for the player name and team.
+Coordinates use the same 0–100 map as the route. The replay's 阵亡回放 selector seeks
+to a named casualty. Crosses remain visible during that dead interval; a revival
+ends the display and permits a subsequent death for the same player. Position evidence
+for each death is limited to the frames from `search_from_ms` (the start of the clip
+or the first frame after the previous dead interval) through `dead_through_ms`.
+The killfeed scan also reads the final registered frame. A victim name already
+visible on it can be confirmed by the same banner immediately after the clip.
+The event timestamp stays inside the clip, and the export retains the actual
+confirmation timestamp. Only the minimap supplies position evidence. A brief
+unknown HUD life ID can retain a recent named minimap observation within the
+same continuous track. Cuts, explicit track breaks, deaths and different known
+life IDs bound that search.
+
+* `video_ms` is the first named killfeed reading or the first dead HUD state in a sustained
+  alive-to-dead transition. `confirmed_ms` retains the later confirming reading.
+  A short continuous unknown HUD interval can bracket the transition. When both
+  sources are present, the earlier boundary supplies the time. `hud_boundary`
+  preserves last alive, first dead and confirmation times; `killfeed_first_ms`
+  and `identity_source` retain the independent name evidence.
+  These are native video presentation times. A clip beginning with a dead player alone
+  supplies insufficient evidence to time the death.
+* `observed_death_marker` uses a newly appearing team-coloured X seen at multiple
+  sample times in a registered minimap. `marker.position` is the measured graphic center.
+  When the last assigned living center is covered by the mark within 650 ms,
+  `position` retains the portrait location and `position_basis` is
+  `last_portrait_confirmed_by_cross`. Otherwise it uses `cross_center`.
+  Its `last_absent_ms` and `first_seen_ms` bracket its sampled appearance, and
+  `confirmed_ms` in the marker identifies a subsequent visual witness.
+  A faint early X can be confirmed after nearby players move. The exporter
+  requires the same location in at least three later clear readings spanning
+  300 ms, with uninterrupted minimap registration. A subsequent same-team
+  casualty or a new life ends the search. The marker records `late_witness_ms`
+  when it uses this evidence. A graphic can appear after the in-game kill.
+* `observed_portrait_transition` measures the last living portrait center in a
+  continuous series of native minimap frames. A recent player position selects
+  the search region. The exporter checks preceding portrait matches, subsequent
+  disappearance and the emergence of a team-coloured casualty glyph. The
+  `transition` object records both pixel centers and the witness timestamps.
+  Competing locations can leave the result unresolved. Each side of a broadcast
+  cut is examined separately. When both shots retain the registered minimap,
+  matching map edges in three surrounding quadrants and a persistent new glyph
+  can verify a transition across a short shot boundary.
+  When a lone cross has no recent named observation and conflicts with the route,
+  a distinct, verified portrait disappearance within half an icon of the search
+  location can supply the endpoint. The event preserves the displaced cross in
+  `alternative_marker` for review.
+* `shared_death_area` retains the common region and the other candidate victim UIDs
+  when simultaneous nearby teammates can claim the same cross or disappearing portrait.
+* `occluded_marker_area` records the nearby footprint of one or more competing new minimap marks
+  when a victim with ambiguous identity overlaps a visually tracked teammate.
+  The event retains the candidate marks, nearby player UIDs and a radius
+  covering their footprints. This region is excluded from individual route anchoring.
+* `last_seen_estimate` preserves a recent assigned observed or tracked position, its
+  original timestamp and a motion-based uncertainty radius. An unresolved event has
+  `location_source: unknown` and a null position.
+
+A distinct cross or a measured portrait disappearance can anchor interpolation through a short, reachable gap at the
+end of the victim's living route. Dead player frames retain empty route positions.
+For a departing tracked portrait with exactly two candidate identities, an observed
+death and a subsequent named living portrait can resolve the surviving teammate.
+The frame records the original candidates and the later observation IDs in
+`death_identity_support`. Shared regions and last-seen estimates cannot make this
+assignment. `anchored_frames` and `resolved_survivor_frames` count these changes per event.
