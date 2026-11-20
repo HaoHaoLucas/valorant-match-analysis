@@ -1,6 +1,6 @@
 """Measure a living minimap portrait disappearing into a casualty glyph."""
 
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from functools import lru_cache
 import math
 
@@ -310,16 +310,8 @@ def _same_overlay(a, b, center, diameter):
     return stable >= 3
 
 
-def recover(routes, source, events, surface):
-    """Collect only relevant native regions; a weak route may locate a search window."""
-    pending = [
-        e
-        for e in events
-        if e["location_source"] in ("unknown", "last_seen_estimate")
-        or (e["location_source"] == "observed_death_marker" and not e["last_seen"])
-    ]
-    if not pending:
-        return
+def _read_options(routes, source, pending, surface):
+    """Read registered native regions around candidate portrait disappearances."""
     reg = source["registration"]
     rect = reg["rect"]
     dia = source["avatar_diameter_px"]
@@ -401,7 +393,6 @@ def recover(routes, source, events, surface):
     for t, roi in visual._crops_at(source["media_path"], rect, requests):
         for samples, x, y, w, h in requests[t]:
             samples[t] = roi[y : y + h, x : x + w].copy()
-    proposals = []
     options = {}
     for event, samples, origin, hint in groups:
         options.setdefault(id(event), []).extend(
@@ -425,6 +416,21 @@ def recover(routes, source, events, surface):
             ):
                 p["shot_boundary_ms"] = [left, right]
                 options.setdefault(id(event), []).append(p)
+    return options, disputed
+
+
+def recover(routes, source, events, surface):
+    pending = [
+        e
+        for e in events
+        if e["location_source"] in ("unknown", "last_seen_estimate")
+        or (e["location_source"] == "observed_death_marker" and not e["last_seen"])
+    ]
+    if not pending:
+        return
+    options, disputed = _read_options(routes, source, pending, surface)
+    proposals = []
+    dia = source["avatar_diameter_px"]
     for event in pending:
         opts = sorted(options.get(id(event), ()), key=lambda p: -p["score"])
         if not opts:
@@ -490,3 +496,181 @@ def resolve_shared_claims(events, diameter, teams):
                 current["shared_with"] = sorted(
                     set(current.get("shared_with", [])) | {peer["player_uid"]}
                 )
+
+
+def unique_named_observation(state, players):
+    if not visual.named_root(state):
+        return False
+    ids = set(state["observation_ids"])
+    return all(
+        ids.isdisjoint(p.get("observation_ids") or ())
+        for p in players
+        if p is not state
+    )
+
+
+def _named_departures(group, options, frames, times, source):
+    """Match each departure to a separately observed, still-living named portrait."""
+    reg = source["registration"]
+    dia = source["avatar_diameter_px"]
+    inverse = np.linalg.inv(reg["homography"])
+    previous = -math.inf
+    comparisons = []
+    wanted = set()
+    for event in group:
+        uid = event["player_uid"]
+        pairs = []
+        for p in options.get(id(event), ()):
+            t = p["before_ms"]
+            if (
+                not previous < t <= min(event["video_ms"], event["killfeed_first_ms"])
+                or p["score"] < 3
+                or p.get("shot_boundary_ms")
+            ):
+                continue
+            first = max(
+                bisect_right(times, previous),
+                bisect_left(times, max(t - 450, event["search_from_ms"])),
+            )
+            stop = bisect_right(times, t)
+            next_state = None
+            for j in range(stop - 1, first - 1, -1):
+                f = frames[j]
+                if not visual.valid(f) or (
+                    j + 1 < stop and times[j + 1] - times[j] > 125
+                ):
+                    break
+                state = next(s for s in f["players"] if s["player_uid"] == uid)
+                if state["life_state"] == "dead" or (
+                    next_state is not None and next_state.get("break_before")
+                ):
+                    break
+                next_state = state
+                if not unique_named_observation(state, f["players"]):
+                    continue
+                xy = np.subtract(
+                    visual.project(inverse, state["position"]), reg["rect"][:2]
+                )
+                if math.dist(xy, p["center_px"]) <= dia * 0.65:
+                    pairs.append(
+                        (
+                            p,
+                            times[j],
+                            np.rint(xy).astype(int).tolist(),
+                            state["observation_ids"],
+                        )
+                    )
+                    wanted.update((t, times[j]))
+        if not pairs:
+            return []
+        comparisons.append(pairs)
+        previous = event["killfeed_first_ms"]
+    images = dict(visual._crops_at(source["media_path"], reg["rect"], wanted))
+    radius = max(3, round(dia * 0.32))
+    assigned = []
+    for pairs in comparisons:
+        matches = []
+        for p, t, xy, ids in pairs:
+            if t not in images or p["before_ms"] not in images:
+                continue
+            face = visual._patch(images[t], *xy, radius)
+            box = visual._patch(images[p["before_ms"]], *p["center_px"], radius + 2)
+            if face is None or box is None or np.std(face, axis=(0, 1)).mean() < 9:
+                continue
+            score = float(cv2.matchTemplate(box, face, cv2.TM_CCOEFF_NORMED).max())
+            if score >= 0.72:
+                witness = dict(
+                    video_ms=t,
+                    center_px=xy,
+                    observation_ids=list(ids),
+                    match_score=score,
+                )
+                matches.append((p, witness, face, box))
+        if not matches:
+            return []
+        matches.sort(key=lambda m: (m[0]["score"], m[1]["match_score"]), reverse=True)
+        chosen = matches[0][0]
+        if any(
+            r["score"] >= chosen["score"] * 0.82
+            and (
+                abs(r["before_ms"] - chosen["before_ms"]) >= 140
+                or math.dist(r["center_px"], chosen["center_px"]) > dia * 0.8
+            )
+            for r, _, _, _ in matches[1:]
+        ):
+            return []
+        assigned.append(matches[0])
+    if any(
+        a[0]["after_ms"] >= b[1]["video_ms"]
+        or b[0]["before_ms"] - a[0]["before_ms"] < 140
+        for a, b in zip(assigned, assigned[1:])
+    ):
+        return []
+    result = []
+    for i, (reading, witness, face, _) in enumerate(assigned):
+        other = max(
+            float(cv2.matchTemplate(box, face, cv2.TM_CCOEFF_NORMED).max())
+            for j, (_, _, _, box) in enumerate(assigned)
+            if j != i
+        )
+        if other >= 0.72 or witness["match_score"] - other < 0.12:
+            return []
+        result.append(
+            dict(reading, named_witness=dict(witness, other_departure_match=other))
+        )
+    return result
+
+
+def recover_shared_portraits(routes, source, events, surface, teams):
+    """Replace shared claims together when the footage distinguishes all their owners."""
+    shared = [e for e in events if e["location_source"] == "shared_death_area"]
+    if not shared:
+        return
+    frames = routes["frames"]
+    times = [f["video_ms"] for f in frames]
+    changed = False
+    while shared:
+        group = [shared.pop(0)]
+        for e in group:
+            peers = [
+                p
+                for p in shared
+                if p["player_uid"] in e["shared_with"]
+                and e["player_uid"] in p["shared_with"]
+                and abs(p["video_ms"] - e["video_ms"]) <= 1000
+            ]
+            for p in peers:
+                group.append(p)
+                shared.remove(p)
+        members = {e["player_uid"] for e in group}
+        if (
+            len(members) != len(group)
+            or len(group) < 2
+            or any(
+                e.get("killfeed_first_ms") is None or not e.get("last_seen")
+                for e in group
+            )
+            or any(not members.issuperset(e["shared_with"]) for e in group)
+        ):
+            continue
+        group.sort(key=lambda e: e["killfeed_first_ms"])
+        options, _ = _read_options(routes, source, group, surface)
+        readings = _named_departures(group, options, frames, times, source)
+        if not readings:
+            continue
+        for event, reading in zip(group, readings, strict=True):
+            event["prior_shared_claim"] = dict(
+                position=event["position"],
+                shared_with=event.pop("shared_with"),
+                marker=event["marker"],
+                transition=event.get("transition"),
+            )
+            event.update(
+                marker=None,
+                transition=reading,
+                position=list(reading["position"]),
+                location_source="observed_portrait_transition",
+            )
+        changed = True
+    if changed:
+        resolve_shared_claims(events, source["avatar_diameter_px"], teams)

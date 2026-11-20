@@ -840,3 +840,116 @@ def test_episode_records_visual_banner_onset_and_later_ocr_separately(hud_first)
     assert e["killfeed_first_named_ms"] == 1500
     if not hud_first:
         assert e["confirmed_ms"] == 1750
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "distinct",
+        "same_face",
+        "no_second_name",
+        "reused_id",
+        "missing_frame",
+        "cut",
+        "simultaneous",
+    ],
+)
+def test_shared_portraits_need_ordered_distinct_named_observations(monkeypatch, case):
+    from src.vod_enrichment import trajectory_route_death_transitions as tr
+
+    times = list(range(0, 1500, 50))
+    centers = [[49, 50], [53, 50]]
+    rng = np.random.default_rng(397)
+    portraits = [rng.integers(20, 220, (13, 13, 3), dtype=np.uint8) for _ in centers]
+    if case == "same_face":
+        portraits[1] = portraits[0]
+    events = []
+    options = {}
+    images = {}
+    frames = []
+    for i, (uid, other, before, banner) in enumerate(
+        [("a", "b", 500, 650), ("b", "a", 1050, 1200)]
+    ):
+        tm = before - 100
+        event = dict(
+            player_uid=uid,
+            shared_with=[other],
+            video_ms=banner,
+            killfeed_first_ms=banner,
+            search_from_ms=0,
+            last_seen=dict(position=centers[i], video_ms=tm),
+            marker=dict(color="red", center_px=[50, 50]),
+            position=[50, 50],
+            location_source="shared_death_area",
+        )
+        if case == "simultaneous" and i:
+            event["killfeed_first_ms"] = 650
+        events.append(event)
+        options[id(event)] = [
+            dict(
+                before_ms=before,
+                after_ms=before + 50,
+                center_px=centers[i],
+                position=centers[i],
+                score=10,
+                color="red",
+            )
+        ]
+        x, y = centers[i]
+        for t in (tm, before):
+            im = np.zeros((100, 100, 3), np.uint8)
+            im[y - 6 : y + 7, x - 6 : x + 7] = portraits[i]
+            if case != "missing_frame" or t != 1050:
+                images[t] = im
+    for t in times:
+        ps = [
+            dict(
+                player_uid=u,
+                life_state="alive",
+                position=c,
+                position_source="interpolated",
+                identity_status="assigned",
+                observation_ids=[],
+            )
+            for u, c in zip("ab", centers)
+        ]
+        if t in (400, 950):
+            index = int(t == 950)
+            if not (index and case == "no_second_name"):
+                ps[index].update(
+                    position_source="observed", observation_ids=[f"obs-{t}"]
+                )
+            if case == "reused_id":
+                ps[1 - index]["observation_ids"] = ps[index]["observation_ids"].copy()
+        frames.append(
+            dict(
+                video_ms=t,
+                view_valid=True,
+                validity=dict(cut=case == "cut" and t == 1000),
+                players=ps,
+            )
+        )
+    monkeypatch.setattr(tr, "_read_options", lambda *args: (options, {}))
+    monkeypatch.setattr(
+        tr.visual,
+        "_crops_at",
+        lambda path, rect, ts: ((t, images[t]) for t in ts if t in images),
+    )
+    tr.recover_shared_portraits(
+        dict(frames=frames), SOURCE, events, None, dict.fromkeys("ab", "team")
+    )
+    if case == "distinct":
+        for i, e in enumerate(events):
+            assert (
+                e["location_source"] == "observed_portrait_transition"
+                and e["position"] == centers[i]
+            )
+            assert e["prior_shared_claim"]["position"] == [50, 50]
+            assert e["transition"]["named_witness"]["observation_ids"] == [
+                f"obs-{[400, 950][i]}"
+            ]
+    else:
+        assert all(
+            e["location_source"] == "shared_death_area" and e["position"] == [50, 50]
+            for e in events
+        )

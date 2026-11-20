@@ -206,6 +206,7 @@ function draw(){
    if(death.position_basis==='last_portrait_confirmed_by_cross')parts.push('采用最后可见头像位置，死亡标记与其重合');
    if(death.area_markers)parts.push(death.area_markers.length+' 个附近的死亡标记，个人归属不确定');
    if(death.transition)parts.push('原片头像于 '+stamp(death.transition.before_ms-d.pts[0])+' 至 '+stamp(death.transition.after_ms-d.pts[0])+' 消失，随后多帧出现阵亡图形');
+   if(death.transition?.named_witness)parts.push('已在 '+stamp(death.transition.named_witness.video_ms-d.pts[0])+' 认出该选手的头像，并在随后画面中看到该头像消失');
    if(death.marker)parts.push('实测叉心 ('+death.marker.position.map(x=>x.toFixed(1)).join(', ')+')');
    if(death.marker)parts.push('小地图标记出现于 '+stamp(death.marker.last_absent_ms-d.pts[0])+' 至 '+stamp(death.marker.first_seen_ms-d.pts[0]));
    if(death.marker?.late_witness_ms)parts.push('死亡标记在 '+stamp(death.marker.confirmed_ms-d.pts[0])+' 经后续清晰画面确认');
