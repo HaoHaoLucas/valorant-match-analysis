@@ -72,13 +72,13 @@ def test_final_frame_banner_requires_in_window_identity(monkeypatch, valid_end):
         points = [0, 975] if fps == 4 else [1000, 1125, 1250]
         return ((t, t) for t in points)
 
-    def read(t, image, roster, recognizer):
+    def read(t, image, roster, recognizer, samples):
         names = [] if t == 0 else ["victim"] if t < 1125 else ["victim", "outside"]
         return [dict(video_ms=t, player_uid=uid, color="red") for uid in names]
 
     monkeypatch.setattr(feed, "frames", frames)
     monkeypatch.setattr(feed, "_read_frame", read)
-    events = feed._events(feed._scan_readings(native, "test", [], None))
+    events = feed._events(feed._scan_readings(native, "test", [], None, {}))
     if valid_end:
         (event,) = events
         assert event["player_uid"] == "victim"
@@ -810,3 +810,33 @@ def test_corroborated_flow_preserves_already_consistent_suffix():
     original = deepcopy(routes)
     assert select_terminal(routes, terminal_event()) == 0
     assert routes == original
+
+
+@pytest.mark.parametrize("hud_first", [False, True])
+def test_episode_records_visual_banner_onset_and_later_ocr_separately(hud_first):
+    route = scene()
+    onset = 1200 if hud_first else 900
+    for f in route["frames"]:
+        state = f["players"][0]
+        if f["video_ms"] >= onset:
+            state.update(
+                killfeed_video_ms=onset,
+                life_before_feed=state["life_state"],
+                life_state="dead",
+                life_source="named_opponent_killfeed",
+            )
+    banner = dict(
+        player_uid="victim",
+        video_ms=onset,
+        banner_onset=dict(first_named_ms=1500),
+        readings=[dict(color="red", video_ms=1500), dict(color="red", video_ms=1750)],
+    )
+    (e,) = deaths._episodes(route, dict(events=[banner]))
+    assert e["time_source"] == (
+        "hud_life_transition" if hud_first else "named_opponent_killfeed"
+    )
+    assert e["video_ms"] == (1000 if hud_first else onset)
+    assert e["killfeed_first_ms"] == onset
+    assert e["killfeed_first_named_ms"] == 1500
+    if not hud_first:
+        assert e["confirmed_ms"] == 1750

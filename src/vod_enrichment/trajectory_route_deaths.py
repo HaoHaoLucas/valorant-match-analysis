@@ -141,6 +141,8 @@ def _episodes(routes, life):
                 location_source="unknown",
                 marker=None,
             )
+            if banner and banner.get("banner_onset"):
+                event["killfeed_first_named_ms"] = banner["banner_onset"]["first_named_ms"]
             event["confirmed_ms"] = (
                 hud["confirmed_ms"]
                 if use_hud

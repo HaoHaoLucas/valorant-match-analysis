@@ -1,7 +1,7 @@
 """Read opponent elimination banners from the native broadcast HUD."""
 from __future__ import annotations
 
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from functools import lru_cache
 from importlib.util import find_spec
@@ -65,7 +65,7 @@ def _ability_badge(strip, y, boundary):
     return False
 
 
-def _banner_crops(image):
+def _banner_parts(image):
     # The observer client uses an anchored six-row feed at 16:9.
     import cv2
     import numpy as np
@@ -91,7 +91,55 @@ def _banner_crops(image):
         boundary = int(opposing[-1]) + 12
         if not 180 <= boundary <= 330 or np.mean(signed[boundary+5:360] > 18) < .72:
             continue
-        yield row, strip[y-11:y+12, boundary+2:365], polarity, _ability_badge(strip, y, boundary)
+        yield (row, strip[y-11:y+12, boundary+2:365], polarity,
+               _ability_badge(strip, y, boundary), strip[y-13:y+14, 377:423])
+
+
+def _banner_crops(image):
+    for row, crop, sign, badge, _ in _banner_parts(image):
+        yield row, crop, sign, badge
+
+
+def _banner_signature(crop, portrait, sign):
+    import cv2
+    import numpy as np
+
+    def normalize(pixels):
+        v = pixels.astype(np.float32).ravel()
+        v -= v.mean()
+        return v / max(float(np.linalg.norm(v)), 1e-6)
+
+    # The victim name is right-aligned and its white strokes survive a change
+    # of background. Keep width as well as normalized lettering and portrait.
+    ink = crop[2:-2].min(axis=2).astype(np.float32)
+    ink = np.maximum(0, ink - np.percentile(ink, 35) - 8)
+    columns = np.flatnonzero(ink.max(axis=0) > max(18, ink.max() * .35))
+    if len(columns) < 6:
+        return None
+    canvas = np.zeros((ink.shape[0], 165), np.float32)
+    w = min(canvas.shape[1], ink.shape[1])
+    canvas[:, -w:] = ink[:, -w:]
+    return (sign, int(columns[-1] - columns[0] + 1),
+            normalize(cv2.GaussianBlur(canvas, (3, 3), .6)),
+            normalize(cv2.resize(portrait, (24, 16))))
+
+
+def _same_banner(a, b):
+    return (a is not None and b is not None and a[0] == b[0]
+            and abs(a[1] - b[1]) <= max(5, a[1] * .09)
+            and float(a[2] @ b[2]) >= .86 and float(a[3] @ b[3]) >= .80)
+
+
+def _unique_row(rows, last_row, anchors, rivals, other_rows=()):
+    matches = []
+    for row, sig in rows.items():
+        if abs(row - last_row) > 1 or not all(_same_banner(a, sig) for a in anchors):
+            continue
+        if row in other_rows or any(all(_same_banner(a, sig) for a in pair) for pair in rivals):
+            return None
+        matches.append(row)
+    return matches[0] if len(matches) == 1 else None
+
 
 
 def _events(readings):
@@ -117,13 +165,15 @@ def _events(readings):
     return sorted(events, key=lambda e: e['video_ms'])
 
 
-def _read_frame(t, image, roster, recognizer):
-    crops = list(_banner_crops(image))
+def _read_frame(t, image, roster, recognizer, samples):
+    crops = list(_banner_parts(image))
+    samples[t] = {row: _banner_signature(crop, face, sign)
+                  for row, crop, sign, badge, face in crops if not badge}
     if not crops:
         return []
-    labels, _ = recognizer.text_rec([crop for _, crop, _, _ in crops])
+    labels, _ = recognizer.text_rec([crop for _, crop, _, _, _ in crops])
     readings = []
-    for (row, _, sign, badge), (text, confidence) in zip(crops, labels):
+    for (row, _, sign, badge, _), (text, confidence) in zip(crops, labels):
         uid = _victim(text, roster)
         if uid and confidence >= .84:
             readings.append(dict(player_uid=uid, video_ms=t, row=row, text=text,
@@ -132,7 +182,7 @@ def _read_frame(t, image, roster, recognizer):
     return readings
 
 
-def _scan_readings(native, path, roster, recognizer):
+def _scan_readings(native, path, roster, recognizer, samples):
     times = [f['video_ms'] for f in native]
     readings = []
     for t, image in frames(path, times[0], times[-1]+.001, fps=4):
@@ -140,7 +190,7 @@ def _scan_readings(native, path, roster, recognizer):
         j = min((k for k in (i-1, i) if 0 <= k < len(times)), key=lambda k: abs(times[k]-t))
         if abs(times[j]-t) > 50 or not valid(native[j]):
             continue
-        readings.extend(_read_frame(t, image, roster, recognizer))
+        readings.extend(_read_frame(t, image, roster, recognizer, samples))
     if valid(native[-1]):
         # A round can close on the first frame of its final elimination banner.
         # Post-window frames may confirm only names already visible on that frame.
@@ -149,7 +199,7 @@ def _scan_readings(native, path, roster, recognizer):
             inside = abs(t-times[-1]) <= .001
             if not inside and not visible:
                 break
-            rows = _read_frame(t, image, roster, recognizer)
+            rows = _read_frame(t, image, roster, recognizer, samples)
             names = {(r['player_uid'], r['color']) for r in rows}
             if inside:
                 visible = names
@@ -157,6 +207,81 @@ def _scan_readings(native, path, roster, recognizer):
                 visible.intersection_update(names)
             readings.extend(r for r in rows if (r['player_uid'], r['color']) in visible)
     return readings
+
+
+def _native_onset(path, left, last, last_row, anchors, rivals):
+    # Decode the fraction of a second between the earliest sparse match and
+    # the preceding sample. Keep timestamps on the native presentation clock.
+    fine = []
+    for t, image in frames(path, left, last, fps=None):
+        rows = {row: _banner_signature(crop, face, sign)
+                for row, crop, sign, badge, face in _banner_parts(image) if not badge}
+        fine.append((t, rows))
+    for t, rows in reversed(fine):
+        row = _unique_row(rows, last_row, anchors, rivals)
+        if row is None or last - t > 55:
+            break
+        last, last_row = t, row
+    return last, last_row
+
+
+def _recover_onsets(events, samples, readings, native, path):
+    """Date a confirmed victim banner by following its image back to first appearance."""
+    if not events:
+        return
+    named = defaultdict(list)
+    for reading in readings:
+        named[reading["video_ms"]].append((reading["row"], reading["player_uid"]))
+    times = sorted(samples)
+    native_times = [f['video_ms'] for f in native]
+    # Never carry identity across missing/invalid broadcast frames. Post-round
+    # reads may confirm the final banner, but cannot introduce an earlier victim.
+    barriers = [t for i, (t, f) in enumerate(zip(native_times, native))
+                if not valid(f) or (i and t - native_times[i - 1] > 300)]
+    pairs = []
+    for e in events:
+        a, b = e['readings'][:2]
+        first = samples.get(a['video_ms'], {}).get(a['row'])
+        second = samples.get(b['video_ms'], {}).get(b['row'])
+        uninterrupted = bisect_right(barriers, a['video_ms']) == bisect_right(barriers, b['video_ms'])
+        pairs.append((first, second) if uninterrupted and _same_banner(first, second) else None)
+    previous_end = {}
+    for event, anchors in zip(events, pairs):
+        uid, start = event['player_uid'], event['video_ms']
+        # Keep distinct deaths of a revived player separate under apply()'s
+        # repeated-banner rule, and preserve scan()'s initial-round exclusion.
+        floor = max(native_times[0] + 850.001, start - 3500,
+                    previous_end.get(uid, float('-inf')) + 1800)
+        previous_end[uid] = max(previous_end.get(uid, start), event['last_seen_ms'])
+        if not anchors or event.get('victim_status_badge'):
+            continue
+        cut = bisect_right(barriers, start)
+        if cut:
+            floor = max(floor, barriers[cut - 1] + .001)
+        rivals = [pair for other, pair in zip(events, pairs)
+                  if pair and other['player_uid'] != uid and pair[0][0] == anchors[0][0]]
+        last_row = event['readings'][0]['row']
+        last = start
+        support = []
+        for i in range(bisect_left(times, start) - 1, bisect_left(times, floor) - 1, -1):
+            t = times[i]
+            if last - t > 300:
+                break
+            other_rows = {row for row, player in named[t] if player != uid}
+            row = _unique_row(samples[t], last_row, anchors, rivals, other_rows)
+            if row is None:
+                break
+            support.append(dict(video_ms=t, row=row))
+            last, last_row = t, row
+        if len(support) < 3:
+            continue
+        j = bisect_left(times, last)
+        left = max(floor, last - 300, times[j - 1] + .002 if j else floor)
+        last, last_row = _native_onset(path, left, last, last_row, anchors, rivals)
+        event['banner_onset'] = dict(video_ms=last, row=last_row, first_named_ms=start,
+                                     matched_samples=list(reversed(support)))
+        event['video_ms'] = last
+    events.sort(key=lambda e: e['video_ms'])
 
 
 def scan(bundle, source):
@@ -167,9 +292,12 @@ def scan(bundle, source):
     from .trajectory_reconstruction import sha
     native = bundle['frames']
     recognizer = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
-    readings = _scan_readings(native, Path(source['media_path']), bundle['roster'], recognizer)
+    samples = {}
+    path = Path(source['media_path'])
+    readings = _scan_readings(native, path, bundle['roster'], recognizer, samples)
     module = Path(find_spec('rapidocr_onnxruntime').origin).parent
     events = [e for e in _events(readings) if e['video_ms'] - native[0]['video_ms'] > 850]
+    _recover_onsets(events, samples, readings, native, path)
     return dict(status='scanned', alias_sha256=sha(Path(__file__).with_name('hud_sources.json')),
                 asset_id=bundle['asset_id'], round_uid=native[0]['round_uid'],
                 engine_version=version('rapidocr-onnxruntime'),

@@ -1,0 +1,116 @@
+from copy import deepcopy
+
+import numpy as np
+import pytest
+
+from src.vod_enrichment import trajectory_route_killfeed as feed
+
+
+def signatures():
+    rng = np.random.default_rng(15)
+    text = rng.integers(0, 255, (23, 100, 3), dtype=np.uint8)
+    face = rng.integers(0, 255, (27, 46, 3), dtype=np.uint8)
+    return text, face, feed._banner_signature(text, face, 1)
+
+
+def event(uid, start, row=0):
+    readings = [
+        dict(player_uid=uid, video_ms=t, row=row, color="red", text=uid)
+        for t in (start, start + 250)
+    ]
+    return dict(
+        player_uid=uid,
+        video_ms=start,
+        last_seen_ms=start + 250,
+        victim_status_badge=False,
+        readings=readings,
+    )
+
+
+def example():
+    crop, face, sig = signatures()
+    native = [dict(video_ms=t, view_valid=True) for t in range(0, 5201, 20)]
+    samples = {t: {} for t in range(0, 5250, 250)}
+    for t in (2000, 2250, 2500, 2750, 3000, 3250):
+        samples[t][int(t < 2750)] = sig
+    return native, samples, event("p", 3000), crop, face
+
+
+def test_backtrack_follows_scrolling_banner_and_retains_actual_ocr(monkeypatch):
+    native, samples, e, crop, face = example()
+    raw = deepcopy(e["readings"])
+
+    def fine_frames(path, start, end, fps):
+        assert fps is None
+        return ((t, t) for t in range(1760, 2000, 20) if start <= t < end)
+
+    monkeypatch.setattr(feed, "frames", fine_frames)
+    monkeypatch.setattr(
+        feed,
+        "_banner_parts",
+        lambda t: [(1, crop, 1, False, face)] if t >= 1880 else [],
+    )
+    feed._recover_onsets([e], samples, raw, native, "test")
+    assert e["video_ms"] == 1880
+    assert e["banner_onset"]["video_ms"] == 1880
+    assert e["readings"] == raw
+    assert e["banner_onset"]["first_named_ms"] == raw[0]["video_ms"]
+    assert [s["row"] for s in e["banner_onset"]["matched_samples"]] == [1, 1, 1, 0]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "other_ocr",
+        "two_rows",
+        "wrong_face",
+        "wrong_name",
+        "other_color",
+        "badge",
+        "rival_template",
+        "revived",
+        "cut",
+        "confirmation_cut",
+        "gap",
+        "short",
+        "round_start",
+    ],
+)
+def test_backtrack_abstains_on_conflicts_or_missing_continuity(case, monkeypatch):
+    native, samples, e, crop, face = example()
+    events = [e]
+    reads = list(e["readings"])
+    sig = samples[2750][0]
+    if case == "other_ocr":
+        reads.append(dict(player_uid="peer", row=0, video_ms=2750))
+    elif case == "two_rows":
+        samples[2750][1] = sig
+    elif case in ("wrong_face", "wrong_name", "other_color"):
+        samples[2750][0] = feed._banner_signature(
+            255 - crop if case == "wrong_name" else crop,
+            255 - face if case == "wrong_face" else face,
+            -1 if case == "other_color" else 1,
+        )
+    elif case == "badge":
+        e["victim_status_badge"] = True
+    elif case == "rival_template":
+        events.append(event("peer", 4000))
+        samples[4000][0] = samples[4250][0] = sig
+    elif case == "revived":
+        events.insert(0, event("p", 1000))
+    elif case in ("cut", "confirmation_cut"):
+        native[(2700 if case == "cut" else 3100) // 20]["view_valid"] = False
+    elif case == "gap":
+        native = [f for f in native if not 2350 < f["video_ms"] < 2720]
+    elif case == "short":
+        samples[2250].clear()
+    elif case == "round_start":
+        native = native[100:]
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("An unsupported onset should not enter fine search")
+
+    monkeypatch.setattr(feed, "frames", unexpected)
+    baseline = deepcopy(events)
+    feed._recover_onsets(events, samples, reads, native, "test")
+    assert events == baseline
