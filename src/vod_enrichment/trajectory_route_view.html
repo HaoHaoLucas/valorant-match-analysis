@@ -212,7 +212,7 @@ function draw(){
    if(death.position)parts.push('阵亡坐标 ('+death.position.map(x=>x.toFixed(1)).join(', ')+')');
    if(death.shared_with)parts.push('同区阵亡：'+death.shared_with.map(u=>d.roster.find(q=>q.player_uid===u)?.name||u).join('、'));
   }
-  if(p[7]==='death_marker_bridge')parts.push('依据阵亡前可见位置和录像死亡标记插值');
+  if(p[7]==='death_marker_bridge')parts.push('依据阵亡前轨迹与小地图死亡标记或头像消失位置估计');
   if(p[9]){
    const names={'from-the-shadows':'Omen 大招','rendezvous':'Chamber 传送','B Long → A Lobby':'传送门 B 长廊 → A 大厅','A Short → B Short':'传送门 A 小道 → B 小道'};
    parts.push((names[p[9]]||p[9])+' · 录像位移断点');

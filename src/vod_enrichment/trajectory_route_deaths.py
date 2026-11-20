@@ -10,7 +10,9 @@ import numpy as np
 
 from . import trajectory_route_appearance as visual
 from . import trajectory_route_death_transitions as transitions
-from .trajectory_routes import SPEED, _estimate
+from .trajectory_routes import MAX_NATIVE_GAP, SPEED, _estimate
+
+_LAST_SEEN_MS = 1100
 
 
 def _last_seen(frames, states, start):
@@ -21,7 +23,7 @@ def _last_seen(frames, states, start):
         state = states[i]
         current_segment = state.get("life_segment_id")
         if (
-            end - t > 1100
+            end - t > _LAST_SEEN_MS
             or frames[i + 1]["video_ms"] - t > 300
             or not visual.valid(frames[i])
             or state["life_state"] == "dead"
@@ -536,91 +538,205 @@ def _revealed_cross(event, events, teams, frames, times, source):
         )
 
 
-def _anchor(routes, event, surface):
-    """Join only the unobserved tail of this life to a distinct measured death cross."""
-    seen = event["last_seen"]
-    if (
-        event["location_source"]
-        not in ("observed_death_marker", "observed_portrait_transition")
-        or not seen
-    ):
-        return 0
-    frames = routes["frames"]
-    times = [f["video_ms"] for f in frames]
-    start = bisect_left(times, seen["video_ms"])
+def _terminal_candidates(frames, times, event):
+    """Find weak positions between this player's last measured track and death."""
+    uid = event["player_uid"]
     stop = bisect_left(times, event["dead_from_ms"])
-    if (
-        stop <= start + 1
-        or stop >= len(times)
-        or times[stop] - times[start] > 650
-        or not visual.valid(frames[stop])
-        or times[stop] - times[stop - 1] > 300
+    first = bisect_left(
+        times, max(event["search_from_ms"], event["dead_from_ms"] - _LAST_SEEN_MS)
+    )
+    if stop >= len(frames) or not visual.valid(frames[stop]):
+        return None
+    cut = (event.get("transition") or {}).get("shot_boundary_ms")
+    pending = []
+    segment = None
+    for k in range(stop - 1, first - 1, -1):
+        f = frames[k]
+        t = times[k]
+        p = next(s for s in f["players"] if s["player_uid"] == uid)
+        life = p.get("life_segment_id")
+        if (
+            f["round_uid"] != event["round_uid"]
+            or times[k + 1] - t > MAX_NATIVE_GAP
+            or p["life_state"] == "dead"
+            or (segment is not None and life is not None and segment != life)
+            or p.get("verified_displacement")
+            or p.get("camera_gap_estimate")
+        ):
+            return None
+        if life is not None:
+            segment = life
+        if not visual.valid(f):
+            flags = f.get("validity", {})
+            # Only the transition reader can attest to unchanged local map
+            # registration across a shot. Never draw on the cut frames.
+            if not (
+                cut
+                and cut[0] < t < cut[1]
+                and flags.get("cut")
+                and flags.get("registration_valid") is True
+                and flags.get("layout_valid") is True
+            ):
+                return None
+            continue
+        source = p.get("position_source")
+        identities = p.get("identity_candidates")
+        if identities and uid not in identities:
+            return None
+        one_sided = (
+            source == "tracked"
+            and p.get("method") == "one_sided_native_flow"
+            and p["identity_status"] == "ambiguous"
+        )
+        if source in ("observed", "tracked", "group_shared") and not one_sided:
+            if (
+                source == "group_shared"
+                or p["identity_status"] != "assigned"
+                or p["position"] is None
+            ):
+                return None
+            seen = dict(video_ms=t, position=p["position"], source=source)
+            return seen, list(reversed(pending))
+        if p.get("break_before"):
+            # A lost HUD life ID or an empty position also splits the renderer.
+            # An explicit movement/life boundary cannot serve as a waypoint.
+            prev = (
+                next(
+                    (s for s in frames[k - 1]["players"] if s["player_uid"] == uid),
+                    None,
+                )
+                if k
+                else None
+            )
+            if not (
+                p["life_state"] == "unknown"
+                and life is None
+                and prev
+                and (p["position"] is None or prev["position"] is None)
+            ):
+                return None
+        pending.append((t, p))
+    return None
+
+
+def _select_death_path(seen, tail, end, arrival, radius, surface):
+    """Keep a feasible route, or reconstruct its weak suffix from reachable waypoints."""
+    start, origin = seen["video_ms"], seen["position"]
+    span = max(0.0, arrival - start)
+    distance = math.dist(origin, end)
+    if distance > radius + SPEED * span:
+        return None
+
+    def compatible(t, state):
+        xy = state["position"]
+        return (
+            xy is not None
+            and math.dist(origin, xy) <= radius + SPEED * (t - start)
+            and math.dist(xy, end) <= radius + SPEED * max(0.0, arrival - t)
+        )
+
+    if all(compatible(t, p) for t, p in tail):
+        return None
+
+    # Keep corroborated optical flow and its original uncertain attribution.
+    # Only the weak suffix after that point is eligible for a new estimate.
+    supports = [seen]
+    for index in range(len(tail) - 1, -1, -1):
+        t, state = tail[index]
+        if state["position_source"] == "tracked" and compatible(t, state):
+            start, origin = t, state["position"]
+            supports.append(
+                dict(
+                    video_ms=t,
+                    position=origin,
+                    source="tracked",
+                    identity_status=state["identity_status"],
+                    method=state["method"],
+                )
+            )
+            tail = tail[index + 1 :]
+            span = max(0.0, arrival - start)
+            distance = math.dist(origin, end)
+            if all(compatible(t, p) for t, p in tail):
+                return None
+            break
+
+    # A measured icon occupies a region. Keep a corroborated living center
+    # inside it, otherwise approach the cross without exceeding the speed bound.
+    fraction = 0.0 if distance <= radius else min(1.0, SPEED * span / distance)
+    target = [a + fraction * (b - a) for a, b in zip(origin, end)]
+    knots = [(start, origin)]
+    for t, p in tail:
+        xy = p["position"]
+        prev_t, prev_xy = knots[-1]
+        if (
+            t < arrival
+            and xy is not None
+            and math.dist(prev_xy, xy) <= SPEED * (t - prev_t)
+            and math.dist(xy, target) <= SPEED * (arrival - t)
+        ):
+            knots.append((t, xy))
+    if arrival > start:
+        knots.append((arrival, target))
+    if surface is not None:
+        if surface.distance_at(origin) > 0.75:
+            return None
+        for (_, a), (_, b) in zip(knots, knots[1:]):
+            for xy in np.linspace(a, b, max(2, math.ceil(math.dist(a, b) * 2) + 1)):
+                if surface.distance_at(xy) > 0.75:
+                    return None
+    ts, xys = zip(*knots)
+    x, y = zip(*xys)
+    at = [t for t, _ in tail]
+    points = np.column_stack((np.interp(at, ts, x), np.interp(at, ts, y))).tolist()
+    return tail, points, supports
+
+
+def _anchor(routes, times, event, surface):
+    if event["location_source"] not in (
+        "observed_death_marker",
+        "observed_portrait_transition",
     ):
         return 0
-    xy = event["position"]
-    # A visible cross can precede the sampled HUD boundary. Hold its location
-    # after arrival, but preserve the frame's original life/identity evidence.
+    candidates = _terminal_candidates(routes["frames"], times, event)
+    if candidates is None:
+        return 0
+    seen, tail = candidates
     transition = event.get("transition")
     measured_ms = (
         transition["before_ms"] if transition else event["marker"]["first_seen_ms"]
     )
-    arrival = min(times[stop], measured_ms)
-    span = arrival - times[start]
-    if span <= 0 or math.dist(seen["position"], xy) > SPEED * span:
-        return 0
-    pending = []
-    uid = event["player_uid"]
-    segment = next(
-        p.get("life_segment_id")
-        for p in frames[start]["players"]
-        if p["player_uid"] == uid
+    radius = event["marker_radius_percent"]
+    arrival = min(event["dead_from_ms"], measured_ms)
+    selection = _select_death_path(
+        seen, tail, event["position"], arrival, radius, surface
     )
-    for k in range(start + 1, stop):
-        p = next(p for p in frames[k]["players"] if p["player_uid"] == uid)
-        if (
-            not visual.valid(frames[k])
-            or times[k] - times[k - 1] > 300
-            or p.get("break_before")
-            or p["life_state"] == "dead"
-            or p.get("verified_displacement")
-            or p.get("position_source") in ("observed", "tracked", "group_shared")
-            or p.get("life_segment_id") != segment
-            or p.get("camera_gap_estimate")
-        ):
-            return 0
-        alpha = min(1.0, (times[k] - times[start]) / span)
-        point = [a + (b - a) * alpha for a, b in zip(seen["position"], xy)]
-        if surface and surface.distance_at(point) > 0.75:
-            return 0
-        pending.append((p, point))
-    # An already located tail inside the measured region is consistent with
-    # the death. Preserve its shape and provenance at the native frame rate.
-    if all(
-        p.get("position") is not None
-        and math.dist(p["position"], point) <= event["marker_radius_percent"]
-        for p, point in pending
-    ):
+    if selection is None:
         return 0
-    for p, point in pending:
+    tail, points, support = selection
+    start = support[-1]["video_ms"]
+    support.append(
+        dict(
+            video_ms=measured_ms,
+            position=event["position"],
+            source="observed_portrait_transition" if transition else "death_marker",
+            player_uid=event["player_uid"],
+        )
+    )
+    for (t, p), point in zip(tail, points, strict=True):
+        identity = p["identity_status"]
+        uncertainty = radius + SPEED * min(t - start, max(0.0, arrival - t))
         _estimate(
             p,
             point,
             "interpolated",
             "death_marker_bridge",
-            1.5,
-            [
-                seen,
-                dict(
-                    video_ms=measured_ms,
-                    source="observed_portrait_transition"
-                    if transition
-                    else "death_marker",
-                    player_uid=uid,
-                ),
-            ],
-            assigned=p.get("identity_status") == "assigned",
+            uncertainty,
+            support,
         )
-    return len(pending)
+        # Estimating a coordinate supplies no further identity evidence.
+        p["identity_status"] = identity
+    return len(points)
 
 
 def _survivor(routes, event, times, teams):
@@ -764,7 +880,9 @@ def apply(routes, source, life, surface=None):
                 100.0,
                 1.5 + SPEED * abs(event["last_seen"]["video_ms"] - event["video_ms"]),
             )
+    # Finish classifying the visual evidence before changing any player route.
+    for event in events:
         event["resolved_survivor_frames"] = _survivor(routes, event, times, teams)
-        event["anchored_frames"] = _anchor(routes, event, surface)
+        event["anchored_frames"] = _anchor(routes, times, event, surface)
     routes["death_events"] = events
     return events

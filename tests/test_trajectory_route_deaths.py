@@ -610,3 +610,203 @@ def test_late_cross_and_earlier_portrait_are_reconciled_before_anchoring(monkeyp
     for event in (first, second):
         assert event["location_source"] == "shared_death_area"
         assert event["anchored_frames"] == event["resolved_survivor_frames"] == 0
+
+
+def terminal_event():
+    return dict(
+        player_uid="victim",
+        round_uid="r",
+        dead_from_ms=1000,
+        search_from_ms=0,
+        location_source="observed_portrait_transition",
+        position=[52.0, 50.0],
+        marker_radius_percent=1.2,
+        transition={"before_ms": 900},
+    )
+
+
+def select_terminal(routes, event, surface=None):
+    times = [f["video_ms"] for f in routes["frames"]]
+    return deaths._anchor(routes, times, event, surface)
+
+
+def test_death_selects_reachable_waypoint_before_portrait_disappears():
+    routes = scene()
+    original = deepcopy(routes)
+    players = [f["players"][0] for f in routes["frames"]]
+    players[7]["position"] = [49.2, 50.6]
+    players[8].update(
+        position=[75, 50],
+        identity_status="ambiguous",
+        identity_candidates=["victim", "peer"],
+    )
+    event = terminal_event()
+    assert select_terminal(routes, event) == 3
+    assert players[7]["position"] == [49.2, 50.6]
+    assert players[8]["position"] == pytest.approx([50.6, 50.3])
+    assert players[8]["identity_candidates"] == ["victim", "peer"]
+    assert players[8]["identity_status"] == "ambiguous"
+    assert players[8]["position_source"] == "interpolated"
+    assert [s["video_ms"] for s in players[8]["support"]] == [600, 900]
+    assert players[9]["position"] == event["position"]
+    assert routes["frames"][:7] == original["frames"][:7]
+    assert routes["frames"][10:] == original["frames"][10:]
+    assert [f["players"][1] for f in routes["frames"]] == [
+        f["players"][1] for f in original["frames"]
+    ]
+    selected = deepcopy(routes)
+    assert select_terminal(routes, event) == 0
+    assert routes == selected
+
+
+@pytest.mark.parametrize("wrong", [True, False])
+def test_uncertain_one_sided_flow_requires_two_corroborating_ends(wrong):
+    routes = scene()
+    players = [f["players"][0] for f in routes["frames"]]
+    players[7].update(
+        position=[72, 50] if wrong else [49, 50],
+        position_source="tracked",
+        method="one_sided_native_flow",
+        identity_status="ambiguous",
+    )
+    flow = deepcopy(players[7])
+    players[8]["position"] = None
+    assert select_terminal(routes, terminal_event()) > 0
+    if wrong:
+        assert players[7]["position_source"] == "interpolated"
+        assert players[7]["identity_status"] == "ambiguous"
+    else:
+        assert players[7] == flow
+        assert players[8]["support"][1]["identity_status"] == "ambiguous"
+    assert players[9]["position"] == [52, 50]
+
+
+@pytest.mark.parametrize(
+    "boundary",
+    [
+        "shared_death_area",
+        "occluded_marker_area",
+        "last_seen_estimate",
+        "unknown",
+        "unregistered_cut",
+        "unattested_cut",
+        "group",
+        "ambiguous_portrait",
+        "two_sided",
+        "excluded_identity",
+        "new_life",
+        "displacement",
+        "gap",
+        "wall",
+        "unreachable",
+        "plausible",
+    ],
+)
+def test_terminal_selection_abstains_without_compatible_individual_evidence(boundary):
+    routes = scene()
+    frames = routes["frames"]
+    players = [f["players"][0] for f in frames]
+    event = terminal_event()
+    players[8]["position"] = None
+    surface = None
+    if boundary in (
+        "shared_death_area",
+        "occluded_marker_area",
+        "last_seen_estimate",
+        "unknown",
+    ):
+        event["location_source"] = boundary
+    elif boundary in ("unregistered_cut", "unattested_cut"):
+        frames[7]["validity"] = dict(
+            cut=True, registration_valid=boundary == "unattested_cut", layout_valid=True
+        )
+        if boundary == "unregistered_cut":
+            event["transition"]["shot_boundary_ms"] = [600, 800]
+    elif boundary in ("group", "ambiguous_portrait", "two_sided", "excluded_identity"):
+        players[7].update(
+            identity_status="ambiguous",
+            position_source={
+                "group": "group_shared",
+                "ambiguous_portrait": "observed",
+                "two_sided": "tracked",
+                "excluded_identity": "tracked",
+            }[boundary],
+            method="one_sided_native_flow"
+            if boundary == "excluded_identity"
+            else "bidirectional_native_flow",
+            identity_candidates=["peer"],
+        )
+    elif boundary == "new_life":
+        players[7]["life_segment_id"] = "before"
+        players[8]["life_segment_id"] = "after"
+    elif boundary == "displacement":
+        players[8]["verified_displacement"] = True
+    elif boundary == "gap":
+        for f in frames[8:]:
+            f["video_ms"] += 500
+        event["dead_from_ms"] += 500
+    elif boundary == "wall":
+
+        class Wall:
+            def distance_at(self, xy):
+                return 2 if 50 < xy[0] < 51 else 0
+
+        surface = Wall()
+    elif boundary == "unreachable":
+        event["position"] = [80, 50]
+    elif boundary == "plausible":
+        for j in (7, 8, 9):
+            players[j]["position"] = [48 + (j - 6) * 1.3, 50]
+    old = deepcopy(routes)
+    assert select_terminal(routes, event, surface) == 0
+    assert routes == old
+
+
+def test_registered_shot_preserves_cut_and_hud_uncertainty():
+    routes = scene()
+    frames = routes["frames"]
+    frames[7]["validity"] = dict(cut=True, registration_valid=True, layout_valid=True)
+    original_cut = deepcopy(frames[7])
+    event = terminal_event()
+    event["transition"]["shot_boundary_ms"] = [600, 800]
+    player = frames[8]["players"][0]
+    player.update(
+        position=None,
+        life_state="unknown",
+        identity_status="ambiguous",
+        break_before=True,
+        life_segment_id=None,
+        identity_candidates=["victim", "peer"],
+    )
+    assert select_terminal(routes, event) == 2
+    assert frames[7] == original_cut
+    assert player["position"] is not None
+    assert player["conditional_alive"] and player["break_before"]
+    assert player["life_state"] == "unknown"
+    assert player["identity_status"] == "ambiguous"
+
+
+def test_localized_unknown_keeps_unassigned_identity():
+    routes = scene()
+    player = routes["frames"][8]["players"][0]
+    player.update(position=None, position_source=None, identity_status="unassigned")
+    assert select_terminal(routes, terminal_event()) > 0
+    assert player["position"] is not None
+    assert player["position_source"] == "interpolated"
+    assert player["identity_status"] == "unassigned"
+
+
+def test_corroborated_flow_preserves_already_consistent_suffix():
+    routes = scene()
+    players = [f["players"][0] for f in routes["frames"]]
+    players[7]["position"] = None
+    players[8].update(
+        position=[51, 50],
+        position_source="tracked",
+        method="one_sided_native_flow",
+        identity_status="ambiguous",
+    )
+    players[9]["position"] = [52, 50]
+    original = deepcopy(routes)
+    assert select_terminal(routes, terminal_event()) == 0
+    assert routes == original
