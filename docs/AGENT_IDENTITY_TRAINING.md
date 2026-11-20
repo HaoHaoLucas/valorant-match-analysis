@@ -200,3 +200,144 @@ python -m src.vod_enrichment.agent_identity_assisted_review `
 导入检查 packet、清单和图片哈希、完整行 provenance、比赛划分及原帧裁剪像素；全部通过后才原子发布新目录。输出 `human-reviewed-manifest.json`、`summary.json` 和 `review.html`。身份、可辨认性和几何资格分别记录；几何未确认不擦除已确认身份，但阻止该裁剪进入可训练区。未勾选几何确认不等于人工判定裁剪错误。导入不修改原批次、现有训练集、模型或 active 指针，也不会因看见建议而把 pending 当作已确认。
 
 复核页默认导出已确认的导入记录；新增候选必须经过明确确认。导出继续携带 packet、源帧与裁剪哈希，可再次通过同一导入器核验。输出批次保持本地忽略，人工记录需在工作树之外另行备份。
+
+## Veto 补样与固定轮次更新训练
+
+`agent_identity_veto_refresh` 在新目录生成自包含数据包，复用旧原生方图及 RGB128 文件，不覆盖旧数据、人工复核记录或模型。新增人工记录按已确认身份、可读性和几何状态导入；人工纠正的 Sova、Omen、Viper 保持原标签，身份未知只监督可读性。几何未确认、待复核、冲突及重复样本保留在记录中，不自动放入训练。原开发比赛仍隔离，新增来源先按整场比赛分配用途。
+
+助手从新视频采集的头像单独标为 `assistant_weak`，只有显式 `--allow-assistant-weak` 才能训练，不能转成人工参考或开发集。其身份损失权重默认 0.25；公开弱标签为 0.5，人工标签为 1.0。弱标签不监督可读性。每张新增原生裁剪应记录原帧、裁剪坐标、文件哈希和标签来源；圆心检测器的代理框不用于推断头像直径。
+
+以下命令中的路径应替换为对应本地绝对路径；每次使用新的输出目录：
+
+```powershell
+$py = '.\.venv-smoke\Scripts\python.exe'
+& $py -m src.vod_enrichment.agent_identity_veto_refresh `
+  --old-manifest $oldManifest --human-manifest $reviewedManifest `
+  --weak-manifest $redManifest --weak-manifest $newSourceManifest `
+  --allow-assistant-weak --out $bundleOut
+
+& $py -m src.vod_enrichment.agent_identity_bundle_train train `
+  --manifest "$bundleOut/manifest.json" --out $trainingOut `
+  --warm-start $parentCheckpoint --epochs 20 --device cuda `
+  --allow-assistant-weak --assistant-weak-weight 0.25 --weak-weight 0.5
+
+& $py -m src.vod_enrichment.agent_identity_bundle_eval `
+  --manifest "$bundleOut/manifest.json" --checkpoint "$trainingOut/epoch-020.pt" `
+  --parent-checkpoint $parentCheckpoint --out $evaluationOut --device cuda
+```
+
+训练模型为 ResNet18 特工身份头和可读性头，目标为 28 名特工加 `non_player`，排除 Miks/Hush。从旧模型按类别名称复制权重，因此新增 Veto 不会造成 Viper、Vyse 等分类行错位。使用全量混合训练数据、类别平衡抽样和固定 20 epoch，选择最后一轮；开发集不选轮次、不拟合阈值。训练记录绑定数据、源代码、父模型及最终模型哈希，保存严格校验后的输入快照。
+
+评估分别报告旧人工训练、旧开发集、新 Veto 人工训练及开发集、公开弱标签拟合和助手弱标签拟合；父模型未支持 Veto，比较时记为不支持。训练拟合与少量开发观察不代表独立比赛准确率。输出 `report.md`、`comparison.json` 和 `gallery.html`，不会自动修改 active 模型；这次训练也不新增阵营分类头。
+
+## 固定圆心的边界重裁候选
+
+`agent_identity_recrop` 针对某次真实训练快照中的公开弱标签生成独立重裁批次。旧标签框只限制边缘搜索范围；输出边长由固定圆心周围的径向边缘、表观椭圆及同源图至少三个独立目标的尺度一致性决定，不再直接使用标签框短边乘系数。原生图仍从源图整数坐标逐像素截取，RGB128 使用既有的一次双线性缩放。公开下载图的拉伸不被当作已恢复的原视频几何。
+
+紧凑裁剪不再增加比例或固定像素的背景余量，只为整数中心取整保留总边长一像素余量。测量结果如果需要扩大旧框，标记 `compact_crop_would_expand_old_box` 并隔离，不强行截断，也不作为紧凑候选放行。饱和边缘分数相同时用未截断的边缘分数排序，避免搜索顺序偏向较小的内缘。正方形裁剪仍可能保留圆形头像四角的背景及原图圆环，不能视为头像分割。
+
+```powershell
+& $py -m src.vod_enrichment.agent_identity_recrop `
+  --manifest $trainingManifest --snapshot $trainingSnapshot --out $newRecropDirectory
+```
+
+偏心风险、已有邻居风险、当前圆盘重叠、疑似黄色头像区域遮挡、低边界支持及缺少同帧尺度依据的目标进入隔离区。遮挡检查覆盖头像边缘，避免仅检查中心漏掉偏侧的 Spike；黄色规则只是遮挡候选，不产生技能或身份标签。旧圆心不移动；已有人工和新来源裁剪保持原样，开发资料不参与尺度选择。新像素的同标签重复、异标签冲突及与原开发/验证/独立测试图像的像素重合会阻止进入新训练候选。
+
+输出保留每条原记录的身份、信任等级、分区、原图与旧裁剪哈希，另附新候选几何、原生图、标准输入及隔离原因。`candidate` 是可供显式弱监督实验选择的机器几何候选，不是人工确认或准确率验收；`quarantined` 的身份训练资格为假。该 manifest 是重裁覆盖清单，**不能直接替换原训练 bundle manifest**。训练前应显式应用候选清单并保留既有分区/掩码规则。命令不会启动训练、改动旧数据集或切换默认模型。`review.html` 提供状态和特工过滤以及新旧图对照。
+
+## 裁剪后的模糊候选筛选
+
+`agent_identity_quality` 读取固定的重裁清单，在原生裁剪的中央区域测量细节。仅为测量将亮度图统一到 32 像素，使用中央半径 10 像素的区域，减少圆环与地图线条对锐度的干扰；训练 PNG 不被重写或锐化。中央高频残差与拉普拉斯方差同时偏低时标为 `blur_suspect`，暂时关闭该覆盖清单的身份训练资格。边界细节、低对比度、小尺寸仅列为复核提示，不单独触发模糊隔离。阈值来自暴露样本的筛选性观察，未通过独立可读性标注验证，不能当作语义可读性分类器或准确率指标。
+
+```powershell
+& $py -m src.vod_enrichment.agent_identity_quality `
+  --manifest $recropManifest --geometry-followups $geometryFollowups --out $qualityDirectory
+& $py -m src.vod_enrichment.agent_identity_quality `
+  --manifest "$qualityDirectory/manifest.json" --review $qualityReviewJson --out $reviewedQualityDirectory
+```
+
+`review.html` 默认仅显示疑似过糊样本，提供当前/原裁剪对照、特工与原训练候选过滤、逐张保留/隔离、本页批量保留、浏览器草稿和 JSON 导出。批量保留不会覆盖已有逐张隔离决定，未操作项仍未审。导入校验批次哈希、样本令牌、像素哈希和重复记录，记录 assisted/prediction-seen 来源；人工确认可读只解除模糊限制，不能解除原几何/身份门槛或明确的几何待查记录。
+
+原身份、可读性标签、分区和文件保持不变；人工可读标签与自动筛选冲突单独报告。输出是可撤回的质量排除覆盖清单，仍不能直接替代训练 bundle，不启动重训或默认模型切换。未触发模糊筛选不代表图片已清晰、身份正确或几何验收通过。
+
+## 将清洗覆盖清单合并为训练数据包
+
+`agent_identity_clean_bundle` 将原训练 bundle 与最终质量覆盖清单合并，校验重裁清单的父级哈希以及原训练样本的完整覆盖。只替换仍可训练的公开候选原生图，并从新原生图生成一次 RGB128；既有人工/新来源图和开发图保持原字节。用户拒绝模糊、几何隔离和视觉过裁待查记录均不得重新进入训练，边界清晰度提示本身不排除样本。
+
+```powershell
+& $py -m src.vod_enrichment.agent_identity_clean_bundle `
+  --parent $originalBundleManifest --quality $reviewedQualityManifest --out $cleanBundleDirectory
+& $py -m src.vod_enrichment.agent_identity_bundle_train train `
+  --manifest "$cleanBundleDirectory/manifest.json" --out $candidateTrainDirectory `
+  --epochs 20 --batch-size 64 --device cuda --allow-assistant-weak
+```
+
+新数据包保留完整样本台账；排除项的有效 `split` 置空、`pool` 设为 `excluded`、监督掩码关闭，原分配保存在 `cleaning_parent_allocation`。原身份、可读性、信任等级和来源组保留；训练与开发之间不迁移样本。新旧原生像素及 RGB128 像素分别检查重复、冲突和开发集泄漏，开发记录优先保留。训练器的严格 loader 验证通过且全部目标类别仍有训练样本后才可开训。少量类别覆盖不代表该类别效果已达标。
+
+如目标是验证排除坏数据后的重新学习，应从通用 ImageNet 权重开始，不传入旧身份 checkpoint 进行 warm start；否则旧身份权重仍可能包含被排除数据的训练影响。预先固定轮数，比较同一开发样本和完整视频片段，不按这些开发结果反复选轮次或阈值，也不自动激活新模型。
+
+## 完整片段接入与轨迹归属对照
+
+`trajectory_compact_video` 重读完整回合视频的原生帧，校验媒体与已有圆心检测/HUD 证据哈希及逐帧 PTS，用明确测量的头像直径生成原生紧凑方图，再调用共享 RGB128 模型。缓存复用范围为同一圆心模型的中心、布局检查、具名 HUD 队伍色证据及匿名几何短轨迹；不会重训检测器或读取 RIB 位置。配置明确列出模型哈希、`baseline_predictions`、`center_model_sha256`、`sources`（媒体、配准、阵容、头像直径/测量记录）、`clips`（键、证据路径/哈希）及 `identity_policy`。
+
+逐帧身份与轨迹汇总分别保存。同特工出现在双方时，必须有独立队伍证据；单一特工也不能违背明确的队伍证据。轨迹汇总要求不同时间窗及不同像素的清晰支持，可向同一连续轨迹的前段传播；强身份冲突、同时占用同一 UID 的轨迹和无效布局会阻止传播。所有结果仍是机器候选，不转成人工标注或已校准概率。
+
+```powershell
+& $py -m src.vod_enrichment.trajectory_compact_video --config $clipConfig --out $clipRun --device cuda
+& $py -m src.vod_enrichment.trajectory_compact_evaluate --run $clipRun `
+  --selection $selection --reference $frozenHumanReference --config $clipConfig --out $clipEvaluation
+& $py -m src.vod_enrichment.trajectory_compact_review --run $clipRun --config $clipConfig
+
+# 使用含 OR-Tools 的现有环境；复用原生点追踪几何，不重新跑 GPU 跟踪。
+& $trackingPython -m src.vod_enrichment.trajectory_compact_association `
+  --predictions "$clipRun/predictions.json" --key $roundKey `
+  --tracking $nativeTracking --validity $nativeValidity --config $clipConfig `
+  --direct-bindings $rawDirectBindings --out $associationOut
+```
+
+全局关联先去除旧追踪中的身份/种子提示，再以当前模型清晰的逐帧结果作为机器身份依据；已传播的结果不能重新成为身份锚点。没有当前身份依据的求解路径不作为已归属追踪结果发布。原生逐帧位置、未知生死条件、推测位置和实测观测保持区分；求解器得到可行解不等于身份正确或遮挡位置准确。当前桥接拒绝含旧 UID 成员的群组输入，不能声称已解决三人完全重叠。
+
+评估必须在 `frozen.json` 生成后执行，采用准确 PTS 下的一对一圆心匹配。分别报告特工分类、选手 UID 输出精度（含检测假阳性）、正确 UID 覆盖率及各来源结果；漏检保留在覆盖率分母，不可辨参考不当成负例。现有参考是已暴露的开发资料，部分来源也参与过训练。连续身份切换、真实不可见位置和全部 28 类的独立表现仍需另外核验；完整片段覆盖哪些特工由本场阵容决定。
+
+## 独立阵营颜色模型与队伍绑定
+
+`agent_team_color` 训练独立的轻量 RGB 卷积网络，输出 `red` / `teal`，低分或边际不足时拒识。缺失颜色标签不被训练成第三个 `unknown` 类；二分类高分也不保证能识别所有分布外输入。原特工分类权重保持不变，颜色与身份分开记录。
+
+公开数据的 `Ally_` / `Enemy_` 原始类别经分来源视觉抽查后映射为青／红弱标签；不是具体组织名称，也不是攻防方的永久定义。当前固定实验按文件来源族留出 `public-v7:KruvsEG`，未知来源仅进入训练；文件族并非已验证的比赛标识，因此结果不能称为独立跨比赛泛化。新增助手颜色标签单列外部弱标签诊断，不参与训练；旧人工身份确认不能自动升级为人工颜色确认。原生及 RGB128 文件/像素哈希和二者单次缩放等价必须全部通过。
+
+```powershell
+& $py -m src.vod_enrichment.agent_team_color prepare --bundle $identityManifest --out $colorData
+& $py -m src.vod_enrichment.agent_team_color train --manifest "$colorData/manifest.json" --out $colorTrain --epochs 20 --device cuda
+& $py -m src.vod_enrichment.agent_team_color evaluate --manifest "$colorData/manifest.json" --checkpoint "$colorTrain/epoch-020.pt" --out $colorEvaluation --device cuda
+```
+
+固定最后一轮，不用开发集选轮次或阈值。完整片段配置显式添加 `team_color_checkpoint` 和 `team_color_checkpoint_sha256` 后，`trajectory_compact_video` 将颜色规则替换为模型读取，保留规则输出供比较。仍须经过具名 HUD 提供的颜色到队伍映射，才可绑定到具体选手；换边使用当前映射，缺映射、冲突或拒识不会沿用旧队伍。已有身份、几何、重复 UID 和轨迹冲突保护继续生效。
+
+评估同时报告匹配人工选手参考上的队伍绑定正确率及覆盖率，并最终检查选手 UID 精度与覆盖率。模型颜色输出增多本身不算成功；与同一特工模型加旧颜色规则对照时，要验证原生裁剪和身份概率不变。六回合参考仍是已暴露开发资料，默认部署切换与独立验收另行判断。
+
+## 回合队伍映射与全局头像归属
+
+完整片段配置可显式启用以下两个步骤，保持已有特工／颜色模型、裁剪和识别门槛不变：
+
+```json
+{
+  "round_team_mapping": {"min_slots": 2},
+  "global_association": {
+    "time_limit_s": 30,
+    "top_k": 1,
+    "max_sample_gap_ms": 250,
+    "max_gap_ms": 600,
+    "max_step_percent": 3
+  }
+}
+```
+
+`round_team_mapping` 按回合、有效视图分段处理已有具名 HUD 证据。红／青两侧都需要至少两个已核验具名槽位；同一有效段内的映射必须一致。满足条件后可向前、向后补齐映射，保留原始 HUD 证据时刻和槽位 ID。反复读取缓存不会变成多次证据，换回合重新初始化；显式冲突隔离整段，切镜／无效注册隔断传播。它不会从特工预测反推队伍，也不会把缺少映射的颜色直接当作组织名称。
+
+`global_association` 把匿名检测轨迹分成短段，依据当前强特工和独立队伍证据限制可分配的选手；遇到互斥身份便拆段。既有 CP-SAT 图统一处理时间连接、同一时刻选手唯一性及共用像素资源。只有连到本轮原始逐帧身份锚点的路径才可传播，且至少需要两个时间分箱、两个不同原生裁剪支持。未连到身份证据的任意求解归属被剔除，传播结果不再充当新锚点。清晰逐帧结果不会因为整段投票冲突而一起丢失。
+
+需要独立 OR-Tools 环境时，在本地配置中添加 `global_association.solver_python` 指向该环境解释器。它通过图 JSON 调用同一源码中的求解器，保存实际后端、可行性／最优性、目标值和界。该路径只关联已有检测坐标，不创建遮挡位置；`max_sample_gap_ms` 是输入采样间隔容限，并不把 5 fps 变为原生帧率。
+
+每个回合输出 `round-team-mapping.json` 和 `global/` 的图、解与报告；原始逐帧绑定、最终绑定和准确 PTS 的诊断输出分别保存。只读页面显示队伍证据时刻。先冻结输出，再对照人工参考，同时报告漏检、错误 UID、正确覆盖率和同帧重复身份。输出数量增加或求解最优不代表识别准确。
+
+原生点追踪桥接仍可单独运行。它先从原始逐帧绑定重建身份锚点，避免被先前短轨迹拒绝结果压掉，再按原始分类／可读性／队伍证据过滤；仍不允许传播身份成为独立锚点。已有重建层的观测、跟踪、插值和仅先验位置需要分别评估，不能把原生帧输出完整度当作位置验收。

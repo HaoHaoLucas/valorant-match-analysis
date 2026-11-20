@@ -53,7 +53,8 @@ def machine_observation_anchors(bundle, candidates, *, max_pts_delta_ms=17., spa
 
 
 def build_graph(candidates, roster, *, anchors=(), max_fragment_ms=1000.,
-                max_gap_ms=2000., max_step_percent=8., collision_percent=.8, max_successors=5):
+                max_gap_ms=2000., max_step_percent=8., collision_percent=.8, max_successors=5,
+                max_sample_gap_ms=100., respect_allowed_uids=False):
     uids = sorted(p['player_uid'] if isinstance(p, dict) else p for p in roster)
     if len(uids) != 10 or len(set(uids)) != 10:
         raise ValueError('Graph requires the fixed ten-player roster')
@@ -103,6 +104,11 @@ def build_graph(candidates, roster, *, anchors=(), max_fragment_ms=1000.,
                         start_position=segment[0]['position'], end_position=segment[-1]['position'],
                         capacity=len(members) if group else 1, candidate_uids=members if group else uids,
                         soft_identity_hints=hints, samples=copy.deepcopy(segment), human_anchors=[], machine_anchors=[])
+            if respect_allowed_uids:
+                allowed = set(node['candidate_uids'])
+                for sample in segment:
+                    allowed &= set(sample.get('allowed_player_uids', uids))
+                node['candidate_uids'] = sorted(allowed)
             if group:
                 node.update(group_id=group_id, member_uids=members, group_evidence_ids=evidence)
             nodes.append(node)
@@ -114,9 +120,15 @@ def build_graph(candidates, roster, *, anchors=(), max_fragment_ms=1000.,
                 continue
             if segment:
                 delta = c['video_ms']-segment[-1]['video_ms']
-                reason = ('duplicate_or_gap' if delta <= 0 or delta > 100 else
+                reason = ('duplicate_or_gap' if delta <= 0 or delta > max_sample_gap_ms else
                           'motion_discontinuity' if math.dist(c['position'], segment[-1]['position']) > max_step_percent else
                           'short_fragment_boundary' if c['video_ms']-segment[0]['video_ms'] >= max_fragment_ms else None)
+                if respect_allowed_uids:
+                    prior_allowed = set(uids)
+                    for sample in segment:
+                        prior_allowed &= set(sample.get('allowed_player_uids', uids))
+                    if not prior_allowed & set(c.get('allowed_player_uids', uids)):
+                        reason = 'current_visual_identity_conflict_split'
                 # A human anchor is local in time. Split before contradictory confirmed UIDs.
                 prior_human = {a['player_uid'] for s in segment for a in bound_samples[s['candidate_id']]
                                if a.get('source') == 'human_initialization'}

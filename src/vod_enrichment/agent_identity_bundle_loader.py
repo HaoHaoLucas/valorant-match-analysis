@@ -56,7 +56,7 @@ def _expected_targets(row, classes):
     identity, readability = IGNORE_IDENTITY, -1.0
     player, readable = row.get('is_player'), row.get('readability')
     agent = row.get('agent')
-    if row.get('trust') == 'public_weak':
+    if row.get('trust') in ('public_weak', 'assistant_weak'):
         # A source candidate label is weak identity supervision only. In
         # particular, it does not assert human-confirmed readability/playerhood.
         candidate = row.get('candidate_agent', agent)
@@ -90,7 +90,7 @@ class AgentIdentityBundleDataset(Dataset):
     """
 
     def __init__(self, manifest_path, *, split='train', allow_weak=False,
-                 weak_weight=1.0):
+                 weak_weight=1.0, allow_assistant_weak=False, assistant_weak_weight=.25):
         if split not in ('train', 'development'):
             raise ValueError('split must be train or development')
         if not isinstance(allow_weak, bool):
@@ -116,6 +116,9 @@ class AgentIdentityBundleDataset(Dataset):
             records = [json.loads(line) for line in self._path(self.manifest['records']).read_text(encoding='utf-8').splitlines() if line.strip()]
             if records != self.manifest['samples']:
                 raise ValueError('Manifest and records.jsonl differ')
+        if not isinstance(allow_assistant_weak, bool) or not np.isfinite(assistant_weak_weight) or assistant_weak_weight <= 0:
+            raise ValueError('Explicit assistant weak flag and positive weight required')
+        self.assistant_weak_weight = float(assistant_weak_weight)
         self.weak_weight = float(weak_weight)
         self.rows = []
         self._validate_records(self.manifest['samples'])
@@ -129,6 +132,8 @@ class AgentIdentityBundleDataset(Dataset):
                     raise ValueError('Ineligible record assigned train split')
                 if row['trust'] == 'public_weak' and not allow_weak:
                     continue
+            if row['trust'] == 'assistant_weak' and not allow_assistant_weak:
+                continue
             self._verify_pixels(row)
             self.rows.append(row)
 
@@ -155,15 +160,15 @@ class AgentIdentityBundleDataset(Dataset):
             if row['split'] == 'train' and (row['pool'] in ('development', 'review', 'excluded')
                     or not row['training_eligible'] or not row['geometry_eligible']):
                 raise ValueError('Ineligible or held-out record assigned train split')
-            if row['trust'] not in ('human', 'public_weak') and row['pool'] not in ('review', 'excluded'):
+            if row['trust'] not in ('human', 'public_weak', 'assistant_weak') and row['pool'] not in ('review', 'excluded'):
                 raise ValueError('Unsupported trust level')
             if row.get('label_trust', row['trust']) != row['trust']:
                 raise ValueError('Conflicting trust metadata')
-            if row['trust'] == 'public_weak' and row['split'] == 'development':
+            if row['trust'] in ('public_weak', 'assistant_weak') and row['split'] == 'development':
                 raise ValueError('Public weak rows are training-only, not development evidence')
             if row['pool'] == 'strong_train' and row['trust'] != 'human':
                 raise ValueError('Weak label promoted to strong training')
-            if row['pool'] == 'weak_train' and row['trust'] != 'public_weak':
+            if row['pool'] == 'weak_train' and row['trust'] not in ('public_weak', 'assistant_weak'):
                 raise ValueError('Weak pool trust mismatch')
             if row['pool'] == 'development' and row['split'] != 'development':
                 raise ValueError('Development record moved to training')
@@ -222,7 +227,7 @@ class AgentIdentityBundleDataset(Dataset):
             'identity_mask': bool(row['identity_mask']),
             'readability_target': float(row['readability_target']),
             'readability_mask': bool(row['readability_mask']),
-            'sample_weight': self.weak_weight if row['trust'] == 'public_weak' else 1.0,
+            'sample_weight': self.weak_weight if row['trust'] == 'public_weak' else self.assistant_weak_weight if row['trust'] == 'assistant_weak' else 1.0,
             'sample_id': row['sample_id'],
             'label_trust': row['trust'],
             'pool': row['pool'],
