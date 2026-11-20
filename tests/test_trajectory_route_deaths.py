@@ -78,7 +78,7 @@ def test_final_frame_banner_requires_in_window_identity(monkeypatch, valid_end):
 
     monkeypatch.setattr(feed, "frames", frames)
     monkeypatch.setattr(feed, "_read_frame", read)
-    events = feed._events(feed._scan_readings(native, "test", [], None, {}))
+    events = feed._events(feed._scan_readings(native, "test", [], None))
     if valid_end:
         (event,) = events
         assert event["player_uid"] == "victim"

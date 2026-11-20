@@ -165,10 +165,11 @@ def _events(readings):
     return sorted(events, key=lambda e: e['video_ms'])
 
 
-def _read_frame(t, image, roster, recognizer, samples):
+def _read_frame(t, image, roster, recognizer, samples=None):
     crops = list(_banner_parts(image))
-    samples[t] = {row: _banner_signature(crop, face, sign)
-                  for row, crop, sign, badge, face in crops if not badge}
+    if samples is not None:
+        samples[t] = {row: _banner_signature(crop, face, sign)
+                      for row, crop, sign, badge, face in crops if not badge}
     if not crops:
         return []
     labels, _ = recognizer.text_rec([crop for _, crop, _, _, _ in crops])
@@ -182,7 +183,7 @@ def _read_frame(t, image, roster, recognizer, samples):
     return readings
 
 
-def _scan_readings(native, path, roster, recognizer, samples):
+def _scan_readings(native, path, roster, recognizer, samples=None):
     times = [f['video_ms'] for f in native]
     readings = []
     for t, image in frames(path, times[0], times[-1]+.001, fps=4):
