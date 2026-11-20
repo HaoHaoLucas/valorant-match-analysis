@@ -141,6 +141,8 @@ def _episodes(routes, life):
                 location_source="unknown",
                 marker=None,
             )
+            if banner and banner.get("banner_onset"):
+                event["killfeed_first_named_ms"] = banner["banner_onset"]["first_named_ms"]
             event["confirmed_ms"] = (
                 hud["confirmed_ms"]
                 if use_hud
@@ -846,6 +848,7 @@ def apply(routes, source, life, surface=None):
         for event in events:
             _revealed_cross(event, events, teams, frames, times, source)
         transitions.resolve_shared_claims(events, dia, teams)
+        transitions.recover_shared_portraits(routes, source, events, surface, teams)
     for event, markers in zip(events, candidates, strict=True):
         _occluded_area(event, markers, routes, times, teams, reg, dia)
         reading = event.get("transition") or event["marker"]
