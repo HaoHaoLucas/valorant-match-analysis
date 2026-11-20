@@ -650,6 +650,37 @@ def test_crowd_contact_cannot_cross_life_view_or_motion_boundary(barrier):
     assert partial._contact_anchors(b['frames'], hints) == {}
 
 
+@pytest.mark.parametrize('reviewed', [True, False])
+def test_reviewed_tracked_center_survives_solver_and_native_fusion(reviewed):
+    from src.vod_enrichment import trajectory_route_native_fusion as fusion
+
+    source = bundle(7)
+    for i in (0, 3, 6):
+        assign(source, i)
+    player(source, 3).update(position_source='tracked', provenance={'human_confirmed': reviewed})
+    solved = recover(source)
+    measurement = dict(video_ms=300., detection_id='other-center', position=[10.2, 10.],
+                       similarity=.99, witness_ids=['left', 'right'])
+    fusion.apply(solved, {(300., '0'): measurement}, {})
+    target = player(solved, 3)
+    assert target['position'] == ([10., 10.] if reviewed else measurement['position'])
+    assert target['observation_ids'] == (['obs3-0'] if reviewed else ['other-center'])
+    assert target.get('provenance', {}).get('human_confirmed', False) is reviewed
+    assert not player(solved, 2).get('provenance', {}).get('human_confirmed')
+
+
+def test_duplicate_detector_resource_does_not_confirm_a_derived_shared_center():
+    source = bundle(1)
+    for uid in (0, 1):
+        assign(source, 0, uid=uid)
+        player(source, 0, uid).update(observation_ids=['shared'], provenance={'human_confirmed': True})
+    solved = recover(source)
+    for uid in (0, 1):
+        state = player(solved, 0, uid)
+        assert state['position_source'] == 'group_shared'
+        assert not state.get('provenance', {}).get('human_confirmed')
+
+
 @pytest.mark.parametrize('interruption', ['invalid_view', 'pts_gap'])
 def test_killfeed_needs_positive_life_evidence_after_a_gap(interruption):
     from src.vod_enrichment import trajectory_route_killfeed as feed
