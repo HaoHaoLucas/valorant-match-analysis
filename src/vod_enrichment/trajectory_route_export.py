@@ -12,6 +12,7 @@ from pathlib import Path
 
 from . import trajectory_route_appearance as appearance
 from . import trajectory_route_competing_centers, trajectory_route_deaths
+from . import trajectory_route_visible_gaps
 from . import trajectory_route_overlay, trajectory_route_portrait_controls
 from . import trajectory_route_residual_portraits
 from . import trajectory_route_camera_gap, trajectory_route_clock_prefix, trajectory_route_camera_peers
@@ -90,8 +91,9 @@ def _viewer_frames(bundle, roster):
             last[uid] = (f['video_ms'], f['round_uid'], p.get('life_segment_id'), prior['interval_start_ms'] if prior else None)
             cells.append([round(v, 3) for v in xy] if xy is not None else [None, None])
             display = prior or p
+            recovered_cut = p.get('method') in ('continuous_minimap_cut', 'backward_team_cluster')
             cells[-1].extend([display.get('position_source'), display['identity_status'], p['life_state'],
-                              bool(gap or (not prior and not appearance.valid(f))), prior['radius_percent'] if prior else (p.get('uncertainty') or {}).get('radius_percent'),
+                              bool(gap or (not prior and not recovered_cut and not appearance.valid(f))), prior['radius_percent'] if prior else (p.get('uncertainty') or {}).get('radius_percent'),
                               display.get('method', 'input_reconstruction'),
                               [roster.index(u) for u in (display.get('identity_candidates', p.get('identity_candidates')) or []) if u in roster],
                               (p.get('verified_displacement') or {}).get('ability') or
@@ -302,6 +304,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
             supplementary['center_recheck_model_manifest_sha256'] = sha(Path(center_recheck_models))
             supplementary['center_recheck_code_sha256'] = sha(Path(recheck.__file__))
         deaths = trajectory_route_deaths.apply(routes, source, life, surface)
+        trajectory_route_visible_gaps.apply(routes, source, centers, surface)
         compact_json(stage/'death-events.json', deaths)
         compact_json(stage/'camera-gaps.json', camera_gaps)
         routes['surface'] = dict(enabled=surface is not None, overview_sha256=source['registration'].get('overview_sha256'),
@@ -316,7 +319,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
             trajectory_route_peer_motion, trajectory_route_occluded_portrait, trajectory_route_continuity,
             trajectory_route_overlap, trajectory_route_roster, trajectory_route_displacements,
             trajectory_route_portal_gallery, trajectory_route_portrait_bank, trajectory_route_fragments,
-            trajectory_route_surface, trajectory_route_flow, *optional_modules,
+            trajectory_route_surface, trajectory_route_flow, trajectory_route_visible_gaps, *optional_modules,
         )
         route_code = [Path(__file__), *(Path(module.__file__) for module in route_modules)]
         routes['provenance'] = dict(input_reconstruction_sha256=baseline_sha, appearance_file='appearance.json',

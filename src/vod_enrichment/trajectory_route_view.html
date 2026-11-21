@@ -175,6 +175,8 @@ function draw(){
   else if(p[6]>0)parts.push('估计半径 '+p[6].toFixed(1)+' 图幅单位');
   if(p[8]?.length)parts.push('可能涉及 '+p[8].map(j=>d.roster[j].name).join('、'));
   if(p[7]==='crowded_teammate_position_prior')parts.push('依据队友重叠区域估计，个人中心待定');
+  if(p[7]==='backward_team_cluster')parts.push('从本人分离后的观测沿同队图标回溯，个人位置待定');
+  if(p[7]==='continuous_minimap_cut')parts.push('切镜时小地图连续，根据相邻坐标估计');
   if(p[7]==='continuous_overlay_portrait')parts.push('切镜期间，小地图头像在两端原片中匹配');
   if(p[7]==='continuous_overlay_bridge')parts.push('小地图在切镜期间保持连续，按两端位置插值');
   if(p[7]==='camera_gap_shared_bridge')parts.push('切镜一侧多个头像重叠，按共享区域和另一侧的独立位置估计');
