@@ -347,7 +347,109 @@ def _group_portals(bundle, source, roots, initial, readings):
                 yield evt
 
 
-def find(bundle, source, details, evidence=None):
+def _semantic_return(source, frames, lo, hi, positions, victim_color, reader):
+    """Check crowded endpoints against fresh native agent and team readings."""
+    change = _native_change(source, frames, lo, hi, *positions)
+    if not change:
+        return None
+    i, pixels = change
+    if i - lo < 2 or hi - i < 1:
+        return None
+    centers = [pixels['old_center_px'], pixels['new_center_px']]
+    diameter = source['avatar_diameter_px']
+    samples = {frames[k]['video_ms']: side for side, indices in enumerate(((lo, lo+1), (hi-1, hi)))
+               for k in indices}
+    votes = []
+    for t, roi in appearance._crops_at(source['media_path'], source['registration']['rect'], samples):
+        side = samples[t]
+        rows = reader().read(roi, diameter)
+        faces = [r for r in rows if r.get('agent') == 'phoenix' and r['score'] >= .90
+                 and r['color_score'] >= .90 and math.dist(r['center'], centers[side]) <= diameter * .45]
+        if len(faces) != 1 or faces[0]['color'] != victim_color:
+            return None
+        face = faces[0]
+        if any(r.get('agent') == 'phoenix' and r['score'] >= .65 and r['color'] == face['color']
+               and math.dist(r['center'], centers[1-side]) <= diameter * .45 for r in rows):
+            return None
+        votes.append(dict(video_ms=t, side=side, center_px=face['center'], color=face['color'],
+                          agent_score=float(face['score']), color_score=float(face['color_score'])))
+    if len(votes) != 4:
+        return None
+    pixels['endpoint_portraits'] = votes
+    return i, pixels
+
+
+def _phoenix_returns(bundle, source, roots, banners, portrait_manifest):
+    """Time a special-body return from the actual disappearance and arrival."""
+    frames = bundle['frames']
+    registration = source.get('registration') or {}
+    diameter = source.get('avatar_diameter_px') or 0
+    if not banners or not registration.get('rect') or not registration.get('homography') or diameter <= 0:
+        return
+    inverse = _inverse(registration['homography'])
+    phoenix = {p['player_uid'] for p in bundle['roster'] if p.get('agent') == 'phoenix'}
+    model = None
+
+    def reader():
+        nonlocal model
+        if model is None:
+            from .trajectory_route_camera_portraits import CameraPortraits
+            model = CameraPortraits(portrait_manifest)
+        return model
+
+    for banner in banners:
+        uid = banner['player_uid']
+        readings = [r for r in banner['readings'] if r['player_uid'] == uid and r.get('victim_status_badge')]
+        if uid not in phoenix or len({r['video_ms'] for r in readings}) < 2:
+            continue
+        onset = banner['video_ms']
+        colors = {r.get('color') for r in readings}
+        victim_color = next(iter(colors)) if len(colors) == 1 else None
+        nodes = [(i, p) for i, p in roots[uid] if onset - 650 <= frames[i]['video_ms'] <= onset + 2200]
+        matches = []
+        for (lo, old), (hi, new) in zip(nodes, nodes[1:]):
+            ta, tb = frames[lo]['video_ms'], frames[hi]['video_ms']
+            if tb < onset or tb - ta > 650 or not (_exclusive(frames[lo], old) and _exclusive(frames[hi], new)):
+                continue
+            endpoints = [appearance.project(inverse, p['position']) for p in (old, new)]
+            if math.dist(*endpoints) < diameter or set(old['observation_ids']) & set(new['observation_ids']):
+                continue
+            bracket = frames[lo:hi+1]
+            states = [next(p for p in f['players'] if p['player_uid'] == uid) for f in bracket]
+            if (any(not appearance.valid(f) or f['round_uid'] != frames[lo]['round_uid'] for f in bracket)
+                    or any(p['life_state'] == 'dead' for p in states)
+                    or len({p['life_segment_id'] for p in states if p.get('life_segment_id')}) > 1
+                    or any(not 0 < b['video_ms'] - a['video_ms'] <= 100 for a, b in zip(bracket, bracket[1:]))):
+                continue
+            change = _native_change(source, frames, lo, hi, old['position'], new['position'], same_portrait=True)
+            if not change and portrait_manifest and victim_color in ('red', 'teal'):
+                change = _semantic_return(source, frames, lo, hi, (old['position'], new['position']), victim_color, reader)
+            if not change:
+                continue
+            i, pixels = change
+            off = i - lo
+            scores = pixels['native_switch_score_pairs']
+            # Insist that both endpoint textures switch across the same native
+            # frame and persist on either side, even when a teammate is nearby.
+            if (off < 2 or len(scores) - off < 2
+                    or min(a-b for a,b in scores[off-2:off]) < .25
+                    or min(b-a for a,b in scores[off:off+2]) < .25
+                    or not onset <= frames[i]['video_ms'] <= min(onset + 1600, banner['last_seen_ms'])):
+                continue
+            t = frames[i]['video_ms']
+            matches.append(dict(kind='ability_displacement', ability='run-it-back',
+                                source='named_phoenix_badge_and_native_icon_relocation',
+                                verified=True, human_confirmed=False, asset_id=bundle['asset_id'],
+                                round_uid=frames[i]['round_uid'], player_uid=uid,
+                                previous_video_ms=frames[i-1]['video_ms'], video_ms=t,
+                                evidence_id=f"video-run-it-back:{frames[i]['round_uid']}:{uid}:{t:.6f}",
+                                observation_ids=old['observation_ids'] + new['observation_ids'],
+                                badge_readings=readings, native_evidence=pixels))
+        if len(matches) == 1:
+            yield matches[0]
+
+
+def find(bundle, source, details, evidence=None, *, special_banners=(), portrait_manifest=None):
     frames = bundle['frames']
     times = [f['video_ms'] for f in frames]
     roots = defaultdict(list)
@@ -356,7 +458,7 @@ def find(bundle, source, details, evidence=None):
             for p in f['players']:
                 if appearance.named_root(p):
                     roots[p['player_uid']].append((i, p))
-    events = []
+    events = list(_phoenix_returns(bundle, source, roots, special_banners, portrait_manifest))
     casts = [*_casts(details, bundle['roster']), *_rendezvous(details, bundle['roster'])]
     for uid, ticks, slot, ability in casts:
         chamber = ability == 'rendezvous'

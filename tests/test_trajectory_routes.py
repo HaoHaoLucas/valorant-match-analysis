@@ -420,6 +420,76 @@ def test_portal_requires_a_directed_same_portrait_native_switch(monkeypatch, cas
         assert player(recover(b,events=result),3)['verified_displacement'] == result[0]
 
 
+@pytest.mark.parametrize('case', ['return', 'no_badge', 'one_read', 'other_agent', 'cut', 'shared', 'wrong_face', 'ordinary_walk'])
+def test_phoenix_return_requires_named_badge_and_simultaneous_native_switch(monkeypatch, case):
+    import numpy as np
+    from src.vod_enrichment import trajectory_route_displacements as displacements
+
+    b = bundle(8)
+    b['roster'][0]['agent'] = 'omen' if case == 'other_agent' else 'phoenix'
+    for i in (0, 1, 6, 7):
+        assign(b, i, x=10 if i < 4 else 18)
+    if case == 'shared':
+        assign(b, 6, uid=1, x=18)
+    if case == 'cut':
+        b['frames'][3]['view_valid'] = False
+    reg = dict(rect=[0,0,160,160], homography=[[.25,0,0],[0,.25,0],[0,0,1]])
+    source = dict(registration=reg, avatar_diameter_px=18, media_path='video')
+    rng = np.random.default_rng(5)
+    face, other = rng.integers(0,255,(2,17,17,3),dtype='uint8')
+    images = {}
+    for i, frame in enumerate(b['frames']):
+        roi = np.zeros((160,160,3), dtype='uint8')
+        x = (40 if i < 4 else 72) if case != 'ordinary_walk' else round(40+32*min(1,max(0,(i-1)/5)))
+        y = round(player(b, 0)['position'][1]*4)
+        roi[y-8:y+9,x-8:x+9] = other if i >= 4 and case == 'wrong_face' else face
+        images[frame['video_ms']] = roi
+    monkeypatch.setattr(visual, '_crops_at', lambda path, rect, times: ((t, images[t]) for t in times))
+    reads = [dict(player_uid='0', video_ms=t, victim_status_badge=case != 'no_badge') for t in (0., 200.)]
+    banner = dict(player_uid='0', video_ms=0., last_seen_ms=700., readings=reads[:1] if case == 'one_read' else reads)
+    result = displacements.find(b, source, [], special_banners=[banner])
+    if case != 'return':
+        assert not result
+    else:
+        event, = result
+        assert event['ability'] == 'run-it-back' and event['video_ms'] == 400.
+        rebuilt = recover(b, events=result)
+        assert player(rebuilt, 4)['break_before']
+        assert player(rebuilt, 4)['verified_displacement'] == event
+
+
+@pytest.mark.parametrize('case', ['confirmed', 'opposing_color', 'wrong_victim_color', 'weak_face', 'both_endpoints', 'missing_read'])
+def test_crowded_return_requires_four_unambiguous_semantic_readings(monkeypatch, case):
+    from src.vod_enrichment import trajectory_route_displacements as displacements
+
+    frames = bundle(6)['frames']
+    centers = [[20, 20], [60, 45]]
+    pixels = dict(old_center_px=centers[0], new_center_px=centers[1])
+    monkeypatch.setattr(displacements, '_native_change', lambda *args: (3, pixels))
+    monkeypatch.setattr(visual, '_crops_at', lambda path, rect, times: ((t, t) for t in times))
+
+    class Reader:
+        def read(self, t, diameter):
+            side = int(t >= 300)
+            face = dict(agent='phoenix', score=1., color_score=1., center=centers[side],
+                        color='red' if case != 'opposing_color' or not side else 'teal')
+            if t == 100 and case == 'weak_face':
+                face['score'] = .6
+            if t == 500 and case == 'missing_read':
+                return []
+            if t == 0 and case == 'both_endpoints':
+                return [face, dict(face, center=centers[1])]
+            return [face]
+
+    source = dict(media_path='video', registration=dict(rect=[0,0,100,100]), avatar_diameter_px=18)
+    victim_color = 'teal' if case == 'wrong_victim_color' else 'red'
+    result = displacements._semantic_return(source, frames, 0, 5, centers, victim_color, Reader)
+    if case == 'confirmed':
+        assert [p['video_ms'] for p in result[1]['endpoint_portraits']] == [0, 100, 400, 500]
+    else:
+        assert result is None
+
+
 def test_overlap_prior_borrows_only_named_teammate_motion_and_preserves_anchors():
     b = bundle(24)
     for i in range(24):
