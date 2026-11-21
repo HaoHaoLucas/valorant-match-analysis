@@ -179,6 +179,9 @@ function draw(){
   if(p[7]==='stationary_icon_timing')parts.push('原片逐帧匹配到停留在该位置的图标');
   if(p[7]==='occluded_relocation_prior')parts.push('原图标已消失，按随后本人出现的队友重叠区域估计，抵达时刻待定');
   if(p[7]==='crowd_consensus_prior')parts.push('由两端身份观测双向追到同一串头像中心，重叠时按群组位置估计');
+  if(p[7]==='companion_region_prior')parts.push('前后都与同一名队友靠近，按其可见路线估计重叠区域');
+  if(p[7]==='compact_team_opening_prior')parts.push('从首次本人观测回溯到开局聚集的队友，个人中心待定');
+  if(p[7]==='roster_supported_crowd')parts.push('原片连续多帧辨认出重叠的两名队友，按共同移动的头像区域估计');
   if(p[7]==='crowd_opening_prior')parts.push('沿连续头像中心回溯重叠区域，个人位置仍待定');
   if(p[7]==='team_cluster_visual_prior')parts.push('根据相邻身份观测和连续同队头像估计，个人中心待定');
   if(p[7]==='backward_team_cluster')parts.push('从本人分离后的观测沿同队图标回溯，个人位置待定');

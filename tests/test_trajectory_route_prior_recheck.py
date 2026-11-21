@@ -209,3 +209,58 @@ def test_short_interior_excursion_requires_matching_detector_measurements(confli
         assert p["identity_status"] == "ambiguous" and not p["observation_ids"]
         assert len(p["support"]) == 2 and p["group_evidence_ids"]
         assert frames[0] == original[0] and frames[-1] == original[-1]
+
+
+@pytest.mark.parametrize("case", ["confirmed", "competing", "dead", "few_roots"])
+def test_companion_must_independently_accompany_both_ends(case):
+    routes, _ = scene(shared=True)
+    seq = [f["players"][0] for f in routes["frames"]]
+    times = [f["video_ms"] for f in routes["frames"]]
+    peer = [
+        dict(
+            player_uid="peer",
+            life_state="alive",
+            position=[24, 30],
+            position_source="observed",
+            identity_status="assigned",
+            observation_ids=[f"peer-{i}"],
+        )
+        for i in range(len(times))
+    ]
+    if case == "dead":
+        peer[15]["life_state"] = "dead"
+    before = deepcopy(seq)
+    roots = [1, 29] if case == "few_roots" else list(range(1, 30))
+    others = [(peer, roots)]
+    if case == "competing":
+        others.append(([dict(s, player_uid="other") for s in peer], roots))
+    repair._companion_consensus(seq, times, 0, 30, others, "team", 4, None)
+    if case != "confirmed":
+        assert seq == before
+        return
+    assert seq[15]["position"] == [24, 30]
+    assert seq[15]["method"] == "companion_region_prior" and seq[15]["identity_status"] == "ambiguous"
+    assert seq[15]["identity_candidates"] == ["peer", "u"]
+    assert seq[15]["support"][0]["companion_uid"] == "peer"
+    assert seq[0] == before[0] and seq[-1] == before[-1]
+
+@pytest.mark.parametrize("case", ["compact", "one_icon", "duplicate", "distant"])
+def test_compact_opening_requires_distinct_nearby_teammates(case):
+    routes, _ = scene(opening=True)
+    seq = [f["players"][0] for f in routes["frames"]]
+    seq[0]["method"] = "one_sided_visual_prior"
+    times = [f["video_ms"] for f in routes["frames"]]
+    readings = []
+    for i in range(30):
+        detections = [("team", [24, 30], f"first-{i}")]
+        if case != "one_icon":
+            x = {"compact": 26, "duplicate": 24, "distant": 65}[case]
+            detections.append(("team", [x, 30], f"second-{i}"))
+        readings.append((i, detections))
+    before = deepcopy(seq)
+    repair._compact_opening(seq, times, 30, readings, list(range(30)), "team", 4, None)
+    if case == "compact":
+        assert seq[5]["method"] == "compact_team_opening_prior"
+        assert seq[5]["identity_status"] == "ambiguous" and seq[30] == before[30]
+    else:
+        assert seq == before

@@ -79,3 +79,37 @@ def test_departure_requires_pixel_evidence_and_records_uncertainty(monkeypatch, 
         assert seq[6]["position_source"] == ("prior_only" if pattern == "crowded" else "tracked")
         assert seq[6]["identity_status"] == ("ambiguous" if pattern == "crowded" else "assigned")
         assert seq[2] == original[2] and seq[10] == original[10]
+
+
+@pytest.mark.parametrize("case", ["confirmed", "far", "cut", "unnamed", "protected"])
+def test_reacquired_endpoint_needs_adjacent_named_confirmation(monkeypatch, case):
+    frames = []
+    for i in range(12):
+        p = state("p", (10 if i < 10 else 42, 10), i in (0, 1, 2, 11))
+        if i == 10:
+            p.update(position_source="tracked", method="reacquired_portrait")
+        if i == 11:
+            if case == "far":
+                p["position"][0] += 6
+            elif case == "unnamed":
+                p["observation_ids"] = []
+            elif case == "protected":
+                p["provenance"] = dict(human_confirmed=True)
+        frames.append(dict(round_uid="r", video_ms=100 * i, view_valid=case != "cut" or i != 11, players=[p]))
+    original = deepcopy(frames)
+    scores = [[0.98, 0.1]] * 4 + [[0.1, 0.98]] * 5
+    monkeypatch.setattr(
+        repair.displacements, "_native_change", lambda *args: (6, dict(native_switch_score_pairs=scores))
+    )
+    routes = dict(roster=[dict(player_uid="p", team_uid="A", agent="omen")], frames=frames)
+    repair.apply(
+        routes, dict(registration=dict(rect=[0, 0, 400, 400]), avatar_diameter_px=16, media_path="mock")
+    )
+    if case != "confirmed":
+        assert frames == original
+        return
+    switch = frames[6]["players"][0]
+    assert frames[5]["players"][0]["position"] == [10, 10]
+    assert switch["break_before"] and switch["position"] == [42, 10]
+    assert switch["support"][-1]["video_ms"] == 1100
+    assert frames[10:] == original[10:]

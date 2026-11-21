@@ -120,7 +120,7 @@ def _retract_reversal(seq, times, indices, peers, diameter, surface):
         seq[i]["retracted_binding"] = rejected
 
 
-def _retime(seq, frames, times, source, diameter, peers, start, lo, hi):
+def _retime(seq, frames, times, source, diameter, peers, start, lo, hi, *, confirmed=None):
     # Limit native decoding to short bridges rushed between far, stationary endpoints.
     a, b = seq[lo]["position"], seq[hi]["position"]
     elapsed = times[hi] - times[lo]
@@ -142,9 +142,7 @@ def _retime(seq, frames, times, source, diameter, peers, start, lo, hi):
     named_left = lo
     if not appearance.named_root(seq[lo]):
         first = max(start, bisect_left(times, times[lo] - 1600))
-        named_left = next(
-            (j for j in range(lo - 1, first - 1, -1) if appearance.named_root(seq[j])), None
-        )
+        named_left = next((j for j in range(lo - 1, first - 1, -1) if appearance.named_root(seq[j])), None)
         if named_left is None or any(
             s.get("position") is None or _protected(s) or math.dist(s["position"], a) > 0.6 * diameter
             for s in seq[named_left : lo + 1]
@@ -191,7 +189,7 @@ def _retime(seq, frames, times, source, diameter, peers, start, lo, hi):
                 break
         if not witness:
             return
-    support = _support(times, seq, sorted({named_left, lo, hi}))
+    support = _support(times, seq, sorted({named_left, lo, hi, confirmed if confirmed is not None else hi}))
     for j in range(lo + 1, hi):
         old = j < split
         ambiguous = not old and not simultaneous
@@ -243,13 +241,10 @@ def apply(routes, source, surface=None):
             if not nodes:
                 continue
             peers = [
-                (seqs[v], roots[v][bisect_left(roots[v], lo) : bisect_left(roots[v], hi)])
-                for v in teammates
+                (seqs[v], roots[v][bisect_left(roots[v], lo) : bisect_left(roots[v], hi)]) for v in teammates
             ]
             _retract_reversal(seq, times, nodes, peers, diameter, surface)
-            if p.get("agent") not in ("omen", "phoenix", "chamber", "yoru") or not source.get(
-                "media_path"
-            ):
+            if p.get("agent") not in ("omen", "phoenix", "chamber", "yoru") or not source.get("media_path"):
                 continue
             left = lo
             while left + 1 < hi:
@@ -259,10 +254,25 @@ def apply(routes, source, surface=None):
                 right = left + 2
                 while right < hi and seq[right].get("method") == "bracketed_motion":
                     right += 1
-                if (
-                    right < hi
-                    and seq[left].get("position_source") in ("observed", "tracked")
-                    and appearance.named_root(seq[right])
-                ):
-                    _retime(seq, frames, times, source, diameter, peers, lo, left, right)
+                if right < hi and seq[left].get("position_source") in ("observed", "tracked"):
+                    confirmed = right
+                    if (
+                        seq[right].get("method") == "reacquired_portrait"
+                        and seq[right].get("position_source") == "tracked"
+                        and seq[right].get("identity_status") == "assigned"
+                        and not _protected(seq[right])
+                    ):
+                        # A gallery match can precede the named detector sample by one frame.
+                        confirmed += 1
+                    if (
+                        confirmed < hi
+                        and appearance.named_root(seq[confirmed])
+                        and times[confirmed] - times[right] <= 225
+                        and (confirmed == right or not _protected(seq[confirmed]))
+                        and seq[right].get("position") is not None
+                        and math.dist(seq[right]["position"], seq[confirmed]["position"]) < 0.4 * diameter
+                    ):
+                        _retime(
+                            seq, frames, times, source, diameter, peers, lo, left, right, confirmed=confirmed
+                        )
                 left = right

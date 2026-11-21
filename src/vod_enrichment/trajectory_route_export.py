@@ -14,7 +14,7 @@ from . import trajectory_route_appearance as appearance
 from . import trajectory_route_competing_centers, trajectory_route_deaths
 from . import trajectory_route_visible_gaps, trajectory_route_prior_recheck, trajectory_route_icon_continuity
 from . import trajectory_route_overlay, trajectory_route_portrait_controls
-from . import trajectory_route_residual_portraits
+from . import trajectory_route_crowd_portraits, trajectory_route_residual_portraits
 from . import trajectory_route_camera_gap, trajectory_route_clock_prefix, trajectory_route_camera_peers
 from . import trajectory_route_prior, trajectory_route_bridge_motion, trajectory_route_portrait_sequences
 from . import trajectory_route_killfeed, trajectory_route_motion_curve, trajectory_route_peer_motion, trajectory_route_occluded_portrait
@@ -242,7 +242,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
     events = events + [e for e in automatic_events if (e['player_uid'], e['video_ms']) not in supplied_ids]
     centers = trajectory_route_roster.read_centers(bundle, source, observations)
     centers['residual_portraits'] = trajectory_route_residual_portraits.search(bundle, source, centers, evidence)
-    classifications = {} if native_positions else None
+    classifications = {} if native_positions or camera_models is not None else None
     if camera_models is not None:
         sequences = trajectory_route_portrait_sequences.search(bundle, source, centers, evidence, camera_models, classifications)
         centers['portrait_sequences'] = sequences
@@ -309,6 +309,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         trajectory_route_visible_gaps.apply(routes, source, centers, surface)
         trajectory_route_prior_recheck.apply(routes, source, centers, surface)
         trajectory_route_icon_continuity.apply(routes, source, surface)
+        trajectory_route_crowd_portraits.apply(routes, source, centers, classifications, camera_models, surface)
         compact_json(stage/'death-events.json', deaths)
         compact_json(stage/'camera-gaps.json', camera_gaps)
         routes['surface'] = dict(enabled=surface is not None, overview_sha256=source['registration'].get('overview_sha256'),
@@ -318,7 +319,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
             trajectory_route_camera_gap, trajectory_route_camera_gap.portraits, trajectory_route_portrait_sequences,
             trajectory_route_bridge_motion, trajectory_route_prior, trajectory_route_clock_prefix,
             trajectory_route_camera_peers, trajectory_route_overlay, trajectory_route_portrait_controls,
-            trajectory_route_residual_portraits, trajectory_route_killfeed, trajectory_route_deaths,
+            trajectory_route_crowd_portraits, trajectory_route_residual_portraits, trajectory_route_killfeed, trajectory_route_deaths,
             trajectory_route_deaths.transitions, trajectory_route_motion_curve,
             trajectory_route_peer_motion, trajectory_route_occluded_portrait, trajectory_route_continuity,
             trajectory_route_overlap, trajectory_route_roster, trajectory_route_displacements,

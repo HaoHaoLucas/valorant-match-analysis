@@ -2,7 +2,7 @@
 
 from bisect import bisect_left, bisect_right
 from functools import cache
-from itertools import groupby
+from itertools import groupby, pairwise
 import math
 
 from .trajectory_route_appearance import named_root, valid
@@ -17,6 +17,8 @@ def _eligible(state, include_shared=False):
             "team_cluster_visual_prior",
             "crowd_opening_prior",
             "crowd_consensus_prior",
+            "compact_team_opening_prior",
+            "companion_region_prior",
             "death_marker_bridge",
             "backward_team_cluster",
             "continuous_minimap_cut",
@@ -64,6 +66,7 @@ def _candidate_path(
     *,
     through=False,
     same_centers=False,
+    opening_lead_ms=225,
 ):
     paths = []
     for anchor in anchors:
@@ -84,7 +87,7 @@ def _candidate_path(
                 knots.append((other, states[other]["position"], None))
             elif through:
                 return
-        elif times[k] - times[start] <= 225:
+        elif times[k] - times[start] <= opening_lead_ms:
             if k != start:
                 knots.append((start, pos, None))
         else:
@@ -174,15 +177,25 @@ def _apply_proposal(
     readings=None,
     method="team_cluster_visual_prior",
     uncolored=(),
+    include_shared=False,
+    companion_uid=None,
 ):
     # A few pixels of jitter should never displace a usable existing estimate.
     support = [
         dict(video_ms=times[n], source="observed", observation_ids=states[n].get("observation_ids", []))
         for n in named
     ]
+    if companion_uid is not None:
+        for endpoint in support:
+            endpoint["companion_uid"] = companion_uid
     delta = [
         math.dist(xy, states[first + j]["position"])
-        if ids and (readings is None or _eligible(states[first + j]))
+        if ids
+        and (
+            readings is None
+            or _eligible(states[first + j], include_shared)
+            and (not include_shared or states[first + j]["position_source"] != "tracked")
+        )
         else 0.0
         for j, (xy, ids) in enumerate(proposal)
     ]
@@ -193,9 +206,16 @@ def _apply_proposal(
         if readings is not None
         else None
     )
-    threshold = diameter if method == "crowd_consensus_prior" else 2 * diameter
+    threshold = (
+        diameter
+        if method in ("crowd_consensus_prior", "compact_team_opening_prior", "companion_region_prior")
+        else 2 * diameter
+    )
     updates = []
-    for separated, group in groupby(range(len(delta)), key=lambda j: delta[j] > diameter):
+    # Once the competing path wins repeated detector votes, follow it until it
+    # meets the previous track. Rejoining at a full icon width creates a detour.
+    join_distance = 0.25 * diameter if include_shared else diameter
+    for separated, group in groupby(range(len(delta)), key=lambda j: delta[j] > join_distance):
         if not separated:
             continue
         block = list(group)
@@ -214,22 +234,27 @@ def _apply_proposal(
         p = states[i]
         radius = diameter + SPEED * min(abs(times[i] - times[n]) for n in named)
         _estimate(p, xy, "prior_only", method, radius, support)
+        p.pop("motion_model", None)
+        p.pop("velocity_bridge_index", None)
         p["group_evidence_ids"] = ids
-        if readings is None:
+        if companion_uid is not None:
+            p["identity_candidates"] = sorted({p["player_uid"], companion_uid})
+        elif readings is None or include_shared or method == "compact_team_opening_prior":
             p["identity_candidates"] = []
         elif uncolored:
             p["uncolored_evidence_ids"] = [did for did in ids if did in uncolored]
 
 
-def _crowd_consensus(states, times, first, last, samples, indices, team, diameter, surface):
+def _crowd_consensus(
+    states, times, first, last, samples, indices, team, diameter, surface, *, include_shared=False
+):
     anchors = [first - 1, last + 1]
     if (
         times[anchors[1]] - times[anchors[0]] > 12000
         or not all(named_root(states[k]) for k in anchors)
         or any(states[k].get("break_before") for k in range(first, last + 2))
         or not any(
-            _eligible(p) and len(p.get("identity_candidates") or []) > 1
-            for p in states[first : last + 1]
+            _eligible(p) and len(p.get("identity_candidates") or []) > 1 for p in states[first : last + 1]
         )
     ):
         return
@@ -259,7 +284,145 @@ def _crowd_consensus(states, times, first, last, samples, indices, team, diamete
             surface,
             readings=readings,
             method="crowd_consensus_prior",
+            include_shared=include_shared,
         )
+
+
+def _companion_consensus(seq, times, left, right, teammates, team, diameter, surface):
+    """Check whether one named teammate accompanies both sides of an occlusion."""
+    agreed = []
+    for peer, roots in teammates:
+        interior = roots[bisect_right(roots, left) : bisect_left(roots, right)]
+        if len(interior) < 3:
+            continue
+        first, last = interior[0], interior[-1]
+        section = peer[left : right + 1]
+        if len({s["life_segment_id"] for s in section if s.get("life_segment_id")}) > 1 or any(
+            s.get("break_before")
+            or s.get("verified_displacement")
+            or s.get("life_state") == "dead"
+            or s.get("camera_gap_estimate")
+            for s in section
+        ):
+            continue
+        if (
+            max(times[first] - times[left], times[right] - times[last]) > 250
+            or max(
+                math.dist(seq[a]["position"], peer[b]["position"]) for a, b in ((left, first), (right, last))
+            )
+            > 0.85 * diameter
+        ):
+            continue
+        readings = []
+        votes = []
+        seen = set()
+        for i in range(first, last + 1):
+            state = peer[i]
+            if named_root(state):
+                ids = state["observation_ids"]
+                if not seen.isdisjoint(ids):
+                    continue
+                seen.update(ids)
+            elif state.get("position_source") == "tracked" and state.get("position") is not None:
+                j = bisect_left(interior, i)
+                prev, after = interior[j - 1], interior[j]
+                if max(times[i] - times[prev], times[after] - times[i]) > 850:
+                    continue
+                fraction = (times[i] - times[prev]) / (times[after] - times[prev])
+                expected = [
+                    a + fraction * (b - a) for a, b in zip(peer[prev]["position"], peer[after]["position"])
+                ]
+                if math.dist(state["position"], expected) > 0.4 * diameter:
+                    continue
+                ids = peer[prev]["observation_ids"]
+            else:
+                continue
+            # Preserve the observed offset at each end of the shared corridor.
+            weight = (times[i] - times[first]) / (times[last] - times[first])
+            xy = [
+                point + (1 - weight) * (a - c) + weight * (b - d)
+                for point, a, b, c, d in zip(
+                    state["position"],
+                    seq[left]["position"],
+                    seq[right]["position"],
+                    peer[first]["position"],
+                    peer[last]["position"],
+                )
+            ]
+            row = (i, [(team, xy, ids[0])])
+            readings.append(row)
+            if named_root(state):
+                votes.append(row)
+        proposal = _candidate_path(
+            seq,
+            times,
+            [left, right],
+            readings,
+            left + 1,
+            right - 1,
+            team,
+            diameter,
+            surface,
+            through=True,
+            same_centers=True,
+        )
+        if proposal and all(ids for _, ids in proposal):
+            agreed.append((votes, proposal, peer[first]["player_uid"]))
+    if len(agreed) == 1:
+        readings, proposal, uid = agreed[0]
+        _apply_proposal(
+            seq,
+            times,
+            left + 1,
+            proposal,
+            [i for i, _ in readings],
+            [left, right],
+            diameter,
+            surface,
+            readings=readings,
+            method="companion_region_prior",
+            include_shared=True,
+            companion_uid=uid,
+        )
+
+
+def _compact_opening(seq, times, end, samples, indices, team, diameter, surface):
+    """Follow the first named player back into a repeatedly visible compact team."""
+    if (
+        times[end] - times[0] > 6000
+        or seq[0].get("method") != "one_sided_visual_prior"
+        or any(s.get("break_before") for s in seq[1 : end + 1])
+        or any(
+            s.get("position") is None or (s.get("provenance") or {}).get("human_confirmed")
+            for s in seq[: end + 1]
+        )
+    ):
+        return
+    readings = samples[: bisect_left(indices, end)]
+    proposal = _candidate_path(
+        seq, times, [end], readings, 0, end - 1, team, diameter, surface, opening_lead_ms=450
+    )
+    if not proposal:
+        return
+    # A single visible teammate, or several spread across the map, cannot
+    # corroborate the player's opening region. Count repeated compact groups.
+    compact = []
+    for i, detections in readings:
+        own = {key: tuple(p) for t, p, key in detections if t == team and key}
+        supported = len(set(own.values())) >= 2 and all(math.dist(p, proposal[i][0]) <= diameter for p in own.values())
+        compact.append((i, detections if supported else []))
+    _apply_proposal(
+        seq,
+        times,
+        0,
+        proposal,
+        indices,
+        [end],
+        diameter,
+        surface,
+        readings=compact,
+        method="compact_team_opening_prior",
+    )
 
 
 def _near_team(samples, times, j, step, xy, team, diameter):
@@ -430,13 +593,19 @@ def apply(routes, source, centers, surface=None):
     for f in frames:
         for p in f["players"]:
             states[p["player_uid"]].append(p)
+    named = {
+        uid: [i for i, s in enumerate(seq) if allowed[i] and named_root(s)] for uid, seq in states.items()
+    }
     for p in routes["roster"]:
+        teammates = [
+            (states[q["player_uid"]], named[q["player_uid"]])
+            for q in routes["roster"]
+            if q["team_uid"] == p["team_uid"] and q["player_uid"] != p["player_uid"]
+        ]
         seq = states[p["player_uid"]]
         for lo, hi in _spans(frames, seq, times, allowed):
             for include_shared in (False, True):
-                for weak, group in groupby(
-                    range(lo, hi), key=lambda i: _eligible(seq[i], include_shared)
-                ):
+                for weak, group in groupby(range(lo, hi), key=lambda i: _eligible(seq[i], include_shared)):
                     if not weak:
                         continue
                     ids = list(group)
@@ -476,6 +645,44 @@ def apply(routes, source, centers, surface=None):
                         diameter,
                         surface,
                     )
+            # Tracked flanks can split a single occlusion into several weak runs.
+            # Trace from the named observations on either side of the whole crowd.
+            all_roots = named[p["player_uid"]]
+            roots = all_roots[bisect_left(all_roots, lo) : bisect_left(all_roots, hi)]
+            if lo == 0 and roots and roots[0] > 0:
+                _compact_opening(seq, times, roots[0], samples, indices, p["team_uid"], diameter, surface)
+            for left, right in pairwise(roots):
+                if not 800 <= times[right] - times[left] <= 12000:
+                    continue
+                interior = seq[left + 1 : right]
+                if not any(
+                    s.get("group_id") or s.get("method") == "crowded_teammate_position_prior"
+                    for s in interior
+                ):
+                    continue
+                if any(
+                    s.get("position") is None or (s.get("provenance") or {}).get("human_confirmed")
+                    for s in interior
+                ):
+                    continue
+                _crowd_consensus(
+                    seq,
+                    times,
+                    left + 1,
+                    right - 1,
+                    samples,
+                    indices,
+                    p["team_uid"],
+                    diameter,
+                    surface,
+                    include_shared=True,
+                )
+                if (
+                    times[right] - times[left] <= 6000
+                    and any(s.get("position_source") == "group_shared" for s in interior)
+                    and not any(s.get("break_before") for s in seq[left + 1 : right + 1])
+                ):
+                    _companion_consensus(seq, times, left, right, teammates, p["team_uid"], diameter, surface)
             _crowded_opening(
                 frames,
                 seq,
