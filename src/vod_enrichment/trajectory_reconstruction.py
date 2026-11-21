@@ -299,6 +299,8 @@ def main(argv=None):
     routes.add_argument('--appearance', type=Path, help='Reuse a frozen native portrait search')
     routes.add_argument('--appearance-sha256')
     routes.add_argument('--camera-models', type=Path, help='Pinned center and portrait models for camera-boundary evidence')
+    routes.add_argument('--no-overlap-arcs', dest='overlap_arcs', action='store_false',
+                        help='Disable exposed circular arc recovery for a paired route comparison')
     routes.add_argument('--center-recheck-models', type=Path,
                         help='Recheck isolated native candidates with a digest-pinned center detector')
     routes.add_argument('--native-positions', action=argparse.BooleanOptionalAction, default=True,
@@ -324,7 +326,7 @@ def main(argv=None):
                                observation_path=args.observations, transitions_path=args.transitions,
                                portrait_rounds=args.portrait_round, round_uid=args.round_uid, route_prior=args.route_prior,
                                camera_models=args.camera_models, native_positions=args.native_positions,
-                               center_recheck_models=args.center_recheck_models)
+                               center_recheck_models=args.center_recheck_models, overlap_arcs=args.overlap_arcs)
     elif args.command == 'prepare-initialization':
         result = prepare_initialization(args.predictions, args.output, anchor_set_path=args.anchor_set)
         if args.review_output:

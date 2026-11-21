@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 
 from . import trajectory_route_appearance as appearance
-from . import trajectory_route_competing_centers, trajectory_route_deaths
+from . import trajectory_route_arcs, trajectory_route_competing_centers, trajectory_route_deaths
 from . import trajectory_route_visible_gaps, trajectory_route_prior_recheck, trajectory_route_icon_continuity
 from . import trajectory_route_overlay, trajectory_route_portrait_controls
 from . import trajectory_route_crowd_portraits, trajectory_route_residual_portraits, trajectory_route_team_regions
@@ -112,6 +112,7 @@ def write_viewer(path, baseline, routes, source):
     page_data = dict(roster=routes['roster'], map_name=image.stem.title() if image else routes['map_uid'], round=routes['frames'][0]['round_uid'],
                      pts=[f['video_ms'] for f in routes['frames']], before=_viewer_frames(baseline, roster),
                      after=_viewer_frames(routes, roster), deaths=routes.get('death_events', []),
+                     arcs=[[h['frame_index'], h['position'], h['candidate_uids']] for h in routes.get('overlap_arcs', [])],
                      minimap_rect=source.get('registration', {}).get('rect'),
                      video=Path(source['media_path']).resolve().as_uri(),
                      map=('data:image/png;base64,' + base64.b64encode(image.read_bytes()).decode() if image else None))
@@ -122,7 +123,7 @@ def write_viewer(path, baseline, routes, source):
 
 def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
         observation_path=None, transitions_path=None, portrait_rounds=(), round_uid=None, route_prior=None, camera_models=None,
-        native_positions=True, center_recheck_models=None):
+        native_positions=True, center_recheck_models=None, overlap_arcs=True):
     reconstruction, config, output = map(Path, (reconstruction, config, output))
     if output.exists():
         raise FileExistsError(output)
@@ -146,7 +147,7 @@ def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
     def build(rid, target):
         selected = select_round(bundle,rid) if len(round_ids) > 1 else bundle
         return _run_round(selected, source, target, baseline_sha, config_sha, media_sha,
-                          len(round_ids) > 1, cached, cache_sha256, observation_path, transitions_path, portrait_rounds, prior, camera_models, native_positions, center_recheck_models)
+                          len(round_ids) > 1, cached, cache_sha256, observation_path, transitions_path, portrait_rounds, prior, camera_models, native_positions, center_recheck_models, overlap_arcs)
 
     if round_uid is not None or len(round_ids) == 1:
         return build(round_uid or round_ids[0],output)
@@ -176,7 +177,7 @@ def select_round(bundle, rid):
 
 def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, selected_from_map,
                cached, cache_sha256, observation_path, transitions_path, portrait_rounds, prior=None, camera_models=None,
-               native_positions=False, center_recheck_models=None):
+               native_positions=False, center_recheck_models=None, overlap_arcs=True):
     trajectory_routes._check_bundle(bundle)
     inputs = dict(reconstruction_sha256=baseline_sha, config_sha256=config_sha, media_sha256=media_sha,
                   search_sha256=sha(Path(appearance.__file__)))
@@ -311,12 +312,16 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         trajectory_route_icon_continuity.apply(routes, source, surface)
         trajectory_route_crowd_portraits.apply(routes, source, centers, classifications, camera_models, surface)
         trajectory_route_team_regions.apply(routes, source, centers, surface)
+        arcs = trajectory_route_arcs.apply(routes, source, centers, surface) if overlap_arcs else []
+        supplementary['overlap_arcs_enabled'] = overlap_arcs
+        if arcs:
+            routes['overlap_arcs'] = arcs
         compact_json(stage/'death-events.json', deaths)
         compact_json(stage/'camera-gaps.json', camera_gaps)
         routes['surface'] = dict(enabled=surface is not None, overview_sha256=source['registration'].get('overview_sha256'),
                                  counts=dict(surface.counts) if surface is not None else {})
         route_modules = (
-            appearance, trajectory_routes, trajectory_route_competing_centers,
+            appearance, trajectory_routes, trajectory_route_arcs, trajectory_route_competing_centers,
             trajectory_route_camera_gap, trajectory_route_camera_gap.portraits, trajectory_route_portrait_sequences,
             trajectory_route_bridge_motion, trajectory_route_prior, trajectory_route_clock_prefix,
             trajectory_route_camera_peers, trajectory_route_overlay, trajectory_route_portrait_controls,
