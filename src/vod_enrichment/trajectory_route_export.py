@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import trajectory_route_appearance as appearance
 from . import trajectory_route_competing_centers, trajectory_route_deaths
-from . import trajectory_route_visible_gaps
+from . import trajectory_route_visible_gaps, trajectory_route_prior_recheck
 from . import trajectory_route_overlay, trajectory_route_portrait_controls
 from . import trajectory_route_residual_portraits
 from . import trajectory_route_camera_gap, trajectory_route_clock_prefix, trajectory_route_camera_peers
@@ -305,6 +305,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
             supplementary['center_recheck_code_sha256'] = sha(Path(recheck.__file__))
         deaths = trajectory_route_deaths.apply(routes, source, life, surface)
         trajectory_route_visible_gaps.apply(routes, source, centers, surface)
+        trajectory_route_prior_recheck.apply(routes, source, centers, surface)
         compact_json(stage/'death-events.json', deaths)
         compact_json(stage/'camera-gaps.json', camera_gaps)
         routes['surface'] = dict(enabled=surface is not None, overview_sha256=source['registration'].get('overview_sha256'),
@@ -319,7 +320,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
             trajectory_route_peer_motion, trajectory_route_occluded_portrait, trajectory_route_continuity,
             trajectory_route_overlap, trajectory_route_roster, trajectory_route_displacements,
             trajectory_route_portal_gallery, trajectory_route_portrait_bank, trajectory_route_fragments,
-            trajectory_route_surface, trajectory_route_flow, trajectory_route_visible_gaps, *optional_modules,
+            trajectory_route_surface, trajectory_route_flow, trajectory_route_visible_gaps, trajectory_route_prior_recheck, *optional_modules,
         )
         route_code = [Path(__file__), *(Path(module.__file__) for module in route_modules)]
         routes['provenance'] = dict(input_reconstruction_sha256=baseline_sha, appearance_file='appearance.json',
