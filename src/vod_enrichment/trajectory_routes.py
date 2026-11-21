@@ -455,9 +455,13 @@ def transition_indices(bundle, events):
                 or not e.get('ability' if e['kind'] == 'ability_displacement' else 'portal')
                 or e.get('source') not in ('named_hud_ring_change_and_native_icon_relocation',
                                            'named_hud_charge_and_native_icon_relocation',
+                                           'named_phoenix_badge_and_native_icon_relocation',
                                            'registered_portal_and_native_icon_relocation', 'reviewed_video')
                 or (e['source'] == 'registered_portal_and_native_icon_relocation' and e['kind'] != 'map_teleporter')
                 or (e['source'].startswith('named_hud') and e['kind'] != 'ability_displacement')
+                or (e['source'] == 'named_phoenix_badge_and_native_icon_relocation'
+                    and (e['kind'] != 'ability_displacement' or e.get('ability') != 'run-it-back'
+                         or not any(p['player_uid'] == uid and p.get('agent') == 'phoenix' for p in bundle['roster'])))
                 or e['source'] == 'reviewed_video' and not e.get('human_confirmed')):
             raise ValueError('Movement exceptions must identify the skill or portal and its live video evidence')
         by_player[uid][i] = e

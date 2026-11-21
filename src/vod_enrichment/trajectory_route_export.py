@@ -225,7 +225,10 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
     evidence = trajectory_route_fragments.scan(bundle, source, evidence, peers, recheck_uids=affected)
     controls['recovered_matches'] = sum(bool(m.get('gallery_rechecked')) for row in evidence['frames']
                                          for m in row['matches'].values())
-    automatic_events = trajectory_route_displacements.find(bundle, source, details, evidence)
+    life = trajectory_route_killfeed.scan(bundle, source)
+    automatic_events = trajectory_route_displacements.find(
+        bundle, source, details, evidence, special_banners=life.get('special_banners', ()),
+        portrait_manifest=camera_models)
     events = read(transitions_path) if transitions_path else []
     if transitions_path:
         if not isinstance(events,list) or any(e.get('source') != 'reviewed_video' or e.get('human_confirmed') is not True for e in events):
@@ -266,7 +269,6 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
                 native_seeds = motion.distinct_centers(bundle, source, proposed)
         routes = trajectory_routes.recover(bundle, evidence, centers=centers, events=events, surface=surface,
                                           flow=flow, native_centers=native_seeds)
-        life = trajectory_route_killfeed.scan(bundle, source)
         trajectory_route_killfeed.apply(routes, life)
         compact_json(stage/'life-events.json', life)
         partial = trajectory_route_occluded_portrait.scan(bundle, source, evidence, peers, routes)
