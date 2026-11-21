@@ -1,0 +1,3 @@
+{
+  "install": "set -eu; if command -v uv >/dev/null 2>&1; then [ -d .venv ] || uv venv .venv; uv pip install --python .venv/bin/python --only-binary=:all: -r requirements.txt 'opencv-python-headless>=4.10,<5' 'httpx2>=2,<3'; else [ -d .venv ] || python3 -m venv .venv; .venv/bin/python -m pip install --no-input --only-binary=:all: 'pip>=26.2'; .venv/bin/python -m pip install --no-input --only-binary=:all: -r requirements.txt 'opencv-python-headless>=4.10,<5' 'httpx2>=2,<3'; fi; npm --prefix web ci --ignore-scripts --no-audit --no-fund"
+}
