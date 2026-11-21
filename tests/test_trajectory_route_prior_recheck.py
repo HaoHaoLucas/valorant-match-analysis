@@ -101,3 +101,15 @@ def test_small_deviations_do_not_trigger_and_direct_readings_are_preserved():
     original = deepcopy(routes)
     repair.apply(routes, SOURCE, centers)
     assert routes == original
+
+
+def test_backward_prior_restarts_at_a_missing_sample_inside_valid_video():
+    routes, centers = scene(opening=True)
+    missing = routes["frames"][5]["players"][0]
+    missing.update(position=None, position_source=None)
+    untouched = deepcopy(routes["frames"][:6])
+    repair.apply(routes, SOURCE, centers)
+    assert routes["frames"][:6] == untouched
+    state = routes["frames"][20]["players"][0]
+    assert state["position"] == [24, 30]
+    assert state["identity_status"] == "ambiguous" and not state["observation_ids"]
