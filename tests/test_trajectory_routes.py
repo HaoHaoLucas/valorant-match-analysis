@@ -273,13 +273,16 @@ def test_routes_command_atomic_publication_and_cache_binding(tmp_path, monkeypat
     monkeypatch.setattr(export,'write_viewer',viewer)
     cli.main(args)
     receipt = json.loads((out/'receipt.json').read_bytes())
+    assert receipt['provenance']['supplementary']['overlap_arcs_enabled'] is True
     assert receipt['after']['player_frames'] == 80 and receipt['after']['steps_above_3'] == 0
     assert (out/'routes.html').exists()
     with pytest.raises(FileExistsError):
         cli.main(args)
     args[-1] = str(tmp_path/'new')
     cache = ['--appearance',str(out/'appearance-cache.json'),'--appearance-sha256',receipt['appearance_cache_sha256']]
-    cli.main(args + cache)
+    cli.main(args + cache + ['--no-overlap-arcs'])
+    disabled = json.loads((tmp_path/'new'/'receipt.json').read_bytes())
+    assert disabled['provenance']['supplementary']['overlap_arcs_enabled'] is False
     media.write_bytes(b'different')
     args[-1] = str(tmp_path/'other')
     with pytest.raises(ValueError,match='does not match'):

@@ -18,6 +18,7 @@ td,th{padding:5px 4px;border-bottom:1px solid #31404a}th{color:#98acb9}tr.select
 <label>路线 <select id="version"><option value="after">本次恢复</option><option value="before">原轨迹</option></select></label>
 <label>选手 <select id="player"><option value="-1">全部选手</option></select></label>
 <label>轨迹长度 <select id="trail"><option value="4">最近 4 秒</option><option value="10">最近 10 秒</option><option value="999">本回合至当前</option></select></label>
+<label id="arcLabel" hidden><input type="checkbox" id="arcToggle">显示圆弧候选中心（虚线圈）</label>
 <label><input type="checkbox" id="uncertainty">显示估计范围</label>
 <label><input type="checkbox" id="conditional" checked>显示生死待定的位置</label><button id="jump" hidden>下一次技能或传送门位移</button><button id="crowd" hidden>下一段头像重叠</button>
 <label id="deathLabel" hidden>阵亡回放 <select id="death"><option value="">选择事件</option></select></label></section>
@@ -72,6 +73,12 @@ slider.max=d.pts.length-1;video.src=d.video;
 const rows=d.roster.map((p,j)=>{const tr=el('list').insertRow();tr.tabIndex=0;tr.style.cursor='pointer';
  const select=()=>{el('player').value=j;draw();};tr.onclick=select;tr.onkeydown=e=>{if(e.key==='Enter')select();};for(let j=0;j<4;j++)tr.insertCell();return tr;});
 let i=0,playing=false,wall=0,startedAt=0,mediaPlaying=false;
+const arcFrames=new Map();
+for(const [k,xy,uids] of d.arcs||[]){
+ if(!arcFrames.has(k))arcFrames.set(k,[]);
+ arcFrames.get(k).push({xy,uids});
+}
+el('arcLabel').hidden=arcFrames.size===0;
 const events=[];d.after.forEach((frame,k)=>frame.forEach((p,j)=>{if(p[9])events.push({k,j,label:p[9]});}));
 el('jump').hidden=!events.length;
 el('jump').onclick=()=>{const e=events.find(e=>e.k>i)||events[0];el('player').value=e.j;el('version').value='after';seek(e.k);};
@@ -144,6 +151,13 @@ function draw(){
   ctx.beginPath();ctx.arc(x,y,pick<0?4:6,0,2*Math.PI);if(c[3]==='assigned')ctx.fill();else ctx.stroke();
   labels.push({x,y,name:(d.roster[j].name||d.roster[j].player_uid)+(c[4]==='unknown'?' ?':''),color:color[j]});
  }
+ if(data===d.after&&el('arcToggle').checked){
+  ctx.save();ctx.setLineDash([3,3]);ctx.strokeStyle='#ffe69a';ctx.lineWidth=2;
+  for(const {xy,uids} of arcFrames.get(i)||[]){
+   if(pick>=0&&!uids.includes(d.roster[pick].player_uid))continue;
+   ctx.beginPath();ctx.arc(xy[0]*scale,xy[1]*scale,8,0,2*Math.PI);ctx.stroke();
+  }ctx.restore();
+ }
  // The marker stays at its measured center. Only the text can move.
  const boxes=[];ctx.font='bold 13px Segoe UI, sans-serif';
  labels.sort((a,b)=>a.y-b.y||a.x-b.x||a.name.localeCompare(b.name));
@@ -205,6 +219,7 @@ function draw(){
   if(p[7]==='relative_velocity_prior')parts.push('按自身速度和同一名可见队友的位移外推');
   if(p[7]==='damped_velocity_prior')parts.push('从最近可见位置按逐渐衰减的速度外推');
   if(p[7]==='motion_curve_interpolation'||p[7]==='motion_curve_prior')parts.push('按缺口前后的运动方向估计');
+  if(p[7]==='overlap_arc_path')parts.push(p[2]==='tracked'?'录像外露圆弧定位，前后帧约束身份':'两次视觉证据之间插值');
   if(p[7]==='occluded_portrait')parts.push('按未被挡住的头像像素定位，身份待定');
   if(p[7]==='interpolated_occluded_portraits')parts.push('在两次部分头像读数之间插值');
   if(p[7]==='prior_bridged_to_occluded_portrait')parts.push('从原有估计衔接到部分头像读数');
@@ -248,7 +263,7 @@ el('play').onclick=()=>{if(playing){pause();return;}if(i===d.pts.length-1)i=0;
  if(video.readyState){video.currentTime=d.pts[i]/1000;video.play().then(()=>{if(playing)mediaPlaying=true;else video.pause();}).catch(()=>{});}
  requestAnimationFrame(tick);};
 slider.oninput=()=>seek(Number(slider.value));el('prev').onclick=()=>seek(i-1);el('next').onclick=()=>seek(i+1);
-for(const id of ['player','version','trail','uncertainty','conditional'])el(id).onchange=draw;
+for(const id of ['player','version','trail','uncertainty','conditional','arcToggle'])el(id).onchange=draw;
 video.onseeking=()=>{el('mediaStatus').textContent='录像定位中';el('mediaStatus').hidden=false;};
 video.onseeked=()=>{el('mediaStatus').hidden=true;};
 video.onerror=()=>{el('mediaStatus').textContent='原录像无法读取，路线可单独播放';el('mediaStatus').hidden=false;};
