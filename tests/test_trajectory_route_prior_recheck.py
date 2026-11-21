@@ -113,3 +113,99 @@ def test_backward_prior_restarts_at_a_missing_sample_inside_valid_video():
     state = routes["frames"][20]["players"][0]
     assert state["position"] == [24, 30]
     assert state["identity_status"] == "ambiguous" and not state["observation_ids"]
+
+
+def test_opening_trace_can_follow_shared_frames_to_an_identified_player():
+    routes, centers = scene(opening=True, shared=True)
+    frames = routes["frames"]
+    for i in range(9, 20):
+        p = frames[i]["players"][0]
+        p.update(position=[24, 30], group_id="overlap", identity_candidates=["u", "v"])
+    # Make the first endpoint a shared detection, and allow enough travel time
+    # to return to the next unchanged position.
+    for i in range(9):
+        frames[i]["players"][0].update(position=[34, 30], identity_candidates=["u", "v"])
+    fixed = deepcopy(frames[9:20])
+    repair.apply(routes, SOURCE, centers)
+    p = frames[0]["players"][0]
+    assert p["position"] == [24, 30] and p["method"] == "crowd_opening_prior"
+    assert p["identity_status"] == "ambiguous" and p["identity_candidates"] == ["u", "v"]
+    assert not p["observation_ids"] and p["group_evidence_ids"]
+    assert frames[9:20] == fixed
+
+
+@pytest.mark.parametrize("conflict", ["", "outline", "life", "displacement", "enemy", "human"])
+def test_unknown_color_after_cut_needs_matching_traces_and_continuous_minimap(monkeypatch, conflict):
+    routes, centers = scene(opening=True)
+    frames = routes["frames"]
+    for i, f in enumerate(frames):
+        p = f["players"][0]
+        p.update(life_segment_id=None, identity_candidates=["u", "v"])
+        if i <= 2:
+            p.update(
+                position=[24, 30],
+                position_source="observed",
+                identity_status="assigned",
+                observation_ids=[f"icon-{i}"],
+                life_segment_id="before",
+            )
+        if i == 3:
+            f.update(view_valid=False, validity={"cut": True})
+            p.update(position=None, position_source=None, break_before=True)
+        if 4 <= i <= 11:
+            centers["frames"][i]["detections"][0]["color"] = "teal" if conflict == "enemy" else None
+        if i == 4:
+            p["break_before"] = True
+        if i == 12 and conflict == "life":
+            p["life_segment_id"] = "after"
+        if i == 8 and conflict == "displacement":
+            p["verified_displacement"] = {"verified": True}
+        if i == 6 and conflict == "human":
+            p["provenance"] = {"human_confirmed": True}
+    if conflict == "enemy":
+        # A known opponent is ineligible even when another sufficient run of
+        # team readings resumes later. The dropout is longer than a trace step.
+        for i in range(12, 17):
+            centers["frames"][i]["detections"][0]["color"] = "teal"
+    monkeypatch.setattr(repair, "_visible_cuts", lambda *a: set() if conflict == "outline" else {3})
+    old = deepcopy(frames)
+    repair.apply(routes, SOURCE, centers)
+    assert frames[:4] == old[:4]
+    p = frames[7]["players"][0]
+    if conflict:
+        assert p == old[7]["players"][0]
+    else:
+        assert p["position"] == [24, 30] and p["position_source"] == "prior_only"
+        assert p["uncolored_evidence_ids"] and p["identity_status"] == "ambiguous"
+        assert p["support"][0]["observation_ids"] and p["support"][-1]["observation_ids"]
+        assert not p["observation_ids"] and frames[4]["players"][0]["break_before"]
+        replay = deepcopy(routes)
+        repair.apply(routes, SOURCE, centers)
+        assert routes == replay
+
+
+@pytest.mark.parametrize("conflict", ["", "missing_anchor", "sparse", "other_team", "human"])
+def test_short_interior_excursion_requires_matching_detector_measurements(conflict):
+    routes, centers = scene()
+    frames = routes["frames"]
+    for i in range(1, 30):
+        p = frames[i]["players"][0]
+        p.update(position=[24 + min(i, 30 - i, 6), 30], identity_candidates=["u", "v"])
+        if conflict == "human" and i == 15:
+            p["provenance"] = {"human_confirmed": True}
+        if conflict == "other_team":
+            centers["frames"][i]["detections"][0]["color"] = "teal"
+        if conflict == "sparse" and i % 4:
+            centers["frames"][i]["detections"] = []
+    if conflict == "missing_anchor":
+        frames[-1]["players"][0]["observation_ids"] = []
+    original = deepcopy(frames)
+    repair.apply(routes, SOURCE, centers)
+    p = frames[15]["players"][0]
+    if conflict:
+        assert p == original[15]["players"][0]
+    else:
+        assert p["method"] == "crowd_consensus_prior" and p["position"] == [24, 30]
+        assert p["identity_status"] == "ambiguous" and not p["observation_ids"]
+        assert len(p["support"]) == 2 and p["group_evidence_ids"]
+        assert frames[0] == original[0] and frames[-1] == original[-1]
