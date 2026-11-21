@@ -12,6 +12,7 @@ from pathlib import Path
 
 from . import trajectory_route_appearance as appearance
 from . import trajectory_route_arcs, trajectory_route_competing_centers, trajectory_route_deaths
+from . import trajectory_route_mirror_agents
 from . import trajectory_route_visible_gaps, trajectory_route_prior_recheck, trajectory_route_icon_continuity
 from . import trajectory_route_overlay, trajectory_route_portrait_controls
 from . import trajectory_route_crowd_portraits, trajectory_route_residual_portraits, trajectory_route_team_regions
@@ -195,11 +196,17 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         supplementary['observations_sha256'] = sha(observation_path)
         details = doc.get('evidence', [])
     original = bundle
+    original_inputs = inputs.copy()
+    bundle, released = trajectory_route_mirror_agents.reject_isolated_bindings(bundle, source, observations)
+    native_input = bundle
+    if released:
+        supplementary['mirror_agent_releases'] = released
+        inputs['mirror_agent_releases_sha256'] = hashlib.sha256(
+            json.dumps(released, sort_keys=True, allow_nan=False).encode()).hexdigest()
     corrections = []
     if camera_models is not None:
         bundle, corrections = trajectory_route_competing_centers.resolve(
             bundle, source, camera_models, observations=observations)
-    original_inputs = inputs.copy()
     if corrections:
         inputs['center_corrections_sha256'] = hashlib.sha256(
             json.dumps(corrections, sort_keys=True, allow_nan=False).encode()).hexdigest()
@@ -209,7 +216,10 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         if hashlib.sha256(raw).hexdigest() != cache_sha256:
             raise ValueError('Appearance cache digest mismatch')
         evidence = json.loads(raw)
-        if evidence.get('inputs') not in (original_inputs, inputs) or evidence.get('derived_portrait_evidence'):
+        cache_inputs = evidence.get('inputs') or {}
+        if (any(cache_inputs.get(k) != v for k, v in original_inputs.items())
+                or set(cache_inputs) - set(original_inputs) - {'center_corrections_sha256', 'mirror_agent_releases_sha256'}
+                or evidence.get('derived_portrait_evidence')):
             raise ValueError('Appearance evidence does not match this input, video, config and search code')
         if evidence['inputs'] != inputs:
             evidence = None  # The verified cache used the superseded centers.
@@ -269,7 +279,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
             optional_modules.extend((fusion, motion, native))
             geometry = source.get('registration') or {}
             if source.get('avatar_diameter_px') and geometry.get('rect') and geometry.get('homography'):
-                proposed = native.recover(original, source, observations, portrait_manifest=camera_models,
+                proposed = native.recover(native_input, source, observations, portrait_manifest=camera_models,
                                           centers=centers, classifications=classifications)
                 native_seeds = motion.distinct_centers(bundle, source, proposed)
         routes = trajectory_routes.recover(bundle, evidence, centers=centers, events=events, surface=surface,
@@ -321,7 +331,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         routes['surface'] = dict(enabled=surface is not None, overview_sha256=source['registration'].get('overview_sha256'),
                                  counts=dict(surface.counts) if surface is not None else {})
         route_modules = (
-            appearance, trajectory_routes, trajectory_route_arcs, trajectory_route_competing_centers,
+            appearance, trajectory_routes, trajectory_route_arcs, trajectory_route_competing_centers, trajectory_route_mirror_agents,
             trajectory_route_camera_gap, trajectory_route_camera_gap.portraits, trajectory_route_portrait_sequences,
             trajectory_route_bridge_motion, trajectory_route_prior, trajectory_route_clock_prefix,
             trajectory_route_camera_peers, trajectory_route_overlay, trajectory_route_portrait_controls,
