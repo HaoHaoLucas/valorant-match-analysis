@@ -120,10 +120,15 @@ def _rejoin(states, times, start, proposal, lo, hi):
 
 
 def _recheck(states, times, lo, hi, first, last, samples, indices, team, diameter, surface):
-    anchors = [i for i in (first - 1, last + 1) if lo <= i < hi]
+    anchors = [
+        i for i in (first - 1, last + 1) if lo <= i < hi and states[i].get("position") is not None
+    ]
+    # A missing sample inside a valid life segment can start a new backward
+    # trace. Never carry the trace across that sample or a cut/death boundary.
+    opening = first == 0 or (first > lo and states[first - 1].get("position") is None)
     if (
         not anchors
-        or (len(anchors) == 1 and first != 0)
+        or (len(anchors) == 1 and (not opening or anchors[0] <= last))
         or not all(_visual_endpoint(states[a]) for a in anchors)
     ):
         return
