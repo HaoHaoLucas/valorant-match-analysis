@@ -8,7 +8,7 @@ import math
 from .trajectory_route_appearance import named_root, valid
 from .trajectory_route_continuity import choose, preserved_evidence, reconcile
 from .trajectory_route_overlap import refine
-from .trajectory_route_roster import propose
+from .trajectory_route_roster import follow_terminal_groups, propose
 from .trajectory_route_surface import apply_detour, constrain_matches
 
 
@@ -91,6 +91,9 @@ def _base(p):
     state = {k: p[k] for k in keys if k in p}
     state['conditional_alive'] = p['life_state'] == 'unknown' and p.get('position') is not None
     state['method'] = p.get('method') if p.get('method') == 'shared_input_detection' else 'input_reconstruction'
+    if p.get('life_source') == 'named_opponent_killfeed':
+        state.update(method=p['life_source'], life_source=p['life_source'],
+                     life_before_feed=p['life_before_feed'], killfeed_video_ms=p['killfeed_video_ms'], break_before=True)
     return state
 
 
@@ -323,6 +326,8 @@ def _recover_segment(times, originals, states, points, start, stop, residual=Non
         _estimate(states[i], m['position'], 'tracked', method, 1.5,
                   [dict(video_ms=times[i], exemplar=m['exemplar'])], assigned=True)
     if flow:
+        flow = {i: m for i, m in flow.items() if start <= i < stop and
+                all(times[start] <= seed <= times[stop-1] for seed in m['seed_pts_ms'])}
         for i in _accept_tracklets(times, flow, start, stop):
             if rejected_ids.intersection(flow[i]['observation_ids']):
                 continue
@@ -519,7 +524,9 @@ def recover(bundle, appearance, *, centers=None, events=(), surface=None, flow=(
                 _recover_segment(times, original, states, matches[uid], start, stop,
                                  residuals.get(uid), surface, motion[uid], portal_points[uid],
                                  native_centers=native_by_player.get(uid))
-            reconcile(times, states, original, start, stop, SPEED, _fill)
+            boundaries = [start, *(i for i in range(start + 1, stop) if states[i].get('break_before')), stop]
+            for left, right in zip(boundaries, boundaries[1:]):
+                reconcile(times, states, original, left, right, SPEED, _fill)
             states[start]['break_before'] = True
         for i, e in transitions[uid].items():
             states[i].update(break_before=True, verified_displacement=e)
@@ -531,6 +538,8 @@ def recover(bundle, appearance, *, centers=None, events=(), surface=None, flow=(
             elif not valid(frames[i]) or i == 0 or states[i-1].get('position') is None:
                 p['break_before'] = True
     refine(times, bundle['roster'], routes, scopes, SPEED, surface)
+    if centers:
+        follow_terminal_groups(routes, scopes, times, centers, bundle['roster'], surface, SPEED)
     output_frames = []
     for i, f in enumerate(frames):
         row = {k: f[k] for k in ('round_uid','frame_id','video_ms','action_ms','view_valid') if k in f}

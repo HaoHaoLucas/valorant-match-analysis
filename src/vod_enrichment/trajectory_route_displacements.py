@@ -12,7 +12,7 @@ from .trajectory_reconstruction_review import _inverse
 
 
 def _casts(details, roster):
-    omens = {p['player_uid']: p for p in roster if p.get('agent') == 'omen'}
+    omens = {p['player_uid']: p for p in roster if p.get('agent') == 'omen' and p.get('name')}
     samples = defaultdict(list)
     for frame in details:
         if frame.get('layout', {}).get('coordinate_transform_valid') is not True:
@@ -487,14 +487,14 @@ def find(bundle, source, details, evidence=None, *, special_banners=(), portrait
             result = _native_change(source, frames, lo, hi, a, b)
             if result is None:
                 continue
-            i, evidence = result
+            i, pixels = result
             events.append(dict(kind='ability_displacement', ability=ability,
                 source=('named_hud_charge_and_native_icon_relocation' if chamber else 'named_hud_ring_change_and_native_icon_relocation'), verified=True, human_confirmed=False,
                 asset_id=bundle['asset_id'], round_uid=frames[i]['round_uid'], player_uid=uid,
                 previous_video_ms=times[i-1], video_ms=times[i],
                 evidence_id=f"video-{ability}:{frames[i]['round_uid']}:{uid}:{times[i]:.6f}",
                 observation_ids=old['observation_ids']+new['observation_ids'], hud_slot=slot,
-                hud_pts_ms=ticks, native_evidence=evidence))
+                hud_pts_ms=ticks, native_evidence=pixels))
             if chamber or departure is not None:
                 break
             departure = a

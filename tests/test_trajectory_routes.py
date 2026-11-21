@@ -420,7 +420,7 @@ def test_portal_requires_a_directed_same_portrait_native_switch(monkeypatch, cas
         assert player(recover(b,events=result),3)['verified_displacement'] == result[0]
 
 
-@pytest.mark.parametrize('case', ['return', 'no_badge', 'one_read', 'other_agent', 'cut', 'shared', 'wrong_face', 'ordinary_walk'])
+@pytest.mark.parametrize('case', ['return', 'late_badge', 'no_badge', 'one_read', 'other_agent', 'cut', 'shared', 'wrong_face', 'ordinary_walk'])
 def test_phoenix_return_requires_named_badge_and_simultaneous_native_switch(monkeypatch, case):
     import numpy as np
     from src.vod_enrichment import trajectory_route_displacements as displacements
@@ -447,8 +447,11 @@ def test_phoenix_return_requires_named_badge_and_simultaneous_native_switch(monk
     monkeypatch.setattr(visual, '_crops_at', lambda path, rect, times: ((t, images[t]) for t in times))
     reads = [dict(player_uid='0', video_ms=t, victim_status_badge=case != 'no_badge') for t in (0., 200.)]
     banner = dict(player_uid='0', video_ms=0., last_seen_ms=700., readings=reads[:1] if case == 'one_read' else reads)
+    if case == 'late_badge':
+        reads = [dict(player_uid='0', video_ms=t, color='red', victim_status_badge=t >= 400) for t in (0, 200, 400, 600)]
+        banner, = export.trajectory_route_killfeed._events(reads)
     result = displacements.find(b, source, [], special_banners=[banner])
-    if case != 'return':
+    if case not in ('return', 'late_badge'):
         assert not result
     else:
         event, = result
@@ -770,3 +773,178 @@ def test_killfeed_needs_positive_life_evidence_after_a_gap(interruption):
     assert all(player(b, i)['life_state'] == 'dead' and player(b, i)['position'] is None
                for i in range(5, 30))
     assert player(b, 30)['life_state'] == 'alive' and player(b, 30)['break_before']
+
+
+def test_killfeed_excludes_future_dead_anchors_in_route_export(tmp_path, monkeypatch):
+    import json
+    from src.vod_enrichment.trajectory_reconstruction import read
+    b = bundle(8)
+    assign(b, 0, x=10.)
+    assign(b, 6, x=18.)
+    event = dict(player_uid='0', video_ms=500., last_seen_ms=700., source='named_opponent_killfeed', readings=[])
+    evidence = dict(events=[event], asset_id='asset', round_uid='r002')
+    monkeypatch.setattr(export.trajectory_route_killfeed, 'scan', lambda *_: evidence)
+    monkeypatch.setattr(export.trajectory_route_flow, 'search', lambda *_: [])
+    monkeypatch.setattr(visual, 'search', lambda *_: dict(exemplars=[], frames=[]))
+    media = tmp_path / 'source.mp4'
+    media.write_bytes(b'video')
+    cfg, inp = tmp_path / 'config.json', tmp_path / 'input.json'
+    cfg.write_text(json.dumps({'sources': {'test': {'media_path': str(media), 'registration': {}}}}))
+    inp.write_text(json.dumps(b))
+    export.run(inp, cfg, tmp_path / 'routes')
+    out = read(tmp_path / 'routes/routes.json')
+    assert player(out, 4)['position'] == [10., 10.]
+    assert all(s['video_ms'] < 500 for s in player(out, 4)['support'])
+    assert player(out, 5)['life_before_feed'] == 'alive'
+    assert player(out, 6)['life_source'] == 'named_opponent_killfeed'
+    assert player(read(inp), 6)['position'] == [18., 10.]
+
+
+def test_bind_ability_and_portal_search_keep_separate_pixel_evidence(monkeypatch):
+    from src.vod_enrichment import trajectory_route_displacements as d
+    b = bundle(4)
+    b['roster'][0]['agent'] = 'chamber'
+    for i in range(4):
+        assign(b, i, x=10 if i < 2 else 30)
+    monkeypatch.setattr(d, '_rendezvous', lambda *_: [('0', [0, 100, 200, 300], 2, 'rendezvous')])
+    monkeypatch.setattr(d, '_native_change', lambda *_: (2, {'switch_score': .99}))
+    events = d.find(b, {'registration': {'overview_sha256': d.BIND_OVERVIEW}}, [], {'exemplars': [], 'frames': []})
+    assert [(e['ability'], e['native_evidence']) for e in events] == [('rendezvous', {'switch_score': .99})]
+
+
+@pytest.mark.parametrize('cut,colors,expected', [
+    (True, ['red', 'red'], 0), (False, ['red', 'teal'], 0), (False, ['red', 'red'], 1)])
+def test_killfeed_scan_combines_only_uninterrupted_same_color_readings(monkeypatch, cut, colors, expected):
+    import sys
+    from types import SimpleNamespace
+    from src.vod_enrichment import trajectory_route_killfeed as feed, trajectory_reconstruction
+    from importlib import metadata
+    b = bundle(15)
+    if cut:
+        b['frames'][11]['validity'] = {'cut': True}
+    reads = [dict(player_uid='0', video_ms=t, color=c, row=0) for t, c in zip((1000, 1250), colors)]
+    monkeypatch.setitem(sys.modules, 'rapidocr_onnxruntime', SimpleNamespace(RapidOCR=lambda **kwargs: object()))
+    monkeypatch.setattr(feed, 'find_spec', lambda *_: SimpleNamespace(origin='ocr.py'))
+    monkeypatch.setattr(metadata, 'version', lambda *_: 'test')
+    monkeypatch.setattr(trajectory_reconstruction, 'sha', lambda *_: 'test')
+    monkeypatch.setattr(feed, '_scan_readings', lambda *_: reads)
+    assert len(feed.scan(b, {'media_path': 'test'})['events']) == expected
+
+
+def test_disconnected_background_keeps_separate_endpoint_hypotheses():
+    import numpy as np
+    from src.vod_enrichment.trajectory_route_camera_gap import _curve
+    from src.vod_enrichment.trajectory_route_surface import Surface
+    alpha = np.zeros((201, 201), dtype=np.uint8)
+    alpha[:, :88] = alpha[:, 100:] = 255
+    surface = Surface(alpha)
+    b = bundle(11)
+    assign(b, 0, x=42.)
+    assign(b, 10, x=51.)
+    out = routes.recover(b, {'frames': []}, surface=surface)
+    states = [player(out, i) for i in range(11)]
+    assert all(surface.distance_at(p['position']) <= .75 for p in states)
+    assert all(p['position_source'] == 'prior_only' and p['identity_status']=='ambiguous' for p in states[1:-1])
+    assert any(p.get('break_before') for p in states[1:])
+    assert _curve(dict(video_ms=0, position=[42., 10.]), dict(video_ms=1000, position=[51., 10.]), surface) is None
+
+
+def test_competing_teammates_leave_the_same_residual_under_feasible_assignment():
+    b = bundle(1)
+    assign(b, 0, 0, x=1.)
+    assign(b, 0, 1, x=1.6)
+    states = {str(i): [player(b, 0, i)] for i in range(10)}
+    eligible = {uid: [uid in ('0', '1', '2')] for uid in states}
+    ds = [dict(id=str(j), color='red', position=[x, 10.], center_px=[x, 10.])
+          for j, x in enumerate((1.1, 2.8, 20.))]
+    evidence = dict(frames=[dict(video_ms=0., detections=ds)], team_colors={'red': '0'}, avatar_diameter_px=18)
+    proposals = groups.propose(b, evidence, states, eligible)
+    assert proposals['2'][0]['ids'] == ['2'] and proposals['2'][0]['position'] == [20., 10.]
+    ds.append(dict(id='extra', color='red', position=[2.7, 10.], center_px=[2.7, 10.]))
+    assert not groups.propose(b, evidence, states, eligible)['2']
+
+
+def test_reference_without_rib_points_leaves_other_players_benchmark_intact(monkeypatch):
+    from src.vod_enrichment.alignment import Segment
+    b = bundle(3)
+    assign(b, 1, x=20)
+    assign(b, 1, uid=1)
+    roster = [dict(name=p['name'], agent=p['agent'], player_id=p['player_uid'], team=p['team_uid']) for p in b['roster']]
+    ctx = dict(players=roster, geometry={'bounds': {}}, map_name='test',
+               positions=[dict(player_id='0', x=10, y=10, action_ms=100, valid_until_ms=1100)])
+    ref = dict(round_uid='r002', visible=True, position_evaluable=True, player_uid='1', video_ms=100, position=[10., 10.])
+    monkeypatch.setattr(benchmark, 'rib_to_plot', lambda x, y, *_: [x,y])
+    metrics = benchmark.compare(b, b, ctx, [Segment(0, 200, 0, 200, 0)], [ref])
+    assert metrics['human_cells'][0]['rib_linear'] is None
+    assert metrics['native_cells'][0]['after'] == 10.
+
+
+@pytest.mark.parametrize('condition', ['consistent_group', 'opposing_color', 'split_group', 'unconfirmed_death'])
+def test_terminal_region_uses_current_teammates_and_keeps_identity_uncertain(condition):
+    times = [0., 200., 400., 600., 800.]
+    roster = [dict(player_uid=u, team_uid='A') for u in ('hidden', 'a', 'b')]
+    victim = [dict(player_uid='hidden', position=[10., 10.], method='inferred_prior_path',
+                   identity_status='ambiguous', position_source='prior_only', support=[dict(video_ms=0.)]) for _ in times]
+    victim[0].update(method='possible_hidden_teammate', identity_candidates=['hidden', 'a', 'b'])
+    victim[-1] = dict(player_uid='hidden', position=None, life_state='dead',
+                      life_source='named_opponent_killfeed' if condition != 'unconfirmed_death' else 'unknown')
+    tracks = {'hidden': victim}
+    for offset, u in enumerate(('a', 'b')):
+        tracks[u] = [dict(position=[10.+i+offset, 10.], identity_status='assigned',
+                          position_source='observed') for i in range(len(times))]
+    samples = []
+    for i in (1, 2):
+        ds = [dict(id=f'{u}{i}', position=tracks[u][i]['position'],
+                   center_px=[10.*i + (50 if condition=='split_group' else 4)*n, 30],
+                   color='teal' if condition=='opposing_color' else 'red') for n,u in enumerate(('a','b'))]
+        samples.append(dict(video_ms=times[i], detections=ds))
+    centers = dict(frames=samples, team_colors={'red':'A', 'teal':'B'}, avatar_diameter_px=18)
+    groups.follow_terminal_groups(tracks, {'hidden': [(0,4)]}, times, centers, roster, None, routes.SPEED)
+    if condition == 'consistent_group':
+        assert victim[2]['position'] == victim[3]['position'] == [12.5, 10.]
+        assert victim[2]['method'] == 'terminal_team_region' and victim[2]['identity_status'] == 'ambiguous'
+        assert {s['video_ms'] for s in victim[2]['support']} == {400.}
+    else:
+        assert all(p['position'] == [10., 10.] for p in victim[:-1])
+    assert victim[-1]['position'] is None
+
+
+def test_precomputed_track_seed_must_belong_to_the_same_life():
+    import copy
+    from src.vod_enrichment import trajectory_route_killfeed as feed
+    b = bundle(8)
+    assign(b, 0)
+    for i, seed in ((2, 0.), (3, 600.)):
+        assign(b, i, x=16)
+        player(b, i).update(position_source='tracked', provenance={'anchor': {'video_ms': seed, 'player_uid': '0'}})
+    original = copy.deepcopy(b)
+    life = dict(asset_id='asset', round_uid='r002', events=[dict(player_uid='0', video_ms=500., last_seen_ms=700.)])
+    out = feed.condition_on_killfeed(b, life)
+    assert player(out, 2)['position_source'] == 'tracked'
+    assert player(out, 3)['position'] is None and player(out, 3)['provenance']['method'] == 'rejected_cross_life_anchor'
+    assert b == original
+
+
+@pytest.mark.parametrize('second_contact', ['touching', 'absent', 'opponent'])
+def test_terminal_group_bridges_brief_loss_of_one_named_peer_only_with_visible_contact(second_contact):
+    times = [float(200 * i) for i in range(10)]
+    roster = [dict(player_uid=u, team_uid='A') for u in ('hidden', 'a', 'b')]
+    victim = [dict(position=[10., 10.], method='inferred_prior_path', support=[dict(video_ms=0.)]) for _ in times]
+    victim[0].update(method='possible_hidden_teammate', identity_candidates=['hidden', 'a', 'b'])
+    victim[-1] = dict(position=None, life_source='named_opponent_killfeed')
+    tracks = {'hidden': victim}
+    for n, uid in enumerate(('a', 'b')):
+        tracks[uid] = [dict(position=[10. + i + n, 10.], position_source='observed',
+                            identity_status='assigned' if n == 0 or i in (1, 2, 8) else 'ambiguous')
+                       for i in range(len(times))]
+    frames = []
+    for i in range(1, 9):
+        ds = [dict(id=uid+str(i), position=tracks[uid][i]['position'], center_px=[4.*i+4*n, 12.],
+                   color='teal' if n and second_contact == 'opponent' and 2 < i < 8 else 'red')
+              for n, uid in enumerate(('a', 'b')) if not (n and second_contact == 'absent' and 2 < i < 8)]
+        frames.append(dict(video_ms=times[i], detections=ds))
+    centers = dict(frames=frames, team_colors={'red':'A'}, avatar_diameter_px=18)
+    groups.follow_terminal_groups(tracks, {'hidden': [(0,9)]}, times, centers, roster, None, routes.SPEED)
+    end = victim[8]
+    assert end['position'] == ([18.5, 10.] if second_contact == 'touching' else [12.5, 10.])
+    assert end['identity_status'] == 'ambiguous' and victim[-1]['position'] is None

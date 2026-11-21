@@ -58,8 +58,8 @@ def anonymize_candidates(rows):
 
 
 def declared_invalid_spans(bundle):
-    return [dict(span,round_uid=rid) for rid,context in bundle.get('rounds',{}).items()
-        for field in ('invalid_views','registration_interruptions') for span in context.get(field,[])]
+    from .trajectory_reconstruction_validity import round_invalid_spans
+    return round_invalid_spans(bundle.get('rounds', {}))
 
 
 def apply_native_barriers(candidates, validity, *, invalid_spans=()):

@@ -60,3 +60,24 @@ def test_one_slot_unverified_or_single_color_is_not_propagated():
         details = {0: {}, 200: dict(team_bindings=teams)}
         report = build_round_mapping([observation(0), observation(200)], details, ROSTER)
         assert not mapped_detail(observation(0), {}, report)['team_bindings']
+
+
+def test_old_cache_does_not_quarantine_a_new_named_pair_after_a_cut():
+    observations = [observation(0), observation(200, cut=True), observation(400), observation(600)]
+    details = {0: dict(team_bindings=pair(0)), 400: dict(team_bindings=pair(0)),
+               600: dict(team_bindings=pair(600, 'B', 'A'))}
+    mapping = build_round_mapping(observations, details, ROSTER)
+    assert mapped_detail(observations[-1], details[600], mapping)['team_bindings']['red']['team_uid'] == 'B'
+
+
+def test_recheck_upgrades_a_sparse_team_binding_at_its_actual_timestamp():
+    from src.vod_enrichment.team_binding import TeamBindings
+    cache = TeamBindings(recheck_ms=2000)
+    details = {}
+    for t in (0, 200, 400):
+        readings = [dict(colour=color, team_uid=item['team_uid'], **row) for color, item in pair(t).items()
+                    for row in (item['evidence'] if t else item['evidence'][:1])]
+        details[t] = dict(team_bindings=cache.observe(t, readings, layout='live'))
+    report = build_round_mapping([observation(t) for t in details], details, ROSTER)
+    assert report['intervals'][0]['mapping']['red']['start_ms'] == 200
+    assert len(details[0]['team_bindings']['red']['evidence']) == 1

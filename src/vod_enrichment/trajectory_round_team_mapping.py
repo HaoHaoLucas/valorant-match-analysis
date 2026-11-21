@@ -51,16 +51,19 @@ def build_round_mapping(observations, details, roster, *, min_slots=2):
                 if not ev or not all(e.get('identity_verified') is True for e in ev):
                     continue
                 uid, pts = item.get('team_uid'), item.get('start_ms')
-                if uid not in teams:
-                    claims[color].add('outside_roster')
-                    continue
-                claims[color].add(uid)
-                # Never re-date a cache hit, or borrow an anchor across a barrier.
-                if pts not in details or not start <= pts <= end:
+                # A cached claim belongs solely to the segment of its original PTS.
+                if pts not in details or not start <= pts <= obs['video_ms']:
                     continue
                 fresh = details[pts].get('team_bindings', {}).get(color, {})
                 if fresh.get('start_ms') != pts or fresh.get('team_uid') != uid:
                     continue
+                ev = fresh.get('evidence', [])
+                if not ev or not all(e.get('identity_verified') is True for e in ev):
+                    continue
+                if uid not in teams:
+                    claims[color].add('outside_roster')
+                    continue
+                claims[color].add(uid)
                 slots = {e.get('slot_index') for e in ev if isinstance(e.get('slot_index'), int)}
                 if len(slots) < min_slots:
                     continue

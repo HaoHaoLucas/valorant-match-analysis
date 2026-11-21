@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import copy
 import json
-import math
 from pathlib import Path
 import subprocess
 import sys
 from collections import Counter
+
+from .trajectory_compact_identity import independent_readings
 
 
 def solve(graph, directory, *, python=None, time_limit_s=30., top_k=1):
@@ -84,15 +85,10 @@ def associate(bundle, tracklets, classifications, direct, roster, policy, direct
     for row in grounded:
         did, uid = row['detection_id'], row['player_uid']
         evidence = row['provenance']['identity_machine_evidence_ids']
-        selected, bins, hashes, frames = [], set(), set(), set()
-        for eid in sorted(evidence, key=lambda e: classifications[e]['video_ms']):
-            raw = classifications[eid]
-            time_bin = math.floor(raw['video_ms']/policy['time_bin_ms'])
-            digest, frame = raw.get('native_pixel_sha256'), raw.get('source_frame_sha256')
-            if digest and time_bin not in bins and digest not in hashes and (not frame or frame not in frames):
-                selected.append(eid); bins.add(time_bin); hashes.add(digest); frames.add(frame)
-        supported = (len(bins) >= policy['min_support_bins']
-                     and len(hashes) >= policy['min_distinct_crop_hashes'])
+        readings = sorted(((eid, classifications[eid]) for eid in evidence), key=lambda pair: pair[1]['video_ms'])
+        selected = independent_readings(((eid, r['video_ms'], r.get('native_pixel_sha256'), r.get('source_frame_sha256'))
+                                         for eid, r in readings), policy)
+        supported = len(selected) >= max(policy['min_support_bins'], policy['min_distinct_crop_hashes'])
         if not supported:
             counts['insufficient_path_support'] += 1
             continue

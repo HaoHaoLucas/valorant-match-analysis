@@ -152,3 +152,10 @@ def test_simultaneous_tracks_cannot_claim_same_uid_but_different_assets_can():
     assert all(b['reason']=='overlapping_track_uid_conflict' for b in aggregate(rows,tracks)['bindings'])
     tracks[0]['asset_id']='clip1';tracks[1]['asset_id']='clip2'
     assert all(b['player_uid']=='veto-A' for b in aggregate(rows,tracks)['bindings'])
+
+
+def test_additional_early_duplicate_crop_cannot_remove_independent_support():
+    rows = {k: classified(digest=d) for k, d in zip('abc', 'ABA')}
+    result = aggregate(rows, [track(times=(0, 100, 200))])
+    assert result['bindings'][0]['evidence_ids'] == ['b', 'c']
+    assert result['bindings'][0]['player_uid'] == 'veto-A'

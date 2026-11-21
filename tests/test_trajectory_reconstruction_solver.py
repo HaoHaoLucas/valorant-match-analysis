@@ -199,3 +199,27 @@ def test_real_cp_sat_preserves_shared_capacity_conflicts_and_distinct_top_k():
         assert solution['objective'] == solution['best_bound']
     assert len(vectors) == 3
     assert result['temporal_edges'] > 0
+
+
+@pytest.mark.parametrize('grid', [[500, 1000, 1500], [500, 1500]])
+def test_native_cut_cannot_supply_anchor_history_or_interpolation(grid):
+    source = bundle()
+    cfg = dict(schema_version='trajectory-reconstruction-2', frame_validity=[
+        dict(round_uid='r', video_ms=1000, cut=True)])
+    result = reconstruct_bundle(source, timeline_pts_ms=grid, config=cfg)
+    for f in result['frames']:
+        p = f['players'][0]
+        assert p['position_source'] == 'prior_only'
+        assert p['position'] != [30, 20]
+        assert p['last_known']['video_ms'] == 0
+
+
+def test_declared_replay_blocks_native_track_until_half_open_end():
+    source = bundle()
+    source['rounds']['r']['spans'] = [dict(kind='replay', video_start_ms=300, video_end_ms=600)]
+    valid = [dict(round_uid='r', video_ms=t, layout_valid=True, registration_valid=True) for t in (300, 500, 600)]
+    tracks = [dict(round_uid='r', video_ms=t, player_uid='p1', position=[11, 22]) for t in (300, 500, 600)]
+    result = reconstruct_bundle(source, timeline_pts_ms=[300, 500, 600], tracking_candidates=tracks,
+                                config=dict(schema_version='trajectory-reconstruction-2', frame_validity=valid))
+    assert [(f['view_valid'], f['players'][1]['position_source']) for f in result['frames']] == [
+        (False, 'prior_only'), (False, 'prior_only'), (True, 'tracked')]

@@ -28,12 +28,19 @@ class Surface:
         x,y = self.cell(xy)
         return float(self.distance[y,x])
 
-    def bridge(self, start, end, duration, speed):
+    def straight_clear(self, start, end):
+        # Check at half-unit spacing even on a short bridge.
         length = math.dist(start, end)
-        if length < 3 or duration < 250 or self.distance_at(start) > .55 or self.distance_at(end) > .55:
-            return None
+        if length == 0:
+            return self.distance_at(start) <= .75
+        if length < 1 / self.scale and self.cell(start) == self.cell(end):
+            return self.distance_at(start) <= .75
         samples = np.linspace(start, end, math.ceil(length*self.scale)+1)
-        if all(self.distance_at(p) <= .75 for p in samples):
+        cells = np.rint(samples * self.scale).astype(int)
+        return bool((self.distance[cells[:, 1], cells[:, 0]] <= .75).all())
+
+    def bridge(self, start, end, duration, speed):
+        if self.straight_clear(start, end) or self.distance_at(start) > .55 or self.distance_at(end) > .55:
             return None
         src, dst = self.cell(start), self.cell(end)
         limit = duration*speed*self.scale
@@ -111,6 +118,35 @@ def apply_detour(surface, times, states, a, b, speed):
         return
     path = surface.bridge(states[a]['position'],states[b]['position'],times[b]-times[a],speed)
     if path is None:
+        left, right = states[a]['position'], states[b]['position']
+        if (surface.distance_at(left) > .55 or surface.distance_at(right) > .55
+                or surface.straight_clear(left, right)):
+            return
+        # Retain a position on one reachable side, and break the line when the
+        # representative changes. No evidence establishes a traversal or its time.
+        distance = math.dist(left, right)
+        line = np.linspace(left, right, math.ceil(distance * surface.scale) + 1)
+        blocked = [j for j, point in enumerate(line) if surface.distance_at(point) > .75]
+        last_left, first_right = (blocked[0] - 1) / (len(line)-1), (blocked[-1] + 1) / (len(line)-1)
+        previous = a
+        for i in range(a + 1, b):
+            phase = (times[i] - times[a]) / (times[b] - times[a])
+            side = a if phase <= (last_left + first_right) / 2 else b
+            if side == a:
+                phase = min(phase, last_left, speed * (times[i] - times[a]) / distance)
+            else:
+                phase = max(phase, first_right, 1 - speed * (times[b] - times[i]) / distance)
+            xy = [x + phase * (y - x) for x, y in zip(left, right)]
+            state = states[i]
+            state.update(position=xy, position_source='prior_only',
+                         identity_status='ambiguous', method='unresolved_map_path', navigation='disconnected',
+                         support=[dict(video_ms=times[side], source=states[side]['position_source'])],
+                         uncertainty=dict(basis='unresolved_map_path', radius_percent=100., full_map=True))
+            if side != previous:
+                state['break_before'] = True
+            previous = side
+        if previous != b:
+            states[b]['break_before'] = True
         return
     points,arc = path
     for i in range(a+1,b):

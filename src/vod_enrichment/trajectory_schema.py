@@ -402,6 +402,8 @@ class RoundContext(StrictModel):
 class TrajectoryBundle(StrictModel):
     schema_version: Literal['trajectory-1', 'trajectory-2'] = 'trajectory-1'
     mode: Literal['video_only', 'rib_assisted']
+    roster: list[LocalPlayer] = Field(default_factory=list)
+    route_hud: list[dict] = Field(default_factory=list)
     observations: list[RawObservation] = Field(default_factory=list)
     states: list[StateFrame] = Field(default_factory=list)
     events: list[TrajectoryEvent] = Field(default_factory=list)

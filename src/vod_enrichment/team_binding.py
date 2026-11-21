@@ -2,6 +2,10 @@
 import math
 
 
+def _slot_count(readings):
+    return len({o['slot_index'] for o in readings if type(o.get('slot_index')) is int})
+
+
 class TeamBindings:
     def __init__(self, recheck_ms=2000):
         if not math.isfinite(recheck_ms) or recheck_ms <= 0:
@@ -42,13 +46,22 @@ class TeamBindings:
         for colour in bad:
             if colour in self.active:
                 self.active.pop(colour).update(end_ms=pts, closed_reason='colour_team_conflict')
-        if force or self.last_check is None or pts-self.last_check >= self.recheck_ms:
+        recheck = force or self.last_check is None or pts-self.last_check >= self.recheck_ms
+        if recheck:
             self.last_check = pts
-            for colour, teams in claims.items():
-                if colour not in bad and colour not in self.active:
-                    item = dict(schema_version='team-binding-1', colour=colour,
-                                team_uid=next(iter(teams)), start_ms=pts, end_ms=None,
-                                evidence=[dict(o) for o in observations if o.get('colour') == colour])
-                    self.active[colour] = item
-                    self.intervals.append(item)
+        for colour, teams in claims.items():
+            previous = self.active.get(colour)
+            if colour in bad or (not previous and not recheck):
+                continue
+            team = next(iter(teams))
+            evidence = [dict(o) for o in observations if o.get('identity_verified') is True
+                        and o.get('colour') == colour and o.get('team_uid') == team]
+            if previous:
+                if _slot_count(evidence) <= _slot_count(previous['evidence']):
+                    continue
+                previous.update(end_ms=pts, closed_reason='stronger_named_hud')
+            item = dict(schema_version='team-binding-1', colour=colour, team_uid=team,
+                        start_ms=pts, end_ms=None, evidence=evidence)
+            self.active[colour] = item
+            self.intervals.append(item)
         return {colour: dict(item) for colour,item in self.active.items()}

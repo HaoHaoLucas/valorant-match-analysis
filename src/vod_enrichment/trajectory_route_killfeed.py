@@ -142,7 +142,12 @@ def _unique_row(rows, last_row, anchors, rivals, other_rows=()):
 
 
 
-def _events(readings):
+def _barriers(native):
+    return [f['video_ms'] for i, f in enumerate(native)
+            if not valid(f) or (i and f['video_ms'] - native[i-1]['video_ms'] > 300)]
+
+
+def _events(readings, barriers=()):
     # Two independent OCR readings of a persisted name. Scrolling can change row.
     events = []
     by_uid = defaultdict(list)
@@ -150,14 +155,19 @@ def _events(readings):
         by_uid[reading['player_uid']].append(reading)
     for uid, rows in by_uid.items():
         run = []
-        for item in rows + [None]:
-            if run and (item is None or item['video_ms'] - run[-1]['video_ms'] > 850):
+        for item in sorted(rows, key=lambda r: r['video_ms']) + [None]:
+            if run and (item is None or item['video_ms'] - run[-1]['video_ms'] > 850
+                        or item.get('color') != run[-1].get('color')
+                        or bisect_right(barriers, item['video_ms']) != bisect_right(barriers, run[-1]['video_ms'])):
                 if len(run) >= 2 and run[-1]['video_ms'] - run[0]['video_ms'] >= 120:
                     special = next((r for r in run if r.get('victim_status_badge')), None)
                     confirmation = next(r for r in run if r['video_ms'] - run[0]['video_ms'] >= 120)
+                    # Onset recovery uses the first confirmed pair; a later badge needs its own witnesses.
+                    witnesses = [run[0], confirmation]
+                    witnesses.extend(r for r in run if r.get('victim_status_badge') and r not in witnesses)
                     events.append(dict(player_uid=uid, video_ms=run[0]['video_ms'],
                                        last_seen_ms=run[-1]['video_ms'], source='named_opponent_killfeed',
-                                       victim_status_badge=bool(special), readings=[run[0], confirmation],
+                                       victim_status_badge=bool(special), readings=witnesses,
                                        badge_reading=special))
                 run = []
             if item is not None and (not run or item['video_ms'] > run[-1]['video_ms']):
@@ -237,8 +247,7 @@ def _recover_onsets(events, samples, readings, native, path):
     native_times = [f['video_ms'] for f in native]
     # Never carry identity across missing/invalid broadcast frames. Post-round
     # reads may confirm the final banner, but cannot introduce an earlier victim.
-    barriers = [t for i, (t, f) in enumerate(zip(native_times, native))
-                if not valid(f) or (i and t - native_times[i - 1] > 300)]
+    barriers = _barriers(native)
     pairs = []
     for e in events:
         a, b = e['readings'][:2]
@@ -297,7 +306,7 @@ def scan(bundle, source):
     path = Path(source['media_path'])
     readings = _scan_readings(native, path, bundle['roster'], recognizer, samples)
     module = Path(find_spec('rapidocr_onnxruntime').origin).parent
-    events = [e for e in _events(readings) if e['video_ms'] - native[0]['video_ms'] > 850]
+    events = [e for e in _events(readings, _barriers(native)) if e['video_ms'] - native[0]['video_ms'] > 850]
     _recover_onsets(events, samples, readings, native, path)
     return dict(status='scanned', alias_sha256=sha(Path(__file__).with_name('hud_sources.json')),
                 asset_id=bundle['asset_id'], round_uid=native[0]['round_uid'],
@@ -327,6 +336,38 @@ def _active_again(native, states, start, stop):
         elif t-native[first]['video_ms'] >= 600:
             return first
     return stop
+
+
+def condition_on_killfeed(bundle, evidence):
+    """Make deaths and returns input boundaries for every route search, keeping the source immutable."""
+    if not evidence['events']:
+        return bundle
+    result = {**bundle, 'frames': [dict(f, players=[dict(p) for p in f['players']]) for f in bundle['frames']]}
+    apply(result, evidence)
+    affected = {event['player_uid'] for event in evidence['events']}
+    for uid in affected.intersection(p['player_uid'] for p in result['roster']):
+        series = [(f['video_ms'], next(p for p in f['players'] if p['player_uid'] == uid)) for f in result['frames']]
+        boundaries = []
+        dead = False
+        for t, p in series:
+            now = p.get('life_source') == 'named_opponent_killfeed'
+            if now != dead:
+                boundaries.append(t)
+                dead = now
+        for t, p in series:
+            provenance = p.get('provenance') or {}
+            if (p.get('position_source') not in ('tracked', 'interpolated', 'extrapolated', 'prior_only')
+                    or provenance.get('human_confirmed') is True):
+                continue
+            supports = list(provenance.get('anchor_pts_ms') or [])
+            anchor = provenance.get('anchor') or {}
+            if (anchor.get('video_ms') is not None and anchor.get('player_uid', uid) == uid
+                    and anchor.get('round_uid', evidence['round_uid']) == evidence['round_uid']):
+                supports.append(anchor['video_ms'])
+            if any(bisect_right(boundaries, s) != bisect_right(boundaries, t) for s in supports):
+                p.update(position=None, position_source=None, observation_ids=[], uncertainty=None,
+                         provenance=dict(method='rejected_cross_life_anchor', anchor_pts_ms=supports))
+    return result
 
 
 def apply(routes, evidence):

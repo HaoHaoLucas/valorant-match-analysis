@@ -26,6 +26,18 @@ def _index(rows, name):
     return result
 
 
+def round_invalid_spans(rounds):
+    spans = []
+    for rid, context in rounds.items():
+        for field in ('invalid_views', 'registration_interruptions'):
+            spans.extend(dict(span, round_uid=rid) for span in context.get(field, []))
+        for span in context.get('spans', []):
+            if span.get('kind') in ('replay', 'missing', 'pause'):
+                spans.append(dict(round_uid=rid, start_ms=span['video_start_ms'], end_ms=span['video_end_ms'],
+                                  evidence_id=f"clock:{rid}:{span['kind']}:{span['video_start_ms']}"))
+    return spans
+
+
 def build_native_frame_validity(timeline, *, states=(), observations=(), verified_spans=(), native_scan=(), invalid_spans=()):
     """Return native frame validity; all intervals are round-local [start,end).
 

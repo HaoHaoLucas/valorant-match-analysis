@@ -167,6 +167,7 @@ class ReconstructionBundle(StrictModel):
     roster: list[ReconstructionPlayer] = Field(min_length=10, max_length=10)
     frames: list[ReconstructionFrame] = Field(default_factory=list)
     observations: list[dict[str, Any]] = Field(default_factory=list)
+    route_hud: list[dict[str, Any]] = Field(default_factory=list)
     groups: list[ReconstructionGroup] = Field(default_factory=list)
     revisions: list[ReconstructionRevision] = Field(default_factory=list)
     provenance: dict[str, Any] = Field(default_factory=dict)

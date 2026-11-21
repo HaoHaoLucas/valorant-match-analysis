@@ -166,7 +166,17 @@ def _build(inp, evidence, *, auxiliary=None):
         states.append(dict(state_id=obs['obs_id']+':'+mode, round_uid=rnd.round_uid,
             video_ms=pts, action_ms=action, mode=mode, view_valid=obs['view_valid'], players=players))
     events, ledger, invalid, resets = _timeline(inp, rnd, evidence, states)
-    return TrajectoryBundle(schema_version='trajectory-2', mode=mode, observations=observations,
+    # Keep the named HUD and charge readings used to verify displacements, without images.
+    route_hud = []
+    for pts, detail in details.items():
+        slots = [{**{k: slot.get(k) for k in ('player_uid', 'slot_index', 'identity_status')},
+                  'raw': {k: slot['raw'][k] for k in ('name', 'agent', 'ultimate', 'abilities') if k in slot.get('raw', {})}}
+                 for slot in (detail.get('hud_life') or {}).get('slots', [])]
+        if slots:
+            route_hud.append(dict(round_uid=rnd.round_uid, video_ms=pts, hud_life=dict(slots=slots),
+                                  layout=dict(coordinate_transform_valid=(detail.get('layout') or {}).get('coordinate_transform_valid'))))
+    return TrajectoryBundle(schema_version='trajectory-2', mode=mode, roster=inp.roster,
+        route_hud=route_hud, observations=observations,
         states=states, events=events, ledger=ledger, rounds={rnd.round_uid: dict(round_uid=rnd.round_uid, asset_id=inp.asset_id,
             video_start_ms=rnd.video_start_ms if rnd.video_start_ms is not None else rnd.spans[0].video_start_ms,
             video_end_ms=rnd.video_end_ms if rnd.video_end_ms is not None else rnd.spans[-1].video_end_ms,

@@ -257,8 +257,14 @@ def _hud_prototypes(reader, reading, frame, inp, entries, output):
     for index in duplicates:
         payloads.pop(index, None)
     added = []
-    seen = {entry['player_uid'] for entry in entries}
-    for index, slot in enumerate(reading.get('slots', [])):
+    by_uid = {entry['player_uid']: entry for entry in entries}
+    slots = reading.get('slots', [])
+    labels = [((s.get('name', {}).get('value') or '').casefold(),
+               (s.get('agent', {}).get('value') or '').casefold()) for s in slots]
+    for index, slot in enumerate(slots):
+        # Contradictory same-frame slot ownership cannot establish a portrait or colour.
+        if labels.count(labels[index]) != 1:
+            continue
         name, agent = slot.get('name', {}).get('value'), slot.get('agent', {}).get('value')
         matches = [p for p in inp.roster if name and p.name and p.name.casefold() == name.casefold()
                    and agent and p.agent and p.agent.casefold() == agent.casefold()]
@@ -266,9 +272,9 @@ def _hud_prototypes(reader, reading, frame, inp, entries, output):
             continue
         colour = _hud_colour(slot, frame)
         colour_observation = {**colour, 'video_ms': reading['video_ms']}
-        if matches[0].player_uid in seen:
+        if matches[0].player_uid in by_uid:
             if colour['label']:
-                prior = next(entry for entry in entries if entry['player_uid']==matches[0].player_uid)
+                prior = by_uid[matches[0].player_uid]
                 observations = prior['evidence'].setdefault('team_colour_observations', [])
                 if colour['label'] not in {observation['label'] for observation in observations}:
                     observations.append(colour_observation)
@@ -298,7 +304,6 @@ def _hud_prototypes(reader, reading, frame, inp, entries, output):
                     'team_uid': getattr(matches[0], 'team_uid', None), 'team_colour': colour,
                     'team_colour_observations': [colour_observation] if colour['label'] else []}
         added.append({'player_uid': uid, 'source': 'video', 'image': image.copy(), 'evidence': evidence})
-        seen.add(uid)
     return added
 
 

@@ -123,7 +123,7 @@ def compare(before, after, ctx, segments, references, shift_ms=0., *, raw=None):
             raise ValueError('Human reference missing from the native timeline')
         at = map_time(segments, t-shift_ms)
         pid = bindings[uid]
-        rp = interpolated(snap[pid], ts.get(pid, []), at[0]) if at else None
+        rp = interpolated(snap.get(pid, []), ts.get(pid, []), at[0]) if at else None
         x, y = (c[i][uid] for c in cells)
         rows.append(dict(uid=uid, video_ms=t, reference_id=r.get('reference_id'),
                          before=_distance(x.get('position'), r['position']),

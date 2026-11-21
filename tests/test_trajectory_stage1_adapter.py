@@ -180,3 +180,18 @@ def test_decode_gap_bracket_and_no_invented_tail_recovery(monkeypatch):
     assert any(e.kind == 'gap_end' and e.video_end_ms == 700 for e in bundle.events)
     assert not any(e.kind == 'gap_end' and e.video_end_ms == 1100 for e in bundle.events)
     assert check({'test':bundle.model_dump(mode='json')})['status'] == 'passed'
+
+
+def test_named_roster_observations_and_charge_readings_survive_standard_reconstruction(tmp_path):
+    from src.vod_enrichment.trajectory_reconstruction import run
+    inp, evidence = fixture()
+    evidence['evidence'][0]['hud_life']['slots'][0]['raw'] = {'abilities': {'ability_3': {'charges': 1}}}
+    bundle = adapter.video_bundle(inp, evidence).model_dump(mode='json')
+    path = tmp_path / 'predictions.json'
+    path.write_text(json.dumps({'map:r:video_only': bundle}))
+    result = run(path, tmp_path / 'run', sampling='source')
+    with open(result['bundles'][0]['file'], encoding='utf8') as file:
+        output = json.load(file)
+    assert output['observations'] == bundle['observations']
+    assert output['roster'] == inp['roster']
+    assert output['route_hud'][0]['hud_life']['slots'][0]['raw']['abilities']['ability_3']['charges'] == 1

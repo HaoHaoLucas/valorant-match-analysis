@@ -177,6 +177,8 @@ def reconstruct_bundle(bundle: dict, *, timeline_pts_ms=None, tracking_candidate
     if not roster:
         roster = [{'player_uid': u} for u in sorted({p['player_uid'] for s in states for p in s['players']})]
     uids = [p['player_uid'] for p in roster]
+    if any({p['player_uid'] for p in s['players']} != set(uids) for s in states):
+        raise ValueError('Source state UIDs differ from the reconstruction roster of ten players')
     if len(uids) != 10 or len(set(uids)) != 10:
         raise ValueError('Reconstruction requires ten unique roster UIDs')
     state_keys = [(s['round_uid'], s['video_ms']) for s in states]
@@ -211,8 +213,32 @@ def reconstruct_bundle(bundle: dict, *, timeline_pts_ms=None, tracking_candidate
             continue
         for d in obs.get('detections', []):
             detections[obs['round_uid'], obs['video_ms'], d['detection_id']] = d
+    schema_version = cfg.get('schema_version', 'trajectory-reconstruction-1')
+    validity_index = {}
+    barriers = defaultdict(set)
+    if schema_version == 'trajectory-reconstruction-2':
+        from .trajectory_reconstruction_validity import build_native_frame_validity, round_invalid_spans
+        scan = cfg.get('frame_validity', [])
+        spans = round_invalid_spans(rounds)
+        # Source PTS and scan barriers matter even when the output grid omits them.
+        keys = set(grid).union(state_keys, ((f['round_uid'], f['video_ms']) for f in scan),
+                               ((o['round_uid'], o['video_ms']) for o in bundle.get('observations', [])),
+                               ((c['round_uid'], c['video_ms']) for c in tracking_candidates or []))
+        layered = build_native_frame_validity(
+            [dict(round_uid=r, video_ms=t) for r, t in keys], states=states, observations=bundle.get('observations', []),
+            verified_spans=cfg.get('verified_spans', []), native_scan=scan, invalid_spans=spans)
+        validity_index = {(f['round_uid'], f['video_ms']): f for f in layered}
+        for (rid, pts), frame in validity_index.items():
+            if frame['view_valid'] is False:
+                barriers[rid].add(pts)
+        for span in spans:
+            barriers[span['round_uid']].add(span.get('start_ms', span.get('start_video_ms')))
+    barriers = {rid: sorted(values) for rid, values in barriers.items()}
     anchors = defaultdict(list)
     blocked_times = defaultdict(list)
+    for rid, points in barriers.items():
+        for uid in uids:
+            blocked_times[rid, uid].extend(points)
     round_times = {rid: [s['video_ms'] for s in ss] for rid, ss in by_round.items()}
     direct = {}
     # Recover assigned unknown-life detections even when legacy position is null.
@@ -246,7 +272,7 @@ def reconstruct_bundle(bundle: dict, *, timeline_pts_ms=None, tracking_candidate
                 value.update(identity_status='ambiguous', identity_candidates=sorted(owners[shared]))
                 value['uncertainty'] = _region('shared_observation_unresolved')
             direct[s['round_uid'], s['video_ms'], p['player_uid']] = value
-            if not shared:
+            if not shared and validity_index.get((s['round_uid'], s['video_ms']), {}).get('view_valid') is not False:
                 anchors[s['round_uid'], p['player_uid']].append((s['video_ms'], p.get('life_segment_id'), value))
     initial = defaultdict(list)
     for anchor in cfg.get('initialization_anchors', []):
@@ -291,6 +317,14 @@ def reconstruct_bundle(bundle: dict, *, timeline_pts_ms=None, tracking_candidate
                     valid = oid in value.get('observation_ids', [])
             if not valid:
                 raise ValueError('Tracking anchor is not supported by supplied evidence')
+        pts, rid = c['video_ms'], c['round_uid']
+        cut_times = barriers.get(rid, [])
+        invalid = validity_index.get((rid, pts), {}).get('view_valid') is False
+        if claimed and cut_times:
+            left, right = sorted((pts, anchor_time))
+            invalid |= bisect.bisect_left(cut_times, left) < bisect.bisect_right(cut_times, right)
+        if invalid:
+            c.update(usable_for_position=False, rejection_reason='native_cut_or_invalid_layout')
         if c.get('usable_for_position', True) and not c.get('player_uid') and not (c.get('group_id') and c.get('member_uids')):
             grouped[c['round_uid'], c.get('track_id', c['candidate_id'])].append(c)
     fragments = []
@@ -325,31 +359,8 @@ def reconstruct_bundle(bundle: dict, *, timeline_pts_ms=None, tracking_candidate
             else:
                 candidate_at[c['round_uid'], c['video_ms'], uid].append(c)
     frames, last_known = [], {}
-    schema_version = cfg.get('schema_version', 'trajectory-reconstruction-1')
-    validity_index = {}
-    if schema_version == 'trajectory-reconstruction-2':
-        from .trajectory_reconstruction_validity import build_native_frame_validity
-        supplied_validity = cfg.get('frame_validity', [])
-        invalid_spans = [dict(span, round_uid=rid)
-                         for rid, context in rounds.items()
-                         for field in ('invalid_views', 'registration_interruptions')
-                         for span in context.get(field, [])]
-        layered = build_native_frame_validity(
-            [{'round_uid': rid, 'video_ms': pts} for rid, pts in grid],
-            states=states, observations=bundle.get('observations', []),
-            verified_spans=cfg.get('verified_spans', []), native_scan=supplied_validity,
-            invalid_spans=invalid_spans)
-        validity_index = {(f['round_uid'], f['video_ms']): f for f in layered}
-        for (rid, pts), f in validity_index.items():
-            if f['view_valid'] is False or f['validity'].get('cut') is True:
-                for uid in uids:
-                    blocked_times[rid, uid].append(pts)
-                for uid in uids:
-                    removed = candidate_at.pop((rid, pts, uid), [])
-                    rejected_at[rid, pts, uid].extend(dict(candidate_id=c['candidate_id'],
-                        reason='native_cut_or_invalid_layout', evidence_id=c.get('evidence_id')) for c in removed)
-        for values in blocked_times.values():
-            values.sort()
+    for values in blocked_times.values():
+        values.sort()
     interpolation_ms = cfg.get('max_interpolation_ms', 2000)
     for rid, pts in grid:
         ss = by_round[rid]
@@ -449,6 +460,8 @@ def reconstruct_bundle(bundle: dict, *, timeline_pts_ms=None, tracking_candidate
             'run_id': cfg.get('run_id', 'reconstruction-baseline'), 'map_uid': cfg.get('map_uid', bundle.get('map_uid', 'unknown')),
             'asset_id': cfg.get('asset_id', bundle.get('asset_id') or next(iter(rounds.values()), {}).get('asset_id', 'unknown')),
             'roster': roster, 'frames': frames, 'revision': 1,
+            'observations': copy.deepcopy(bundle.get('observations', [])),
+            'route_hud': copy.deepcopy(bundle.get('route_hud', [])),
             'provenance': {'algorithm': 'reconstruction-baseline-1', 'source_schema': bundle.get('schema_version'),
                            'source_sampling': cfg.get('source_sampling', 'supplied_native_pts' if timeline_pts_ms is not None else 'legacy_state_pts'),
                            'association': association, 'map_channel_search_implemented': False,

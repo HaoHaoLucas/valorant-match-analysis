@@ -138,6 +138,113 @@ def _hidden_clump(weak, owned, all_visible, detections, color, diameter):
                 accounted=len(owned), radius=100., membership_prior=True)
 
 
+def _assign_centers(owned, detections, color):
+    choices = []
+    for uid, pos in owned.items():
+        near = sorted((math.dist(pos, d['position']), j) for j, d in enumerate(detections)
+                      if d['color'] in (None, color) and math.dist(pos, d['position']) <= 1.6)
+        if not near:
+            return None
+        choices.append((uid, near))
+    nearest = {near[0][1]: uid for uid, near in choices}
+    if len(nearest) == len(owned):
+        return nearest
+    # At most four accounted teammates. A collision may have a second feasible
+    # matching. Keep a fallback only when each named owner is unambiguous.
+    def match(i, used):
+        if i == len(choices):
+            yield used
+            return
+        uid, near = choices[i]
+        for _, j in near:
+            if j not in used:
+                yield from match(i + 1, {**used, j: uid})
+
+    matches = match(0, {})
+    first = next(matches, None)
+    if first is not None and next(matches, None) is None:
+        return first
+    return None
+
+
+def follow_terminal_groups(routes, scopes, times, evidence, roster, surface, speed):
+    """Continue a previously located group up to death using only current teammate detections."""
+    if not evidence.get('avatar_diameter_px') or not evidence.get('team_colors') or not evidence.get('frames'):
+        return
+    index = {t: i for i, t in enumerate(times)}
+    samples = [(index[f['video_ms']], f['detections']) for f in evidence['frames']]
+    diameter = evidence['avatar_diameter_px']
+    colors = {team: color for color, team in evidence['team_colors'].items()}
+    teams = {p['player_uid']: p.get('team_uid') for p in roster}
+    for uid, intervals in scopes.items():
+        color = colors.get(teams[uid])
+        if color is None:
+            continue
+        states = routes[uid]
+        for start, stop in intervals:
+            if stop == len(times) or states[stop].get('life_source') != 'named_opponent_killfeed':
+                continue
+            first = stop - 1
+            while (first > start and states[first].get('method') == 'inferred_prior_path'
+                   and len(states[first].get('support', [])) == 1 and not states[first].get('break_before')):
+                first -= 1
+            seed = states[first]
+            if seed.get('method') != 'possible_hidden_teammate' or stop - first < 3:
+                continue
+            peers = set(seed.get('identity_candidates') or []) - {uid}
+            if len(peers) < 2:
+                continue
+            knots = [(first, seed['position'], seed['support'])]
+            last_contact = first
+            for i, ds in samples:
+                if not first < i < stop:
+                    continue
+                previous, xy, _ = knots[-1]
+                dt = times[i] - times[previous]
+                if times[i] - times[last_contact] > 850 or dt > 2 * 850:
+                    break
+                hits = {}
+                compatible = [d for d in ds if d['color'] in (None, color)]
+                for peer in sorted(peers):
+                    pos = _owner_position(routes[peer][i])
+                    if pos is None:
+                        continue
+                    near = min(compatible, key=lambda d: math.dist(pos, d['position']), default=None)
+                    if near and math.dist(pos, near['position']) <= 1.6:
+                        hits[near['id']] = (peer, near)
+                group = [d for _, d in hits.values()]
+                if len(group) < 2:
+                    # One identified peer in a touching pair can keep contact between
+                    # two confirmed group samples. It cannot supply a position on its own.
+                    if group and any(
+                        d['id'] != group[0]['id'] and color in (d['color'], group[0]['color'])
+                        and math.dist(d['center_px'], group[0]['center_px']) <= diameter
+                        and math.dist(xy, d['position']) <= speed * dt for d in compatible
+                    ):
+                        last_contact = i
+                    continue
+                if any(math.dist(a['center_px'], b['center_px']) > 1.5 * diameter
+                       for j, a in enumerate(group) for b in group[:j]):
+                    break
+                point = [sum(d['position'][axis] for d in group) / len(group) for axis in (0, 1)]
+                if math.dist(xy, point) > speed * dt or (surface and not surface.straight_clear(xy, point)):
+                    continue
+                last_contact = i
+                knots.append((i, point, [dict(video_ms=times[i], detections=sorted(hits),
+                                              teammate_uids=sorted(peer for peer, _ in hits.values()))]))
+            if len(knots) < 3:
+                continue
+            for n, (i, xy, support) in enumerate(knots):
+                j, end, extra = knots[n + 1] if n + 1 < len(knots) else (stop, xy, [])
+                for k in range(max(first + 1, i), j):
+                    phase = (times[k] - times[i]) / (times[j] - times[i])
+                    state = states[k]
+                    state.update(position=[x + phase * (y - x) for x, y in zip(xy, end)],
+                                 method='terminal_team_region', position_source='prior_only', identity_status='ambiguous',
+                                 support=support + extra, identity_candidates=sorted({uid, *peers}),
+                                 uncertainty=dict(basis='terminal_team_region', radius_percent=100., full_map=True))
+
+
 def propose(bundle, evidence, first_pass, eligible):
     """A compact residual gives a region; a roster subtraction never proves identity."""
     times = {f['video_ms']: i for i, f in enumerate(bundle['frames'])}
@@ -176,15 +283,8 @@ def propose(bundle, evidence, first_pass, eligible):
                               or math.dist(crowd['position'], target['position']) <= 12):
                     by_player[uid][i] = crowd
             # Solo subtraction below still requires distinct detector resources.
-            used = {}
-            for owner, pos in owned.items():
-                near = [(math.dist(pos, d['position']), j) for j, d in enumerate(ds)
-                        if d['color'] in (None, color)]
-                dist, j = min(near, default=(math.inf, -1))
-                if dist > 1.6 or j in used:
-                    break
-                used[j] = owner
-            else:
+            used = _assign_centers(owned, ds, color)
+            if used is not None:
                 remaining = [d for j, d in enumerate(ds) if j not in used and d['color'] == color]
                 uncolored = [d for j, d in enumerate(ds) if j not in used and d['color'] is None]
                 if not remaining and len(weak) == 1:

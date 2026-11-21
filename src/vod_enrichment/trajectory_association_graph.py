@@ -94,8 +94,8 @@ def build_graph(candidates, roster, *, anchors=(), max_fragment_ms=1000.,
                 return
             members = sorted(set(segment[0].get('member_uids', [])))
             group_id = segment[0].get('group_id')
-            evidence = segment[0].get('group_evidence_ids', [])
-            group = bool(group_id and len(members) > 1 and evidence)
+            evidence = sorted({eid for sample in segment for eid in sample.get('group_evidence_ids', [])})
+            group = bool(group_id and len(members) > 1 and all(s.get('group_evidence_ids') for s in segment))
             if group_id and not group:
                 raise ValueError('Group capacity requires explicit members and group evidence')
             hints = sorted({u for c in segment for u in ([c['player_uid']] if c.get('player_uid') else c.get('candidate_uids', []))})
@@ -123,6 +123,9 @@ def build_graph(candidates, roster, *, anchors=(), max_fragment_ms=1000.,
                 reason = ('duplicate_or_gap' if delta <= 0 or delta > max_sample_gap_ms else
                           'motion_discontinuity' if math.dist(c['position'], segment[-1]['position']) > max_step_percent else
                           'short_fragment_boundary' if c['video_ms']-segment[0]['video_ms'] >= max_fragment_ms else None)
+                if (c.get('group_id') != segment[-1].get('group_id') or
+                        set(c.get('member_uids', [])) != set(segment[-1].get('member_uids', []))):
+                    reason = 'group_membership_changed'
                 if respect_allowed_uids:
                     prior_allowed = set(uids)
                     for sample in segment:
@@ -305,7 +308,7 @@ def materialize_tracking(graph, solution):
                 seed = row.pop('anchor', None)
                 row.update(player_uid=uid, candidate_id=f'{original["candidate_id"]}:{uid}', track_id=f'graph:{fid}:{uid}')
                 if node.get('group_id'):
-                    row.update(group_id=node['group_id'], member_uids=members, group_evidence_ids=node['group_evidence_ids'])
+                    row.update(group_id=node['group_id'], member_uids=members)
                 row['provenance'] = {**row.get('provenance', {}), 'association_fragment_id': fid,
                     'identity_method': 'bidirectional_selected_path', 'identity_anchor_evidence_ids': sorted(set(anchor_evidence)),
                     'identity_machine_evidence_ids': sorted(set(machine_evidence)),

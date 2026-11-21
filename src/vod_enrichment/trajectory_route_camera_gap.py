@@ -119,6 +119,8 @@ def _curve(a, b, surface):
         path = surface.bridge(a["position"], b["position"], duration, SPEED)
         if path is not None:
             return path
+        if not surface.straight_clear(a['position'], b['position']):
+            return None
     return np.asarray([a["position"], b["position"]]), np.asarray(
         [0.0, math.dist(a["position"], b["position"])]
     )

@@ -56,3 +56,13 @@ def test_conflicting_human_anchors_split_trace_instead_of_vote():
     graph = build_graph(rows, ROSTER, anchors=aa)
     assert len(graph['nodes']) == 2
     assert any(c['reason'] == 'conflicting_human_anchor_split' for c in graph['cuts'])
+
+
+def test_group_provenance_keeps_each_native_samples_own_resources():
+    rows = [sample('g', t, 10, group_id='g', member_uids=['p0', 'p1'], group_evidence_ids=[f'obs-{t}'])
+            for t in (0, 33, 66)]
+    graph = build_graph(rows, ROSTER)
+    fid = graph['nodes'][0]['fragment_id']
+    output, _ = materialize_tracking(graph, dict(assignments={fid: ['p0', 'p1']}))
+    assert len(output) == 6
+    assert all(p['group_evidence_ids'] == [f"obs-{p['video_ms']}"] for p in output)

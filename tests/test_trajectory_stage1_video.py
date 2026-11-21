@@ -307,3 +307,17 @@ def test_tracklets_break_on_incompatible_appearance_and_gaps():
     assert [len(t['samples']) for t in tracks]==[2,1,1]
     assert all(s['video_ms'] in (0,200,400,1000) for t in tracks for s in t['samples'])
 
+
+
+def test_duplicate_named_hud_slots_wait_for_a_unique_portrait(tmp_path, monkeypatch):
+    from types import SimpleNamespace as NS
+    from src.vod_enrichment.trajectory_stage1_video import _hud_prototypes
+    face = np.arange(75, dtype='uint8').reshape(5, 5, 3)
+    slot = dict(name={'value': 'name'}, agent={'value': 'sage'})
+    reading = dict(layout='active', video_ms=100, slots=[slot, slot])
+    reader = NS(cropper=NS(crop_player_info=lambda frame: [{'agent_icon': face}]*2))
+    inp = NS(roster_verified=True, roster=[NS(player_uid='p', name='name', agent='sage')], asset_id='a')
+    monkeypatch.setattr(video, '_hud_colour', lambda *_: {'label': 'red'})
+    assert not _hud_prototypes(reader, reading, face, inp, [], tmp_path)
+    reading['slots'] = [slot]
+    assert len(_hud_prototypes(reader, reading, face, inp, [], tmp_path)) == 1

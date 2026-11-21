@@ -171,7 +171,8 @@ def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
 
 def select_round(bundle, rid):
     return {**bundle, 'frames':[f for f in bundle['frames'] if f['round_uid']==rid],
-            'observations':[o for o in bundle.get('observations',[]) if o.get('round_uid')==rid]}
+            'observations':[o for o in bundle.get('observations',[]) if o.get('round_uid')==rid],
+            'route_hud':[h for h in bundle.get('route_hud',[]) if h.get('round_uid')==rid]}
 
 
 def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, selected_from_map,
@@ -184,7 +185,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         inputs['round_uid'] = bundle['frames'][0]['round_uid']
     observations = bundle.get('observations', [])
     supplementary = {}
-    details = []
+    details = bundle.get('route_hud', [])
     if observation_path:
         doc = read(observation_path)
         if (doc.get('asset_id') != bundle['asset_id'] or doc.get('round_uid') != bundle['frames'][0]['round_uid']
@@ -192,13 +193,20 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
             raise ValueError('Video detections belong to a different asset, round, mode or registration')
         observations = doc['observations']
         supplementary['observations_sha256'] = sha(observation_path)
-        details = doc.get('evidence', [])
+        details = doc.get('evidence') or details
     original = bundle
+    original_inputs = inputs.copy()
+    life = trajectory_route_killfeed.scan(bundle, source)
+    bundle = trajectory_route_killfeed.condition_on_killfeed(bundle, life)
+    live_input = bundle
+    if life['events']:
+        mask = [(f['video_ms'], p['player_uid']) for f in bundle['frames'] for p in f['players']
+                if p.get('life_source') == 'named_opponent_killfeed']
+        inputs['killfeed_mask_sha256'] = hashlib.sha256(json.dumps(mask).encode()).hexdigest()
     corrections = []
     if camera_models is not None:
         bundle, corrections = trajectory_route_competing_centers.resolve(
             bundle, source, camera_models, observations=observations)
-    original_inputs = inputs.copy()
     if corrections:
         inputs['center_corrections_sha256'] = hashlib.sha256(
             json.dumps(corrections, sort_keys=True, allow_nan=False).encode()).hexdigest()
@@ -208,10 +216,13 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         if hashlib.sha256(raw).hexdigest() != cache_sha256:
             raise ValueError('Appearance cache digest mismatch')
         evidence = json.loads(raw)
-        if evidence.get('inputs') not in (original_inputs, inputs) or evidence.get('derived_portrait_evidence'):
+        cache_inputs = evidence.get('inputs') or {}
+        if (any(cache_inputs.get(k) != v for k, v in original_inputs.items())
+                or set(cache_inputs) - set(original_inputs) - {'killfeed_mask_sha256', 'center_corrections_sha256'}
+                or evidence.get('derived_portrait_evidence')):
             raise ValueError('Appearance evidence does not match this input, video, config and search code')
         if evidence['inputs'] != inputs:
-            evidence = None  # The verified cache used the superseded centers.
+            evidence = None  # The same video used a different set of eligible roots.
     if evidence is None:
         evidence = appearance.search(bundle, source)
         evidence['inputs'] = inputs
@@ -229,7 +240,6 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
     evidence = trajectory_route_fragments.scan(bundle, source, evidence, peers, recheck_uids=affected)
     controls['recovered_matches'] = sum(bool(m.get('gallery_rechecked')) for row in evidence['frames']
                                          for m in row['matches'].values())
-    life = trajectory_route_killfeed.scan(bundle, source)
     automatic_events = trajectory_route_displacements.find(
         bundle, source, details, evidence, special_banners=life.get('special_banners', ()),
         portrait_manifest=camera_models)
@@ -268,12 +278,11 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
             optional_modules.extend((fusion, motion, native))
             geometry = source.get('registration') or {}
             if source.get('avatar_diameter_px') and geometry.get('rect') and geometry.get('homography'):
-                proposed = native.recover(original, source, observations, portrait_manifest=camera_models,
+                proposed = native.recover(live_input, source, observations, portrait_manifest=camera_models,
                                           centers=centers, classifications=classifications)
                 native_seeds = motion.distinct_centers(bundle, source, proposed)
         routes = trajectory_routes.recover(bundle, evidence, centers=centers, events=events, surface=surface,
                                           flow=flow, native_centers=native_seeds)
-        trajectory_route_killfeed.apply(routes, life)
         compact_json(stage/'life-events.json', life)
         partial = trajectory_route_occluded_portrait.scan(bundle, source, evidence, peers, routes)
         trajectory_route_occluded_portrait.apply(routes, partial, surface)

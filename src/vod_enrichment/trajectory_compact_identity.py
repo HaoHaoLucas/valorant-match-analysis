@@ -30,6 +30,48 @@ def _policy(policy):
     return result
 
 
+def independent_readings(readings, policy):
+    """Select distinct time bins, crops and (when known) source frames."""
+    bins = defaultdict(list)
+    greedy = []
+    crops, frames = set(), set()
+    for eid, pts, crop, frame in readings:
+        if not crop:
+            continue
+        bucket = math.floor(pts / policy['time_bin_ms'])
+        row = (eid, crop, frame)
+        bins[bucket].append(row)
+        if (not greedy or greedy[-1][0] != bucket) and crop not in crops and (not frame or frame not in frames):
+            greedy.append((bucket, eid))
+            crops.add(crop)
+            frames.add(frame)
+    target = max(policy['min_support_bins'], policy['min_distinct_crop_hashes'])
+    selected = [eid for _, eid in greedy]
+    if len(selected) >= target or len(bins) < target:
+        return selected
+    # Greedy may consume the only crop available to a later bin. Search only
+    # for the required number of independent witnesses after a failed fast path.
+    groups = list(bins.values())
+    if len({crop for group in groups for _, crop, _ in group}) < target:
+        return selected
+
+    def search(start, chosen, crops, frames):
+        if len(chosen) == target:
+            return chosen
+        for i in range(start, len(groups) - (target - len(chosen)) + 1):
+            tried = set()
+            for eid, crop, frame in groups[i]:
+                if (crop, frame) in tried or crop in crops or (frame and frame in frames):
+                    continue
+                tried.add((crop, frame))
+                result = search(i + 1, [*chosen, eid], crops | {crop}, frames | {frame})
+                if result:
+                    return result
+        return None
+
+    return search(0, [], set(), set()) or selected
+
+
 def native_square_crop(frame_bgr, center_px, *, avatar_diameter_px, margin=1.1,
                        measurement_id, padding_bgr=(127, 127, 127)):
     """Copy source pixels around measured circle center; never derive scale from a box.
@@ -231,19 +273,12 @@ def aggregate_tracklet_identity(tracklets, classifications, roster, *, observati
                 strong_uids.add(row['player_uid'])
         if times!=sorted(times) or len(set(times))!=len(times):
             raise ValueError('Track samples require strictly increasing unique PTS')
-        selected, used_bins, used_hashes, used_frames = [], set(), set(), set()
-        for row in evidence:
-            digest = row['native_pixel_sha256']
-            bin_id = math.floor(row['video_ms']/policy['time_bin_ms'])
-            frame = row['frame_sha256']
-            if (row['player_uid'] and digest and bin_id not in used_bins and digest not in used_hashes
-                    and (not frame or frame not in used_frames)):
-                selected.append(row);used_bins.add(bin_id);used_hashes.add(digest)
-                if frame:
-                    used_frames.add(frame)
+        chosen = set(independent_readings(((r['detection_id'], r['video_ms'], r['native_pixel_sha256'], r['frame_sha256'])
+                                          for r in evidence if r['player_uid']), policy))
+        selected = [r for r in evidence if r['detection_id'] in chosen]
         conflict = len(strong_agents)>1 or len(strong_uids)>1
         uid = next(iter(strong_uids)) if len(strong_uids)==1 else None
-        sufficient = len(used_bins)>=policy['min_support_bins'] and len(used_hashes)>=policy['min_distinct_crop_hashes']
+        sufficient = len(selected) >= max(policy['min_support_bins'], policy['min_distinct_crop_hashes'])
         reason = ('strong_identity_conflict' if conflict else 'temporally_supported_machine_candidate' if uid and sufficient
                   else 'insufficient_distinct_temporal_support' if uid else 'identity_evidence_unresolved')
         if conflict or not sufficient:
@@ -255,7 +290,7 @@ def aggregate_tracklet_identity(tracklets, classifications, roster, *, observati
             evidence_time_range_ms=[min(r['video_ms'] for r in selected),max(r['video_ms'] for r in selected)] if uid else None,
             track_time_range_ms=[min(times),max(times)],duration_ms=max(times)-min(times),
             sample_count=len(samples),raw_candidate_count=sum(bool(r['player_uid']) for r in evidence),
-            distinct_support_bins=len(used_bins),distinct_crop_hashes=len(used_hashes),
+            distinct_support_bins=len(selected),distinct_crop_hashes=len(selected),
             supported_sample_fraction=len(selected)/len(samples),
             backward_propagated_count=sum(pts<min(r['video_ms'] for r in selected) for pts in times) if uid else 0,
             evidence=evidence,experimental_only=True,human_confirmed=False,calibrated=False,
