@@ -130,6 +130,32 @@ def _short_gap(states, times, start, end, left, right, surface):
         )
 
 
+def _trace_team_centers(states, times, anchor, samples, team, diameter, surface):
+    """Follow one spatially connected team cluster, stopping at an ambiguous fork."""
+    knots = [(anchor, states[anchor]["position"], None)]
+    for k, detections in samples:
+        last, xy, _ = knots[-1]
+        dt = abs(times[last] - times[k])
+        if dt > 850:
+            break
+        candidates = sorted((math.dist(xy, p), did, p) for t, p, did in detections if t == team)
+        if not candidates:
+            continue
+        dist, did, pos = candidates[0]
+        if dist > min(SPEED * dt, 1.25 * diameter):
+            continue
+        if (
+            len(candidates) > 1
+            and candidates[1][0] - dist < 0.25 * diameter
+            and math.dist(pos, candidates[1][2]) > diameter
+        ):
+            break
+        if surface and surface.distance_at(pos) > 1.0:
+            continue
+        knots.append((k, pos, did))
+    return knots
+
+
 def _opening(states, times, start, end, limit, samples, team, diameter, surface):
     anchor = end + 1
     while anchor <= limit and _weak(states[anchor]):
@@ -149,29 +175,9 @@ def _opening(states, times, start, end, limit, samples, team, diameter, surface)
     )
     if named is None or math.dist(states[anchor]["position"], states[named]["position"]) > diameter:
         return
-    knots = [(anchor, states[anchor]["position"], None)]
-    for k, detections in reversed(samples):
-        if not start <= k < anchor:
-            continue
-        last, xy, _ = knots[-1]
-        dt = times[last] - times[k]
-        if dt > 850:
-            break
-        candidates = sorted((math.dist(xy, p), did, p) for t, p, did in detections if t == team)
-        if not candidates:
-            continue
-        dist, did, pos = candidates[0]
-        if dist > min(SPEED * dt, 1.25 * diameter):
-            continue
-        if (
-            len(candidates) > 1
-            and candidates[1][0] - dist < 0.25 * diameter
-            and math.dist(pos, candidates[1][2]) > diameter
-        ):
-            break
-        if surface and surface.distance_at(pos) > 1.0:
-            continue
-        knots.append((k, pos, did))
+    knots = _trace_team_centers(states, times, anchor,
+                                ((k, ds) for k, ds in reversed(samples) if start <= k < anchor),
+                                team, diameter, surface)
     # No change to existing estimates unless the track reaches the missing span.
     if knots[-1][0] > end or len(knots) < 3:
         return
