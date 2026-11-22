@@ -57,3 +57,33 @@ def test_offset_requires_agreeing_direct_controls_over_time():
     assert spike._offset([dict(r, t=r['t']/3) for r in rows]) is None
     rows[0]['delta'] = rows[1]['delta'] = [-.7, .7]
     assert spike._offset(rows) is None
+
+
+def test_hidden_glyph_requires_continuously_verified_holder_and_two_established_tracks(monkeypatch):
+    times = list(range(0, 4300, 100))
+    source = dict(avatar_diameter_px=10, registration=dict(rect=[0,0,100,100], homography=np.eye(3)))
+    measured = [dict(t=t, uid='p', xy=[20+t*.002, 30], score=.8, hud_score=.9,
+                     life_segment=1, delta=[.35, -.42]) for t in times
+                if t % 200 == 0 and not 1600 < t < 2600]
+
+    def recover(cards, cut=False, readings=None):
+        def measure(bundle, cfg, observations, witnessed):
+            witnessed.update(cards)
+            return measured if readings is None else readings
+        monkeypatch.setattr(spike, '_measure', measure)
+        state = dict(player_uid='p', life_state='alive', identity_status='ambiguous',
+                     position=[90., 90.], position_source='prior_only', observation_ids=[])
+        frames = [dict(video_ms=t, view_valid=not (cut and t == 2100),
+                       players=[copy.deepcopy(state)]) for t in times]
+        spike.apply(dict(frames=frames), {}, source, [], None)
+        return frames[21]['players'][0]
+
+    cards = {t: ('p', 1) for t in times if t % 200 == 0}
+    fixed = recover(cards)
+    assert fixed['position_source'] == 'interpolated'
+    assert np.allclose(fixed['position'], [27.7, 25.8])
+    assert [s['video_ms'] for s in fixed['support']] == [1600, 2600]
+    assert recover(cards | {2000: ('q', 1)})['position_source'] == 'prior_only'
+    assert recover({t:v for t,v in cards.items() if t != 2000})['position_source'] == 'prior_only'
+    assert recover(cards, cut=True)['position_source'] == 'prior_only'
+    assert recover(cards, readings=measured[:-7])['position_source'] == 'prior_only'

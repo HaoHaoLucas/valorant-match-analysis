@@ -88,7 +88,7 @@ def _minimap_glyph(roi, diameter):
     return xy, score
 
 
-def _measure(bundle, source, observations):
+def _measure(bundle, source, observations, carrier_cards=None):
     import av
     roster = source.get('roster', [])
     templates = source.get('name_templates') or []
@@ -129,6 +129,8 @@ def _measure(bundle, source, observations):
         state = next(p for p in frames[t]['players'] if p['player_uid'] == uid)
         if state['life_state'] == 'dead':
             continue
+        if carrier_cards is not None and state['life_state'] == 'alive':
+            carrier_cards[t] = (uid, state.get('life_segment_id'))
         found = _minimap_glyph(image[y:y+h, x:x+w], diameter)
         if not found:
             continue
@@ -157,7 +159,8 @@ def _offset(readings):
 
 
 def apply(routes, bundle, source, observations, surface):
-    readings = _measure(bundle, source, observations)
+    carrier_cards = {}
+    readings = _measure(bundle, source, observations, carrier_cards)
     offset = _offset(readings)
     if offset is None:
         return None
@@ -182,10 +185,30 @@ def apply(routes, bundle, source, observations, surface):
             runs.append([])
         last = dict(row, position=xy, radius=radius)
         runs[-1].append(last)
+    qualified = [run for run in runs if len(run) >= 4 and run[-1]['t']-run[0]['t'] >= 600
+                 and sum(r['score'] > .58 for r in run) >= 2]
+    # A briefly hidden glyph can still have an uninterrupted, named carrier on the HUD.
+    # Only join two independently established tracks with a physically plausible gap.
+    card_times = sorted(carrier_cards)
+    glyph_times = [r['t'] for r in readings]
+    tracks = []
+    for run in qualified:
+        if tracks:
+            a, b = tracks[-1][-1], run[0]
+            lo, hi = a['t'], b['t']
+            if (610 < hi-lo <= 1050 and a['uid'] == b['uid'] and a['life_segment'] == b['life_segment']
+                    and bisect_right(glyph_times, lo) == bisect_left(glyph_times, hi)
+                    and math.dist(a['position'], b['position']) <= .5 + .0075*(hi-lo)):
+                witness = card_times[bisect_left(card_times, lo):bisect_right(card_times, hi)]
+                if (witness and witness[0] == lo and witness[-1] == hi
+                        and all(carrier_cards[t] == (a['uid'], a['life_segment']) for t in witness)
+                        and all(t-s <= 235 for s, t in zip(witness, witness[1:]))
+                        and all(visual.valid(f) for f in frames[bisect_left(times, lo):bisect_right(times, hi)])):
+                    tracks[-1].extend(run)
+                    continue
+        tracks.append(list(run))
     changes = []
-    for run in runs:
-        if len(run) < 4 or run[-1]['t']-run[0]['t'] < 600 or sum(r['score'] > .58 for r in run) < 2:
-            continue
+    for run in tracks:
         uid = run[0]['uid']
         count = 0
         for a, b in zip(run, run[1:]):
