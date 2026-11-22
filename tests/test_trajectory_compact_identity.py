@@ -152,3 +152,17 @@ def test_simultaneous_tracks_cannot_claim_same_uid_but_different_assets_can():
     assert all(b['reason']=='overlapping_track_uid_conflict' for b in aggregate(rows,tracks)['bindings'])
     tracks[0]['asset_id']='clip1';tracks[1]['asset_id']='clip2'
     assert all(b['player_uid']=='veto-A' for b in aggregate(rows,tracks)['bindings'])
+
+
+def test_kayo_display_name_binds_without_bypassing_mirror_team_evidence():
+    roster = [dict(player_uid='a', agent='KAY/O', team_uid='A')]
+    scores = dict(identity_probabilities={'kayo': .99, 'sage': .01}, readability_probability=.99)
+    result = bind_frame_identity(scores, roster)
+    assert result['player_uid'] == 'a'
+    assert result['unsupported_roster_agents'] == []
+
+    roster.append(dict(player_uid='b', agent='kayo', team_uid='B'))
+    assert bind_frame_identity(scores, roster)['reason'] == 'mirror_agent_without_independent_team_binding'
+    supported = dict(scores, team_uid='B', team_binding_independent=True, team_binding_evidence_ids=['hud'])
+    assert bind_frame_identity(supported, roster)['player_uid'] == 'b'
+    assert roster[0]['agent'] == 'KAY/O'

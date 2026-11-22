@@ -15,6 +15,9 @@ import math
 from pathlib import Path
 import re
 
+from .agent_names import agent_key
+
+
 VERSION = 'agent-identity-data-1'
 MODEL_AGENTS = ('astra', 'breach', 'brimstone', 'chamber', 'clove', 'cypher',
                 'deadlock', 'fade', 'gekko', 'harbor', 'iso', 'jett', 'kayo',
@@ -41,7 +44,9 @@ def write_json(path, obj):
 
 def canonical_class(name):
     side, label = name.split('_', 1)
-    label = {'brimstione': 'brimstone', 'kay/o': 'kayo'}.get(label.lower(), label.lower())
+    label = agent_key(label.lower())
+    if label == 'brimstione':
+        label = 'brimstone'
     if side not in ('Ally', 'Enemy') or label not in MODEL_AGENTS:
         raise ValueError(f'unsupported public class: {name}')
     return label

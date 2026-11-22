@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 import math
 
+from .agent_names import agent_key
 from . import trajectory_route_appearance as visual
 from .trajectory_route_camera_portraits import CameraPortraits
 from .trajectory_route_portrait_sequences import _epochs
@@ -131,7 +132,7 @@ def resolve(bundle, source, manifest, *, observations=None):
             not agent
             or claims[candidate["detection_id"]] != 1
             or any(
-                r.get("agent") != agent
+                agent_key(r.get("agent")) != agent_key(agent)
                 or r.get("score", 0) < 0.98
                 or r.get("color_score", 0) < 0.9
                 for r in rows

@@ -16,6 +16,8 @@ def fixture():
 
 def test_screen_order_maps_to_stable_roster_and_conflicts_abstain():
     item, frame, roster = fixture()
+    roster[9]['agent'] = 'kay/o'
+    frame['slots'][0]['agent'] = 'kayo'
     frame['slots'][1]['conflicts'] = ['rib_dead_hud_active_conflict']
     frame['slots'][2]['name'] = None
     hint = frame_hint(item, frame, roster)

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import math
 
+from .agent_names import agent_key
+
 
 def _finite(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
@@ -261,7 +263,7 @@ def _hud_prototypes(reader, reading, frame, inp, entries, output):
     for index, slot in enumerate(reading.get('slots', [])):
         name, agent = slot.get('name', {}).get('value'), slot.get('agent', {}).get('value')
         matches = [p for p in inp.roster if name and p.name and p.name.casefold() == name.casefold()
-                   and agent and p.agent and p.agent.casefold() == agent.casefold()]
+                   and agent and p.agent and agent_key(p.agent.casefold()) == agent_key(agent.casefold())]
         if len(matches) != 1:
             continue
         colour = _hud_colour(slot, frame)
@@ -494,7 +496,7 @@ def run_round(source: dict, media_path, model_candidate: dict, output, *, round_
             for slot in reading.get('slots',[]):
                 name=slot.get('name',{}).get('value')
                 agent=slot.get('agent',{}).get('value')
-                players=[p for p in inp.roster if name and p.name and p.name.casefold()==name.casefold() and p.agent==agent]
+                players=[p for p in inp.roster if name and p.name and p.name.casefold()==name.casefold() and agent_key(p.agent)==agent_key(agent)]
                 label=_hud_colour(slot,frame).get('label')
                 if len(players)==1 and label:
                     team_bindings.setdefault(label,set()).add(players[0].team_uid)
@@ -551,7 +553,7 @@ def run_round(source: dict, media_path, model_candidate: dict, output, *, round_
         killed = set()
         for event in reading.get('killfeed', []):
             victims = [p for p in inp.roster if p.agent and event.get('victim_agent') and
-                       p.agent.casefold() == event['victim_agent'].casefold()]
+                       agent_key(p.agent.casefold()) == agent_key(event['victim_agent'].casefold())]
             if len(victims) == 1 and _finite(event.get('score')) and event['score'] >= .8:
                 killed.add(victims[0].player_uid)
         for slot in life['slots']:
@@ -559,7 +561,7 @@ def run_round(source: dict, media_path, model_candidate: dict, output, *, round_
             name = cue.get('name', {}).get('value')
             agent = cue.get('agent', {}).get('value')
             choices = [p for p in inp.roster if name and p.name and p.name.casefold() == name.casefold()
-                       and agent and p.agent == agent]
+                       and agent and agent_key(p.agent) == agent_key(agent)]
             if stable_slots is not None:
                 binding = stable_slots[slot['slot_index']]
                 choices = [p for p in inp.roster if binding and p.player_uid == binding['player_uid']]
