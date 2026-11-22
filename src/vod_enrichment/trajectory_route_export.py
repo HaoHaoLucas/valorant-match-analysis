@@ -10,6 +10,7 @@ import math
 import tempfile
 from pathlib import Path
 
+from . import trajectory_route_replay_view as replay_view
 from . import trajectory_route_appearance as appearance
 from . import trajectory_route_arcs, trajectory_route_competing_centers, trajectory_route_deaths
 from . import trajectory_route_visible_gaps, trajectory_route_prior_recheck, trajectory_route_icon_continuity
@@ -56,6 +57,9 @@ def measure(bundle):
                         counts['verified_displacements_above_envelope'] += 1
             previous[p['player_uid']] = t, loc, good
             counts['player_frames'] += 1
+            if f.get('validity', {}).get('broadcast_replay'):
+                counts['broadcast_replay_player_frames'] += 1
+                continue
             if p['life_state'] == 'dead':
                 counts['dead'] += 1
                 continue
@@ -195,11 +199,20 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         supplementary['observations_sha256'] = sha(observation_path)
         details = doc.get('evidence', [])
     original = bundle
+    original_inputs = inputs.copy()
+    replay = replay_view.scan(source['media_path'], bundle['frames'][0]['video_ms'], bundle['frames'][-1]['video_ms']+.001)
+    supplementary['broadcast_replay'] = replay
+    if replay['intervals']:
+        intervals = replay['intervals']
+        bundle = replay_view.mask(bundle, replay)
+        observations = [o for o in observations if not replay_view.in_replay(o.get('video_ms'), intervals)]
+        details = [r for r in details if not replay_view.in_replay(r.get('video_ms'), intervals)]
+        inputs['broadcast_replay_sha256'] = hashlib.sha256(json.dumps(intervals, sort_keys=True).encode()).hexdigest()
+    native_input = bundle
     corrections = []
     if camera_models is not None:
         bundle, corrections = trajectory_route_competing_centers.resolve(
             bundle, source, camera_models, observations=observations)
-    original_inputs = inputs.copy()
     if corrections:
         inputs['center_corrections_sha256'] = hashlib.sha256(
             json.dumps(corrections, sort_keys=True, allow_nan=False).encode()).hexdigest()
@@ -209,7 +222,10 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         if hashlib.sha256(raw).hexdigest() != cache_sha256:
             raise ValueError('Appearance cache digest mismatch')
         evidence = json.loads(raw)
-        if evidence.get('inputs') not in (original_inputs, inputs) or evidence.get('derived_portrait_evidence'):
+        cache_inputs = evidence.get('inputs') or {}
+        if (any(cache_inputs.get(k) != v for k, v in original_inputs.items())
+                or set(cache_inputs)-set(original_inputs)-{'center_corrections_sha256', 'broadcast_replay_sha256'}
+                or evidence.get('derived_portrait_evidence')):
             raise ValueError('Appearance evidence does not match this input, video, config and search code')
         if evidence['inputs'] != inputs:
             evidence = None  # The verified cache used the superseded centers.
@@ -269,7 +285,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
             optional_modules.extend((fusion, motion, native))
             geometry = source.get('registration') or {}
             if source.get('avatar_diameter_px') and geometry.get('rect') and geometry.get('homography'):
-                proposed = native.recover(original, source, observations, portrait_manifest=camera_models,
+                proposed = native.recover(native_input, source, observations, portrait_manifest=camera_models,
                                           centers=centers, classifications=classifications)
                 native_seeds = motion.distinct_centers(bundle, source, proposed)
         routes = trajectory_routes.recover(bundle, evidence, centers=centers, events=events, surface=surface,
@@ -320,8 +336,9 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         compact_json(stage/'camera-gaps.json', camera_gaps)
         routes['surface'] = dict(enabled=surface is not None, overview_sha256=source['registration'].get('overview_sha256'),
                                  counts=dict(surface.counts) if surface is not None else {})
+        routes = replay_view.mask(routes, replay)
         route_modules = (
-            appearance, trajectory_routes, trajectory_route_arcs, trajectory_route_competing_centers,
+            replay_view, appearance, trajectory_routes, trajectory_route_arcs, trajectory_route_competing_centers,
             trajectory_route_camera_gap, trajectory_route_camera_gap.portraits, trajectory_route_portrait_sequences,
             trajectory_route_bridge_motion, trajectory_route_prior, trajectory_route_clock_prefix,
             trajectory_route_camera_peers, trajectory_route_overlay, trajectory_route_portrait_controls,

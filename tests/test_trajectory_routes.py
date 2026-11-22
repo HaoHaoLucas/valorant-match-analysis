@@ -261,6 +261,7 @@ def test_routes_command_atomic_publication_and_cache_binding(tmp_path, monkeypat
     original.write_text(json.dumps(b))
     out = tmp_path / 'round'
     args = ['routes', '--config', str(config), '--reconstruction', str(original), '--output', str(out)]
+    monkeypatch.setattr(export.replay_view, 'scan', lambda *_: {'status':'scanned', 'intervals':[]})
     monkeypatch.setattr(export.trajectory_route_killfeed, 'scan', lambda *_: {'events': []})
     monkeypatch.setattr(visual,'search',lambda *args: {'exemplars': [], 'frames': []})
     viewer = export.write_viewer
@@ -316,6 +317,7 @@ def test_map_command_exports_each_round_without_cross_round_continuity(tmp_path,
     cfg, original = tmp_path/'config.json', tmp_path/'input.json'
     cfg.write_text(json.dumps({'sources':{'test':{'media_path':str(media),'registration':{}}}}))
     original.write_text(json.dumps(b))
+    monkeypatch.setattr(export.replay_view, 'scan', lambda *_: {'status':'scanned', 'intervals':[]})
     monkeypatch.setattr(export.trajectory_route_killfeed, 'scan', lambda *_: {'events': []})
     monkeypatch.setattr(visual,'search',lambda *args: {'exemplars': [], 'frames': []})
     out = tmp_path/'all'

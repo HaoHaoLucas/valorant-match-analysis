@@ -120,7 +120,7 @@ function draw(){
  ctx.clearRect(0,0,720,720);if(img.naturalWidth)ctx.drawImage(img,0,0,720,720);ctx.lineJoin='round';
  for(let j=0;j<d.roster.length;j++){
   const c=data[i][j],row=rows[j];row.className=j===pick?'selected':'';
-  row.cells[0].textContent=d.roster[j].name||d.roster[j].player_uid;row.cells[0].style.color=color[j];row.cells[1].textContent=c[7]?.startsWith('camera_gap_')?'切镜估计':source[c[2]]||'无位置';
+  row.cells[0].textContent=d.roster[j].name||d.roster[j].player_uid;row.cells[0].style.color=color[j];row.cells[1].textContent=c[7]==='broadcast_replay'?'转播回放':c[7]?.startsWith('camera_gap_')?'切镜估计':source[c[2]]||'无位置';
   row.cells[2].textContent=identity[c[3]]||'未知';row.cells[3].textContent=c[7]==='named_opponent_killfeed'?'阵亡（击杀栏）':life[c[4]];if(pick>=0&&pick!==j)continue;
   ctx.strokeStyle=color[j];ctx.fillStyle=color[j];ctx.lineWidth=pick<0?2:3;
   // Keep the dash phase across many native segments so dotted priors remain visible.
