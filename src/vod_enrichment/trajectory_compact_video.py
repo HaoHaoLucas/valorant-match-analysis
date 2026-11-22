@@ -92,7 +92,6 @@ def classify_frame(model, roi, obs, detail, source, policy, team_color_model=Non
                        rule_comparison=rule) for row,rule in zip(learned,colors)]
     frame_hash = hashlib.sha256(roi.tobytes()).hexdigest()
     rows, direct = {}, {}
-    teams = detail.get('team_bindings', {})
     for det, pred, meta, color in zip(obs['detections'], predictions, geometry, colors):
         did = det['detection_id']
         pred.pop('identity_logits', None)
@@ -100,10 +99,18 @@ def classify_frame(model, roi, obs, detail, source, policy, team_color_model=Non
                     source_pixel_hash_contract='native_minimap_bgr_bytes', geometry=meta,
                     geometry_eligible=meta['geometry_eligible'] and obs['view_valid'],
                     center_px=det['center_px'], color_evidence=color)
-        apply_team_color(pred, color, obs, teams)
+        direct[did] = bind_with_hud(pred, color, obs, detail, source['roster'], policy)
         rows[did] = pred
-        direct[did] = bind_frame_identity(pred, source['roster'], policy)
     return rows, direct
+
+
+def bind_with_hud(pred, color, obs, detail, roster, policy):
+    apply_team_color(pred, color, obs, detail.get('team_bindings', {}))
+    binding = bind_frame_identity(pred, roster, policy)
+    if binding['reason'] == 'mirror_agent_without_independent_team_binding' and detail.get('mirror_mapping'):
+        apply_team_color(pred, color, obs, detail['mirror_mapping'])
+        binding = bind_frame_identity(pred, roster, policy)
+    return binding
 
 
 def temporal_at_diagnostic(obs, tracklets, track_bindings, direct, *, max_gap_ms=250, radius_px=8,

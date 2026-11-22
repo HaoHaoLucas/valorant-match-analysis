@@ -8,6 +8,7 @@ reference labels are inputs to this module.
 from __future__ import annotations
 
 import copy
+from .trajectory_repeated_hud import repeated_mapping
 
 
 def build_round_mapping(observations, details, roster, *, min_slots=2):
@@ -84,12 +85,17 @@ def build_round_mapping(observations, details, roster, *, min_slots=2):
             status='resolved' if usable else 'conflicting_named_hud' if conflict else 'insufficient_paired_named_hud',
             claims={c: sorted(v) for c, v in claims.items()},
             distinct_anchor_counts={c: len(v) for c, v in anchors.items()}, mapping=mapping))
+        if index and not usable and not conflict:
+            mirrors = repeated_mapping(segment, details, roster, intervals[-2], claims, min_slots)
+            if mirrors:
+                intervals[-1]['mirror_mapping'] = mirrors
     return dict(version='round-team-mapping-1', round_uid=rid, min_slots=min_slots,
                 intervals=intervals, reference_labels_read=False, human_initialization=False)
 
 
 def mapped_detail(obs, detail, report):
     result = copy.deepcopy(detail)
+    result.pop('mirror_mapping', None)
     if obs.get('view_valid') is not True or obs['round_uid'] != report['round_uid']:
         result['team_bindings'] = {}
         return result
@@ -103,4 +109,6 @@ def mapped_detail(obs, detail, report):
         result['team_bindings'] = {c: v for c, v in result.get('team_bindings', {}).items()
             if isinstance(v.get('start_ms'), (int, float))
             and interval['start_ms'] <= v['start_ms'] <= obs['video_ms']}
+        if interval.get('mirror_mapping'):
+            result['mirror_mapping'] = copy.deepcopy(interval['mirror_mapping'])
     return result

@@ -500,11 +500,18 @@ def run_round(source: dict, media_path, model_candidate: dict, output, *, round_
                     team_bindings.setdefault(label,set()).add(players[0].team_uid)
         if stable_slots is not None:
             colour_observations = []
+            fresh_named_colors = []
             for slot, binding in zip(reading.get('slots', []), stable_slots):
                 colour = _hud_colour(slot, frame).get('label')
                 if binding and colour:
                     colour_observations.append(dict(colour=colour, team_uid=binding['team_uid'],
                                                     identity_verified=True, slot_index=binding['slot_index']))
+                    name = slot.get('name', {})
+                    if (valid and reading.get('layout') == 'active' and binding.get('name')
+                            and name.get('observed_at_ms') == pts
+                            and (name.get('value') or '').casefold() == binding['name'].casefold()):
+                        fresh_named_colors.append(dict(colour_observations[-1], player_uid=binding['player_uid'],
+                                                       round_uid=rnd.round_uid, observed_at_ms=pts))
             active_teams = team_manager.observe(pts, colour_observations, layout=reading.get('layout'))
             team_bindings = {colour: {item['team_uid']} for colour, item in active_teams.items()}
         detections, details = [], []
@@ -576,7 +583,8 @@ def run_round(source: dict, media_path, model_candidate: dict, output, *, round_
             card_life.observe(frame, reading, life['slots'])
         return raw, {'video_ms': pts, 'layout': layout, 'missing_reasons': reasons,
                      'detections': details, 'hud_reading': reading, 'hud_life': life,
-                     **({'team_bindings': active_teams} if stable_slots is not None else {})}
+                     **({'team_bindings': active_teams, 'fresh_named_colors': fresh_named_colors}
+                        if stable_slots is not None else {})}
     setup_seconds = perf_counter()-started
     baseline_started = perf_counter()
     for pts, frame in media.frames(Path(media_path), start, end, fps=5):
