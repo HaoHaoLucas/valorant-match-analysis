@@ -12,6 +12,7 @@ from pathlib import Path
 
 from . import trajectory_route_appearance as appearance
 from . import trajectory_route_arcs, trajectory_route_competing_centers, trajectory_route_deaths
+from . import trajectory_route_persistent_conflicts
 from . import trajectory_route_visible_gaps, trajectory_route_prior_recheck, trajectory_route_icon_continuity
 from . import trajectory_route_overlay, trajectory_route_portrait_controls
 from . import trajectory_route_crowd_portraits, trajectory_route_residual_portraits, trajectory_route_team_regions
@@ -199,6 +200,8 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
     if camera_models is not None:
         bundle, corrections = trajectory_route_competing_centers.resolve(
             bundle, source, camera_models, observations=observations)
+        bundle, repeated = trajectory_route_persistent_conflicts.resolve(bundle,source,camera_models,observations)
+        corrections.extend(repeated)
     original_inputs = inputs.copy()
     if corrections:
         inputs['center_corrections_sha256'] = hashlib.sha256(
@@ -322,6 +325,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
                                  counts=dict(surface.counts) if surface is not None else {})
         route_modules = (
             appearance, trajectory_routes, trajectory_route_arcs, trajectory_route_competing_centers,
+            trajectory_route_persistent_conflicts,
             trajectory_route_camera_gap, trajectory_route_camera_gap.portraits, trajectory_route_portrait_sequences,
             trajectory_route_bridge_motion, trajectory_route_prior, trajectory_route_clock_prefix,
             trajectory_route_camera_peers, trajectory_route_overlay, trajectory_route_portrait_controls,
