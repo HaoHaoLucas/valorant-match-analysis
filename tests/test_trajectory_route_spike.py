@@ -87,3 +87,33 @@ def test_hidden_glyph_requires_continuously_verified_holder_and_two_established_
     assert recover({t:v for t,v in cards.items() if t != 2000})['position_source'] == 'prior_only'
     assert recover(cards, cut=True)['position_source'] == 'prior_only'
     assert recover(cards, readings=measured[:-7])['position_source'] == 'prior_only'
+
+def test_isolated_carrier_conflict_requires_timed_glyph_and_teammate():
+    uid = 'carrier'
+    times = [100, 117, 134]
+    carrier = dict(player_uid=uid, life_state='alive', life_segment_id='life',
+                   position_source='interpolated', method='named_carrier_minimap_marker',
+                   position=[10, 10], uncertainty=dict(radius_percent=1.5),
+                   support=[dict(video_ms=t, source='named_carrier_spike') for t in (0, 200)])
+    disputed = dict(player_uid=uid, life_state='alive', life_segment_id='life',
+                    position_source='observed', position=[35, 25], observation_ids=['portrait'])
+    peer = dict(player_uid='peer', life_state='alive', position_source='tracked', position=[35.1, 25])
+    def apply(states, clock=times, peers=('peer',)):
+        return spike._isolated_teammate_conflicts(states, clock, uid, peers, clock[0], clock[-1])
+    frames = [dict(video_ms=t, view_valid=True, players=[copy.deepcopy(p), copy.deepcopy(peer)])
+              for t, p in zip(times, (carrier, disputed, carrier))]
+    corrected = copy.deepcopy(frames)
+    assert apply(corrected) == 1
+    state = corrected[1]['players'][0]
+    assert state['position'] == [10, 10] and state['position_source'] == 'interpolated'
+    assert state['observation_ids'] == [] and state['support'] == carrier['support']
+    assert corrected[1]['players'][1] == peer
+    for overrides in ({'provenance': {'human_confirmed': True}}, {'life_state': 'dead'},
+                      {'verified_displacement': {'ability': 'teleport'}}, {'life_segment_id': 'other'}):
+        protected = copy.deepcopy(frames)
+        protected[1]['players'][0].update(overrides)
+        assert apply(protected) == 0
+    assert apply(copy.deepcopy(frames), peers=()) == 0
+    assert apply(copy.deepcopy(frames), clock=[100, 150, 200]) == 0
+    frames[1]['view_valid'] = False
+    assert apply(frames) == 0

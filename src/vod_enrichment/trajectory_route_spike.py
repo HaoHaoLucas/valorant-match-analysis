@@ -158,6 +158,39 @@ def _offset(readings):
     return center.tolist()
 
 
+def _isolated_teammate_conflicts(frames, times, uid, team, start, stop):
+    """Resolve a single contradictory portrait between two named carrier estimates."""
+    fixed = 0
+    for i in range(bisect_right(times, start), bisect_left(times, stop)):
+        if times[i+1]-times[i-1] > 50 or not all(visual.valid(f) for f in frames[i-1:i+2]):
+            continue
+        a, p, b = (next(s for s in f['players'] if s['player_uid'] == uid) for f in frames[i-1:i+2])
+        if (p.get('position_source') not in ('observed', 'tracked') or p.get('position') is None
+                or (p.get('provenance') or {}).get('human_confirmed') or p.get('verified_displacement')
+                or p.get('life_state') != 'alive' or not p.get('life_segment_id')
+                or not all(q.get('method') == 'named_carrier_minimap_marker' and q.get('support')
+                           and q.get('life_segment_id') == p['life_segment_id'] for q in (a, b))):
+            continue
+        # The disputed center must duplicate a teammate and be unreachable from either neighbor.
+        if (math.dist(a['position'], b['position']) > 0.8
+                or min(math.dist(q['position'], p['position']) for q in (a, b)) < 5
+                or not any(q['player_uid'] in team and q.get('position') is not None
+                           and q.get('life_state') == 'alive' and q.get('position_source') in
+                           ('observed', 'tracked', 'interpolated') and math.dist(q['position'], p['position']) < 0.6
+                           for q in frames[i]['players'])):
+            continue
+        anchors = {v['video_ms']: v for q in (a, b) for v in q['support'] if v.get('source') == 'named_carrier_spike'}
+        if not anchors or not min(anchors) <= times[i] <= max(anchors):
+            continue
+        w = (times[i]-times[i-1])/(times[i+1]-times[i-1])
+        xy = [(1-w)*x+w*y for x, y in zip(a['position'], b['position'])]
+        radius = max(q['uncertainty']['radius_percent'] for q in (a, b)) + 0.1
+        _estimate(p, xy, 'interpolated', 'named_carrier_minimap_marker', radius,
+                  [anchors[t] for t in sorted(anchors)], assigned=True)
+        fixed += 1
+    return fixed
+
+
 def apply(routes, bundle, source, observations, surface):
     carrier_cards = {}
     readings = _measure(bundle, source, observations, carrier_cards)
@@ -232,7 +265,14 @@ def apply(routes, bundle, source, observations, surface):
                           radius, support, assigned=True)
                 count += 1
         if count:
-            changes.append(dict(player_uid=uid, start_ms=run[0]['t'], end_ms=run[-1]['t'], frames=count))
+            team_id = next((p.get('team_uid') for p in bundle.get('roster', []) if p['player_uid'] == uid), None)
+            peers = {p['player_uid'] for p in bundle.get('roster', []) if team_id and p.get('team_uid') == team_id} - {uid}
+            report = dict(player_uid=uid, start_ms=run[0]['t'], end_ms=run[-1]['t'], frames=count)
+            if peers:
+                fixed = _isolated_teammate_conflicts(frames, times, uid, peers, run[0]['t'], run[-1]['t'])
+                if fixed:
+                    report.update(isolated_conflicts=fixed, frames=count+fixed)
+            changes.append(report)
     if changes:
         return dict(spans=changes, offset_in_diameters=offset, glyph_sha256=sha(GLYPH),
                     hud_layout_sha256=sha(LAYOUT))
