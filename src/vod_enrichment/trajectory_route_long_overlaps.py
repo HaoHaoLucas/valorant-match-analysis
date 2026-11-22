@@ -9,14 +9,28 @@ from .trajectory_route_prior_recheck import _rejoin
 from .trajectory_routes import SPEED, _estimate
 
 
-def _continuous_cut(frames, times, index, uid, diameter):
+def _continuous_cut(frames, times, index, uid, diameter, *, allow_dropout=False):
     flags = frames[index].get("validity", {})
-    if (
-        not flags.get("cut")
-        or flags.get("registration_valid") is False
-        or flags.get("layout_valid") is False
-    ):
+    cut = (
+        flags.get("cut")
+        and flags.get("registration_valid") is not False
+        and flags.get("layout_valid") is not False
+    )
+    # A missed registration can leave one frame empty within a continuous shot.
+    dropout = (
+        allow_dropout
+        and flags == {"cut": False, "registration_valid": False, "layout_valid": False}
+        and frames[index].get("view_valid") is False
+        and not frames[index].get("broadcast_replay")
+        and 0 < index < len(frames) - 1
+        and times[index + 1] - times[index - 1] <= 50
+        and valid(frames[index - 1])
+        and valid(frames[index + 1])
+    )
+    if not (cut or dropout):
         return False
+    window = 250 if dropout else 450
+    tolerance = (0.25 if dropout else 0.7) * diameter
     t = times[index]
 
     def sightings(indices):
@@ -29,16 +43,16 @@ def _continuous_cut(frames, times, index, uid, diameter):
                     seen.setdefault(p["player_uid"], p["position"])
         return seen
 
-    left = sightings(range(index - 1, bisect_left(times, t - 450) - 1, -1))
-    right = sightings(range(index + 1, bisect_right(times, t + 450)))
+    left = sightings(range(index - 1, bisect_left(times, t - window) - 1, -1))
+    right = sightings(range(index + 1, bisect_right(times, t + window)))
     witnesses = [
         xy
         for key, xy in left.items()
-        if key in right and math.dist(xy, right[key]) <= 0.7 * diameter
+        if key in right and math.dist(xy, right[key]) <= tolerance
     ]
     return any(
         min(math.dist(a, b) for a, b in combinations(group, 2)) > 1.4 * diameter
-        for group in combinations(witnesses, 3)
+        for group in combinations(witnesses, 5 if dropout else 3)
     )
 
 
@@ -351,7 +365,7 @@ def apply(routes, inputs, source, centers, surface=None):
                 )
                 or any(
                     not valid(frames[k])
-                    and not _continuous_cut(frames, times, k, uid, diameter)
+                    and not _continuous_cut(frames, times, k, uid, diameter, allow_dropout=True)
                     for k in range(lo, hi + 1)
                 )
             ):

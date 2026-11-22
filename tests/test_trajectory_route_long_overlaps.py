@@ -149,3 +149,41 @@ def test_isolated_first_endpoint_cannot_change_an_ordinary_overlap():
     before = deepcopy(route)
     assert overlap.apply(route, raw, CONFIG, centers) == []
     assert route == before
+
+
+@pytest.mark.parametrize(
+    "reason", ["continuous", "few", "moved", "long", "replay", "invalid_neighbor"]
+)
+def test_single_registration_dropout_needs_same_scene(reason):
+    points = [[10, 10], [40, 10], [70, 10], [10, 50], [70, 50]]
+    players = [
+        dict(
+            player_uid=str(i),
+            position=xy,
+            position_source="observed",
+            observation_ids=[str(i)],
+            identity_status="assigned",
+            life_state="alive",
+        )
+        for i, xy in enumerate(points)
+    ]
+    flags = dict(cut=False, layout_valid=False, registration_valid=False)
+    frames = [
+        dict(view_valid=True, players=players),
+        dict(view_valid=False, players=[], validity=flags),
+        dict(view_valid=True, players=deepcopy(players)),
+    ]
+    times = [0, 16, 33]
+    if reason == "few":
+        frames[2]["players"].pop()
+    elif reason == "moved":
+        frames[2]["players"][0]["position"] = [15, 10]
+    elif reason == "long":
+        times[-1] = 100
+    elif reason == "replay":
+        frames[1]["validity"]["broadcast_replay"] = True
+    elif reason == "invalid_neighbor":
+        frames[0]["view_valid"] = False
+    assert overlap._continuous_cut(
+        frames, times, 1, "subject", 4, allow_dropout=True
+    ) == (reason == "continuous")
