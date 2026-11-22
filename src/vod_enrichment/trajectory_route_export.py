@@ -230,6 +230,10 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
     evidence = trajectory_route_fragments.scan(bundle, source, evidence, peers, recheck_uids=affected)
     controls['recovered_matches'] = sum(bool(m.get('gallery_rechecked')) for row in evidence['frames']
                                          for m in row['matches'].values())
+    from . import trajectory_route_gallery_ownership
+    evidence, releases = trajectory_route_gallery_ownership.filter_evidence(bundle, source, evidence)
+    if releases:
+        supplementary['opposing_gallery_matches'] = releases
     life = trajectory_route_killfeed.scan(bundle, source)
     automatic_events = trajectory_route_displacements.find(
         bundle, source, details, evidence, special_banners=life.get('special_banners', ()),
@@ -316,6 +320,11 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         supplementary['overlap_arcs_enabled'] = overlap_arcs
         if arcs:
             routes['overlap_arcs'] = arcs
+        from . import trajectory_route_long_overlaps
+        overlaps = trajectory_route_long_overlaps.apply(routes, bundle, source, centers, surface)
+        if overlaps:
+            supplementary['bounded_long_overlaps'] = overlaps
+        optional_modules.extend((trajectory_route_long_overlaps, trajectory_route_gallery_ownership))
         compact_json(stage/'death-events.json', deaths)
         compact_json(stage/'camera-gaps.json', camera_gaps)
         routes['surface'] = dict(enabled=surface is not None, overview_sha256=source['registration'].get('overview_sha256'),
