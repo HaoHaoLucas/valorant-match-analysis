@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from .agent_names import agent_key
 from .trajectory_reconstruction import sha
 from .trajectory_route_appearance import project
 from .trajectory_stage1_video import _detect, _load_detector
@@ -29,7 +30,7 @@ class CameraPortraits:
             str(weights), map_location=self.device, _extra_files=extra
         ).eval()
         meta = json.loads(extra["metadata.json"])
-        self.agents = meta["agents"]
+        self.agents = [agent_key(name) for name in meta["agents"]]
         if (
             meta["format"] != "route-camera-portraits-v1"
             or meta["colors"] != ["red", "teal"]
@@ -172,7 +173,7 @@ def bind(rows, matched, roster, palette, diameter, registration):
         if (
             r.get("color_score", 0) >= 0.9
             and r.get("score", 0) >= 0.9
-            and r["agent"] == by_uid[uid]["agent"]
+            and agent_key(r["agent"]) == agent_key(by_uid[uid]["agent"])
         ):
             if r["color"] != palette.get(team):
                 return {}
@@ -190,7 +191,7 @@ def bind(rows, matched, roster, palette, diameter, registration):
         owners = [
             p
             for p in roster
-            if p["agent"] == r["agent"] and palette.get(p["team_uid"]) == r["color"]
+            if agent_key(p["agent"]) == agent_key(r["agent"]) and palette.get(p["team_uid"]) == r["color"]
         ]
         if len(owners) == 1:
             candidates[owners[0]["player_uid"]].append(r)

@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 import math
 from statistics import median
 
+from .agent_names import agent_key
 from . import trajectory_route_appearance as visual
 from .trajectory_route_camera_portraits import CameraPortraits
 from .trajectory_route_roster import _team_colors
@@ -123,9 +124,9 @@ def search(bundle, source, centers, evidence, manifest, classifications=None):
         confident = [
             r for r in rows if r.get("score", 0) >= 0.99 and r["color_score"] >= 0.98
         ]
-        frequencies = Counter((r["agent"], r["color"]) for r in confident)
+        frequencies = Counter((agent_key(r["agent"]), r["color"]) for r in confident)
         for row in confident:
-            if frequencies[row["agent"], row["color"]] != 1 or any(
+            if frequencies[agent_key(row["agent"]), row["color"]] != 1 or any(
                 math.dist(other["center"], row["center"]) < diameter
                 for other in rows
                 if other is not row
@@ -133,10 +134,10 @@ def search(bundle, source, centers, evidence, manifest, classifications=None):
                 continue
             uid = owners.get(row["id"])
             if uid is not None:
-                if roster[uid]["agent"] == row["agent"] and uid not in missing:
+                if agent_key(roster[uid]["agent"]) == agent_key(row["agent"]) and uid not in missing:
                     votes[uid][row["color"]] += 1
                 continue
-            candidates[row["agent"]].append(
+            candidates[agent_key(row["agent"])].append(
                 dict(
                     video_ms=t,
                     detection_id=row["id"],
@@ -157,12 +158,12 @@ def search(bundle, source, centers, evidence, manifest, classifications=None):
     options = defaultdict(list)
     for uid in sorted(missing):
         p = roster[uid]
-        for row in candidates[p["agent"]]:
+        for row in candidates[agent_key(p["agent"])]:
             if (
                 palette.get(row["color"]) == p["team_uid"]
                 and (row["video_ms"], uid) in epochs
                 and sum(
-                    q["team_uid"] == p["team_uid"] and q["agent"] == p["agent"]
+                    q["team_uid"] == p["team_uid"] and agent_key(q["agent"]) == agent_key(p["agent"])
                     for q in roster.values()
                 )
                 == 1

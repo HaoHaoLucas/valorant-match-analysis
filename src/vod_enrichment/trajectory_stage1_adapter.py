@@ -11,6 +11,7 @@ from collections import Counter
 import math
 from pathlib import Path
 
+from .agent_names import agent_key
 from .trajectory_schema import VideoInput, TrajectoryBundle
 
 CONFIG_ROOT = Path(__file__).resolve().parents[2] / 'exports/vod_enrichment/configs'
@@ -310,7 +311,7 @@ def _assisted(inp, evidence, source):
     bindings = {}
     for p in inp.roster:
         matches = [q for q in ctx['players'] if p.name and q['name'].casefold() == p.name.casefold()
-                   and p.agent and q.get('agent') == p.agent]
+                   and p.agent and agent_key(q.get('agent')) == agent_key(p.agent)]
         if len(matches) == 1:
             bindings[p.player_uid] = matches[0]['player_id']
     # Duplicate names/agents cannot bind two local players to one replay player.

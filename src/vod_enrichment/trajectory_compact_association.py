@@ -14,6 +14,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from .agent_names import agent_key
 from .trajectory_association_graph import (build_graph, solve_graph, materialize_tracking,
                                             machine_observation_anchors)
 
@@ -176,15 +177,15 @@ def direct_anchor_bundle(bundle,direct,classifications,roster,policy):
                     and raw.get('readability_probability',0)>=policy['readability_threshold']
                     and raw.get('geometry_eligible') is True
                     and raw.get('video_ms')==state['video_ms'])
-                agent=ordered[0][0] if ordered else None
+                agent=agent_key(ordered[0][0]) if ordered else None
                 target=roster_by_uid.get(uid,{})
-                team_needed=sum(p.get('agent')==agent for p in roster)>1
+                team_needed=sum(agent_key(p.get('agent'))==agent for p in roster)>1
                 team_valid=(raw.get('team_binding_independent') is True
                     and bool(raw.get('team_binding_evidence_ids')) and raw.get('team_uid')==target.get('team_uid'))
                 team_conflict=(raw.get('team_binding_independent') is True
                     and bool(raw.get('team_binding_evidence_ids')) and raw.get('team_uid')!=target.get('team_uid'))
-                if (strong and agent==target.get('agent') and bound.get('player_uid')==uid
-                        and bound.get('strong_agent')==agent and not team_conflict and (not team_needed or team_valid)):
+                if (strong and agent==agent_key(target.get('agent')) and bound.get('player_uid')==uid
+                        and agent_key(bound.get('strong_agent'))==agent and not team_conflict and (not team_needed or team_valid)):
                     accepted.append(did);counts['raw_direct_detection_ids_kept']+=1
                 else:
                     counts['propagated_or_nonclear_detection_ids_excluded']+=1

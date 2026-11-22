@@ -9,6 +9,8 @@ import subprocess
 import sys
 from collections import Counter
 
+from .agent_names import agent_key
+
 
 def solve(graph, directory, *, python=None, time_limit_s=30., top_k=1):
     from .trajectory_association_graph import solve_graph
@@ -50,7 +52,7 @@ def associate(bundle, tracklets, classifications, direct, roster, policy, direct
         bound = bind_frame_identity(raw, roster, policy)
         allowed = set(uids)
         if bound['strong_agent']:
-            allowed &= {p['player_uid'] for p in roster if p['agent'] == bound['strong_agent']}
+            allowed &= {p['player_uid'] for p in roster if agent_key(p['agent']) == bound['strong_agent']}
         if raw.get('team_binding_independent') and raw.get('team_binding_evidence_ids'):
             allowed &= {p['player_uid'] for p in roster if p['team_uid'] == raw['team_uid']}
         if not obs['view_valid'] or det.get('center_plot') is None:

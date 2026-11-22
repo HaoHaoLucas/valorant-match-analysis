@@ -18,6 +18,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from .agent_names import agent_key
 from src.team_analysis.minimap import rib_to_plot
 
 from . import store, trajectory_stage0 as stage
@@ -265,13 +266,13 @@ def _correction_for(ctx: _Context, mid: str, number: int, slot: int, video_ms: f
 def _raw_slot_for_local(ctx: _Context, mid: str, raw_row: dict, slot: int):
     local = ctx.inputs[mid]['roster'][slot - 1]
     name = _norm(local.get('name'))
-    agent = str(local.get('agent') or '').casefold()
+    agent = agent_key(str(local.get('agent') or '').casefold())
     by_name = [row for row in raw_row.get('slots') or []
                if _norm((row.get('name') or {}).get('value')) == name]
     if len(by_name) == 1:
         return by_name[0]
     by_agent = [row for row in raw_row.get('slots') or []
-                if str((row.get('agent') or {}).get('value') or '').casefold() == agent]
+                if agent_key(str((row.get('agent') or {}).get('value') or '').casefold()) == agent]
     return by_agent[0] if agent and len(by_agent) == 1 else None
 
 
@@ -322,13 +323,13 @@ def _raw_video_fallback(ctx: _Context, mid: str, number: int, video_ms: float, s
     side = None
     if rib_player is not None:
         side = 'attack' if rib_player.get('team') == ctx.ctx(mid, number).get('attacker_team') else 'defense'
-    agent = str(ctx.inputs[mid]['roster'][slot - 1].get('agent') or '').casefold()
+    agent = agent_key(str(ctx.inputs[mid]['roster'][slot - 1].get('agent') or '').casefold())
     kill_match = False
     for row in near:
         if abs(float(row['video_ms']) - video_ms) > 1000:
             continue
         for entry in row.get('killfeed') or []:
-            if str(entry.get('victim_agent') or '').casefold() == agent and entry.get('victim_side') == side:
+            if agent_key(str(entry.get('victim_agent') or '').casefold()) == agent and entry.get('victim_side') == side:
                 kill_match = True
                 break
     death_samples = [stamp for stamp, match in samples if match.get('death_card') is True]
@@ -466,7 +467,7 @@ def _rib_players(ctx: _Context, mid: str, number: int, video_ms: float, action_w
 
 
 def _agent_portrait(agent: str | None, local_dir: Path | None = None):
-    agent = str(agent or '').casefold()
+    agent = agent_key(str(agent or '').casefold())
     if not agent:
         return None
     if local_dir is not None and (local_dir / f'{agent}.png').is_file():

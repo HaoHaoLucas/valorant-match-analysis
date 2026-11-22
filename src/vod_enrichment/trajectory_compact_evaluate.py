@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 import json
 from pathlib import Path
 
+from .agent_names import agent_key
 from .agent_identity_bundle_loader import file_sha256
 from .trajectory_compact_video import read, write
 from .player_icon_circle_v2 import _match_center, POLICY
@@ -87,10 +88,11 @@ def evaluate(run, selection, reference, config_path, output):
                     c['uid_on_detector_false_positive']+=bool(uid and not player)
                 if name=='compact_frame' and player:
                     raw=frame['classifications'][d['detection_id']]
+                    agent_correct = agent_key(raw['candidate_agent']) == agent_key(player['agent'])
                     predicted_team=raw.get('team_uid') if raw.get('team_binding_independent') else None
                     for scope in ('all',frame['map_id']):
                         c=counters[scope,'raw_agent_top1'];c['matched_named_centers']+=1
-                        c['agent_correct']+=raw['candidate_agent']==player['agent']
+                        c['agent_correct']+=agent_correct
                         tc=team_counters[scope];tc['matched_named_centers']+=1
                         tc['team_outputs']+=bool(predicted_team)
                         tc['team_correct']+=bool(predicted_team and predicted_team==player.get('team_uid'))
@@ -103,7 +105,7 @@ def evaluate(run, selection, reference, config_path, output):
                         candidate_agent=raw['candidate_agent'],score=raw['score'],reason=binding.get('reason'),
                         reference_image=str((Path(selection).parent/item['image_path']).resolve()),
                         geometry=raw['geometry'],readability_probability=raw['readability_probability'])
-                    if not correct or raw['candidate_agent']!=player['agent']:
+                    if not correct or agent_key(raw['candidate_agent']) != agent_key(player['agent']):
                         findings.append(row)
     ratio=lambda a,b:a/b if b else None
     summaries=[]

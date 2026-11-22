@@ -4,6 +4,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
+from .agent_names import agent_key
 from . import store
 from .trajectory_stage0 import read, sha256, immutable_json, verify_batch, contained
 
@@ -25,7 +26,7 @@ def frame_hint(item, frame, roster):
             raise ValueError('Unexpected HUD side order')
         matches = [i + 1 for i, p in enumerate(roster)
                    if slot.get('name') and p.get('name', '').casefold() == slot['name'].casefold()
-                   and slot.get('agent') == p.get('agent')]
+                   and agent_key(slot.get('agent')) == agent_key(p.get('agent'))]
         stable = matches[0] if len(matches) == 1 and slot.get('player_uid') else None
         value = slot['life']['value'] if stable and not slot.get('conflicts') else 'unknown'
         if value not in ('alive', 'dead', 'unknown'):

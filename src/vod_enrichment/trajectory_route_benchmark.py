@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 from statistics import fmean
 
+from .agent_names import agent_key
 from .alignment import inverse_map_time, map_time, segments_from
 from .replay import context, load_replay
 from .store import atomic_json
@@ -33,7 +34,7 @@ def _bind(roster, players):
     bindings, teams = {}, defaultdict(set)
     for p in roster:
         matches = [q for q in players if q['name'].casefold() == p['name'].casefold()
-                   and q['agent'] == p['agent']]
+                   and agent_key(q['agent']) == agent_key(p['agent'])]
         if len(matches) != 1:
             raise ValueError('Replay player name and locked agent must match uniquely')
         bindings[p['player_uid']] = matches[0]['player_id']

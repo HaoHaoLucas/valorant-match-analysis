@@ -18,6 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
+from .agent_names import agent_key
 from . import store
 from .trajectory_schema import (
     RosterConfirmation, TrajectoryBundle, VideoInput, assert_time_ready, classify_round_time,
@@ -1537,7 +1538,7 @@ def proposal_times(stamps):
 def normalize_candidate(raw):
     side, agent = str(raw['raw_class']).split('_', 1)
     return {'class_name': 'player_icon', 'raw_class': raw['raw_class'],
-            'agent_hint': agent.lower().replace('brimstione', 'brimstone'), 'side_hint': side.lower(),
+            'agent_hint': agent_key(agent.lower().replace('brimstione', 'brimstone')), 'side_hint': side.lower(),
             'box': [float(v) for v in raw['box']], 'score': float(raw['score']), 'hint_only': True,
             'source_pts_ms': raw.get('source_pts_ms')}
 

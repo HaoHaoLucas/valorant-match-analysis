@@ -114,3 +114,17 @@ def test_shared_region_requires_repeat_of_the_same_members():
     assert _portrait_endpoint(*args) is None
     records[100]["shared_members"] = ["p", "y"]
     assert _portrait_endpoint(*args)["shared_members"] == ["p", "y"]
+
+
+def test_camera_portrait_joins_kayo_alias_for_witness_and_target():
+    rows, matched, roster, *geometry = inputs()
+    for i in (0, 2):
+        original = rows[i]["agent"]
+        alias_rows, alias_roster = deepcopy(rows), deepcopy(roster)
+        alias_rows[i]["agent"] = "kayo"
+        for player in alias_roster:
+            if player["agent"] == original:
+                player["agent"] = "kay/o"
+        result = portraits.bind(alias_rows, matched, alias_roster, *geometry)
+        assert result["tealsova"]["position"] == [77, 23]
+        assert result["tealsova"]["named_teammates"] == ["tealcypher", "tealjett"]

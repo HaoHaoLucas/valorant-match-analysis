@@ -8,6 +8,7 @@ import math
 from collections import Counter
 from pathlib import Path
 
+from .agent_names import agent_key
 from . import store
 from .trajectory_stage1_experiments import audit_samples
 
@@ -382,7 +383,7 @@ def bind_agent(scores, roster, colour, team_bindings, *, threshold, margin):
     team=next(iter(teams))
     if any(team in values and key!=colour.get('label') for key,values in team_bindings.items()):
         return dict(result,reason='team_has_conflicting_colours')
-    players=[p for p in roster if p.agent==ordered[0][0] and p.team_uid==team]
+    players=[p for p in roster if agent_key(p.agent)==agent_key(ordered[0][0]) and p.team_uid==team]
     if len(players)!=1:
         return dict(result,reason='agent_roster_ambiguous')
     return dict(result,player_uid=players[0].player_uid,reason='independent_agent_and_named_hud_team',
