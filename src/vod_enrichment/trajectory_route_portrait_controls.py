@@ -19,10 +19,14 @@ def _locations(bundle, registration, wanted):
     for frame in bundle["frames"]:
         if not visual.valid(frame):
             continue
-        owners = Counter(o for p in frame["players"] for o in set(p.get("observation_ids") or ()))
+        owners = Counter(
+            o for p in frame["players"] for o in set(p.get("observation_ids") or ())
+        )
         t = frame["video_ms"]
         for p in frame["players"]:
-            if not visual.named_root(p) or not all(owners[o] == 1 for o in p["observation_ids"]):
+            if not visual.named_root(p) or not all(
+                owners[o] == 1 for o in p["observation_ids"]
+            ):
                 continue
             uid = p["player_uid"]
             a, b = visual.project(inverse, p["position"])
@@ -41,7 +45,10 @@ def _controls(readings, t, center, diameter):
             continue
         if not choices or tt - choices[-1][0] >= 350:
             choices.append((tt, xy))
-    return [choices[k] for k in np.linspace(0, len(choices) - 1, min(30, len(choices)), dtype=int)]
+    return [
+        choices[k]
+        for k in np.linspace(0, len(choices) - 1, min(30, len(choices)), dtype=int)
+    ]
 
 
 def _repeat(positive, negatives, disk):
@@ -53,7 +60,9 @@ def _repeat(positive, negatives, disk):
             continue
         similarity = float(feature @ visual._unit_vector(patch, disk))
         if similarity >= 0.78 and float(np.abs(pixels - patch[disk]).mean()) < 40.0:
-            hits.append(dict(video_ms=t, elsewhere_px=list(xy), similarity=round(similarity, 5)))
+            hits.append(
+                dict(video_ms=t, elsewhere_px=list(xy), similarity=round(similarity, 5))
+            )
     return hits
 
 
@@ -106,8 +115,16 @@ def filter_evidence(bundle, source, evidence, peers=()):
     examples = evidence.get("exemplars", [])
     # The representative actually used by the matcher and its independent support
     # must both fail. A lone background-looking view never vetoes a template.
-    groups = [list(dict.fromkeys([e["seed_observation"], *e["support"]]))[:4] for e in examples]
-    wanted = {s: e["uid"] for group, e in zip(groups, examples) if len(group) >= 2 for s in group}
+    groups = [
+        list(dict.fromkeys([e["seed_observation"], *e["support"]]))[:4]
+        for e in examples
+    ]
+    wanted = {
+        s: e["uid"]
+        for group, e in zip(groups, examples)
+        if len(group) >= 2
+        for s in group
+    }
     tested, failures = set(), {}
     if wanted:
         for doc in (bundle, *peers):
@@ -119,11 +136,14 @@ def filter_evidence(bundle, source, evidence, peers=()):
         for i, group in enumerate(groups)
         if len(group) >= 2
         and all(s in failures for s in group)
-        and len({(failures[s]["round_uid"], failures[s]["seed_ms"]) for s in group}) >= 2
+        and len({(failures[s]["round_uid"], failures[s]["seed_ms"]) for s in group})
+        >= 2
     }
     audit = dict(
         tested_seeds=len(tested),
-        tested_exemplars=sum(len(g) >= 2 and all(s in tested for s in g) for g in groups),
+        tested_exemplars=sum(
+            len(g) >= 2 and all(s in tested for s in g) for g in groups
+        ),
         rejected=[
             dict(
                 original_exemplar=i,
@@ -148,6 +168,35 @@ def filter_evidence(bundle, source, evidence, peers=()):
                 matches[uid] = dict(m, exemplar=remap[m["exemplar"]])
         rows.append(dict(row, matches=matches))
     return dict(evidence, exemplars=[examples[i] for i in retained], frames=rows), audit
+
+
+def _flash_control(pixels, ring, reference, outer):
+    """Fit the flash on surrounding pixels, then test the unseen center of the disc."""
+    if ring is None or outer is None:
+        return
+    x = outer - outer.mean(axis=0)
+    y = ring - ring.mean(axis=0)
+    variance = float(np.mean(x * x))
+    if variance < 64:
+        return
+    gain = float(np.mean(x * y) / variance)
+    offset = (ring - gain * outer).mean(axis=0)
+    if not 0.35 <= gain <= 0.85 or offset.min() < 15 or np.ptp(offset) > 40:
+        return
+    ring_error = float(np.abs(ring - (gain * outer + offset)).mean())
+    center_error = float(np.abs(pixels - (gain * reference + offset)).mean())
+    if ring_error > 5 or center_error > 5:
+        return
+    a = pixels - pixels.mean(axis=0)
+    b = reference - reference.mean(axis=0)
+    norm = np.linalg.norm(a) * np.linalg.norm(b)
+    if norm <= 0 or np.sum(a * b) / norm < 0.8:
+        return
+    return dict(
+        gain=round(gain, 3),
+        ring_error=round(ring_error, 3),
+        center_error=round(center_error, 3),
+    )
 
 
 def filter_static_matches(bundle, source, evidence, observations):
@@ -213,19 +262,31 @@ def filter_static_matches(bundle, source, evidence, observations):
     radius = round(diameter / 2)
     yy, xx = np.ogrid[-radius : radius + 1, -radius : radius + 1]
     disk = xx * xx + yy * yy <= (0.88 * radius) ** 2
+    outer_radius = round(1.65 * radius)
+    oy, ox = np.ogrid[
+        -outer_radius : outer_radius + 1, -outer_radius : outer_radius + 1
+    ]
+    distance = np.hypot(ox, oy)
+    ring_mask = (distance >= 1.1 * radius) & (distance <= 1.65 * radius)
     patches = {}
     for t, roi in visual._crops_at(source["media_path"], geometry["rect"], needed):
         for xy in needed[t]:
             patch = visual._patch(roi, *xy, radius)
             if patch is not None:
                 pixels = patch[disk].astype(np.int16)
-                patches[t, xy] = (pixels, visual._unit_vector(patch, disk))
+                context = visual._patch(roi, *xy, outer_radius)
+                ring = (
+                    context[ring_mask].astype(np.float32)
+                    if context is not None
+                    else None
+                )
+                patches[t, xy] = (pixels, visual._unit_vector(patch, disk), ring)
     released = {}
     for (uid, xy), negatives in controls.items():
         for t in groups[uid, xy]:
             if (t, xy) not in patches:
                 continue
-            pixels, feature = patches[t, xy]
+            pixels, feature, _ = patches[t, xy]
             witnesses = []
             for nt, center in negatives:
                 if (
@@ -235,7 +296,7 @@ def filter_static_matches(bundle, source, evidence, observations):
                     and nt - witnesses[-1]["video_ms"] < 750
                 ):
                     continue
-                other, vector = patches[nt, xy]
+                other, vector, _ = patches[nt, xy]
                 similarity = float(feature @ vector)
                 error = float(np.abs(pixels - other).mean())
                 if similarity >= 0.90 and error <= 10:
@@ -258,6 +319,46 @@ def filter_static_matches(bundle, source, evidence, observations):
                 )
     if not released:
         return evidence, []
+    # An exposure correction can extend a proven stationary feature through a flash.
+    # It cannot establish that a previously unseen location is a static feature.
+    proven = defaultdict(list)
+    for (at, player), report in released.items():
+        proven[player].append((at, report["center_px"]))
+    for (uid, xy), negatives in controls.items():
+        fixed = [
+            at for at, center in proven[uid] if math.dist(center, xy) <= 0.20 * diameter
+        ]
+        if not fixed:
+            continue
+        for t in groups[uid, xy]:
+            if (t, uid) in released or (t, xy) not in patches:
+                continue
+            neighbor = next((at for at in fixed if abs(t - at) >= 1000), None)
+            if neighbor is None:
+                continue
+            pixels, _, ring = patches[t, xy]
+            hits = []
+            for nt, center in negatives:
+                if (
+                    (nt, xy) not in patches
+                    or abs(t - nt) < 1000
+                    or hits
+                    and nt - hits[-1]["video_ms"] < 750
+                ):
+                    continue
+                reference, _, outer = patches[nt, xy]
+                fit = _flash_control(pixels, ring, reference, outer)
+                if fit:
+                    hits.append(dict(video_ms=nt, elsewhere_px=list(center), **fit))
+                    if len(hits) == 3:
+                        released[t, uid] = dict(
+                            video_ms=t,
+                            player_uid=uid,
+                            center_px=list(xy),
+                            stationary_reading_ms=neighbor,
+                            negative_observations=hits,
+                        )
+                        break
     rows = [
         dict(
             row,

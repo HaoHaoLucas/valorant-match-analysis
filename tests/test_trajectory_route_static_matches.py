@@ -65,3 +65,62 @@ def test_stationary_appearance_requires_three_native_negative_controls(
         assert result is evidence and not audit
     assert all("p" in row["matches"] for row in matches)
     assert frames[times.index(2000)]["players"][0]["position_source"] == "observed"
+
+
+@pytest.mark.parametrize("case", ["flash", "new_portrait", "no_fixed_site"])
+def test_flash_uses_surrounding_pixels_and_an_independently_proven_site(
+    monkeypatch, case
+):
+    normal = [] if case == "no_fixed_site" else [0, 200, 400]
+    flashed = [1600, 1800, 2000]
+    negative = [5000, 6000, 7000]
+    pictures = {}
+    frames = []
+    observations = []
+    matches = []
+    rng = np.random.default_rng(9)
+    base = rng.integers(20, 150, (90, 90, 3), dtype=np.uint8)
+    for t in normal + flashed + negative:
+        im = base.copy()
+        p = dict(player_uid="p", position=None, life_state="alive")
+        if t in flashed:
+            im = np.rint(0.55 * im + 75).astype(np.uint8)
+            if case == "new_portrait":
+                im[20:27, 20:27] = [40, 140, 225]
+        if t in negative:
+            p.update(
+                position=[65, 65],
+                position_source="observed",
+                identity_status="assigned",
+                observation_ids=["other"],
+            )
+        else:
+            matches.append(dict(video_ms=t, matches={"p": dict(center_px=[23, 23])}))
+        pictures[t] = im
+        frames.append(dict(video_ms=t, view_valid=True, round_uid="r", players=[p]))
+        observations.append(
+            dict(
+                video_ms=t,
+                view_valid=True,
+                detections=[
+                    dict(detection_id="other", center_px=[65, 65]),
+                    dict(detection_id="far", center_px=[76, 50]),
+                ],
+            )
+        )
+    monkeypatch.setattr(
+        controls.visual,
+        "_crops_at",
+        lambda path, rect, needed: ((t, pictures[t]) for t in sorted(needed)),
+    )
+    src = dict(
+        media_path="local",
+        avatar_diameter_px=12,
+        registration=dict(rect=[0, 0, 90, 90], homography=np.eye(3).tolist()),
+    )
+    _, records = controls.filter_static_matches(
+        dict(frames=frames), src, dict(frames=matches), observations
+    )
+    assert [r["video_ms"] for r in records if "stationary_reading_ms" in r] == (
+        flashed if case == "flash" else []
+    )
