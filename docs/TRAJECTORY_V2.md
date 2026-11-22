@@ -13,9 +13,9 @@ python -m src.vod_enrichment.trajectory_v2 raw.json v2/routes.json --config inpu
 The replay has input and recovered views. Set the source's media path to the local
 video when using the viewer. Each successful CLI export creates a new routes file.
 
-## Boundary with the upstream experiment
+## Input from the baseline pipeline
 
-Pass the upstream producer's `raw.json` directly. The supported native input
+Use the existing round's `raw.json` for both the main exporter and V2. The supported native input
 format is `trajectory-reconstruction-2`, one round in `plot_percent` coordinates.
 For each sampled observation supply native `video_ms`, `view_valid`, and a
 `detections` array. Each detection needs a unique `detection_id` and a two-element
@@ -23,7 +23,7 @@ For each sampled observation supply native `video_ms`, `view_valid`, and a
 round's player UIDs. The native frames carry a complete roster, life state and
 optional life segment ID at each timestamp.
 
-The legacy and new upstream producers can attach a named observation through
+A baseline round identifies a named observation through
 the native player's `position_source=observed`, `identity_status=assigned`
 and same-frame `observation_ids`. Only its identity vote is used. The detection
 provides the coordinates. For a producer that exposes soft evidence, a detection
