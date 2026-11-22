@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = (
+    Path(os.environ["VLR_DATA_ROOT"]).resolve()
+    if os.environ.get("VLR_DATA_ROOT")
+    else Path(__file__).resolve().parents[2]
+)
 DB_PATH = ROOT / "exports" / "vlr" / "vct_2026.sqlite"
 
 PLAYER_STAT_COLS = [

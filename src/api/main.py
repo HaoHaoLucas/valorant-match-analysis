@@ -23,6 +23,7 @@ from .enrichment import router as enrichment_router
 from .models.lightgbm import loaded_at, source_mtime_iso, start_watcher
 from .models.registry import bootstrap, default_id, get, list_models
 from .round_events import round_events
+from .round_replay import build_round_replay
 
 
 @asynccontextmanager
@@ -115,6 +116,14 @@ def api_round_events(map_id: str, round_num: int) -> dict:
     if rows is None:
         raise HTTPException(404, f"map {map_id} round {round_num} not found")
     return {"map_id": map_id, "round_num": round_num, "events": rows}
+
+
+@app.get("/api/maps/{map_id}/rounds/{round_num}/replay")
+def api_round_replay(map_id: str, round_num: int) -> dict:
+    payload = build_round_replay(map_id, round_num)
+    if payload is None:
+        raise HTTPException(404, f"map {map_id} round {round_num} replay not found")
+    return payload
 
 
 def _analysis_filters(

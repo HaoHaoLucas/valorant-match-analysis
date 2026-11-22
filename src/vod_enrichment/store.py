@@ -15,7 +15,12 @@ from pathlib import Path
 from .schema import Correction, RoundData
 from .locking import artifact_lock, LockTimeout
 
-ROOT = Path(__file__).resolve().parents[2] / "exports" / "vod_enrichment"
+_DATA_ROOT = (
+    Path(os.environ["VLR_DATA_ROOT"]).resolve()
+    if os.environ.get("VLR_DATA_ROOT")
+    else Path(__file__).resolve().parents[2]
+)
+ROOT = _DATA_ROOT / "exports" / "vod_enrichment"
 
 
 class ConflictError(ValueError):

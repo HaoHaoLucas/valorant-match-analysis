@@ -3,12 +3,17 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from functools import lru_cache
 from pathlib import Path
 
 from .discovery import read_catalog
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = (
+    Path(os.environ["VLR_DATA_ROOT"]).resolve()
+    if os.environ.get("VLR_DATA_ROOT")
+    else Path(__file__).resolve().parents[2]
+)
 from .smoke_registry import RULES as SMOKE_RULES
 
 SMOKES = set(SMOKE_RULES)

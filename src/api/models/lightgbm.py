@@ -19,11 +19,16 @@ from .registry import default_id, replace_all
 from ..local_lightgbm import local_lightgbm_module
 
 ROOT = Path(__file__).resolve().parents[3]
+DATA_ROOT = (
+    Path(os.environ["VLR_DATA_ROOT"]).resolve()
+    if os.environ.get("VLR_DATA_ROOT")
+    else ROOT
+)
 SRC = ROOT / "src"
 LGB_DIR = SRC / "lightgbm"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
-OUT_DIR = ROOT / "exports" / "winprob" / "lightgbm"
+OUT_DIR = DATA_ROOT / "exports" / "winprob" / "lightgbm"
 PARQUET = OUT_DIR / "snapshots.parquet"
 MODELS_DIR = OUT_DIR / "models"
 METRICS = OUT_DIR / "metrics.json"

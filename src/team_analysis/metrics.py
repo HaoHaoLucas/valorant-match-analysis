@@ -481,6 +481,8 @@ def round_rows(
         else:
             score = f"{int(score_b) if pd.notna(score_b) else '?'}–{int(score_a) if pd.notna(score_a) else '?'}"
         won_flag = bool(rec.won)
+        dur = getattr(rec, "round_end_action_ms", None)
+        fk_player = getattr(rec, "first_kill_player", None)
         rows.append(
             {
                 "map_id": str(rec.map_id),
@@ -496,6 +498,12 @@ def round_rows(
                 "plant_s": float(plant) / 1000.0 if pd.notna(plant) and math.isfinite(float(plant)) else None,
                 "won": won_flag,
                 "result": "获胜" if won_flag else "丢局",
+                "got_fk": bool(getattr(rec, "got_fk", False)),
+                "lost_fk": bool(getattr(rec, "lost_fk", False)),
+                "win_type": str(getattr(rec, "win_type", "") or ""),
+                "is_pistol": bool(int(getattr(rec, "is_pistol", 0) or 0)),
+                "first_kill_player": str(fk_player) if pd.notna(fk_player) and str(fk_player) else None,
+                "duration_s": float(dur) / 1000.0 if pd.notna(dur) and math.isfinite(float(dur)) else None,
             }
         )
     rows.sort(key=lambda r: (r.get("start_date") or "", r["map_id"], r["round_num"]))

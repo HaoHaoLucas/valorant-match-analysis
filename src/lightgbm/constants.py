@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = (
+    Path(os.environ["VLR_DATA_ROOT"]).resolve()
+    if os.environ.get("VLR_DATA_ROOT")
+    else Path(__file__).resolve().parents[2]
+)
 VCT_DIR = ROOT / "exports" / "vct_2026"
 OUT_DIR = ROOT / "exports" / "winprob" / "lightgbm"
 

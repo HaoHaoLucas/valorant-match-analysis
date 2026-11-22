@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import json
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = (
+    Path(os.environ["VLR_DATA_ROOT"]).resolve()
+    if os.environ.get("VLR_DATA_ROOT")
+    else Path(__file__).resolve().parents[2]
+)
 VCT_DIR = ROOT / "exports" / "vct_2026"
 PARQUET = ROOT / "exports" / "winprob" / "lightgbm" / "snapshots.parquet"
 CATALOG_PATH = VCT_DIR / "catalog.jsonl"

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 try:
@@ -8,7 +9,11 @@ except ImportError:
     from ability_cd import cd_feature_names
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = (
+    Path(os.environ["VLR_DATA_ROOT"]).resolve()
+    if os.environ.get("VLR_DATA_ROOT")
+    else HERE.parents[1]
+)
 OUT_DIR = ROOT / "exports" / "winprob" / "lightgbm"
 PARQUET = OUT_DIR / "snapshots.parquet"
 
