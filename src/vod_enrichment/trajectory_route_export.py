@@ -12,6 +12,7 @@ from pathlib import Path
 
 from . import trajectory_route_appearance as appearance
 from . import trajectory_route_arcs, trajectory_route_competing_centers, trajectory_route_deaths
+from . import trajectory_route_opening_crowds
 from . import trajectory_route_visible_gaps, trajectory_route_prior_recheck, trajectory_route_icon_continuity
 from . import trajectory_route_overlay, trajectory_route_portrait_controls
 from . import trajectory_route_crowd_portraits, trajectory_route_residual_portraits, trajectory_route_team_regions
@@ -316,12 +317,15 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         supplementary['overlap_arcs_enabled'] = overlap_arcs
         if arcs:
             routes['overlap_arcs'] = arcs
+        openings = trajectory_route_opening_crowds.apply(routes, bundle, source, centers, surface)
+        if openings:
+            supplementary['opening_teammate_groups'] = openings
         compact_json(stage/'death-events.json', deaths)
         compact_json(stage/'camera-gaps.json', camera_gaps)
         routes['surface'] = dict(enabled=surface is not None, overview_sha256=source['registration'].get('overview_sha256'),
                                  counts=dict(surface.counts) if surface is not None else {})
         route_modules = (
-            appearance, trajectory_routes, trajectory_route_arcs, trajectory_route_competing_centers,
+            appearance, trajectory_routes, trajectory_route_arcs, trajectory_route_competing_centers, trajectory_route_opening_crowds,
             trajectory_route_camera_gap, trajectory_route_camera_gap.portraits, trajectory_route_portrait_sequences,
             trajectory_route_bridge_motion, trajectory_route_prior, trajectory_route_clock_prefix,
             trajectory_route_camera_peers, trajectory_route_overlay, trajectory_route_portrait_controls,
