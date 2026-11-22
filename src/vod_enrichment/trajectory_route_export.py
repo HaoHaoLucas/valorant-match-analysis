@@ -316,6 +316,11 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         supplementary['overlap_arcs_enabled'] = overlap_arcs
         if arcs:
             routes['overlap_arcs'] = arcs
+        from . import trajectory_route_sole_survivor
+        followed = trajectory_route_sole_survivor.apply(routes,bundle,centers,surface)
+        if followed:
+            supplementary['sole_survivor_portraits'] = followed
+        optional_modules.append(trajectory_route_sole_survivor)
         compact_json(stage/'death-events.json', deaths)
         compact_json(stage/'camera-gaps.json', camera_gaps)
         routes['surface'] = dict(enabled=surface is not None, overview_sha256=source['registration'].get('overview_sha256'),
