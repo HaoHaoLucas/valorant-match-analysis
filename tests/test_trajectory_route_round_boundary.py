@@ -111,3 +111,42 @@ def test_outside_round_preserves_native_timestamps_and_minimap_layout():
         and new["players"][0]["position"] is None
     )
     assert old["players"][0]["position"] == [40, 95]
+
+
+def test_staggered_readings_confirm_the_same_two_team_spawn():
+    bundle, obs = scenario()
+    # A different icon is readable on successive samples after the switch.
+    # Extend the confirming window with two samples before dropping a name.
+    from copy import deepcopy
+
+    for i in (1200, 1400):
+        f = deepcopy(bundle["frames"][-1])
+        f["video_ms"] = i
+        bundle["frames"].append(f)
+        ob = deepcopy(obs[-1])
+        ob["video_ms"] = i
+        obs.append(ob)
+    for j in (3, 4):
+        bundle["frames"][j]["players"][0]["position"] = None
+    got = list(boundary._brackets(bundle, obs))
+    assert [(lo, hi) for lo, hi, _, _ in got] == [(200, 400)]
+    assert "0" in got[0][2]
+    # A spectator cut during the staggered readings invalidates the extra witness.
+    bundle["frames"].insert(
+        5, dict(bundle["frames"][4], video_ms=900, view_valid=False)
+    )
+    assert list(boundary._brackets(bundle, obs)) == []
+
+
+def test_delayed_title_matches_elapsed_buy_clock():
+    immediate = [(100, 14, 0), (950, 14, 29), (1280, 14, 29)]
+    late = [(16000, 15, 14), (17000, 15, 13)]
+    assert boundary._delayed_title(immediate, late, 14, 700)
+    assert not boundary._delayed_title(immediate, late[:1], 14, 700)
+    assert not boundary._delayed_title(
+        immediate, [(16000, 14, 14), (17000, 14, 13)], 14, 700
+    )
+    assert not boundary._delayed_title(
+        immediate, [(16000, 15, 29), (17000, 15, 28)], 14, 700
+    )
+    assert not boundary._delayed_title([(100, 14, 12), *immediate[1:]], late, 14, 700)

@@ -23,10 +23,11 @@ def _brackets(bundle, observations):
     }
     samples = []
     previous = None
+    epoch = 0
     for frame in bundle["frames"]:
         t = frame["video_ms"]
-        if not valid(frame) or previous is not None and t - previous > 300:
-            samples.clear()
+        if not valid(frame) or (previous is not None and t - previous > 300):
+            epoch += 1
         previous = t
         if not valid(frame) or t not in probes:
             continue
@@ -35,24 +36,45 @@ def _brackets(bundle, observations):
             for p in frame["players"]
             if named_root(p) and teams.get(p["player_uid"])
         }
-        samples.append((t, roots))
-        if len(samples) < 4:
+        samples.append((t, epoch, roots))
+    for i in range(1, len(samples) - 2):
+        lo, group, old = samples[i]
+        hi, next_group, new = samples[i + 1]
+        if group != next_group or hi - lo > 330:
             continue
-        samples = samples[-4:]
-        (t0, first), (lo, old), (hi, new), (t3, later) = samples
-        if max(lo - t0, hi - lo, t3 - hi) > 330:
+        # Overlapping spawn icons may alternate which teammate can be identified.
+        # Require the actual jump across consecutive samples. Independent confirming
+        # readings on either side may arrive in different detector samples.
+        neighbors = sorted(
+            uid
+            for uid in old.keys() & new.keys()
+            if math.dist(old[uid]["position"], new[uid]["position"]) > 15
+        )
+        if len(neighbors) < 2:
             continue
+
+        def repeated(uid, state, at, indices, distance):
+            for j in indices:
+                when, other_group, people = samples[j]
+                if other_group != group or abs(when - at) > 650:
+                    break
+                if (
+                    uid in people
+                    and math.dist(state["position"], people[uid]["position"]) < distance
+                ):
+                    return True
+            return False
+
         stable = {
             uid
-            for uid in new.keys() & later.keys()
-            if math.dist(new[uid]["position"], later[uid]["position"]) < 3
+            for uid in new
+            if repeated(uid, new[uid], hi, range(i + 2, len(samples)), 3)
         }
-        jump = sorted(
+        jump = [
             uid
-            for uid in stable & first.keys() & old.keys()
-            if math.dist(first[uid]["position"], old[uid]["position"]) < 4
-            and math.dist(old[uid]["position"], new[uid]["position"]) > 15
-        )
+            for uid in neighbors
+            if uid in stable and repeated(uid, old[uid], lo, range(i - 1, -1, -1), 4)
+        ]
         if len(jump) < 2:
             continue
         groups = defaultdict(list)
@@ -90,6 +112,33 @@ def _clock_reset(readings, number, hi):
         0 <= a[2] - b[2] <= math.ceil((b[0] - a[0]) / 1000)
         for a, b in zip(after, after[1:])
     )
+
+
+def _delayed_title(readings, following, number, hi):
+    # A cutaway can hide the new round label until partway through the buy.
+    # Check elapsed time against the first on-screen reset and require the
+    # next round number twice before the buy clock expires.
+    if not any(t < hi and r == number and s <= 2 for t, r, s in readings):
+        return False
+    reset = [
+        (t, s)
+        for t, r, s in readings
+        if t > hi and r in (number, number + 1) and 18 <= s <= 45
+    ]
+    if len(reset) < 2 or not all(
+        0 <= a - b <= math.ceil((tb - ta) / 1000)
+        for (ta, a), (tb, b) in zip(reset, reset[1:])
+    ):
+        return False
+    first, seconds = reset[0]
+    votes = [
+        t
+        for t, r, s in following
+        if r == number + 1
+        and 1 <= s <= seconds
+        and abs(s - (seconds - (t - first) / 1000)) <= 1.5
+    ]
+    return len(votes) >= 2 and max(votes) - min(votes) >= 550
 
 
 def _switch_time(source, times, centers):
@@ -159,8 +208,27 @@ def detect(bundle, source, observations):
             face = read_face(ocr, image)
             if face:
                 readings.append((t, face["round_ocr"], face["seconds"]))
+        delayed = []
         if not _clock_reset(readings, number, hi):
-            continue
+            if not (
+                any(t < hi and r == number and sec <= 2 for t, r, sec in readings)
+                and sum(
+                    t > hi and r in (number, number + 1) and 18 <= sec <= 45
+                    for t, r, sec in readings
+                )
+                >= 2
+            ):
+                continue
+            for t, image in video_frames(
+                Path(source["media_path"]), hi + 3400, hi + 24500, fps=1
+            ):
+                face = read_face(ocr, image)
+                if face:
+                    delayed.append((t, face["round_ocr"], face["seconds"]))
+                if _delayed_title(readings, delayed, number, hi):
+                    break
+            else:
+                continue
         times = [f["video_ms"] for f in timeline if lo <= f["video_ms"] <= hi]
         cutoff = _switch_time(source, times, centers)
         if cutoff is None:
@@ -179,6 +247,7 @@ def detect(bundle, source, observations):
             player_uids=players,
             spawn_detection_ids=sorted(centers),
             clock_readings=readings,
+            later_title_readings=delayed,
         )
     return None
 
