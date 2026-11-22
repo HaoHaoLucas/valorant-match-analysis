@@ -102,3 +102,83 @@ def test_static_decoy_requires_an_unclaimed_supported_portrait(
         )
     if human:
         assert output["frames"][-3]["players"][0]["observation_ids"] == ["old5400"]
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        None,
+        "duplicate",
+        "different_team_color",
+        "wrong_neighbor",
+        "cut",
+        "offset_changed",
+        "weak_center",
+    ],
+)
+def test_competing_teammate_edge_requires_one_separate_sustained_face(fault):
+    times = [100, 300, 500, 700]
+    free, weak, epochs = {}, {}, {}
+    for t in times:
+        peer = dict(
+            center=[10, 10],
+            agent="cypher",
+            score=0.99,
+            color="teal",
+            color_score=0.99,
+            vector_ok=True,
+            id=f"ally-{t}",
+        )
+        weak[t] = dict(
+            time=t,
+            id=f"old-{t}",
+            center=[16, 10],
+            det=0.45,
+            color="teal",
+            color_score=0.99,
+            adjacent_peer="ally",
+            peer_center=peer,
+            vector_ok=True,
+        )
+        option = dict(
+            time=t,
+            id=f"new-{t}",
+            xy=[60, 80],
+            center=[60, 80],
+            agent="jett",
+            score=0.999,
+            margin=0.99,
+            det=0.95,
+            color="teal",
+            color_score=0.99,
+            vector_ok=True,
+        )
+        free[t] = [option]
+        epochs[t, "player"] = int(t >= 500 and fault == "cut")
+        if t == 300:
+            if fault == "duplicate":
+                free[t].append(dict(option, id="third"))
+            elif fault == "different_team_color":
+                option["color"] = "red"
+            elif fault == "wrong_neighbor":
+                peer["agent"] = "sage"
+            elif fault == "offset_changed":
+                weak[t]["center"] = [10, 16]
+            elif fault == "weak_center":
+                option["det"] = 0.75
+    got = list(
+        review._edge_conflicts(
+            times,
+            free,
+            weak,
+            "player",
+            {"ally": "cypher", "player": "jett"},
+            epochs,
+            10,
+        )
+    )
+    assert len(got) == (4 if fault is None else 0)
+    assert all(
+        row["previous_id"] != row["detection_id"] and row["peer_uid"] == "ally"
+        for row in got
+    )

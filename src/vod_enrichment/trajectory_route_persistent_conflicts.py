@@ -62,6 +62,14 @@ def _resources(bundle, observations, diameter):
                 weak[uid].append(row)
         rows[t] = free
     recurring = {}
+    teams = {p["player_uid"]: p.get("team_uid") for p in bundle["roster"]}
+    # A second detector box can follow the edge of a clearly named teammate.
+    # Require an independently bound strong center for that teammate in the same sample.
+    by_time = defaultdict(list)
+    for peer, records in seeds.items():
+        for row in records:
+            if row["det"] >= 0.85:
+                by_time[row["time"]].append((peer, row))
     for uid, records in weak.items():
         near = []
         for i, a in enumerate(records):
@@ -70,8 +78,26 @@ def _resources(bundle, observations, diameter):
                     break
                 if math.dist(a["center"], b["center"]) <= 0.35 * diameter:
                     near.extend((a, b))
-        if near and len(seeds[uid]) >= 3:
-            recurring[uid] = {r["time"]: r for r in near}
+        candidates = {r["time"]: r for r in near}
+        for at, r in candidates.items():
+            if r["det"] > 0.55 or not teams.get(uid):
+                continue
+            peers = [
+                (peer, q)
+                for peer, q in by_time[at]
+                if uid != peer
+                and teams.get(peer) == teams[uid]
+                and 0.25 * diameter
+                <= math.dist(q["center"], r["center"])
+                <= 0.80 * diameter
+            ]
+            if len(peers) == 1:
+                r["adjacent_peer"], r["peer_center"] = peers[0]
+        if candidates and (
+            len(seeds[uid]) >= 3
+            or sum("adjacent_peer" in r for r in candidates.values()) >= 4
+        ):
+            recurring[uid] = candidates
     return rows, recurring, seeds
 
 
@@ -137,6 +163,79 @@ def _run_changes(run, weak, gallery, uid, diameter):
     return result
 
 
+def _edge_conflicts(times, free, conflicts, uid, agents, epochs, diameter):
+    """A distant, better centered face competes with a repeatable second box on a teammate."""
+    runs = []
+    run = []
+    for at in times:
+        old = conflicts.get(at)
+        if not old or "adjacent_peer" not in old:
+            continue
+        peer = old["peer_center"]
+        if (
+            not old.get("vector_ok")
+            or not peer.get("vector_ok")
+            or _agent(peer.get("agent")) != agents[old["adjacent_peer"]]
+            or agents[uid] == agents[old["adjacent_peer"]]
+            or peer["score"] < 0.97
+            or peer["color_score"] < 0.94
+            or peer["color"] != old.get("color")
+            or old.get("color_score", 0) < 0.94
+        ):
+            continue
+        options = [
+            q
+            for q in free[at]
+            if q.get("vector_ok")
+            and q["det"] >= 0.88
+            and _agent(q.get("agent")) == agents[uid]
+            and q["score"] >= 0.99
+            and q["margin"] >= 0.94
+            and q["color_score"] >= 0.95
+            and q["color"] == peer["color"]
+            and q["det"] - old["det"] >= 0.32
+            and math.dist(q["center"], old["center"]) > 3 * diameter
+        ]
+        if len(options) != 1:
+            if run:
+                runs.append(run)
+            run = []
+            continue
+        q = options[0]
+        offset = np.subtract(old["center"], peer["center"])
+        if run:
+            last, prev, initial = run[-1]
+            if (
+                at - last["time"] > 1000
+                or old["adjacent_peer"] != prev["adjacent_peer"]
+                or epochs.get((at, uid)) != epochs.get((last["time"], uid))
+                or math.dist(offset, run[0][2]) > 0.25 * diameter
+                or math.dist(q["center"], last["center"]) > 0.75 * diameter
+                or q["color"] != last["color"]
+            ):
+                runs.append(run)
+                run = []
+        run.append((q, old, offset))
+    if run:
+        runs.append(run)
+    for run in runs:
+        if len(run) < 4 or run[-1][0]["time"] - run[0][0]["time"] < 600:
+            continue
+        for row, old, _ in run:
+            yield dict(
+                video_ms=row["time"],
+                player_uid=uid,
+                previous_id=old["id"],
+                detection_id=row["id"],
+                position=row["xy"],
+                method="competing_center_on_teammate",
+                witness_ids=[r["id"] for r, _, _ in run],
+                exemplar_ids=[],
+                peer_uid=old["adjacent_peer"],
+                peer_detection_id=old["peer_center"]["id"],
+            )
+
+
 def resolve(bundle, source, manifest, observations):
     diameter = source.get("avatar_diameter_px")
     if not diameter:
@@ -157,6 +256,7 @@ def resolve(bundle, source, manifest, observations):
         for r in [
             *seeds[uid],
             *conflicts.values(),
+            *(r["peer_center"] for r in conflicts.values() if "peer_center" in r),
             *(r for t in window for r in rows[t]),
         ]:
             required[r["time"]][r["id"]] = r
@@ -217,6 +317,16 @@ def resolve(bundle, source, manifest, observations):
                 run = []
             run.append(q)
         proposed.extend(_run_changes(run, conflicts, gallery, uid, diameter))
+    seen = {(r["player_uid"], r["video_ms"]) for r in proposed}
+    claimed = {r["detection_id"] for r in proposed}
+    for uid, conflicts in weak.items():
+        proposed.extend(
+            r
+            for r in _edge_conflicts(
+                wanted[uid], rows, conflicts, uid, agents, epochs, diameter
+            )
+            if (uid, r["video_ms"]) not in seen and r["detection_id"] not in claimed
+        )
     claims = defaultdict(list)
     for p in proposed:
         claims[p["detection_id"]].append(p)
