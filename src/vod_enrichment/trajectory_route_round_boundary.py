@@ -180,6 +180,164 @@ def _switch_time(source, times, centers):
     return first_spawn
 
 
+def _spawn_after_sparse_end(bundle, observations):
+    """Find both teams appearing together after the last surviving icons were obscured."""
+    frames = bundle["frames"]
+    end = frames[-1]["video_ms"]
+    teams = {p["player_uid"]: p.get("team_uid") for p in bundle["roster"]}
+    probes = {
+        o["video_ms"]: o
+        for o in observations
+        if o.get("view_valid") and not o.get("cut")
+    }
+    samples = []
+    for frame in frames:
+        t = frame["video_ms"]
+        if t < end - 12000:
+            continue
+        if not valid(frame):
+            samples.clear()
+            continue
+        if t not in probes:
+            continue
+        if samples and t - samples[-1][0] > 330:
+            samples.clear()
+        names = {
+            p["player_uid"]: p
+            for p in frame["players"]
+            if named_root(p) and teams.get(p["player_uid"])
+        }
+        samples.append((t, names))
+        if len(samples) < 3 or len(names) < 4:
+            continue
+        lo, old = samples[-2]
+        groups = defaultdict(list)
+        for uid, p in names.items():
+            groups[teams[uid]].append(p["position"])
+        if (
+            len(groups) != 2
+            or min(map(len, groups.values())) < 2
+            or any(
+                math.dist(a, b) > 12
+                for g in groups.values()
+                for a, b in combinations(g, 2)
+            )
+        ):
+            continue
+        a, b = groups.values()
+        if min(math.dist(x, y) for x in a for y in b) < 48:
+            continue
+        if any(
+            math.dist(q["position"], xy) < 12
+            for u, q in old.items()
+            for xy in groups[teams[u]]
+        ):
+            continue
+        if not any(
+            uid in prior and math.dist(p["position"], prior[uid]["position"]) > 15
+            for at, prior in reversed(samples[:-1])
+            if t - at <= 3500
+            for uid, p in names.items()
+        ):
+            continue
+        centers = {
+            d["detection_id"]: d["center_px"]
+            for d in probes[t].get("detections", [])
+            if d.get("detection_id") and d.get("center_px")
+        }
+        found = {
+            u: p["observation_ids"][0]
+            for u, p in names.items()
+            if len(p["observation_ids"]) == 1 and p["observation_ids"][0] in centers
+        }
+        if (
+            len(found) >= 4
+            and len(set(found.values())) == len(found)
+            and min(sum(teams[u] == team for u in found) for team in groups) >= 2
+        ):
+            yield lo, t, list(found), {oid: centers[oid] for oid in found.values()}
+
+
+def _round_win_title(ocr, image, number):
+    h, w = image.shape[:2]
+    tokens, _ = ocr(image[: round(h * 0.40), round(w * 0.32) : round(w * 0.68)])
+    title = False
+    banner = []
+    for vertices, text, score in tokens or []:
+        if score < 0.90:
+            continue
+        token = text.upper().replace(" ", "")
+        x, y = np.asarray(vertices, dtype=float).mean(axis=0)
+        if y < h * 0.075 and token == f"ROUND{number}":
+            title = True
+        if y >= h * 0.10 and token in ("ROUNDWIN", "ROUND", "WIN"):
+            banner.append((token, x, y))
+    return title and (
+        any(word == "ROUNDWIN" for word, _, _ in banner)
+        or any(
+            abs(y - v) < 0.018 * h and 0 < b - a < 0.16 * w
+            for word, a, y in banner
+            if word == "ROUND"
+            for text, b, v in banner
+            if text == "WIN"
+        )
+    )
+
+
+def _after_round_win(bundle, source, observations, number):
+    frames = bundle["frames"]
+    for lo, hi, players, centers in _spawn_after_sparse_end(bundle, observations):
+        times = [f["video_ms"] for f in frames if lo <= f["video_ms"] <= hi]
+        cutoff = _switch_time(source, times, centers)
+        if cutoff is None or any(
+            (p.get("provenance") or {}).get("human_confirmed")
+            for f in frames
+            if f["video_ms"] >= cutoff
+            for p in f["players"]
+        ):
+            continue
+        if find_spec("rapidocr_onnxruntime") is None:
+            return None
+        from rapidocr_onnxruntime import RapidOCR
+
+        ocr = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
+        path = Path(source["media_path"])
+        titles = [
+            t
+            for t, img in video_frames(
+                path, max(frames[0]["video_ms"], lo - 1500), lo, fps=3
+            )
+            if _round_win_title(ocr, img, number)
+        ]
+        if len(titles) < 2 or titles[-1] - titles[0] < 300:
+            continue
+        clocks = []
+        for t, img in video_frames(path, hi, hi + 6500, fps=2):
+            face = read_face(ocr, img)
+            if face is None or face["round_ocr"] is None:
+                continue
+            r, sec = face["round_ocr"], face["seconds"]
+            if r != number + 1 or not 15 <= sec <= 45:
+                clocks.clear()
+                continue
+            if clocks and not 0 <= clocks[-1][2] - sec <= math.ceil(
+                (t - clocks[-1][0]) / 1000
+            ):
+                clocks.clear()
+            clocks.append((t, r, sec))
+            if len(clocks) >= 2 and clocks[-1][0] - clocks[0][0] >= 450:
+                return dict(
+                    next_round_start_ms=cutoff,
+                    round_number=number,
+                    player_uids=players,
+                    spawn_detection_ids=sorted(centers),
+                    clock_readings=clocks,
+                    later_title_readings=[],
+                    round_win_title_ms=titles,
+                )
+    return None
+
+
 def detect(bundle, source, observations):
     timeline = bundle["frames"]
     match = re.search(r"-r(\d+)$", timeline[0]["round_uid"])
@@ -249,7 +407,7 @@ def detect(bundle, source, observations):
             clock_readings=readings,
             later_title_readings=delayed,
         )
-    return None
+    return _after_round_win(bundle, source, observations, number)
 
 
 def outside_round(frame):

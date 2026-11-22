@@ -150,3 +150,89 @@ def test_delayed_title_matches_elapsed_buy_clock():
         immediate, [(16000, 15, 29), (17000, 15, 28)], 14, 700
     )
     assert not boundary._delayed_title([(100, 14, 12), *immediate[1:]], late, 14, 700)
+
+
+@pytest.mark.parametrize(
+    "issue",
+    [None, "one_team", "cut", "already_at_spawn", "no_prior_name", "duplicate_id"],
+)
+def test_sparse_end_needs_two_new_spawn_groups_and_an_earlier_player(issue):
+    b, probes = scenario()
+    # The closing scoreboard prevents recognition of the last sample of round 3.
+    for p in b["frames"][1]["players"]:
+        p["position"] = None
+    if issue == "one_team":
+        b["frames"][2]["players"][2]["position"] = None
+    if issue == "cut":
+        b["frames"][1]["view_valid"] = False
+    if issue == "already_at_spawn":
+        b["frames"][1]["players"][0]["position"] = b["frames"][2]["players"][0][
+            "position"
+        ]
+    if issue == "no_prior_name":
+        for p in b["frames"][0]["players"]:
+            p["position"] = None
+    if issue == "duplicate_id":
+        b["frames"][2]["players"][0]["observation_ids"] = b["frames"][2]["players"][1][
+            "observation_ids"
+        ]
+    matches = [(lo, hi) for lo, hi, _, _ in boundary._spawn_after_sparse_end(b, probes)]
+    assert matches == ([] if issue else [(200, 400)])
+
+
+@pytest.mark.parametrize(
+    "issue", [None, "no_winner", "wrong_round", "human", "no_switch", "only_one_clock"]
+)
+def test_delayed_scoreboard_uses_native_spawn_frame(monkeypatch, issue):
+    import sys
+    from types import SimpleNamespace
+
+    b, obs = scenario()
+    for p in b["frames"][1]["players"]:
+        p["position"] = None
+    if issue == "human":
+        b["frames"][-1]["players"][0]["provenance"] = {"human_confirmed": True}
+    monkeypatch.setattr(boundary, "find_spec", lambda name: True)
+    monkeypatch.setitem(
+        sys.modules, "rapidocr_onnxruntime", SimpleNamespace(RapidOCR=lambda **kw: None)
+    )
+    monkeypatch.setattr(
+        boundary, "_round_win_title", lambda *args: issue != "no_winner"
+    )
+    monkeypatch.setattr(
+        boundary,
+        "read_face",
+        lambda o, img: {"round_ocr": 5 if issue == "wrong_round" else 4, "seconds": 28},
+    )
+    for f, o in zip(b["frames"], obs):
+        f["video_ms"] += 1000
+        o["video_ms"] += 1000
+    monkeypatch.setattr(
+        boundary, "_switch_time", lambda *args: None if issue == "no_switch" else 1400
+    )
+
+    def frames(path, start, stop, fps):
+        if fps == 3:
+            return [(600, None), (1000, None)]
+        return (
+            [(2000, None)]
+            if issue == "only_one_clock"
+            else [(2000, None), (2500, None)]
+        )
+
+    monkeypatch.setattr(boundary, "video_frames", frames)
+    result = boundary.detect(
+        b,
+        {
+            "media_path": "match.mp4",
+            "avatar_diameter_px": 15,
+            "registration": {"rect": [0, 0, 100, 100]},
+        },
+        obs,
+    )
+    if issue:
+        assert result is None
+    else:
+        assert result["next_round_start_ms"] == 1400
+        assert len(result["spawn_detection_ids"]) == 4
+        assert result["clock_readings"][-1][0] == 2500
