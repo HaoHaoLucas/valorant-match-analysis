@@ -13,7 +13,7 @@
 
 @media (pointer:coarse){.ps-page button{min-height:44px}.ps-open-player{min-width:44px}}
 
-.ps-identity-sample{color:var(--text-1);font-size:12px;margin:-10px 0 22px;line-height:1.7}
+.ps-identity-sample{color:var(--text-1);font-size:12px;margin:12px 0 18px;line-height:1.7}
 
 /* Filter controls share the same primitives as team and replay research. */
 .ps-filter-fields label,.ps-directory-tools>label:not(.ps-search){gap:6px;font-weight:600;color:var(--text-2)}

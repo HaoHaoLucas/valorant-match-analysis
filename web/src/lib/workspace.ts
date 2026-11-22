@@ -6,11 +6,16 @@ export type QueryChangeOptions = {
   returnToDirectory?: boolean;
 };
 export type QueryChangeHandler = (query: ResearchQuery, options?: QueryChangeOptions) => void;
-export type TeamPanel = "overview" | "spatial" | "tempo" | "situations" | "samples";
+export type TeamPanel = "overview" | "spatial" | "clusters" | "tempo" | "situations" | "samples";
 export const panels: { id: TeamPanel; label: string }[] = [
-  { id: "overview", label: "表现概览" }, { id: "spatial", label: "空间观察" },
-  { id: "tempo", label: "进攻节奏" }, { id: "situations", label: "关键局面" }, { id: "samples", label: "回合样本" },
+  { id: "overview", label: "表现概览" },
+  { id: "spatial", label: "空间观察" },
+  { id: "clusters", label: "阵型聚类" },
+  { id: "tempo", label: "进攻节奏" },
+  { id: "situations", label: "关键局面" },
+  { id: "samples", label: "回合样本" },
 ];
+
 export function readQuery(search = location.search): ResearchQuery {
   const q = Object.fromEntries(new URLSearchParams(search));
   if (!["home", "team", "player", "replay"].includes(q.view)) q.view = q.team ? "team" : "home";
@@ -20,21 +25,37 @@ export function readQuery(search = location.search): ResearchQuery {
     const declaredSource = q.source || q.player_source;
     q.source = declaredSource === "rib" || (!declaredSource && q.player) ? "rib" : "vlr";
     delete q.player_source;
-    if (q.source === "rib") delete q.vlr_player;
-    else delete q.player;
+    if (q.source === "rib") {
+      delete q.vlr_player;
+      delete q.compare_vlr;
+    } else {
+      delete q.player;
+      delete q.compare;
+    }
     if (q.profile_tab && !["recent", "agents"].includes(q.profile_tab)) q.profile_tab = "recent";
   }
   const bound = (key: string, min: number, max: number) => {
     if (!(key in q)) return;
-    const n = Number(q[key]); if (!Number.isFinite(n)) delete q[key]; else q[key] = String(Math.min(max, Math.max(min, n)));
+    const n = Number(q[key]);
+    if (!Number.isFinite(n)) delete q[key];
+    else q[key] = String(Math.min(max, Math.max(min, n)));
   };
-  bound("radius", 1, 5); bound("t", 0, 86400); bound("event_t", q.view === "replay" ? -86400 : 0, 86400); bound("round", 1, 1000);
-  for (const key of ["event_from","event_to","tempo_bin"]) bound(key,0,86400);
-  bound("event_radius",1,5);
-  if (q.space_mode && !["stance","combat"].includes(q.space_mode)) delete q.space_mode;
-  for (const key of ["event_position","tempo_position"]) if (q[key] && !["actor","target"].includes(q[key])) delete q[key];
-  if (q.event_layer && !["heat","dots"].includes(q.event_layer)) delete q.event_layer;
-  if (q.event_from && q.event_to && Number(q.event_from)>Number(q.event_to)) [q.event_from,q.event_to]=[q.event_to,q.event_from];
+  bound("radius", 1, 5);
+  bound("t", 0, 86400);
+  bound("event_t", q.view === "replay" ? -86400 : 0, 86400);
+  bound("round", 1, 1000);
+  bound("cluster_at", 0, 180);
+  for (const key of ["event_from", "event_to", "tempo_bin"]) bound(key, 0, 86400);
+  bound("event_radius", 1, 5);
+  if (q.cluster_k && !["2", "3", "4"].includes(q.cluster_k)) delete q.cluster_k;
+  if (q.space_mode && !["stance", "combat"].includes(q.space_mode)) delete q.space_mode;
+  for (const key of ["event_position", "tempo_position"]) {
+    if (q[key] && !["actor", "target"].includes(q[key])) delete q[key];
+  }
+  if (q.event_layer && !["heat", "dots"].includes(q.event_layer)) delete q.event_layer;
+  if (q.event_from && q.event_to && Number(q.event_from) > Number(q.event_to)) {
+    [q.event_from, q.event_to] = [q.event_to, q.event_from];
+  }
   if (q.alive && !/^[0-5]$/.test(q.alive)) delete q.alive;
   if (q.side && !["all", "atk", "def"].includes(q.side)) delete q.side;
   if (q.layer && !["heat", "dots"].includes(q.layer)) delete q.layer;
@@ -43,9 +64,29 @@ export function readQuery(search = location.search): ResearchQuery {
   if (q.last_n && !["5", "10", "20", "all"].includes(q.last_n)) q.last_n = q.last_n === "0" ? "all" : "10";
   return q;
 }
-export function queryUrl(q: ResearchQuery) { return "?" + new URLSearchParams(Object.entries(q).filter(([k, v]) => v !== "" || ["players","tempo_players"].includes(k))).toString(); }
-export type Source = { query: ResearchQuery; scroll: number; focus?: string; scrolls?: { selector: string; top: number; left: number }[] };
+
+export function queryUrl(q: ResearchQuery) {
+  return "?" + new URLSearchParams(Object.entries(q).filter(([k, v]) => v !== "" || ["players", "tempo_players"].includes(k))).toString();
+}
+
+export type Source = {
+  query: ResearchQuery;
+  scroll: number;
+  focus?: string;
+  scrolls?: { selector: string; top: number; left: number }[];
+  evidence?: {
+    key: string;
+    title: string;
+    group: "hit" | "other" | "all";
+    picks: unknown[];
+    scrollTop: number;
+    extra?: Record<string, string>;
+  } | null;
+  label?: string;
+};
+
 export type RecentResearch = { query: ResearchQuery; at: number; title?: string; summary?: string };
+
 export function sourceFromUrl(value: string | undefined): Source | null {
   if (!value || !value.startsWith("?") || value.length > 8000) return null;
   const q = readQuery(value);
@@ -53,15 +94,37 @@ export function sourceFromUrl(value: string | undefined): Source | null {
   delete q.return;
   return { query: q, scroll: 0 };
 }
+
 export type ThemePreference = "light" | "dark" | "system";
 export function parseTheme(value: string | null): ThemePreference {
-  return value === "dark" || value === "system" ? value : "light";
+  return value === "light" || value === "system" ? value : "dark";
 }
+
 export function readRecent(): RecentResearch[] {
-  try { const data = JSON.parse(localStorage.getItem("fieldwork.recent") || "[]"); return Array.isArray(data) ? data.filter(x => x?.query && typeof x.at === "number").slice(0, 3) : []; } catch { return []; }
+  try {
+    const data = JSON.parse(localStorage.getItem("fieldwork.recent") || "[]");
+    return Array.isArray(data) ? data.filter(x => x?.query && typeof x.at === "number").slice(0, 3) : [];
+  } catch {
+    return [];
+  }
 }
+
 export function rememberResearch(query: ResearchQuery, display?: { title?: string; summary?: string }) {
   if (query.view === "home") return;
-  const records = readRecent().filter(r => !(r.query.view === query.view && r.query.team === query.team && r.query.map === query.map && r.query.player === query.player && r.query.vlr_player === query.vlr_player && r.query.source === query.source));
-  try { localStorage.setItem("fieldwork.recent", JSON.stringify([{ query, at: Date.now(), ...display }, ...records].slice(0, 3))); } catch { /* Optional local history. */ }
+  const records = readRecent().filter(
+    r =>
+      !(
+        r.query.view === query.view &&
+        r.query.team === query.team &&
+        r.query.map === query.map &&
+        r.query.player === query.player &&
+        r.query.vlr_player === query.vlr_player &&
+        r.query.source === query.source
+      ),
+  );
+  try {
+    localStorage.setItem("fieldwork.recent", JSON.stringify([{ query, at: Date.now(), ...display }, ...records].slice(0, 3)));
+  } catch {
+    /* Optional local history. */
+  }
 }

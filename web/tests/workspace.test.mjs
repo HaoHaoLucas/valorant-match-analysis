@@ -37,9 +37,25 @@ test("source return accepts only research queries, never external destinations o
   assert.equal(source.query.return, undefined);
 });
 
-test("theme defaults to light and accepts dark and system preferences", () => {
-  assert.equal(parseTheme(null), "light"); assert.equal(parseTheme("bad"), "light");
-  assert.equal(parseTheme("dark"), "dark"); assert.equal(parseTheme("system"), "system");
+test("theme defaults to dark (Tactical Studio) and accepts light and system preferences", () => {
+  assert.equal(parseTheme(null), "dark"); assert.equal(parseTheme("bad"), "dark");
+  assert.equal(parseTheme("light"), "light"); assert.equal(parseTheme("dark"), "dark");
+  assert.equal(parseTheme("system"), "system");
+});
+
+test("clusters panel and player compare parameters preserve valid bounds and isolate sources", () => {
+  const c = readQuery("?view=team&team=Wolves&map=sunset&panel=clusters&cluster_at=15&cluster_k=3");
+  assert.equal(c.panel, "clusters");
+  assert.equal(c.cluster_at, "15");
+  assert.equal(c.cluster_k, "3");
+  assert.equal(readQuery("?view=team&panel=clusters&cluster_at=999&cluster_k=9").cluster_at, "180");
+  assert.equal(readQuery("?view=team&panel=clusters&cluster_k=9").cluster_k, undefined);
+  const rib = readQuery("?view=player&source=rib&player=1&compare=2&compare_vlr=9");
+  assert.equal(rib.compare, "2");
+  assert.equal(rib.compare_vlr, undefined);
+  const vlr = readQuery("?view=player&source=vlr&vlr_player=8&compare_vlr=9&compare=2");
+  assert.equal(vlr.compare_vlr, "9");
+  assert.equal(vlr.compare, undefined);
 });
 
 test("recent research records real visits, de-duplicates, and keeps at most three", () => {

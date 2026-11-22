@@ -1,4 +1,5 @@
-/** Display names only; never use labels to join identities across sources. */
+/** Display names and formatting helpers; never use labels to join identities across sources. */
+
 const agents: Record<string, string> = {
   astra: "星礈", breach: "铁臂", brimstone: "炼狱", chamber: "尚勃勒", clove: "暮蝶",
   cypher: "零", deadlock: "钢锁", fade: "黑梦", gekko: "盖可", harbor: "海神", iso: "壹决",
@@ -6,9 +7,123 @@ const agents: Record<string, string> = {
   phoenix: "不死鸟", raze: "雷兹", reyna: "芮娜", sage: "贤者", skye: "斯凯", sova: "猎枭",
   tejo: "钛狐", viper: "蝰蛇", vyse: "维斯", waylay: "幻棱", yoru: "夜露",
 };
+
 const maps: Record<string, string> = Object.fromEntries(
   ["Ascent", "Bind", "Breeze", "Fracture", "Haven", "Icebox", "Lotus", "Pearl", "Split", "Summit", "Sunset", "Corrode", "Abyss"]
     .map(name => [name.toLowerCase(), name]),
 );
-export const agentName = (name: string) => agents[name.toLowerCase()] || name;
-export const mapName = (name: string) => maps[name.toLowerCase()] || name;
+
+const KNOWN_TEAM_TAGS: Record<string, string> = {
+  "wolves esports": "WOL",
+  "titan esports club": "TEC",
+  "edward gaming": "EDG",
+  "funplus phoenix": "FPX",
+  "dragon ranger gaming": "DRG",
+  "bilibili gaming": "BLG",
+  "trace esports": "TE",
+  "jd gaming": "JDG",
+  "all gamers": "AG",
+  "nova esports": "NOVA",
+  "tyloo": "TYL",
+  "xi lai gaming": "XLG",
+  "team heretics": "TH",
+  "fnatic": "FNC",
+  "team liquid": "TL",
+  "team vitality": "VIT",
+  "karmine corp": "KC",
+  "fut esports": "FUT",
+  "bbl esports": "BBL",
+  "natus vincere": "NAVI",
+  "giantx": "GX",
+  "gentle mates": "M8",
+  "paper rex": "PRX",
+  "gen.g": "GEN",
+  "drx": "DRX",
+  "t1": "T1",
+  "rex regum qeon": "RRQ",
+  "talon esports": "TLN",
+  "zeta division": "ZETA",
+  "detonation focusme": "DFM",
+  "global esports": "GE",
+  "sentinels": "SEN",
+  "g2 esports": "G2",
+  "leviatán": "LEV",
+  "leviatan": "LEV",
+  "kru esports": "KRU",
+  "krü esports": "KRU",
+  "nrg": "NRG",
+  "cloud9": "C9",
+  "100 thieves": "100T",
+  "loud": "LOUD",
+  "furia": "FUR",
+  "mibr": "MIBR",
+  "evil geniuses": "EG",
+  "2game esports": "2G",
+};
+
+export const agentName = (name: string) => agents[(name || "").toLowerCase()] || name || "—";
+export const mapName = (name: string) => maps[(name || "").toLowerCase()] || name;
+
+export function teamTag(name: string | null | undefined): string {
+  const clean = (name || "").trim();
+  if (!clean) return "—";
+  const known = KNOWN_TEAM_TAGS[clean.toLowerCase()];
+  if (known) return known;
+  if (/^[A-Z0-9]{2,5}$/.test(clean)) return clean;
+  const words = clean
+    .replace(/\b(esports|gaming|club|team)\b/gi, "")
+    .trim()
+    .split(/[\s._-]+/)
+    .filter(Boolean);
+  if (words.length >= 2) {
+    return words
+      .map(w => w[0])
+      .join("")
+      .slice(0, 4)
+      .toUpperCase();
+  }
+  const base = words[0] || clean;
+  return base.slice(0, 3).toUpperCase();
+}
+
+export function formatClock(ms: number, precision = 1): string {
+  const safe = Number.isFinite(ms) ? Math.max(0, ms) : 0;
+  const unit = 10 ** precision;
+  const ticks = Math.round((safe / 1000) * unit);
+  const seconds = Math.floor(ticks / unit);
+  const suffix = precision > 0 ? "." + String(ticks % unit).padStart(precision, "0") : "";
+  return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}${suffix}`;
+}
+
+export function formatRoundNum(n: number): string {
+  return `R${String(n).padStart(2, "0")}`;
+}
+
+export function winTypeLabel(winType: string | null | undefined): string {
+  const table: Record<string, string> = {
+    opponentEliminated: "全歼",
+    bombDefused: "拆包",
+    bombExploded: "引爆",
+    timeExpired: "超时",
+  };
+  return (winType && table[winType]) || winType || "—";
+}
+
+export function eventTypeLabel(type: string): string {
+  const table: Record<string, string> = {
+    kill: "击杀",
+    plant: "下包",
+    defuse: "拆包",
+    explode: "引爆",
+    ability: "施放",
+    clutch: "进入残局",
+    end: "回合结束",
+  };
+  return table[type] || type;
+}
+
+export function agentInitials(agent: string | null | undefined): string {
+  const clean = (agent || "").trim();
+  if (!clean) return "?";
+  return clean.slice(0, 2).toUpperCase();
+}
