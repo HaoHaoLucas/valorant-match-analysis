@@ -1,0 +1,204 @@
+"""Regenerate one round's visual observations on its native HUD/life timeline."""
+import argparse
+import itertools
+import json
+import math
+from pathlib import Path
+import tempfile
+
+from .agent_identity_bundle_loader import file_sha256
+from .agent_team_color import TeamColor
+from .player_icon_circle_v2 import POLICY
+from .trajectory_compact_identity import CompactIdentity, bind_frame_identity, native_square_crop
+from .trajectory_compact_video import apply_team_color, reject_duplicate_uids
+from .trajectory_route_appearance import _crops_at, valid
+from .trajectory_round_team_mapping import mapped_detail
+from .trajectory_stage1_video import _load_detector
+from .trajectory_upstream_assignment import assign_round, player_scores
+from .trajectory_visual_trials import transform
+
+
+def read(path):
+    return json.loads(Path(path).read_bytes())
+
+
+def native_timeline(bundle, source, mapping):
+    frames = bundle['frames']
+    rid = mapping['round_uid']
+    roster = bundle['roster']
+    uids = {p['player_uid'] for p in roster}
+    if not frames or source['roster'] != roster or len(uids) != len(roster):
+        raise ValueError('Native frames and matching unique rosters required')
+    result = {}
+    previous = previous_state = None
+    segment = 0
+    for frame in frames:
+        pts = frame['video_ms']
+        if (frame['round_uid'] != rid or not math.isfinite(pts) or round(pts, 3) in result
+                or (previous is not None and pts <= previous)):
+            raise ValueError('Expected one ordered round matching HUD color mapping')
+        players = frame['players']
+        if {p['player_uid'] for p in players} != uids or len(players) != len(uids):
+            raise ValueError('Incomplete or duplicate native roster')
+        # Use only native timestamps, validity and life. Old coordinates and their
+        # backing observation IDs must never leak into either experiment arm.
+        frame['players'] = [{**{k: p[k] for k in ('player_uid', 'life_state', 'life_segment_id')},
+                             'position': None, 'position_source': None, 'identity_status': 'unassigned'}
+                            for p in players]
+        state = (valid(frame), tuple((p['player_uid'], p['life_segment_id'], p['life_state'] == 'dead')
+                                     for p in frame['players']))
+        if previous is None or state != previous_state or pts - previous > 180:
+            segment += 1
+        result[round(pts, 3)] = (frame, segment)
+        previous, previous_state = pts, state
+    return result
+
+
+def sample_times(native, fps):
+    """First actual frame on/after each grid point; never accumulate rounding drift."""
+    origin = next(iter(native.values()))[0]['video_ms']
+    index = 0
+    for frame, _ in native.values():
+        t = frame['video_ms']
+        elapsed = (t - origin + .001) * fps / 1000
+        if elapsed >= index:
+            yield t
+            index = math.floor(elapsed) + 1
+
+
+def detect_batch(model, crops, device):
+    detections = []
+    for result in model.predict(crops, imgsz=640, conf=POLICY['confidence'], iou=POLICY['iou'],
+                                agnostic_nms=True, device=device, max_det=300, verbose=False):
+        boxes = result.boxes
+        detections.append([(box[:2] * .5 + box[2:4] * .5, float(box[4]))
+                           for box in boxes.data.cpu().numpy()])
+    return detections
+
+
+def observe(batch, detector, portrait, color, source, mapping, device, policy, direct):
+    crops = [item[1] for item in batch]
+    images, records = [], []
+    for (obs, roi, frame, segment), boxes in zip(batch, detect_batch(detector, crops, device), strict=True):
+        teams = mapped_detail(obs, {}, mapping).get('team_bindings', {})
+        team_colors = {item['team_uid']: label for label, item in teams.items()}
+        living = {p['player_uid'] for p in frame['players'] if p['life_state'] != 'dead'}
+        for index, (center, score) in enumerate(boxes):
+            xy = center.tolist()
+            did = f"{obs['round_uid']}:{obs['video_ms']:.6f}:{index}"
+            det = dict(detection_id=did, center_px=xy, center_plot=transform(xy, source['registration']),
+                       detector_score=score)
+            obs['detections'].append(det)
+            crop, geo = native_square_crop(roi, xy,
+                avatar_diameter_px=source['avatar_diameter_px'], margin=source['crop_margin'],
+                measurement_id=source['measurement_id'])
+            images.append(crop)
+            nearest = min((math.dist(center, p) for j, (p, _) in enumerate(boxes) if j != index),
+                          default=2 * source['avatar_diameter_px'])
+            weight = max(.1, min(1., nearest / source['avatar_diameter_px'])) * max(.01, score)
+            records.append((did, obs, teams, team_colors, living, geo, weight, segment))
+    evidence, bindings = {}, {}
+    for start in range(0, len(images), 64):
+        part = images[start:start + 64]
+        for record, pred, col in zip(records[start:start + 64], portrait.predict_batch(part),
+                                     color.predict_batch(part), strict=True):
+            did, obs, teams, team_colors, living, geo, weight, segment = record
+            scores = player_scores(pred['identity_probabilities'], col['probabilities'],
+                                   team_colors, source['roster'])
+            evidence[did] = dict(scores={u: v for u, v in scores.items() if u in living},
+                                 weight=weight * (1. if geo['geometry_eligible'] else .25),
+                                 segment=segment)
+            pred['geometry_eligible'] = geo['geometry_eligible']
+            apply_team_color(pred, dict(col, label=col['color']), obs, teams)
+            bindings[did] = bind_frame_identity(pred, source['roster'], policy)
+    unique = reject_duplicate_uids([obs for obs, *_ in batch], bindings)
+    named = {did: b['player_uid'] for did, b in unique.items() if b.get('player_uid')}
+    for did, uid in named.items():
+        evidence[did]['direct_uid'] = uid
+    return evidence, named if direct else {}
+
+
+def run(timeline_path, config_path, mapping_path, models_path, output, *, direct=False, device='cpu'):
+    output = Path(output)
+    if output.exists():
+        raise FileExistsError(output)
+    bundle, mapping, models = map(read, (timeline_path, mapping_path, models_path))
+    source = read(config_path)['sources'][bundle['map_uid']]
+    video = Path(source['media_path'])
+    digest = file_sha256(video)
+    if digest != bundle['provenance']['media_sha256']:
+        raise ValueError('Source media differs from the native timeline')
+    native = native_timeline(bundle, source, mapping)
+    model_dir = Path(models_path).parent
+    detector_spec = models['detector']
+    detector = _load_detector(dict(detector_spec, weights=model_dir / detector_spec['weights']))
+    portrait = CompactIdentity(model_dir / models['checkpoint'], models['checkpoint_sha256'], device)
+    color = TeamColor(model_dir / models['team_color_checkpoint'], models['team_color_checkpoint_sha256'], device)
+    rect = source['registration']['rect']
+    observations, evidence, bindings = [], {}, {}
+    fps = 5 if direct else 15
+    def samples():
+        for pts, roi in _crops_at(video, rect, set(sample_times(native, fps))):
+            frame, segment = native[round(pts, 3)]
+            t = frame['video_ms']
+            obs = dict(video_ms=t, round_uid=frame['round_uid'], view_valid=valid(frame),
+                       cut=frame['validity'].get('cut', False), roi_px=rect,
+                       segment_id=segment, detections=[])
+            observations.append(obs)
+            if obs['view_valid']:
+                yield obs, roi, frame, segment
+    stream = samples()
+    while batch := list(itertools.islice(stream, 8)):
+        scores, named = observe(batch, detector, portrait, color, source, mapping, device,
+                                models.get('identity_policy'), direct)
+        evidence.update(scores)
+        bindings.update(named)
+    solver = None
+    if not direct:
+        bindings, solver = assign_round(observations, evidence, source['avatar_diameter_px'])
+    for obs in observations:
+        frame, _ = native[round(obs['video_ms'], 3)]
+        players = {p['player_uid']: p for p in frame['players']}
+        for det in obs['detections']:
+            did = det['detection_id']
+            player = players.get(bindings.get(did))
+            if player is not None and player['life_state'] != 'dead':
+                player.update(position=det['center_plot'], position_source='observed',
+                              identity_status='assigned', observation_ids=[did],
+                              conditional_alive=player['life_state'] == 'unknown')
+    bundle['observations'] = observations
+    # Preserve the original producer under its own name, not as the producer of
+    # the replacement observations.
+    prior = bundle['provenance']
+    provenance = {k: prior[k] for k in ('media_sha256', 'life_sha256', 'external_inputs',
+                                         'matched_replay_positions_used') if k in prior}
+    provenance['timeline_producer'] = prior
+    bundle['provenance'] = provenance
+    provenance.update(center_sha256=detector_spec['model_sha256'], agent_sha256=models['checkpoint_sha256'],
+                      color_sha256=models['team_color_checkpoint_sha256'])
+    provenance['upstream'] = dict(method='single_frame' if direct else 'roster_pooled_milp',
+        fps=fps, solver=solver, timeline_sha256=file_sha256(timeline_path),
+        config_sha256=file_sha256(config_path), mapping_sha256=file_sha256(mapping_path),
+        models_sha256=file_sha256(models_path), old_positions_used=False)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        stage = Path(tmp) / 'upstream'
+        stage.mkdir()
+        (stage / 'raw.json').write_text(json.dumps(bundle, separators=(',', ':'), allow_nan=False), encoding='utf-8')
+        stage.rename(output)
+    return provenance['upstream']
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for key in ('timeline', 'config', 'mapping', 'models', 'output'):
+        parser.add_argument('--' + key, type=Path, required=True)
+    parser.add_argument('--direct', action='store_true', help='Run the paired 5 fps single-frame control')
+    parser.add_argument('--device', default='cpu')
+    args = parser.parse_args()
+    print(json.dumps(run(args.timeline, args.config, args.mapping, args.models, args.output,
+                         direct=args.direct, device=args.device)))
+
+
+if __name__ == '__main__':
+    main()
