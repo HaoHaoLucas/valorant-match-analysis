@@ -228,6 +228,8 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
     evidence, controls = trajectory_route_portrait_controls.filter_evidence(bundle, source, evidence, peers)
     affected = {entry['player_uid'] for entry in controls['rejected']}
     evidence = trajectory_route_fragments.scan(bundle, source, evidence, peers, recheck_uids=affected)
+    evidence, controls['static_matches'] = trajectory_route_portrait_controls.filter_static_matches(
+        bundle, source, evidence, observations)
     controls['recovered_matches'] = sum(bool(m.get('gallery_rechecked')) for row in evidence['frames']
                                          for m in row['matches'].values())
     life = trajectory_route_killfeed.scan(bundle, source)

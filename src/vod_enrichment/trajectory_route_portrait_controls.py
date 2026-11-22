@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 import math
 
@@ -147,3 +148,125 @@ def filter_evidence(bundle, source, evidence, peers=()):
                 matches[uid] = dict(m, exemplar=remap[m["exemplar"]])
         rows.append(dict(row, matches=matches))
     return dict(evidence, exemplars=[examples[i] for i in retained], frames=rows), audit
+
+
+def filter_static_matches(bundle, source, evidence, observations):
+    """Test stationary appearance matches against native frames where the player is elsewhere."""
+    diameter = source.get("avatar_diameter_px")
+    geometry = source.get("registration") or {}
+    if not diameter or not geometry.get("homography") or not geometry.get("rect"):
+        return evidence, []
+    probes = {
+        o["video_ms"]: o
+        for o in observations
+        if o.get("view_valid")
+        and not o.get("cut")
+        and len(o.get("detections", ())) >= 2
+    }
+    if not probes:
+        return evidence, []
+    times = sorted(probes)
+    groups = defaultdict(list)
+    for row in evidence.get("frames", ()):
+        t = row["video_ms"]
+        near = times[bisect_left(times, t - 440) : bisect_right(times, t + 440)]
+        if len(near) < 2:
+            continue
+        for uid, match in row["matches"].items():
+            xy = match.get("center_px")
+            if not xy or any(
+                math.dist(xy, d["center_px"]) <= 0.75 * diameter
+                for s in near
+                for d in probes[s]["detections"]
+                if d.get("center_px")
+            ):
+                continue
+            groups[uid, tuple(map(round, xy))].append(t)
+    groups = {
+        key: ts for key, ts in groups.items() if len(ts) >= 3 and ts[-1] - ts[0] >= 150
+    }
+    if not groups:
+        return evidence, []
+    named, _ = _locations(bundle, geometry, {})
+    controls = {}
+    needed = defaultdict(set)
+    for (uid, xy), positives in groups.items():
+        negatives = [
+            (t, center)
+            for t, center in _controls(named[uid], positives[0], xy, diameter)
+            if t in probes
+            and all(
+                math.dist(xy, d["center_px"]) > 1.25 * diameter
+                for d in probes[t]["detections"]
+                if d.get("center_px")
+            )
+        ]
+        if len(negatives) < 3:
+            continue
+        controls[uid, xy] = negatives
+        for t in positives:
+            needed[t].add(xy)
+        for t, _ in negatives:
+            needed[t].add(xy)
+    if not controls:
+        return evidence, []
+    radius = round(diameter / 2)
+    yy, xx = np.ogrid[-radius : radius + 1, -radius : radius + 1]
+    disk = xx * xx + yy * yy <= (0.88 * radius) ** 2
+    patches = {}
+    for t, roi in visual._crops_at(source["media_path"], geometry["rect"], needed):
+        for xy in needed[t]:
+            patch = visual._patch(roi, *xy, radius)
+            if patch is not None:
+                pixels = patch[disk].astype(np.int16)
+                patches[t, xy] = (pixels, visual._unit_vector(patch, disk))
+    released = {}
+    for (uid, xy), negatives in controls.items():
+        for t in groups[uid, xy]:
+            if (t, xy) not in patches:
+                continue
+            pixels, feature = patches[t, xy]
+            witnesses = []
+            for nt, center in negatives:
+                if (
+                    (nt, xy) not in patches
+                    or abs(t - nt) < 1000
+                    or witnesses
+                    and nt - witnesses[-1]["video_ms"] < 750
+                ):
+                    continue
+                other, vector = patches[nt, xy]
+                similarity = float(feature @ vector)
+                error = float(np.abs(pixels - other).mean())
+                if similarity >= 0.90 and error <= 10:
+                    witnesses.append(
+                        dict(
+                            video_ms=nt,
+                            elsewhere_px=list(center),
+                            similarity=round(similarity, 4),
+                            pixel_difference=round(error, 3),
+                        )
+                    )
+                    if len(witnesses) == 3:
+                        break
+            if len(witnesses) == 3:
+                released[t, uid] = dict(
+                    video_ms=t,
+                    player_uid=uid,
+                    center_px=list(xy),
+                    negative_observations=witnesses,
+                )
+    if not released:
+        return evidence, []
+    rows = [
+        dict(
+            row,
+            matches={
+                uid: m
+                for uid, m in row["matches"].items()
+                if (row["video_ms"], uid) not in released
+            },
+        )
+        for row in evidence["frames"]
+    ]
+    return dict(evidence, frames=rows), list(released.values())
