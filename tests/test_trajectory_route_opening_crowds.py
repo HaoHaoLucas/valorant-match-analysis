@@ -114,3 +114,38 @@ def test_opening_position_is_a_prior_supported_by_the_visible_crowd(case):
         f["players"][1] == g["players"][1] for f, g in zip(routes, baseline["frames"])
     )
     assert routes[-2:] == baseline["frames"][-2:]
+
+@pytest.mark.parametrize("case", ["supported", "other_team", "reviewed", "map_lost", "no_confirmation", "two_paths"])
+def test_trace_a_full_map_prior_across_a_continuous_broadcast_cut(case):
+    times = list(range(0, 2201, 100))
+    frames, raw, rows = [], [], []
+    for i, t in enumerate(times):
+        target = dict(state("a"), life_segment_id="life", position=[20, 50], position_source="prior_only",
+                      method="possible_hidden_teammate", uncertainty={"full_map":True})
+        peer = dict(state("b"), position=[39, 50], position_source="observed", observation_ids=[f"b{t}"],
+                    identity_status="assigned")
+        if i == 7:
+            target.update(position=None, position_source=None)
+        elif i > 7:
+            target.update(position=[39.6, 50], method="one_sided_visual_prior")
+        observed = dict(target, position=None, position_source=None)
+        if i in (14, 17) and (case != "no_confirmation" or i == 14):
+            observed.update(position=[39, 50], position_source="observed", observation_ids=[f"a{t}"],
+                            identity_status="assigned")
+        if i == 3 and case == "reviewed":
+            target["provenance"] = {"human_confirmed":True}
+        frames.append(dict(video_ms=t, players=[target,peer], view_valid=case!="map_lost" or i!=7,
+                           validity={"source_picture_cut":i==7}))
+        raw.append(dict(video_ms=t, players=[observed,peer], view_valid=i!=7))
+        if i < 14 and i%2==0:
+            rows.append((t,[39,50],8 if case=="two_paths" and i==4 else 0,[f"b{t}"],{"b"}))
+    states = [f["players"][0] for f in frames]
+    baseline = deepcopy(frames)
+    result = crowds._cut_prefix(frames, raw, states, times, 0, 14, raw[14]["players"][0], rows, 4,
+                                None, {"a"} if case=="other_team" else {"a","b"})
+    if case != "supported":
+        assert result is None and frames == baseline
+        return
+    assert result["changed_frames"] == 8 and states[7]["position"] is not None
+    assert all(s["identity_candidates"] == ["a","b"] and s["position_source"] == "prior_only" for s in states[:8])
+    assert states[0]["position"] == [39,50] and frames[8:] == baseline[8:]

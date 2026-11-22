@@ -130,6 +130,94 @@ def _restore(states, times, start, stop, root, endpoint, rows, diameter, surface
     )
 
 
+def _cut_prefix(frames, inputs, states, times, start, root, endpoint, rows, diameter, surface, teammates):
+    # A camera switch may retain the same registered minimap. Only follow a
+    # cluster when the downstream portrait and the same teammate support it.
+    if times[root] - times[start] > 3200 or not rows:
+        return
+    cuts = [i for i in range(start, root) if frames[i].get("validity", {}).get("source_picture_cut")]
+    if len(cuts) != 1:
+        return
+    cut = cuts[0]
+    if cut <= start + 1 or cut + 1 >= root:
+        return
+    for i in range(start, root + 1):
+        state = states[i]
+        if (not valid(frames[i]) or i != cut and not valid(inputs[i])
+                or state.get("life_state") == "dead" or state.get("verified_displacement")
+                or (state.get("provenance") or {}).get("human_confirmed")):
+            return
+        if i < cut and not (state.get("position_source") == "prior_only"
+                             and (state.get("uncertainty") or {}).get("full_map")):
+            return
+    if states[cut].get("position") is not None or states[cut].get("camera_gap_estimate"):
+        return
+    if states[cut + 1].get("method") != "one_sided_visual_prior":
+        return
+    if not any(s.get("method") == "possible_hidden_teammate" for s in states[start:cut]):
+        return
+    uid = endpoint["player_uid"]
+    follow = []
+    for f in inputs[root:]:
+        if f["video_ms"] - times[root] > 1100 or not valid(f):
+            break
+        observed = next(p for p in f["players"] if p["player_uid"] == uid)
+        if observed.get("life_state") == "dead" or observed.get("life_segment_id") != endpoint.get("life_segment_id"):
+            break
+        if named_root(observed):
+            follow.append((f["video_ms"], observed))
+    if (len(follow) < 2 or follow[-1][0] - times[root] < 180
+            or any(math.dist(a["position"], b["position"]) > SPEED * (tb - ta) + diameter / 2
+                   for (ta, a), (tb, b) in zip(follow, follow[1:]))):
+        return
+    ticks = [r[0] for r in rows]
+    if (ticks[0] - times[start] > 60 or times[root] - ticks[-1] > 420 or len(rows) < 5
+            or any(b - a > 420 for a, b in zip(ticks, ticks[1:]))
+            or any(r[2] > diameter for r in rows)):
+        return
+    before, after = Counter(), Counter()
+    for t, xy, _, ids, _ in rows:
+        frame = frames[bisect_left(times, t)]
+        owners = {p["player_uid"] for p in frame["players"] if p["player_uid"] in teammates and p["player_uid"] != uid
+                  and named_root(p) and set(p["observation_ids"]).intersection(ids)}
+        (before if t < times[cut] else after).update(owners)
+    peers = [u for u in before if before[u] >= 2 and after[u] >= 2]
+    if len(peers) != 1:
+        return
+    points = []
+    for i in range(start, cut + 2):
+        j = bisect_right(ticks, times[i]) - 1
+        if j < 0 or j + 1 >= len(rows):
+            return
+        left, right = rows[j:j+2]
+        w = (times[i] - left[0]) / (right[0] - left[0])
+        xy = [a + (b - a) * w for a, b in zip(left[1], right[1])]
+        if surface and surface.distance_at(xy) > 1:
+            return
+        points.append((xy, sorted(set(left[3] + right[3]))))
+    if (math.dist(points[-1][0], states[cut+1]["position"]) > diameter
+            or math.dist(points[cut-start-1][0], states[cut-1]["position"]) < 2*diameter):
+        return
+    updates = _rejoin(states, times, start, points, 0, len(points)-2)
+    if not updates or any(surface and surface.distance_at(xy) > 1 for _, xy, _ in updates):
+        return
+    trail = [(times[i], xy) for i, xy, _ in updates] + [(times[cut+1], states[cut+1]["position"])]
+    if any(math.dist(a, b) > SPEED*(tb-ta)+.001 for (ta, a), (tb, b) in zip(trail, trail[1:])):
+        return
+    support = [dict(video_ms=t, observation_ids=p["observation_ids"], source="observed") for t, p in follow]
+    for i, xy, ids in updates:
+        state = states[i]
+        _estimate(state, xy, "prior_only", "visible_opening_teammate_group",
+                  diameter + SPEED*(times[root]-times[i]), support)
+        state.update(identity_candidates=[uid, peers[0]], group_evidence_ids=ids)
+        state.pop("motion_model", None)
+        state.pop("velocity_bridge_index", None)
+    states[cut]["break_before"] = False
+    return dict(player_uid=uid, companion_uid=peers[0], start_ms=times[start],
+                end_ms=times[cut], source_picture_cut_ms=times[cut], anchor_ms=times[root],
+                changed_frames=cut-start+1)
+
+
 def apply(routes, inputs, source, centers, surface=None):
     frames = routes["frames"]
     geometry = source.get("registration") or {}
@@ -208,6 +296,14 @@ def apply(routes, inputs, source, centers, surface=None):
             > 1
         ):
             continue
+        if any(f.get("validity", {}).get("source_picture_cut") for f in frames[start:root]):
+            endpoint = next(p for p in inputs["frames"][root]["players"] if p["player_uid"] == uid)
+            rows = _trace(samples, times, start, root, endpoint["position"], team, diameter)
+            report = _cut_prefix(frames, inputs["frames"], states, times, start, root, endpoint, rows, diameter, surface,
+                                 {k for k, v in roster.items() if v == team})
+            if report:
+                reports.append(report)
+                continue
         if any(
             not valid(frames[i])
             or not valid(inputs["frames"][i])
