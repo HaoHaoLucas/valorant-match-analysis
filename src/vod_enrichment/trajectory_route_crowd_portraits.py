@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from itertools import groupby
 import math
 
+from .agent_identity_data import model_agent_label
 from . import trajectory_route_appearance as visual
 from .trajectory_route_camera_portraits import CameraPortraits
 from .trajectory_route_occluded_portrait import _consistent_runs
@@ -230,7 +231,7 @@ def apply(routes, source, centers, classifications, manifest, surface=None):
     frames = routes["frames"]
     times = [f["video_ms"] for f in frames]
     sampled = {i: classifications[t] for i, t in enumerate(times) if t in classifications}
-    roster = {p["player_uid"]: p for p in routes["roster"]}
+    roster = {p["player_uid"]: dict(p, agent=model_agent_label(p.get("agent"))) for p in routes["roster"]}
     palette = {team: hue for hue, team in centers["team_colors"].items()}
     diameter = source["avatar_diameter_px"]
     if len(palette) != 2 or len(centers["team_colors"]) != 2:

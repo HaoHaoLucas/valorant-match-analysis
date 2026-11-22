@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 
 from . import trajectory_route_appearance as appearance
+from . import agent_identity_data
 from . import trajectory_route_arcs, trajectory_route_competing_centers, trajectory_route_deaths
 from . import trajectory_route_visible_gaps, trajectory_route_prior_recheck, trajectory_route_icon_continuity
 from . import trajectory_route_overlay, trajectory_route_portrait_controls
@@ -321,7 +322,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         routes['surface'] = dict(enabled=surface is not None, overview_sha256=source['registration'].get('overview_sha256'),
                                  counts=dict(surface.counts) if surface is not None else {})
         route_modules = (
-            appearance, trajectory_routes, trajectory_route_arcs, trajectory_route_competing_centers,
+            agent_identity_data, appearance, trajectory_routes, trajectory_route_arcs, trajectory_route_competing_centers,
             trajectory_route_camera_gap, trajectory_route_camera_gap.portraits, trajectory_route_portrait_sequences,
             trajectory_route_bridge_motion, trajectory_route_prior, trajectory_route_clock_prefix,
             trajectory_route_camera_peers, trajectory_route_overlay, trajectory_route_portrait_controls,

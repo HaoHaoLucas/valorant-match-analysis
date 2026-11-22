@@ -39,9 +39,17 @@ def write_json(path, obj):
         json.dump(obj, f, ensure_ascii=False, indent=2)
 
 
+def model_agent_label(label):
+    """Return the portrait classifier label for a display or training agent name."""
+    if not isinstance(label, str):
+        return label
+    key = label.casefold()
+    return {'kay/o': 'kayo', 'brimstione': 'brimstone'}.get(key, key)
+
+
 def canonical_class(name):
     side, label = name.split('_', 1)
-    label = {'brimstione': 'brimstone', 'kay/o': 'kayo'}.get(label.lower(), label.lower())
+    label = model_agent_label(label)
     if side not in ('Ally', 'Enemy') or label not in MODEL_AGENTS:
         raise ValueError(f'unsupported public class: {name}')
     return label

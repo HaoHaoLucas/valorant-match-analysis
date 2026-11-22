@@ -11,6 +11,8 @@ import math
 
 import numpy as np
 
+from .agent_identity_data import model_agent_label
+
 DEFAULT_POLICY = dict(score_threshold=.9, margin_threshold=.2, readability_threshold=.8,
                       time_bin_ms=1000, min_support_bins=2, min_distinct_crop_hashes=2)
 
@@ -122,7 +124,7 @@ def _field(record, name, default=None):
 
 
 def _players(roster):
-    players = [dict(player_uid=_field(r,'player_uid'),agent=_field(r,'agent'),
+    players = [dict(player_uid=_field(r,'player_uid'),agent=model_agent_label(_field(r,'agent')),
                     team_uid=_field(r,'team_uid')) for r in roster]
     if any(not p['player_uid'] or not p['agent'] for p in players) or len({p['player_uid'] for p in players})!=len(players):
         raise ValueError('Roster requires unique nonempty player_uid and agent')
@@ -150,7 +152,7 @@ def bind_frame_identity(classification, roster, policy=None):
     ordered = sorted(probs.items(),key=lambda x:(-x[1],x[0]))
     agent,score = ordered[0]; margin = score-(ordered[1][1] if len(ordered)>1 else 0)
     result.update(candidate_agent=agent,score=score,margin=margin,
-        unsupported_roster_agents=sorted({p['agent'] for p in players}-set(probs)))
+        unsupported_roster_agents=sorted({p['agent'] for p in players}-{model_agent_label(name) for name in probs}))
     if classification.get('view_valid') is False or classification.get('invalid_view') is True:
         return dict(result,reason='invalid_view')
     if classification.get('geometry_eligible') is False:
@@ -165,7 +167,7 @@ def bind_frame_identity(classification, roster, policy=None):
     if agent in ('unknown','non_player'):
         return dict(result,strong_agent=agent,reason='non_player_or_unknown_masked')
     result['strong_agent'] = agent
-    candidates = [p for p in players if p['agent']==agent]
+    candidates = [p for p in players if p['agent']==model_agent_label(agent)]
     if not candidates:
         return dict(result,reason='agent_not_in_roster')
     team = classification.get('team_uid')

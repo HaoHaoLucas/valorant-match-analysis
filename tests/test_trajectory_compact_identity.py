@@ -29,6 +29,26 @@ def aggregate(rows,tracks=None,roster=ROSTER):
     return aggregate_tracklet_identity(tracks or [track()],rows,roster,policy=POLICY)
 
 
+@pytest.mark.parametrize('spelling', ['kay/o', 'KAY/O', 'kayo'])
+def test_kayo_model_class_binds_to_display_spelling_without_changing_roster(spelling):
+    roster = [dict(player_uid='a', agent=spelling, team_uid='A')]
+    scores = dict(identity_probabilities={'kayo': .99, 'unknown': .01}, readability_probability=.99)
+    result = bind_frame_identity(scores, roster)
+    assert result['player_uid'] == 'a' and result['candidate_agent'] == 'kayo'
+    assert result['unsupported_roster_agents'] == []
+    assert roster[0]['agent'] == spelling
+    assert bind_frame_identity(dict(scores, readability_probability=.1), roster)['player_uid'] is None
+
+
+def test_kayo_spelling_does_not_disambiguate_mirrored_players():
+    roster = [dict(player_uid='a', agent='KAY/O', team_uid='A'), dict(player_uid='b', agent='kayo', team_uid='B')]
+    scores = dict(identity_probabilities={'kayo': .99, 'unknown': .01}, readability_probability=.99)
+    assert bind_frame_identity(scores, roster)['reason'] == 'mirror_agent_without_independent_team_binding'
+    bound = bind_frame_identity(dict(scores, team_uid='A', team_binding_independent=True,
+                                     team_binding_evidence_ids=['hud:A']), roster)
+    assert bound['player_uid'] == 'a'
+
+
 def test_native_measured_crop_preserves_source_pixels_and_reports_padding():
     frame=np.arange(40*40*3,dtype=np.uint8).reshape(40,40,3)
     crop,meta=native_square_crop(frame,[20,20],avatar_diameter_px=18,margin=1.1,measurement_id='rim18')

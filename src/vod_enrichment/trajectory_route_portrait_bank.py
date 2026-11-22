@@ -5,6 +5,7 @@ import math
 
 import numpy as np
 
+from .agent_identity_data import model_agent_label
 from . import trajectory_route_appearance as visual
 from .trajectory_stage1_video import _colour_evidence
 
@@ -46,10 +47,10 @@ def extend(bundle, source, evidence, peers):
     """Admit only missing UIDs with compatible video, lineup and measured palette."""
     if not peers:
         return evidence
-    roster = {p['player_uid']: (p['name'], p['agent'], p['team_uid']) for p in bundle['roster']}
+    roster = {p['player_uid']: (p['name'], model_agent_label(p['agent']), p['team_uid']) for p in bundle['roster']}
     absent = set(roster) - {e['uid'] for e in evidence['exemplars']}
     for peer in peers:
-        peer_roster = {p['player_uid']: (p['name'], p['agent'], p['team_uid']) for p in peer['roster']}
+        peer_roster = {p['player_uid']: (p['name'], model_agent_label(p['agent']), p['team_uid']) for p in peer['roster']}
         if (peer['asset_id'] != bundle['asset_id'] or peer['map_uid'] != bundle['map_uid']
                 or peer['mode'] != bundle['mode'] or peer_roster != roster
                 or peer['frames'][0]['round_uid'] == bundle['frames'][0]['round_uid']

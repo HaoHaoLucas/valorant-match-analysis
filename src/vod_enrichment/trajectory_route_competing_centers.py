@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 import math
 
+from .agent_identity_data import model_agent_label
 from . import trajectory_route_appearance as visual
 from .trajectory_route_camera_portraits import CameraPortraits
 from .trajectory_route_portrait_sequences import _epochs
@@ -95,7 +96,7 @@ def _proposals(bundle, diameter, observations):
                 yield (
                     t,
                     uid,
-                    roster[uid].get("agent"),
+                    model_agent_label(roster[uid].get("agent")),
                     [(t, old), (t, candidate), *witnesses],
                 )
 

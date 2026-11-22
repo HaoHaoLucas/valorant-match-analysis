@@ -114,3 +114,16 @@ def test_shared_region_requires_repeat_of_the_same_members():
     assert _portrait_endpoint(*args) is None
     records[100]["shared_members"] = ["p", "y"]
     assert _portrait_endpoint(*args)["shared_members"] == ["p", "y"]
+
+
+def test_camera_reads_class_name_with_a_display_spelling_in_the_roster():
+    rows, matched, roster, *rest = inputs()
+    for player in roster:
+        if player["agent"] == "sova":
+            player["agent"] = "KAY/O"
+    for row in rows:
+        if row["agent"] == "sova":
+            row["agent"] = "kayo"
+    bound = portraits.bind(rows, matched, roster, *rest)
+    assert set(bound) == {"tealsova"}
+    assert [p["agent"] for p in roster].count("KAY/O") == 2

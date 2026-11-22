@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 import math
 from statistics import median
 
+from .agent_identity_data import model_agent_label
 from . import trajectory_route_appearance as visual
 from .trajectory_route_camera_portraits import CameraPortraits
 from .trajectory_route_roster import _team_colors
@@ -94,7 +95,7 @@ def _classifications(source, samples, manifest):
 
 
 def search(bundle, source, centers, evidence, manifest, classifications=None):
-    roster = {p["player_uid"]: p for p in bundle["roster"]}
+    roster = {p["player_uid"]: dict(p, agent=model_agent_label(p.get("agent"))) for p in bundle["roster"]}
     missing = set(roster) - {e["uid"] for e in evidence["exemplars"]}
     samples = {row["video_ms"]: row["detections"] for row in centers["frames"]}
     if not missing or len(samples) < 3:

@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from .agent_identity_data import model_agent_label
 from .trajectory_reconstruction import sha
 from .trajectory_route_appearance import project
 from .trajectory_stage1_video import _detect, _load_detector
@@ -172,7 +173,7 @@ def bind(rows, matched, roster, palette, diameter, registration):
         if (
             r.get("color_score", 0) >= 0.9
             and r.get("score", 0) >= 0.9
-            and r["agent"] == by_uid[uid]["agent"]
+            and r["agent"] == model_agent_label(by_uid[uid]["agent"])
         ):
             if r["color"] != palette.get(team):
                 return {}
@@ -190,7 +191,7 @@ def bind(rows, matched, roster, palette, diameter, registration):
         owners = [
             p
             for p in roster
-            if p["agent"] == r["agent"] and palette.get(p["team_uid"]) == r["color"]
+            if model_agent_label(p["agent"]) == r["agent"] and palette.get(p["team_uid"]) == r["color"]
         ]
         if len(owners) == 1:
             candidates[owners[0]["player_uid"]].append(r)
