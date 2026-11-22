@@ -195,11 +195,18 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         supplementary['observations_sha256'] = sha(observation_path)
         details = doc.get('evidence', [])
     original = bundle
+    original_inputs = inputs.copy()
+    surface = trajectory_route_surface.load(source, bundle['frames'])
+    bundle, released_background = trajectory_route_surface.release_isolated_background(bundle, source, observations, surface)
+    if released_background:
+        supplementary['off_map_releases'] = released_background
+        inputs['off_map_releases_sha256'] = hashlib.sha256(
+            json.dumps(released_background, sort_keys=True, allow_nan=False).encode()).hexdigest()
+    native_input = bundle
     corrections = []
     if camera_models is not None:
         bundle, corrections = trajectory_route_competing_centers.resolve(
             bundle, source, camera_models, observations=observations)
-    original_inputs = inputs.copy()
     if corrections:
         inputs['center_corrections_sha256'] = hashlib.sha256(
             json.dumps(corrections, sort_keys=True, allow_nan=False).encode()).hexdigest()
@@ -256,7 +263,8 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         compact_json(stage / 'portrait-controls.json', controls)
         compact_json(stage / 'team-centers.json', centers)
         compact_json(stage / 'movement-events.json', events)
-        surface = trajectory_route_surface.load(source, bundle['frames'])
+        if corrections:
+            surface = trajectory_route_surface.load(source, bundle['frames'])
         flow = trajectory_route_flow.search(bundle, source, surface, events)
         compact_json(stage/'native-flow.json', flow)
         optional_modules = []
@@ -269,7 +277,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
             optional_modules.extend((fusion, motion, native))
             geometry = source.get('registration') or {}
             if source.get('avatar_diameter_px') and geometry.get('rect') and geometry.get('homography'):
-                proposed = native.recover(original, source, observations, portrait_manifest=camera_models,
+                proposed = native.recover(native_input, source, observations, portrait_manifest=camera_models,
                                           centers=centers, classifications=classifications)
                 native_seeds = motion.distinct_centers(bundle, source, proposed)
         routes = trajectory_routes.recover(bundle, evidence, centers=centers, events=events, surface=surface,

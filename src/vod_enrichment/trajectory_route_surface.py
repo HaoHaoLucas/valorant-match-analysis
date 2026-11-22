@@ -1,4 +1,5 @@
 """Use the hash-registered map artwork to reject background and route weak gaps."""
+from bisect import bisect_left, bisect_right
 from collections import Counter
 from heapq import heappop, heappush
 import math
@@ -93,6 +94,105 @@ def load(source, frames):
     if len(roots) < 10 or np.quantile(roots,.95) > 1.5:
         return None
     return surface
+
+
+def release_isolated_background(bundle, source, observations, surface):
+    """Release an isolated weak binding when its entire icon is outside the registered artwork."""
+    rect = (source.get("registration") or {}).get("rect")
+    if surface is None or not rect or not source.get("avatar_diameter_px"):
+        return bundle, []
+    diameter = 100 * source["avatar_diameter_px"] / max(rect[2:])
+    frames = bundle["frames"]
+    times = [f["video_ms"] for f in frames]
+    samples = {
+        (o.get("round_uid"), o["video_ms"]): o["detections"]
+        for o in observations
+        if o.get("view_valid") and not o.get("cut") and o.get("detections")
+    }
+    detections = {}
+    for index, f in enumerate(frames):
+        points = samples.get((f["round_uid"], f["video_ms"]))
+        if valid(f) and points:
+            detections[index] = points
+    observed = sorted(detections)
+    changes = {}
+    report = []
+    for i in observed:
+        frame = frames[i]
+        t = times[i]
+        for p in frame["players"]:
+            if (
+                not named_root(p)
+                or len(p["observation_ids"]) != 1
+                or (p.get("provenance") or {}).get("human_confirmed")
+                or p.get("verified_displacement")
+            ):
+                continue
+            xy = p["position"]
+            outside = surface.distance_at(xy)
+            if outside < max(1.75, 0.5 * diameter + 0.25):
+                continue
+            key = p["observation_ids"][0]
+            row = next((z for z in detections[i] if z.get("detection_id") == key), None)
+            if (
+                row is None
+                or not 0 <= row.get("detector_score", 1) < 0.45
+                or not row.get("center_plot")
+                or math.dist(row["center_plot"], xy) > 0.1 * diameter
+            ):
+                continue
+            entry = bisect_left(observed, i)
+            left = observed[bisect_left(observed, bisect_left(times, t - 650)) : entry]
+            right = observed[
+                entry + 1 : bisect_left(observed, bisect_right(times, t + 650))
+            ]
+            if len(left) < 2 or len(right) < 2:
+                continue
+            if any(
+                not valid(f) or f["round_uid"] != frame["round_uid"]
+                for f in frames[left[0] : right[-1] + 1]
+            ):
+                continue
+            if any(
+                math.dist(d["center_plot"], xy) <= 0.9 * diameter
+                for j in left + right
+                for d in detections[j]
+                if d.get("center_plot")
+            ):
+                continue
+            uid = p["player_uid"]
+            changes.setdefault(i, set()).add(uid)
+            report.append(
+                dict(
+                    video_ms=t,
+                    player_uid=uid,
+                    released_id=key,
+                    detector_score=row["detector_score"],
+                    distance_outside=outside,
+                    neighbor_times_ms=[times[j] for j in left + right],
+                )
+            )
+    if not report:
+        return bundle, []
+    revised = list(frames)
+    for i, uids in changes.items():
+        revised[i] = dict(
+            frames[i],
+            players=[
+                dict(
+                    p,
+                    position=None,
+                    position_source=None,
+                    identity_status="unassigned",
+                    observation_ids=[],
+                    identity_candidates=[p["player_uid"]],
+                )
+                if p["player_uid"] in uids
+                else p
+                for p in frames[i]["players"]
+            ],
+        )
+    return dict(bundle, frames=revised), report
 
 
 def constrain_matches(evidence, surface):
