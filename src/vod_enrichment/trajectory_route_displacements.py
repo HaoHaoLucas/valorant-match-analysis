@@ -217,6 +217,127 @@ def _portals(bundle, source, roots):
                        native_evidence=evidence)
 
 
+def _continuous_players(roots, times, cut, uid):
+    witnesses = []
+    for other, samples in roots.items():
+        if other == uid:
+            continue
+        before = [(k,p) for k,p in samples if 0 < times[cut]-times[k] <= 400]
+        after = [(k,p) for k,p in samples if 0 < times[k]-times[cut] <= 400]
+        if not before or not after:
+            continue
+        prev, old = before[-1]
+        nxt, new = after[0]
+        xy = old['position']
+        if (math.dist(xy,new['position']) <= 1+.008*(times[nxt]-times[prev])
+                and all(math.dist(xy,p['position']) > 3 for p in witnesses)):
+            witnesses.append(dict(player_uid=other, position=xy,
+                                  observation_ids=old['observation_ids']+new['observation_ids']))
+    return witnesses
+
+
+def _changed_pixels(old, new):
+    core = old[2:-2,2:-2].astype(np.float32)
+    h,w = core.shape[:2]
+    return min(float(np.quantile(np.abs(core-new[y:y+h,x:x+w]).mean(axis=2),.8))
+               for y in (1,2,3) for x in (1,2,3))
+
+
+def _portal_departure(source, frames, lo, hi, cut, entry, exit_xy):
+    registration = source['registration']
+    rect = registration['rect']
+    inverse = _inverse(registration['homography'])
+    radius = round(.45*source['avatar_diameter_px'])
+    if radius < 3:
+        return None
+    centers = [appearance.project(inverse,p) for p in (entry,exit_xy)]
+    samples = []
+    backgrounds = []
+    times = [f['video_ms'] for f in frames[lo:hi+1]]
+    for t,roi in appearance._crops_at(source['media_path'],rect,times):
+        chips = [appearance._patch(roi,round(x-rect[0]),round(y-rect[1]),radius+3) for x,y in centers]
+        if any(chip is None for chip in chips):
+            return None
+        samples.append((t,*chips))
+        backgrounds.append(cv2.resize(roi,(32,32),interpolation=cv2.INTER_AREA))
+    if [s[0] for s in samples] != times:
+        return None
+    gray = [cv2.cvtColor(s[1],cv2.COLOR_BGR2GRAY) for s in samples]
+    face = gray[0][3:-3,3:-3]
+    if face.std() < 15:
+        return None
+    scores = [cv2.minMaxLoc(cv2.matchTemplate(chip,face,cv2.TM_CCOEFF_NORMED))[1] for chip in gray]
+    matches = []
+    for j in range(2,len(samples)-2):
+        # Only use a transition with a visible approach and a sustained disappearance entirely
+        # within a single shot. A contrast jump on the camera cut cannot time a teleport.
+        if (j-2 <= cut-lo <= j+2 or times[j+2]-times[j-2] > 150
+                or min(scores[j-2:j]) < .65 or max(scores[j:j+3]) > .48
+                or scores[j-1]-scores[j] < .32):
+            continue
+        if np.percentile(cv2.absdiff(backgrounds[j-1],backgrounds[j]),80) > 20:
+            continue
+        old, new = samples[j-1],samples[j]
+        strengths = [_changed_pixels(a,b) for a,b in zip(old[1:],new[1:])]
+        if strengths[0] >= 34 and strengths[1] >= 15:
+            matches.append((lo+j,dict(departure_similarity=[round(s,3) for s in scores[j-2:j+3]],
+                                      entrance_exit_change=[round(s,2) for s in strengths])))
+    return matches[0] if len(matches)==1 else None
+
+
+def _cut_portals(bundle, source, roots, known):
+    if not source.get('avatar_diameter_px'):
+        return
+    frames = bundle['frames']
+    times = [f['video_ms'] for f in frames]
+    candidates = []
+    for uid,nodes in roots.items():
+        for (pre,pold),(lo,old),(hi,new),(post,pnew) in zip(nodes,nodes[1:],nodes[2:],nodes[3:]):
+            if not 0 < times[hi]-times[lo] <= 2600 or max(times[lo]-times[pre],times[post]-times[hi]) > 1100:
+                continue
+            a,b = old['position'],new['position']
+            gate = next((g for g in BIND_PORTALS if math.dist(a,g[1]) <= 4 and math.dist(b,g[2]) <= 6),None)
+            if not gate or max(math.dist(a,pold['position']),math.dist(b,pnew['position'])) > 3:
+                continue
+            cuts = [k for k in range(pre,post+1) if not appearance.valid(frames[k])]
+            if len(cuts)!=1 or not lo < cuts[0] < hi:
+                continue
+            cut = cuts[0]
+            flags = frames[cut].get('validity',{})
+            if not (flags.get('cut') and flags.get('layout_valid') and flags.get('registration_valid')):
+                continue
+            if (any(times[k]-times[k-1]>100 or frames[k]['round_uid']!=frames[lo]['round_uid'] for k in range(pre+1,post+1))
+                    or any(e['player_uid']==uid and times[lo]-150 <= e['video_ms'] <= times[hi]+150 for e in known)):
+                continue
+            states = [next(p for p in f['players'] if p['player_uid']==uid) for f in frames[pre:post+1]]
+            if any(s['life_state']=='dead' for s in states) or len({s['life_segment_id'] for s in states if s.get('life_segment_id')})>1:
+                continue
+            observers = _continuous_players(roots,times,cut,uid)
+            if len(observers)<3:
+                continue
+            change = _portal_departure(source,frames,lo,hi,cut,a,gate[2])
+            if not change:
+                continue
+            i,pixels = change
+            if any(e.get('portal')==gate[0] and abs(e['video_ms']-times[i])<100 for e in known):
+                continue
+            observations = [oid for p in (pold,old,new,pnew) for oid in p['observation_ids']]
+            candidates.append(dict(kind='map_teleporter',portal=gate[0],verified=True,human_confirmed=False,
+                source='registered_portal_and_native_icon_relocation',asset_id=bundle['asset_id'],
+                previous_video_ms=times[i-1],video_ms=times[i],player_uid=uid,round_uid=frames[i]['round_uid'],
+                overview_sha256=BIND_OVERVIEW,evidence_id=f"video-portal-mouth:{frames[i]['round_uid']}:{uid}:{times[i]:.6f}",
+                observation_ids=observations,position_evidence=[
+                    dict(video_ms=times[i-1],position=a,observation_ids=old['observation_ids'],
+                         method='portal_departure_match',named_observation_ms=times[lo]),
+                    dict(video_ms=times[i],position=list(gate[2]),observation_ids=new['observation_ids'],
+                         method='registered_portal_arrival',named_observation_ms=times[hi])],
+                native_evidence=dict(**pixels,method='portal_mouth_change',cut_ms=times[cut],
+                                     named_bracket_ms=[times[k] for k in (pre,lo,hi,post)],continuous_players=observers)))
+    for e in candidates:
+        if not any(q is not e and q['portal']==e['portal'] and abs(q['video_ms']-e['video_ms'])<100 for q in candidates):
+            yield e
+
+
 def _portal_roots(bundle, roots, evidence):
     if not evidence:
         return roots
@@ -507,5 +628,6 @@ def find(bundle, source, details, evidence=None, *, special_banners=(), portrait
             windows = [(e['portal'],e['video_ms']-1600,e['video_ms']+1600) for e in first]
             gallery = trajectory_route_portal_gallery.read(bundle,source,BIND_PORTALS,windows)
             first += list(_group_portals(bundle, source, roots, first, gallery))
+        first.extend(_cut_portals(bundle, source, roots, [*events,*first]))
         events.extend(e for e in first if (e['player_uid'], e['video_ms']) not in occupied)
     return events
