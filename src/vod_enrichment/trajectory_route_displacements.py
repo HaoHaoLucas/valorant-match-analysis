@@ -570,7 +570,7 @@ def _phoenix_returns(bundle, source, roots, banners, portrait_manifest):
             yield matches[0]
 
 
-def find(bundle, source, details, evidence=None, *, special_banners=(), portrait_manifest=None):
+def find(bundle, source, details, evidence=None, *, special_banners=(), portrait_manifest=None, portal_readings=None):
     frames = bundle['frames']
     times = [f['video_ms'] for f in frames]
     roots = defaultdict(list)
@@ -627,6 +627,8 @@ def find(bundle, source, details, evidence=None, *, special_banners=(), portrait
             from . import trajectory_route_portal_gallery
             windows = [(e['portal'],e['video_ms']-1600,e['video_ms']+1600) for e in first]
             gallery = trajectory_route_portal_gallery.read(bundle,source,BIND_PORTALS,windows)
+            if portal_readings is not None:
+                portal_readings.update(gallery)
             first += list(_group_portals(bundle, source, roots, first, gallery))
         first.extend(_cut_portals(bundle, source, roots, [*events,*first]))
         events.extend(e for e in first if (e['player_uid'], e['video_ms']) not in occupied)

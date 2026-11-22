@@ -231,9 +231,10 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
     controls['recovered_matches'] = sum(bool(m.get('gallery_rechecked')) for row in evidence['frames']
                                          for m in row['matches'].values())
     life = trajectory_route_killfeed.scan(bundle, source)
+    portal_readings = {}
     automatic_events = trajectory_route_displacements.find(
         bundle, source, details, evidence, special_banners=life.get('special_banners', ()),
-        portrait_manifest=camera_models)
+        portrait_manifest=camera_models, portal_readings=portal_readings)
     events = read(transitions_path) if transitions_path else []
     if transitions_path:
         if not isinstance(events,list) or any(e.get('source') != 'reviewed_video' or e.get('human_confirmed') is not True for e in events):
@@ -316,6 +317,11 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
         supplementary['overlap_arcs_enabled'] = overlap_arcs
         if arcs:
             routes['overlap_arcs'] = arcs
+        from . import trajectory_route_crowded_portals
+        crowded_crossings = trajectory_route_crowded_portals.apply(routes, source, centers, portal_readings)
+        if crowded_crossings:
+            supplementary['crowded_portal_crossings'] = crowded_crossings
+        optional_modules.append(trajectory_route_crowded_portals)
         compact_json(stage/'death-events.json', deaths)
         compact_json(stage/'camera-gaps.json', camera_gaps)
         routes['surface'] = dict(enabled=surface is not None, overview_sha256=source['registration'].get('overview_sha256'),
