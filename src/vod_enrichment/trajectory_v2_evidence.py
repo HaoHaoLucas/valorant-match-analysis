@@ -95,6 +95,8 @@ def supplement(raw, routes, source, surface, *, lookback=False, overlap_arcs=Fal
                     ):
                         continue
                     scores[uid] = m["similarity"]
+                    if "visual_identity_scores" in det:
+                        det["visual_identity_scores"][uid] = m["similarity"]
                     added["lookback_confirmed"] += 1
                 else:
                     det = dict(
@@ -219,6 +221,8 @@ def death_observations(raw, events, diameter):
             if any(u != uid and v >= 0.5 for u, v in det["identity_scores"].items()):
                 continue
             det["identity_scores"][uid] = 1.0
+            if "visual_identity_scores" in det:
+                det["visual_identity_scores"][uid] = 1.0
         else:
             det = dict(
                 detection_id=f"last-portrait:{uid}:{t:.6f}",

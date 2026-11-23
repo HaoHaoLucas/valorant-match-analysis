@@ -22,6 +22,15 @@ from .trajectory_route_appearance import valid
 SPEED = 0.018  # plot units per millisecond, as in trajectory_routes.SPEED
 MAX_SAMPLE_GAP = 350
 ANCHOR_WINDOW = 1200
+SPEED_EXCLUSION_WINDOW = 350
+SCORE_MODES = (
+    "legacy",
+    "legacy_quality",
+    "frame_mean",
+    "weighted_mean",
+    "frame_sum",
+    "weighted_sum",
+)
 
 
 @dataclass
@@ -34,15 +43,17 @@ class Sample:
     members: tuple
     group_support: tuple = ()
     visual_method: str = "v2_track_assignment"
+    quality: float = 1.0
 
 
 @dataclass
 class Track:
     samples: list = field(default_factory=list)
     support: dict = field(default_factory=dict)
+    confidence: dict = field(default_factory=dict)
 
 
-def prepare(raw):
+def prepare(raw, *, pure_scores=False):
     frames = raw["frames"]
     roster = [p["player_uid"] for p in raw["roster"]]
     if not frames or not roster or len(set(roster)) != len(roster):
@@ -143,6 +154,13 @@ def prepare(raw):
                 ):
                     continue
                 scores = dict(det.get("identity_scores", {}))
+                if pure_scores:
+                    scores = dict(det.get("visual_identity_scores", scores))
+                quality = float(
+                    det.get("quality_weight", det.get("detector_score", 1.0))
+                )
+                if not 0 <= quality <= 1:
+                    raise ValueError("Invalid visual evidence quality")
                 members = tuple(sorted(set(det.get("shared_uids", []))))
                 if (
                     set(scores) - set(roster)
@@ -166,7 +184,16 @@ def prepare(raw):
                     ),
                     "v2_track_assignment",
                 )
-                s = Sample(i, t, xy, did, scores, members, visual_method=method)
+                s = Sample(
+                    i,
+                    t,
+                    xy,
+                    did,
+                    scores,
+                    members,
+                    visual_method=method,
+                    quality=quality,
+                )
                 samples.append(s)
                 ranked = sorted(scores.items(), key=lambda p: -p[1])
                 if ranked and not members:
@@ -220,7 +247,7 @@ def bracketed_groups(batches, epochs, anchors, roster):
                 sample.group_support = tuple(sorted(witnesses[sample.did]))
 
 
-def build_tracks(batches, views, epochs):
+def build_tracks(batches, views, epochs, *, max_duration_ms=ANCHOR_WINDOW):
     tracks = []
     previous = []
     last_view = None
@@ -236,7 +263,7 @@ def build_tracks(batches, views, epochs):
                 dt = s.time - end.time
                 if (
                     dt <= MAX_SAMPLE_GAP
-                    and s.time - tr.samples[0].time <= ANCHOR_WINDOW
+                    and s.time - tr.samples[0].time <= max_duration_ms
                     and math.dist(end.xy, s.xy) <= 1.0 + SPEED * dt
                 ):
                     links[j].append(tr)
@@ -264,6 +291,7 @@ def build_tracks(batches, views, epochs):
                                 s.members,
                                 s.group_support,
                                 s.visual_method,
+                                s.quality,
                             )
                         ]
                     )
@@ -272,7 +300,7 @@ def build_tracks(batches, views, epochs):
     return tracks
 
 
-def score_tracks(tracks, roster, epochs, anchors):
+def score_tracks(tracks, roster, epochs, anchors, *, weighted=False):
     anchor_times = {k: [s.time for s in seq] for k, seq in anchors.items()}
     candidates = []
     for k, tr in enumerate(tracks):
@@ -281,7 +309,11 @@ def score_tracks(tracks, roster, epochs, anchors):
             epoch = epochs[uid][first.index]
             if epoch is None or epochs[uid][last.index] != epoch:
                 continue
-            named = [s.scores.get(uid, 0.0) for s in tr.samples if s.scores]
+            named = [
+                s.scores.get(uid, 0.0) * (s.quality if weighted else 1.0)
+                for s in tr.samples
+                if s.scores
+            ]
             score = sum(named) / len(named) if named else 0.0
             support_ids = [s.did for s in tr.samples if s.scores.get(uid, 0.0) > 0.0]
             if first.members:
@@ -313,9 +345,64 @@ def score_tracks(tracks, roster, epochs, anchors):
     return candidates
 
 
-def assign(tracks, candidates, epochs):
+def frame_evidence(sample, uid, sequence, times):
+    """A frame's support is independent of the boundaries of its track."""
+    p = sample.scores.get(uid, 0.0)
+    witnesses = [sample.did] if p > 0 else []
+    if sample.members or p >= 0.22 or max(sample.scores.values(), default=0.0) >= 0.8:
+        return p, witnesses
+    j = bisect_left(times, sample.time)
+    support = 0.0
+    for neighbour in sequence[max(0, j - 1) : j + 1]:
+        dt = abs(sample.time - neighbour.time)
+        distance = math.dist(sample.xy, neighbour.xy)
+        if dt and dt <= ANCHOR_WINDOW and distance <= 1.0 + SPEED * dt:
+            support += 0.5 * math.exp(-distance / (1.0 + dt * 0.004) - dt / 1600.0)
+            witnesses.append(neighbour.did)
+    return max(p, support), witnesses
+
+
+def frame_candidates(tracks, roster, epochs, anchors, *, additive, weighted):
+    """Score the same native evidence once per frame, charging each admitted track once."""
+    clocks = {key: [s.time for s in seq] for key, seq in anchors.items()}
+    candidates = []
+    for k, track in enumerate(tracks):
+        first, last = track.samples[0], track.samples[-1]
+        for uid in roster:
+            epoch = epochs[uid][first.index]
+            if (
+                epoch is None
+                or epochs[uid][last.index] != epoch
+                or (first.members and uid not in first.scores)
+            ):
+                continue
+            key = uid, epoch
+            total = mass = 0.0
+            support = set(first.group_support)
+            for sample in track.samples:
+                p, ids = frame_evidence(
+                    sample, uid, anchors.get(key, ()), clocks.get(key, ())
+                )
+                weight = sample.quality if weighted else 1.0
+                total += weight * (p - 0.22)
+                mass += weight
+                support.update(ids)
+            utility = (total if additive else total / len(track.samples)) - 0.05
+            if utility > 0 and mass > 0:
+                candidates.append((k, uid, utility))
+                track.support[uid] = sorted(support)
+                # Keep the displayed identity margin independent of track duration.
+                track.confidence[uid] = total / mass
+    return candidates
+
+
+def assign(
+    tracks, candidates, epochs, *, speed_window=SPEED_EXCLUSION_WINDOW, diagnostics=None
+):
     """Maximum-weight exclusive track ownership, including an unclaimed option."""
     if not candidates:
+        if diagnostics is not None:
+            diagnostics.update(constraint_rows=0, nonzeros=0, variables=0)
         return {}
     by_track, by_uid = defaultdict(list), defaultdict(list)
     rr, cc = [], []
@@ -339,7 +426,7 @@ def assign(tracks, candidates, epochs):
             recent = [
                 (prev, end)
                 for prev, end in recent
-                if first.time - end.time <= MAX_SAMPLE_GAP
+                if first.time - end.time <= speed_window
             ]
             occupied = [col]
             for prev, end in recent:
@@ -353,6 +440,12 @@ def assign(tracks, candidates, epochs):
                     exclusive([col, prev])
             exclusive(occupied)
             recent.append((col, seq[-1]))
+    if diagnostics is not None:
+        diagnostics.update(
+            constraint_rows=rr[-1] + 1 if rr else 0,
+            nonzeros=len(rr),
+            variables=len(candidates),
+        )
     constraints = None
     if rr:
         matrix = coo_matrix(
@@ -372,7 +465,16 @@ def assign(tracks, candidates, epochs):
     chosen = {}
     for col in np.flatnonzero(result.x > 0.5):
         k, uid, score = candidates[col]
-        rival = max((weights[c] for c in by_track[k] if c != col), default=0.0)
+        confidence = tracks[k].confidence
+        score = confidence.get(uid, score)
+        rival = max(
+            (
+                confidence.get(candidates[c][1], weights[c])
+                for c in by_track[k]
+                if c != col
+            ),
+            default=0.0,
+        )
         chosen[k] = uid, score - rival
     return chosen
 
@@ -384,7 +486,7 @@ def measured_points(tracks, candidates, chosen):
     for k, uid, weight in candidates:
         identities[k].append(uid)
         for s in tracks[k].samples:
-            alternatives[uid, s.index][k] = weight
+            alternatives[uid, s.index][k] = tracks[k].confidence.get(uid, weight)
     for k, (uid, margin) in chosen.items():
         for s in tracks[k].samples:
             local = alternatives[uid, s.index]
@@ -546,12 +648,42 @@ def visibility_bridges(raw, points, epochs, rows, times, surface):
     return extra
 
 
-def recover(raw, surface=None, *, bridge_dropouts=False):
-    roster, times, rows, epochs, views, batches, anchors = prepare(raw)
+def recover(
+    raw,
+    surface=None,
+    *,
+    bridge_dropouts=False,
+    scoring="legacy",
+    speed_window=SPEED_EXCLUSION_WINDOW,
+):
+    if (
+        scoring not in SCORE_MODES
+        or not math.isfinite(speed_window)
+        or speed_window < 0
+    ):
+        raise ValueError("Invalid V2 scoring mode or speed exclusion window")
+    diagnostics = dict(scoring=scoring, speed_window_ms=speed_window)
+    roster, times, rows, epochs, views, batches, anchors = prepare(
+        raw, pure_scores=scoring != "legacy"
+    )
     bracketed_groups(batches, epochs, anchors, roster)
     tracks = build_tracks(batches, views, epochs)
-    candidates = score_tracks(tracks, roster, epochs, anchors)
-    chosen = assign(tracks, candidates, epochs)
+    if scoring in ("legacy", "legacy_quality"):
+        candidates = score_tracks(
+            tracks, roster, epochs, anchors, weighted=scoring == "legacy_quality"
+        )
+    else:
+        candidates = frame_candidates(
+            tracks,
+            roster,
+            epochs,
+            anchors,
+            additive=scoring.endswith("sum"),
+            weighted=scoring.startswith("weighted"),
+        )
+    chosen = assign(
+        tracks, candidates, epochs, speed_window=speed_window, diagnostics=diagnostics
+    )
     points = measured_points(tracks, candidates, chosen)
     indexed = defaultdict(list)
     for uid in roster:
@@ -635,12 +767,23 @@ def recover(raw, surface=None, *, bridge_dropouts=False):
             "upstream": raw.get("provenance", {}),
         },
         "solver": {
+            **diagnostics,
             "tracklets": len(tracks),
             "assigned_tracklets": len(chosen),
             "observation_batches": len(batches),
             "map_surface": surface is not None,
         },
     }
+
+
+def add_assignment_options(parser):
+    parser.add_argument("--scoring", choices=SCORE_MODES, default="legacy")
+    parser.add_argument(
+        "--speed-window",
+        type=float,
+        default=SPEED_EXCLUSION_WINDOW,
+        help="Exclusive ownership speed horizon in milliseconds",
+    )
 
 
 def main():
@@ -653,6 +796,7 @@ def main():
     parser.add_argument(
         "--config", type=Path, help="Round source configuration for registered artwork"
     )
+    add_assignment_options(parser)
     args = parser.parse_args()
     if args.viewer and (
         not args.config
@@ -667,7 +811,7 @@ def main():
 
         source = json.loads(args.config.read_bytes())["sources"][raw["map_uid"]]
         surface = load(source, raw["frames"])
-    routes = recover(raw, surface)
+    routes = recover(raw, surface, scoring=args.scoring, speed_window=args.speed_window)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=args.output.parent, delete=False) as f:
         tmp = Path(f.name)

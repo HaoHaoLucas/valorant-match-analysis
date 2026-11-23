@@ -115,12 +115,15 @@ def observe(batch, detector, portrait, color, source, mapping, device, policy, d
             # Keep absolute portrait mass: a five-slot renormalization would turn
             # even a background crop into a high-confidence roster vote.
             probabilities = {agent_key(k): v for k, v in pred['identity_probabilities'].items()}
-            det['identity_scores'] = {
+            det['quality_weight'] = evidence[did]['weight']
+            # Raw visual mass and measurement quality enter the V2 objective separately.
+            det['visual_identity_scores'] = {
                 p['player_uid']: float(probabilities.get(agent_key(p['agent']), 0.)
-                    * (col['probabilities'][team_colors[p['team_uid']]] if p['team_uid'] in team_colors else 1.)
-                    * (1. if geo['geometry_eligible'] else .25))
+                    * (col['probabilities'][team_colors[p['team_uid']]] if p['team_uid'] in team_colors else 1.))
                 for p in source['roster'] if p['player_uid'] in living
                 and p['player_uid'] in scores}
+            det['identity_scores'] = {uid: value * (1. if geo['geometry_eligible'] else .25)
+                                      for uid, value in det['visual_identity_scores'].items()}
             pred['geometry_eligible'] = geo['geometry_eligible']
             apply_team_color(pred, dict(col, label=col['color']), obs, teams)
             bindings[did] = bind_frame_identity(pred, source['roster'], policy)

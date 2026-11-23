@@ -75,3 +75,12 @@ Each experimental option can be enabled independently.
 - `--movements` uses verified native relocation events to split the affected player's movement segment. Named killfeed evidence and repeated living HUD readings can also establish a new Clove life. The receipt records OCR availability.
 - `--lookback` searches original pixels for named portraits within visible gaps longer than one second. `--overlap-arcs` searches around nearby icons in such windows and contributes anonymous centers. These observations enter a second V2 solve.
 - `--bridge-dropouts` allows short bracketed gaps in minimap visibility to support interpolation on visible frames. Explicit cuts, replays, deaths and verified relocations remain boundaries.
+
+
+## Ownership ablation
+
+Both V2 commands accept `--scoring weighted_sum --speed-window 2000` for experimental per-frame scoring. The default uses the legacy objective and a 350 ms speed horizon. The speed horizon affects assignment only. Changes of life, view and verified relocation remain identity boundaries.
+
+New detector records retain the geometry-adjusted `identity_scores` for the legacy reader and additionally expose `visual_identity_scores` (portrait mass times team-color evidence) and `quality_weight` (detector confidence, crowding and crop eligibility). These outputs are uncalibrated. For paired comparisons with pre-split archives, reconstruct the two fields from the original crop geometry and same-frame detections or regenerate the observations. When the fields are absent, the reader can only use the available identity scores and detector confidence.
+
+The four modes `frame_mean`, `weighted_mean`, `frame_sum` and `weighted_sum` share frame-local anchor support for weak observations and a fixed per-track cost. A separate `legacy_quality` arm retains the old endpoint bonus. The solver receipt records the selected mode, exclusion horizon and constraint matrix size.

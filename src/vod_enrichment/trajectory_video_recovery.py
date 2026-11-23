@@ -15,7 +15,7 @@ from .trajectory_reconstruction import map_image, sha
 from .trajectory_route_export import write_viewer
 from .trajectory_route_surface import load
 from .trajectory_video_hud import RoundHUD
-from .trajectory_v2 import recover
+from .trajectory_v2 import SPEED_EXCLUSION_WINDOW, add_assignment_options, recover
 from .trajectory_v2_evidence import death_observations, supplement
 
 
@@ -237,6 +237,8 @@ def run(
     deaths=False,
     movements=False,
     bridge_dropouts=False,
+    scoring="legacy",
+    speed_window=SPEED_EXCLUSION_WINDOW,
     device="cpu",
 ):
     output = Path(output)
@@ -311,7 +313,13 @@ def run(
         surface = load(source, raw["frames"])
         death_events = casualties.measure(raw, source, feed, surface) if deaths else []
         anchors = death_observations(raw, death_events, source["avatar_diameter_px"])
-        routes = recover(raw, surface, bridge_dropouts=bridge_dropouts)
+        routes = recover(
+            raw,
+            surface,
+            bridge_dropouts=bridge_dropouts,
+            scoring=scoring,
+            speed_window=speed_window,
+        )
         counts = {}
         if lookback or overlap_arcs:
             counts = supplement(
@@ -326,7 +334,13 @@ def run(
                 counts[k]
                 for k in ("lookback_added", "lookback_confirmed", "arcs_added")
             ):
-                routes = recover(raw, surface, bridge_dropouts=bridge_dropouts)
+                routes = recover(
+                    raw,
+                    surface,
+                    bridge_dropouts=bridge_dropouts,
+                    scoring=scoring,
+                    speed_window=speed_window,
+                )
         receipt = dict(
             round_uid=rid,
             media_sha256=digest,
@@ -346,6 +360,8 @@ def run(
             lookback=lookback,
             overlap_arcs=overlap_arcs,
             bridge_dropouts=bridge_dropouts,
+            scoring=scoring,
+            speed_window_ms=speed_window,
             **counts,
         )
         raw["killfeed_evidence"] = feed
@@ -370,6 +386,7 @@ def main():
     for k in ("lookback", "overlap-arcs", "deaths", "movements", "bridge-dropouts"):
         parser.add_argument("--" + k, action="store_true")
     parser.add_argument("--device", default="cpu")
+    add_assignment_options(parser)
     args = parser.parse_args()
     cv2.setNumThreads(2)
     print(json.dumps(run(**vars(args))))

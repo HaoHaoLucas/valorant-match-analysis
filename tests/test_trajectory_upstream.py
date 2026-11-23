@@ -105,6 +105,16 @@ def test_round_entry_replaces_old_positions_and_keeps_life_and_cuts(tmp_path, mo
         [20., 20.], [20., 20.], None, [20., 20.], [20., 20.], None, None]
     assert raw['frames'][0]['players'][0]['conditional_alive']
     assert raw['observations'][2]['detections'] == []
+    # The same portrait at a padded edge retains its unattenuated identity mass.
+    monkeypatch.setattr(upstream, 'detect_batch', lambda model, batch, device:
+                        [[(np.array([1., 1.]), .8)] for _ in batch])
+    edge_output = tmp_path / 'edge-result'
+    upstream.run(*files, edge_output, evidence_only=True)
+    edge = json.loads((edge_output / 'raw.json').read_bytes())['observations'][0]['detections'][0]
+    assert edge['visual_identity_scores']['p'] == pytest.approx(.99)
+    assert edge['identity_scores']['p'] == pytest.approx(.99 * .25)
+    assert edge['quality_weight'] == pytest.approx(.8 * .25)
+
     assert all('old' not in p.get('observation_ids', []) for f in raw['frames'] for p in f['players'])
     with pytest.raises(FileExistsError):
         upstream.run(*files, output)
