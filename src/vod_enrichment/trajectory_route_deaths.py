@@ -803,8 +803,8 @@ def _survivor(routes, event, times, teams):
     return resolved
 
 
-def apply(routes, source, life, surface=None):
-    """Attach death events to one recovered round, retaining empty positions after death."""
+def measure(routes, source, life, surface=None):
+    """Read casualty evidence without changing player positions."""
     events = _episodes(routes, life)
     frames = routes["frames"]
     times = [f["video_ms"] for f in frames]
@@ -883,7 +883,14 @@ def apply(routes, source, life, surface=None):
                 100.0,
                 1.5 + SPEED * abs(event["last_seen"]["video_ms"] - event["video_ms"]),
             )
-    # Finish classifying the visual evidence before changing any player route.
+    return events
+
+
+def apply(routes, source, life, surface=None):
+    """Attach death events to one recovered round, retaining empty positions after death."""
+    events = measure(routes, source, life, surface)
+    times = [f["video_ms"] for f in routes["frames"]]
+    teams = {p["player_uid"]: p["team_uid"] for p in routes["roster"]}
     for event in events:
         event["resolved_survivor_frames"] = _survivor(routes, event, times, teams)
         event["anchored_frames"] = _anchor(routes, times, event, surface)

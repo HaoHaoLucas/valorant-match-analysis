@@ -38,12 +38,14 @@ def native_timeline(bundle, source, mapping):
         if (frame['round_uid'] != rid or not math.isfinite(pts) or round(pts, 3) in result
                 or (previous is not None and pts <= previous)):
             raise ValueError('Expected one ordered round matching HUD color mapping')
+        if frame.get('validity', {}).get('broadcast_replay'):
+            frame['view_valid'] = False
         players = frame['players']
         if {p['player_uid'] for p in players} != uids or len(players) != len(uids):
             raise ValueError('Incomplete or duplicate native roster')
         # Use only native timestamps, validity and life. Old coordinates and their
         # backing observation IDs must never leak into either experiment arm.
-        frame['players'] = [{**{k: p[k] for k in ('player_uid', 'life_state', 'life_segment_id')},
+        frame['players'] = [{**{k: p[k] for k in ('player_uid', 'life_state', 'life_segment_id', 'life_source', 'life_before_feed', 'killfeed_video_ms') if k in p},
                              'position': None, 'position_source': None, 'identity_status': 'unassigned'}
                             for p in players]
         state = (valid(frame), tuple((p['player_uid'], p['life_segment_id'], p['life_state'] == 'dead')
@@ -129,7 +131,9 @@ def observe(batch, detector, portrait, color, source, mapping, device, policy, d
     return evidence, named if direct else {}
 
 
-def run(timeline_path, config_path, mapping_path, models_path, output, *, direct=False, device='cpu'):
+def run(timeline_path, config_path, mapping_path, models_path, output, *, direct=False, device='cpu', evidence_only=False):
+    if direct and evidence_only:
+        raise ValueError("Choose either direct control or native soft evidence")
     output = Path(output)
     if output.exists():
         raise FileExistsError(output)
@@ -161,11 +165,11 @@ def run(timeline_path, config_path, mapping_path, models_path, output, *, direct
     stream = samples()
     while batch := list(itertools.islice(stream, 8)):
         scores, named = observe(batch, detector, portrait, color, source, mapping, device,
-                                models.get('identity_policy'), direct)
+                                models.get('identity_policy'), direct or evidence_only)
         evidence.update(scores)
         bindings.update(named)
     solver = None
-    if not direct:
+    if not direct and not evidence_only:
         bindings, solver = assign_round(observations, evidence, source['avatar_diameter_px'], bundle.get('visual_relocations', ()))
     for obs in observations:
         frame, _ = native[round(obs['video_ms'], 3)]
@@ -187,7 +191,7 @@ def run(timeline_path, config_path, mapping_path, models_path, output, *, direct
     bundle['provenance'] = provenance
     provenance.update(center_sha256=detector_spec['model_sha256'], agent_sha256=models['checkpoint_sha256'],
                       color_sha256=models['team_color_checkpoint_sha256'])
-    provenance['upstream'] = dict(method='single_frame' if direct else 'roster_pooled_milp',
+    provenance['upstream'] = dict(method='single_frame' if direct else ('visual_evidence' if evidence_only else 'roster_pooled_milp'),
         fps=fps, solver=solver, timeline_sha256=file_sha256(timeline_path),
         config_sha256=file_sha256(config_path), mapping_sha256=file_sha256(mapping_path),
         models_sha256=file_sha256(models_path), old_positions_used=False)

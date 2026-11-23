@@ -182,7 +182,7 @@ def match_frame(roi, bank, features, disk, radius, registration):
         for other, q in selected.items())}
 
 
-def search(bundle, source, *, sample_hz=12):
+def search(bundle, source, *, sample_hz=12, timestamps=None):
     frames = bundle['frames']
     registration = source['registration']
     diameter = float(source['avatar_diameter_px'])
@@ -209,6 +209,8 @@ def search(bundle, source, *, sample_hz=12):
     features = np.stack([e.feature for e in bank])
     selected = []
     for f in frames:
+        if timestamps is not None and f['video_ms'] not in timestamps:
+            continue
         if valid(f) and (not selected or f['video_ms']-selected[-1] >= 1000/sample_hz-.001):
             selected.append(f['video_ms'])
     for t, roi in _crops_at(path, registration['rect'], selected):

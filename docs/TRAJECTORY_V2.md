@@ -54,3 +54,24 @@ IDs and input provenance. Life and respawns come from the supplied timeline.
 Evaluate the conditional coverage on the same visible, non-dead player-frames
 for both methods. Inspect the accuracy of newly assigned identities as well as
 their duration. This entry point is independent of the default route exporter.
+
+## Experimental broadcast entry point
+
+Run one round with the same calibrated map source and pinned vision-model manifest used by the upstream experiment.
+
+```sh
+python -m src.vod_enrichment.trajectory_video_recovery --video match.mp4 --config match.json --map-id MAP_ID --round 1 --models models.json --output output/round-1 --device cuda
+```
+
+The source entry supplies the round interval (video milliseconds), registered minimap crop and homography, measured icon diameter, ordered roster and optional broadcast name templates. The decoder checks the registered artwork against the visible minimap on native presentation timestamps. When known, set `live_spans_ms` or `broadcast_replay_intervals_ms` in the source, keyed by round number. The outline alone cannot distinguish a replay shown with the same overlay.
+
+The models manifest specifies the center detector, portrait model and team-color model. Optional `hud_options.layout` and `hud_options.dependency` enable the existing broadcast HUD ability reader. Name templates and visible health bars can establish round-local team colors. An explicit `--mapping` can supply a previously verified mapping. A missing mapping can leave mirrored agents unnamed. `--hud` optionally supplies matched native life and visibility readings for controlled comparisons. The decoder checks the media digest, roster and native frame grid and discards supplied coordinates.
+
+The 15 Hz detector emits absolute identity evidence for each observed center. One V2 solve assigns tracks. The independent single-frame bindings supply portrait exemplars. The output directory contains `raw.json` with the pixel evidence, `routes.json` on the native video grid, `routes.html` for review and `receipt.json` with input hashes and plugin counts.
+
+Each experimental option can be enabled independently.
+
+- `--deaths` reads repeated killfeed names and measures death markers and portrait-to-glyph transitions. Only a measured last living portrait can add an observation to the solver. Post-death positions remain empty.
+- `--movements` uses verified native relocation events to split the affected player's movement segment. Named killfeed evidence and repeated living HUD readings can also establish a new Clove life. The receipt records OCR availability.
+- `--lookback` searches original pixels for named portraits within visible gaps longer than one second. `--overlap-arcs` searches around nearby icons in such windows and contributes anonymous centers. These observations enter a second V2 solve.
+- `--bridge-dropouts` allows short bracketed gaps in minimap visibility to support interpolation on visible frames. Explicit cuts, replays, deaths and verified relocations remain boundaries.

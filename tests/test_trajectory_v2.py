@@ -149,6 +149,9 @@ class RouteRecoveryV2Test(unittest.TestCase):
                 identity_status="assigned",
                 observation_ids=[f"{i}-0"],
             )
+        self.assertIsNone(recover(raw)["frames"][1]["players"][0]["position"])
+        for i in (0, 2):
+            raw["observations"][i]["detections"][0].pop("identity_scores")
         frames = recover(raw)["frames"]
         self.assertEqual(frames[1]["players"][0]["position"], [11, 20])
         self.assertEqual(frames[1]["players"][0]["observation_ids"], [])

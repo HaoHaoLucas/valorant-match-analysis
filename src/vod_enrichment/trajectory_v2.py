@@ -33,6 +33,7 @@ class Sample:
     scores: dict
     members: tuple
     group_support: tuple = ()
+    visual_method: str = "v2_track_assignment"
 
 
 @dataclass
@@ -58,6 +59,20 @@ def prepare(raw):
     views = []
     previous = {}
     rows = []
+    events = defaultdict(set)
+    for event in raw.get("visual_relocations", ()):
+        if (
+            event.get("verified") is not True
+            or not event.get("evidence_id")
+            or event.get("round_uid") != rid
+            or not raw.get("asset_id")
+            or event.get("asset_id") != raw["asset_id"]
+            or event.get("player_uid") not in roster
+            or event.get("video_ms") not in times
+        ):
+            raise ValueError("Unverified or misaligned native relocation")
+        events[event["video_ms"]].add(event["player_uid"])
+    movement = defaultdict(int)
     for i, f in enumerate(frames):
         players = {p["player_uid"]: p for p in f["players"]}
         if (
@@ -77,7 +92,13 @@ def prepare(raw):
             else i
         )
         for uid, p in players.items():
-            key = (views[-1], p.get("life_segment_id"), p["life_state"] == "dead")
+            movement[uid] += uid in events[f["video_ms"]]
+            key = (
+                movement[uid],
+                views[-1],
+                p.get("life_segment_id"),
+                p["life_state"] == "dead",
+            )
             active = visible and p["life_state"] != "dead"
             epoch = (
                 previous[uid][1] if uid in previous and previous[uid][0] == key else i
@@ -131,9 +152,21 @@ def prepare(raw):
                 ):
                     raise ValueError("Invalid named evidence")
                 owners = direct.get(did, set())
-                if not scores and len(owners) == 1:
+                if "identity_scores" not in det and len(owners) == 1:
                     scores[next(iter(owners))] = 1.0
-                s = Sample(i, t, xy, did, scores, members)
+                method = next(
+                    (
+                        name
+                        for name in (
+                            "casualty_evidence",
+                            "native_portrait_evidence",
+                            "native_arc_evidence",
+                        )
+                        if name in det
+                    ),
+                    "v2_track_assignment",
+                )
+                s = Sample(i, t, xy, did, scores, members, visual_method=method)
                 samples.append(s)
                 ranked = sorted(scores.items(), key=lambda p: -p[1])
                 if ranked and not members:
@@ -230,6 +263,7 @@ def build_tracks(batches, views, epochs):
                                 {uid: 1.0},
                                 s.members,
                                 s.group_support,
+                                s.visual_method,
                             )
                         ]
                     )
@@ -370,7 +404,7 @@ def measured_points(tracks, candidates, chosen):
                 identity_status=status,
                 observation_ids=[s.did],
                 identity_support_ids=tracks[k].support[uid],
-                method="v2_track_assignment",
+                method=s.visual_method,
                 identity_candidates=list(s.members)
                 if s.members
                 else sorted(identities[k]),
@@ -460,7 +494,59 @@ def dense_state(i, times, bridge_cache, indices, points, epoch, surface):
     )
 
 
-def recover(raw, surface=None):
+def visibility_bridges(raw, points, epochs, rows, times, surface):
+    """Only interpolate empty visible islands between two independent named roots."""
+    extra = {}
+    frames = raw["frames"]
+    moves = defaultdict(list)
+    for e in raw.get("visual_relocations", ()):
+        moves[e["player_uid"]].append(e["video_ms"])
+    for uid, measurements in points.items():
+        ordered = sorted(measurements)
+        for a, b in zip(ordered, ordered[1:]):
+            dt = times[b] - times[a]
+            if epochs[uid][a] == epochs[uid][b] or dt > ANCHOR_WINDOW or b - a < 3:
+                continue
+            if any(times[a] < t <= times[b] for t in moves[uid]):
+                continue
+            left, right = measurements[a], measurements[b]
+            if any(
+                p["position_source"] != "observed" or p["identity_status"] != "assigned"
+                for p in (left, right)
+            ):
+                continue
+            if any(
+                rows[i][uid]["life_state"] == "dead"
+                or rows[i][uid].get("life_segment_id")
+                != rows[a][uid].get("life_segment_id")
+                or frames[i].get("validity", {}).get("broadcast_replay")
+                or frames[i].get("validity", {}).get("cut")
+                or (i > a and times[i] - times[i - 1] > MAX_SAMPLE_GAP)
+                for i in range(a, b + 1)
+            ):
+                continue
+            hidden_ms = sum(
+                times[i + 1] - times[i] for i in range(a, b) if not valid(frames[i])
+            )
+            if not 0 < hidden_ms <= MAX_SAMPLE_GAP:
+                continue
+            cache = {}
+            for i in range(a + 1, b):
+                epoch = epochs[uid][i]
+                if epoch is None:
+                    continue
+                state = dense_state(
+                    i, times, cache, [a, b], measurements, epoch, surface
+                )
+                if state["position_source"] == "interpolated":
+                    state.update(
+                        method="short_minimap_dropout", identity_status="ambiguous"
+                    )
+                    extra[uid, i] = state
+    return extra
+
+
+def recover(raw, surface=None, *, bridge_dropouts=False):
     roster, times, rows, epochs, views, batches, anchors = prepare(raw)
     bracketed_groups(batches, epochs, anchors, roster)
     tracks = build_tracks(batches, views, epochs)
@@ -471,6 +557,15 @@ def recover(raw, surface=None):
     for uid in roster:
         for i in sorted(points[uid]):
             indexed[uid, epochs[uid][i]].append(i)
+    cross_view = (
+        visibility_bridges(raw, points, epochs, rows, times, surface)
+        if bridge_dropouts
+        else {}
+    )
+    movement_at = {
+        (event["player_uid"], event["video_ms"]): event
+        for event in raw.get("visual_relocations", ())
+    }
     frames = []
     bridges = defaultdict(dict)
     for i, f in enumerate(raw["frames"]):
@@ -478,7 +573,7 @@ def recover(raw, surface=None):
         for uid in roster:
             epoch = epochs[uid][i]
             key = uid, epoch
-            state = dense_state(
+            state = cross_view.get((uid, i)) or dense_state(
                 i, times, bridges[key], indexed[key], points[uid], epoch, surface
             )
             p = rows[i][uid]
@@ -498,6 +593,18 @@ def recover(raw, surface=None):
                         > 1.0 + SPEED * (times[i] - times[i - 1])
                     )
                 )
+            for field_name in ("life_source", "killfeed_video_ms"):
+                if field_name in p:
+                    state[field_name] = p[field_name]
+            if p["life_state"] == "unknown" and state["position"] is not None:
+                state["conditional_alive"] = True
+            if (uid, times[i]) in movement_at:
+                event = movement_at[uid, times[i]]
+                state["verified_displacement"] = {
+                    k: event[k]
+                    for k in ("evidence_id", "ability", "portal")
+                    if k in event
+                }
             players.append(state)
         frames.append(
             {
