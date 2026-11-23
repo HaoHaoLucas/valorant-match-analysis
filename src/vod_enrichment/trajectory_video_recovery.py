@@ -1,0 +1,450 @@
+"""Decode one registered broadcast round and export ten V2 routes and a replay."""
+
+import argparse
+import json
+from pathlib import Path
+import tempfile
+
+import cv2
+from . import media, smoke_layout
+from . import trajectory_route_deaths as casualties
+from . import trajectory_route_killfeed as killfeed
+from . import trajectory_route_displacements as displacement
+from .trajectory_upstream import read, run as detect
+from .trajectory_reconstruction import map_image, sha
+from .trajectory_mirror_candidates import mirror_candidates
+from .trajectory_route_export import write_viewer
+from .trajectory_route_appearance import valid
+from .trajectory_route_surface import load
+from .trajectory_video_hud import RoundHUD
+from .trajectory_v2 import SPEED_EXCLUSION_WINDOW, add_assignment_options, recover
+from .trajectory_v2_evidence import death_observations, supplement
+from .trajectory_v2_life import guard_unknown_positions
+from .trajectory_v2_relocations import portrait_relocations
+from .trajectory_v2_team_groups import apply_team_groups
+
+
+def dump(path, data):
+    with path.open("w", encoding="utf-8") as stream:
+        json.dump(data, stream, separators=(",", ":"), allow_nan=False)
+
+
+def timeline(source, number, digest, hud=None, hud_options=None):
+    video = Path(source["media_path"])
+    mid = source["map_id"]
+    rid = f"{mid}-r{number:03d}"
+    start, end = source["intervals"][str(number)]
+    image = map_image(source)
+    if image is None:
+        raise ValueError("Registered minimap artwork hash is required")
+    reference = smoke_layout.template(
+        image.stem, source["registration"], image.parents[3]
+    )
+    roster = source["roster"]
+    uids = {p["player_uid"] for p in roster}
+    if len(roster) != 10 or len(uids) != 10:
+        raise ValueError("Expected ten distinct roster slots")
+    frozen = {}
+    if hud is not None:
+        if (
+            hud["provenance"]["media_sha256"] != digest
+            or hud["map_uid"] != mid
+            or hud["roster"] != roster
+        ):
+            raise ValueError("HUD evidence belongs to different media or roster")
+        frozen = {round(f["video_ms"], 3): f for f in hud["frames"]}
+        if len(frozen) != len(hud["frames"]):
+            raise ValueError("Duplicate HUD timestamps")
+    x, y, w, h = source["registration"]["rect"]
+    result = []
+    prev = None
+    reader = RoundHUD(source, hud_options or {})
+    live = source.get("live_spans_ms", {}).get(str(number), [[start, end]])
+    replay = source.get("broadcast_replay_intervals_ms", {}).get(str(number), [])
+    for t, full in media.frames(video, start, end + 0.001, fps=None):
+        if result and t <= result[-1]["video_ms"]:
+            raise ValueError("Non-monotonic native video")
+        roi = full[y : y + h, x : x + w]
+        visible = bool(smoke_layout.check(roi, reference)["coordinate_transform_valid"])
+        tiny = cv2.resize(roi, (32, 32), interpolation=cv2.INTER_AREA)
+        cut = (
+            prev is not None
+            and sum(cv2.mean(cv2.absdiff(tiny, prev))[:3]) / (3 * 255) > 0.25
+        )
+        prev = tiny
+        flags = dict(
+            cut=cut,
+            layout_valid=visible,
+            registration_valid=visible,
+            broadcast_replay=any(a <= t < b for a, b in replay)
+            or not any(a - 0.001 <= t <= b + 0.001 for a, b in live),
+        )
+        states = {u: dict(life_state="unknown", life_segment_id=None) for u in uids}
+        if hud is not None:
+            f = frozen.pop(round(t, 3), None)
+            if f is None or f["round_uid"] != rid:
+                raise ValueError("HUD timeline does not match native round timestamps")
+            if (
+                len(f["players"]) != 10
+                or {p["player_uid"] for p in f["players"]} != uids
+            ):
+                raise ValueError("Incomplete HUD roster")
+            flags["broadcast_replay"] |= bool(
+                f.get("validity", {}).get("broadcast_replay")
+            )
+            flags["cut"] |= bool(f.get("validity", {}).get("cut"))
+            visible &= bool(f["view_valid"])
+            states = {
+                p["player_uid"]: {
+                    k: p.get(k)
+                    for k in ("life_state", "life_segment_id", "life_observed_at_ms")
+                }
+                for p in f["players"]
+            }
+        reader.observe(
+            rid, t, full, visible and not flags["cut"], broadcast_replay=flags["broadcast_replay"]
+        )
+        if hud is None:
+            states.update(reader.life)
+        else:
+            for uid, state in states.items():
+                reading = reader.life.get(uid, {})
+                if state["life_observed_at_ms"] == f["video_ms"]:
+                    state["life_observed_at_ms"] = t
+                if (
+                    state["life_state"] == "alive"
+                    and reading.get("life_state") == "alive"
+                    and reading.get("life_observed_at_ms") == t
+                ):
+                    state["life_observed_at_ms"] = t
+        result.append(
+            dict(
+                video_ms=t,
+                round_uid=rid,
+                frame_id=f"{rid}:{t:.6f}",
+                view_valid=visible
+                and not flags["cut"]
+                and not flags["broadcast_replay"],
+                validity=flags,
+                players=[
+                    dict(player_uid=p["player_uid"], **states[p["player_uid"]])
+                    for p in roster
+                ],
+            )
+        )
+    if (
+        frozen
+        or not result
+        or result[0]["video_ms"] - start > 350
+        or end - result[-1]["video_ms"] > 350
+    ):
+        raise ValueError("Video does not cover the configured round or HUD endpoints")
+    return dict(
+        asset_id=digest[:24],
+        map_uid=mid,
+        mode="video_only",
+        coordinate_space="plot_percent",
+        roster=roster,
+        frames=result,
+        route_hud=hud.get("route_hud", []) if hud else reader.slots,
+        hud_mapping=reader.mapping(),
+        provenance=dict(
+            media_sha256=digest,
+            matched_replay_positions_used=False,
+            life_source="supplied_hud" if hud else "named_health_bar",
+        ),
+    )
+
+
+def constrain_life(bundle, evidence):
+    """A confirmed death persists until fresh positive HUD evidence shows a return."""
+    # Supplied named HUD timelines can have positive dead readings even when
+    # the kill banner is obscured. Carry a sustained reading into unknown HUD
+    # frames until the HUD or a new life segment supplies contrary evidence.
+    for slot, member in enumerate(bundle["roster"]):
+        start = last = life = None
+        confirmed = False
+        for frame in bundle["frames"]:
+            state = frame["players"][slot]
+            if state["player_uid"] != member["player_uid"]:
+                state = next(p for p in frame["players"] if p["player_uid"] == member["player_uid"])
+            t = frame["video_ms"]
+            segment = state.get("life_segment_id")
+            if state["life_state"] == "alive" or (segment and life and segment != life):
+                confirmed = False
+            if segment:
+                life = segment
+            if state["life_state"] == "dead" and valid(frame) and not frame.get("validity", {}).get("broadcast_replay"):
+                if start is None or t - last > 350:
+                    start = t
+                last = t
+                confirmed |= t - start >= 600
+            else:
+                start = None
+            if confirmed and state["life_state"] == "unknown":
+                state.update(life_state="dead", life_segment_id=None, life_source="sustained_named_hud_death",
+                             position=None, position_source=None, observation_ids=[], identity_status="assigned",
+                             conditional_alive=False, break_before=True)
+    killfeed.apply(bundle, evidence, fresh_return=True)
+
+
+def clove_returns(bundle, feed):
+    """A named kill and sustained fresh living HUD readings bound a new life."""
+    events = []
+    roster = bundle["roster"]
+    for k, member in enumerate(roster):
+        if member["agent"].lower() != "clove":
+            continue
+        uid = member["player_uid"]
+        kills = sorted(
+            {e["video_ms"] for e in feed["events"] if e["player_uid"] == uid}
+        )
+        for lo, hi in zip(kills, [*kills[1:], float("inf")]):
+            witnesses = []
+            for f in bundle["frames"]:
+                t = f["video_ms"]
+                if not lo + 1000 <= t < hi:
+                    continue
+                p = f["players"][k]
+                if not f["view_valid"] or p["life_state"] != "alive":
+                    witnesses.clear()
+                    continue
+                if p.get("life_observed_at_ms") != t:
+                    continue
+                if witnesses and t - witnesses[-1] > 400:
+                    witnesses.clear()
+                witnesses.append(t)
+                if t - witnesses[0] >= 600:
+                    events.append(
+                        dict(
+                            kind="life_return",
+                            verified=True,
+                            player_uid=uid,
+                            asset_id=bundle["asset_id"],
+                            round_uid=f["round_uid"],
+                            video_ms=witnesses[0],
+                            evidence_id=f"life-return:{uid}:{witnesses[0]:.6f}",
+                            killfeed_ms=lo,
+                            hud_witness_ms=list(witnesses),
+                            source="named_kill_then_living_hud",
+                        )
+                    )
+                    break
+    return events
+
+
+def run(
+    video,
+    config,
+    map_id,
+    number,
+    models,
+    output,
+    *,
+    mapping=None,
+    hud=None,
+    lookback=False,
+    overlap_arcs=False,
+    deaths=False,
+    movements=False,
+    bridge_dropouts=False,
+    team_groups=False,
+    team_color_chain=True,
+    killfeed_decode_threads=0,
+    scoring="legacy",
+    speed_window=SPEED_EXCLUSION_WINDOW,
+    device="cpu",
+):
+    output = Path(output)
+    if output.exists():
+        raise FileExistsError(output)
+    source = read(config)["sources"][map_id].copy()
+    video = Path(video).resolve()
+    digest = sha(video)
+    if source.get("media_sha256", digest) != digest or source["map_id"] != map_id:
+        raise ValueError("Video/config mismatch")
+    source["media_path"] = str(video)
+    hud_options = dict(read(models).get("hud_options", {}))
+    for field in ("layout", "dependency"):
+        if field in hud_options:
+            hud_options[field] = str(
+                (Path(models).parent / hud_options[field]).resolve()
+            )
+    bundle = timeline(
+        source,
+        number,
+        digest,
+        read(hud) if hud else None,
+        hud_options,
+    )
+    rid = bundle["frames"][0]["round_uid"]
+    colors = (
+        read(mapping)
+        if mapping
+        else source.get("team_mappings", {}).get(str(number), bundle["hud_mapping"])
+    )
+    if colors["round_uid"] != rid:
+        raise ValueError("Color mapping belongs to another round")
+    if killfeed_decode_threads < 0:
+        raise ValueError("killfeed_decode_threads must be nonnegative")
+
+    def scan_feed():
+        if killfeed_decode_threads:
+            return killfeed.scan(bundle, source, decode_threads=killfeed_decode_threads)
+        return killfeed.scan(bundle, source)
+
+    feed = (
+        scan_feed()
+        if deaths or movements
+        else dict(status="disabled", events=[])
+    )
+    def color_feed():
+        nonlocal feed
+        feed = scan_feed()
+        return feed
+
+    if deaths and feed["status"] != "scanned":
+        raise RuntimeError(f"--deaths requires killfeed OCR (status={feed['status']})")
+    returns = clove_returns(bundle, feed) if movements else []
+    if deaths:
+        constrain_life(bundle, feed)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
+        root = Path(temp)
+        for name, obj in [
+            ("input", bundle),
+            ("mapping", colors),
+            ("source", dict(sources={map_id: source})),
+        ]:
+            dump(root / (name + ".json"), obj)
+        stage = root / "result"
+        detect(
+            root / "input.json",
+            root / "source.json",
+            root / "mapping.json",
+            models,
+            stage,
+            device=device,
+            evidence_only=True,
+            color_chain=team_color_chain,
+            feed=feed if deaths or movements else color_feed,
+        )
+        raw = read(stage / "raw.json")
+        if team_color_chain:
+            colors = raw["hud_mapping"]
+        events = (
+            displacement.find(
+                raw,
+                source,
+                raw["route_hud"],
+                special_banners=feed.get("special_banners", []),
+            )
+            if movements
+            else []
+        )
+        raw["visual_relocations"] = events + returns
+        surface = load(source, raw["frames"])
+        death_events = casualties.measure(raw, source, feed, surface) if deaths else []
+        anchors = death_observations(raw, death_events, source["avatar_diameter_px"])
+        routes = recover(
+            raw,
+            surface,
+            bridge_dropouts=bridge_dropouts,
+            scoring=scoring,
+            speed_window=speed_window,
+        )
+        counts = {}
+        if lookback or overlap_arcs:
+            counts = supplement(
+                raw,
+                routes,
+                source,
+                surface,
+                lookback=lookback,
+                overlap_arcs=overlap_arcs,
+                mapping=colors,
+            )
+            if any(
+                counts[k]
+                for k in ("lookback_added", "lookback_confirmed", "arcs_added")
+            ):
+                routes = recover(
+                    raw,
+                    surface,
+                    bridge_dropouts=bridge_dropouts,
+                    scoring=scoring,
+                    speed_window=speed_window,
+                )
+        switches = portrait_relocations(raw, source, raw["visual_relocations"]) if movements else []
+        if switches:
+            raw["visual_relocations"].extend(switches)
+            routes = recover(raw, surface, bridge_dropouts=bridge_dropouts,
+                             scoring=scoring, speed_window=speed_window)
+        group_points = apply_team_groups(raw, routes, source) if team_groups else 0
+        # Mirror candidates use the per-player availability set by the HUD guard.
+        withheld = guard_unknown_positions(routes) if deaths else 0
+        unbound_points = mirror_candidates(raw, routes) if team_color_chain else 0
+        receipt = dict(
+            unknown_positions_withheld=withheld,
+            portrait_switches=len(switches),
+            team_color_chain=team_color_chain,
+            team_color_chain_version=1 if team_color_chain else None,
+            unbound_track_points=unbound_points,
+            team_groups=team_groups,
+            visible_team_group_points=group_points,
+            round_uid=rid,
+            media_sha256=digest,
+            models_sha256=sha(models),
+            config_sha256=sha(config),
+            hud_sha256=sha(hud) if hud else None,
+            mapping_sha256=sha(mapping) if mapping else None,
+            native_frames=len(routes["frames"]),
+            visible_frames=sum(f["view_valid"] for f in raw["frames"]),
+            death_constraints=deaths,
+            killfeed_status=feed["status"],
+            killfeed_decode_threads=killfeed_decode_threads,
+            killfeed_events=len(feed["events"]),
+            death_locations=sum(e["position"] is not None for e in death_events),
+            death_portrait_observations=anchors,
+            verified_relocations=len(events) + len(switches),
+            confirmed_life_returns=len(returns),
+            lookback=lookback,
+            overlap_arcs=overlap_arcs,
+            bridge_dropouts=bridge_dropouts,
+            scoring=scoring,
+            speed_window_ms=speed_window,
+            **counts,
+        )
+        raw["killfeed_evidence"] = feed
+        routes["death_events"] = death_events
+        routes["provenance"]["video_recovery"] = receipt
+        dump(stage / "raw.json", raw)
+        dump(stage / "routes.json", routes)
+        dump(stage / "receipt.json", receipt)
+        write_viewer(stage / "routes.html", raw, routes, source)
+        stage.rename(output)
+    return receipt
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for k in ("video", "config", "models", "output"):
+        parser.add_argument("--" + k, type=Path, required=True)
+    parser.add_argument("--map-id", required=True)
+    parser.add_argument("--round", dest="number", type=int, required=True)
+    for k in ("mapping", "hud"):
+        parser.add_argument("--" + k, type=Path)
+    for k in ("lookback", "overlap-arcs", "deaths", "movements", "bridge-dropouts", "team-groups"):
+        parser.add_argument("--" + k, action="store_true")
+    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--killfeed-decode-threads", type=int, default=0,
+                        help="FFmpeg threads per killfeed decoder (0: automatic, 1: serial)")
+    parser.add_argument("--no-team-color-chain", action="store_false", dest="team_color_chain")
+    add_assignment_options(parser)
+    args = parser.parse_args()
+    cv2.setNumThreads(2)
+    print(json.dumps(run(**vars(args))))
+
+
+if __name__ == "__main__":
+    main()
