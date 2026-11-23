@@ -15,7 +15,7 @@ def test_team_roster_pooling_keeps_background_and_unmapped_mirrors_out():
     mapping = dict(left='red', right='teal')
     assert player_scores(dict(kayo=.85), colors, {}, roster) == {}
     scores = player_scores(dict(kayo=.85), colors, mapping, roster)
-    assert scores['a'] > 0 > scores['b']
+    assert scores['b'] < scores['a'] <= 0  # Matching color supplies no positive evidence.
     assert not player_scores(dict(kayo=.12, non_player=.88), colors, mapping, roster)
 
 
@@ -108,3 +108,29 @@ def test_round_entry_replaces_old_positions_and_keeps_life_and_cuts(tmp_path, mo
     assert all('old' not in p.get('observation_ids', []) for f in raw['frames'] for p in f['players'])
     with pytest.raises(FileExistsError):
         upstream.run(*files, output)
+
+
+def test_pooled_objective_is_additive_and_confidence_is_absolute():
+    from src.vod_enrichment.trajectory_upstream_assignment import pooled_fragments
+    observations, evidence = [], {}
+    for i in range(6):
+        key = str(i)
+        observations.append(dict(video_ms=i*66., round_uid='r', segment_id=0, view_valid=True,
+            roi_px=[0,0,100,100], detections=[dict(detection_id=key,center_px=[20,20])]))
+        evidence[key]=dict(scores={'p':2.}, weight=.8, segment=0, direct_uid='p')
+    def utility(seq):
+        return sum(f['candidates']['p'] for f in pooled_fragments(seq, evidence, 18))
+    assert utility(observations) == pytest.approx(utility(observations[:3])+utility(observations[3:]))
+    evidence['0']['weight']=.2
+    assert not pooled_fragments(observations[:1],evidence,18)
+
+
+def test_impossible_successive_singletons_require_relocation_evidence():
+    obs, ev = [], {}
+    for i, x in enumerate((10,90)):
+        key = str(i)
+        obs.append(dict(video_ms=i*67., round_uid='r',segment_id=0,view_valid=True,roi_px=[0,0,100,100],
+            detections=[dict(detection_id=key,center_px=[x,10],center_plot=[x,10])]))
+        ev[key]=dict(scores={'p':2.}, weight=1.,segment=0,direct_uid='p')
+    assert len(assign_round(obs,ev,18)[0])==1
+    assert len(assign_round(obs,ev,18,[dict(player_uid='p',video_ms=33,evidence_id='cast')])[0])==2

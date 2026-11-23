@@ -14,6 +14,7 @@ from .trajectory_compact_video import apply_team_color, reject_duplicate_uids
 from .trajectory_route_appearance import _crops_at, valid
 from .trajectory_round_team_mapping import mapped_detail
 from .trajectory_stage1_video import _load_detector
+from .agent_names import agent_key
 from .trajectory_upstream_assignment import assign_round, player_scores
 from .trajectory_visual_trials import transform
 
@@ -96,18 +97,28 @@ def observe(batch, detector, portrait, color, source, mapping, device, policy, d
             nearest = min((math.dist(center, p) for j, (p, _) in enumerate(boxes) if j != index),
                           default=2 * source['avatar_diameter_px'])
             weight = max(.1, min(1., nearest / source['avatar_diameter_px'])) * max(.01, score)
-            records.append((did, obs, teams, team_colors, living, geo, weight, segment))
+            records.append((det, obs, teams, team_colors, living, geo, weight, segment))
     evidence, bindings = {}, {}
     for start in range(0, len(images), 64):
         part = images[start:start + 64]
         for record, pred, col in zip(records[start:start + 64], portrait.predict_batch(part),
                                      color.predict_batch(part), strict=True):
-            did, obs, teams, team_colors, living, geo, weight, segment = record
+            det, obs, teams, team_colors, living, geo, weight, segment = record
+            did = det['detection_id']
             scores = player_scores(pred['identity_probabilities'], col['probabilities'],
                                    team_colors, source['roster'])
             evidence[did] = dict(scores={u: v for u, v in scores.items() if u in living},
                                  weight=weight * (1. if geo['geometry_eligible'] else .25),
                                  segment=segment)
+            # Keep absolute portrait mass: a five-slot renormalization would turn
+            # even a background crop into a high-confidence roster vote.
+            probabilities = {agent_key(k): v for k, v in pred['identity_probabilities'].items()}
+            det['identity_scores'] = {
+                p['player_uid']: float(probabilities.get(agent_key(p['agent']), 0.)
+                    * (col['probabilities'][team_colors[p['team_uid']]] if p['team_uid'] in team_colors else 1.)
+                    * (1. if geo['geometry_eligible'] else .25))
+                for p in source['roster'] if p['player_uid'] in living
+                and p['player_uid'] in scores}
             pred['geometry_eligible'] = geo['geometry_eligible']
             apply_team_color(pred, dict(col, label=col['color']), obs, teams)
             bindings[did] = bind_frame_identity(pred, source['roster'], policy)
@@ -155,7 +166,7 @@ def run(timeline_path, config_path, mapping_path, models_path, output, *, direct
         bindings.update(named)
     solver = None
     if not direct:
-        bindings, solver = assign_round(observations, evidence, source['avatar_diameter_px'])
+        bindings, solver = assign_round(observations, evidence, source['avatar_diameter_px'], bundle.get('visual_relocations', ()))
     for obs in observations:
         frame, _ = native[round(obs['video_ms'], 3)]
         players = {p['player_uid']: p for p in frame['players']}
