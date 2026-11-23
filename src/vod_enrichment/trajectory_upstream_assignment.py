@@ -30,7 +30,7 @@ def player_scores(portrait, colors, team_colors, roster):
         logits = np.log(np.maximum([probs.get(a, 0.) for a in agents], 1e-12)) / 2.5
         conditional = logits - logsumexp(logits)
         color = team_colors.get(team)
-        team_term = math.log(max(1e-6, 2 * colors[color])) if color else 0.
+        team_term = math.log(max(1e-6, colors[color])) if color else 0.
         for player, agent, appearance in zip(players, agents, conditional):
             mirrored = any(agent == agent_key(p['agent']) and p['team_uid'] != team for p in roster)
             if agent not in probs or (mirrored and not color):
@@ -52,8 +52,9 @@ def pooled_fragments(observations, evidence, diameter):
         samples = track['samples']
         rows = [evidence[s['detection_id']] for s in samples]
         uids = set.intersection(*(set(r['scores']) for r in rows))
-        weights = [r['weight'] for r in rows]
-        scores = {uid: float(np.average([r['scores'][uid] for r in rows], weights=weights))
+        # Gate average evidence per sampled frame, including its absolute reliability.
+        # The MILP consumes its additive total, which is invariant under splitting.
+        scores = {uid: sum(r['weight'] * r['scores'][uid] for r in rows) / len(rows)
                   for uid in uids}
         ordered = sorted(scores.values(), reverse=True)
         if not ordered or ordered[0] < .25:
@@ -61,19 +62,19 @@ def pooled_fragments(observations, evidence, diameter):
         # Tied mirror slots or indistinguishable portraits are not named observations.
         if len(ordered) > 1 and ordered[0] - ordered[1] < .18:
             continue
-        if len(samples) == 1 and (ordered[0] < 1.1 or (
+        if len(samples) == 1 and (not rows[0].get('direct_uid') or ordered[0] < 1.1 or (
                 len(ordered) > 1 and ordered[0] - ordered[1] < .7)):
             continue
         # A competing overlapping track can consume the best UID. Never force a
         # distant runner-up into that slot simply to fill the roster.
-        candidates = {uid: value * math.sqrt(len(rows)) for uid, value in scores.items()
+        candidates = {uid: value * len(rows) for uid, value in scores.items()
                       if value > .25 and value >= ordered[0] - .55}
         fragments.append(dict(samples=samples, candidates=candidates,
                               segment=rows[0]['segment']))
     return fragments
 
 
-def assign_round(observations, evidence, diameter):
+def assign_round(observations, evidence, diameter, relocations=()):
     """Binary fragment ownership, interval exclusion and short-gap motion links."""
     fragments = pooled_fragments(observations, evidence, diameter)
     represented = {s['detection_id']: f['candidates'] for f in fragments for s in f['samples']}
@@ -111,7 +112,8 @@ def assign_round(observations, evidence, diameter):
 
     if not costs:
         return {}, dict(fragments=0, named=0, optimal=True)
-    for entries in by_uid.values():
+    centers = {d['detection_id']: d.get('center_plot') for o in observations for d in o['detections']}
+    for uid, entries in by_uid.items():
         active, recent = [], []
         for fragment, var in entries:
             first = fragment['samples'][0]
@@ -128,6 +130,15 @@ def assign_round(observations, evidence, diameter):
                 if gap <= 0 or segment != fragment['segment']:
                     continue
                 d = math.dist(last['center_px'], first['center_px']) / diameter
+                start_xy, end_xy = centers[last['detection_id']], centers[first['detection_id']]
+                impossible = (math.dist(start_xy, end_xy) > 2. + .018 * gap
+                              if start_xy is not None and end_xy is not None
+                              else d > .6 + .006 * gap)
+                if impossible:
+                    if not any(e['player_uid'] == uid and e.get('evidence_id')
+                               and last['video_ms'] < e['video_ms'] <= t for e in relocations):
+                        constraints.append(([var, other], [1., 1.], 1.))
+                    continue
                 if d < .75:
                     links.append((d + gap / 400., other))
             # Weak continuity reward, capped at one predecessor per assignment.
