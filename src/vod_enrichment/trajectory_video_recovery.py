@@ -91,7 +91,8 @@ def timeline(source, number, digest, hud=None, hud_options=None):
             visible &= bool(f["view_valid"])
             states = {
                 p["player_uid"]: {
-                    k: p.get(k) for k in ("life_state", "life_segment_id")
+                    k: p.get(k)
+                    for k in ("life_state", "life_segment_id", "life_observed_at_ms")
                 }
                 for p in f["players"]
             }
@@ -100,6 +101,17 @@ def timeline(source, number, digest, hud=None, hud_options=None):
         )
         if hud is None:
             states.update(reader.life)
+        else:
+            for uid, state in states.items():
+                reading = reader.life.get(uid, {})
+                if state["life_observed_at_ms"] == f["video_ms"]:
+                    state["life_observed_at_ms"] = t
+                if (
+                    state["life_state"] == "alive"
+                    and reading.get("life_state") == "alive"
+                    and reading.get("life_observed_at_ms") == t
+                ):
+                    state["life_observed_at_ms"] = t
         result.append(
             dict(
                 video_ms=t,
@@ -276,8 +288,10 @@ def run(
         if deaths or movements
         else dict(status="disabled", events=[])
     )
+    if deaths and feed["status"] != "scanned":
+        raise RuntimeError(f"--deaths requires killfeed OCR (status={feed['status']})")
     returns = clove_returns(bundle, feed) if movements else []
-    if deaths and feed["status"] == "scanned":
+    if deaths:
         constrain_life(bundle, feed)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
@@ -329,6 +343,7 @@ def run(
                 surface,
                 lookback=lookback,
                 overlap_arcs=overlap_arcs,
+                mapping=colors,
             )
             if any(
                 counts[k]

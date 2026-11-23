@@ -120,3 +120,188 @@ def test_only_last_living_portrait_adds_exact_death_observation():
     assert out["frames"][2]["players"][0]["position"] is None
     event["transition"]["before_ms"] = 200
     assert death_observations(raw, [event], 18) == 0
+
+
+def test_unknown_segment_keeps_speed_constraints_and_real_life_boundaries():
+    from src.vod_enrichment.trajectory_v2 import prepare
+
+    raw = clip([[] for _ in range(10)])
+    segments = [None, "s0", None, "s0", None, "s1", None, None, "s1", None]
+    for i, (frame, segment) in enumerate(zip(raw["frames"], segments)):
+        frame["players"][0].update(
+            life_state="dead" if i == 6 else "alive" if segment else "unknown",
+            life_segment_id=segment,
+        )
+    raw["frames"][8]["validity"] = {"cut": True}
+    assert prepare(raw)[3]["a"] == [0, 0, 0, 0, 0, 5, None, 7, None, 9]
+
+
+@pytest.mark.parametrize("mode", ["legacy", "weighted_sum"])
+def test_team_arc_rejects_opponent_and_stays_anonymous(mode):
+    raw = clip([[(10, {"a": 1})], [(10, {})], [(10, {"a": 1})]])
+    for p in raw["roster"]:
+        p["team_uid"] = p["player_uid"]
+    det = raw["observations"][1]["detections"][0]
+    det["native_arc_evidence"] = {"color": "red", "team_uid": "b"}
+    middle = recover(raw, scoring=mode)["frames"][1]["players"]
+    assert all(det["detection_id"] not in p["observation_ids"] for p in middle)
+    det["native_arc_evidence"]["team_uid"] = "a"
+    own = recover(raw, scoring=mode)["frames"][1]["players"][0]
+    assert own["observation_ids"] == [det["detection_id"]]
+    assert (own["position_source"], own["identity_status"]) == ("tracked", "ambiguous")
+
+
+def test_supplied_hud_preserves_witness_freshness(monkeypatch, tmp_path):
+    import numpy as np
+    from src.vod_enrichment import trajectory_video_recovery as video
+
+    roster = [
+        dict(player_uid=str(i), agent="clove" if i == 0 else "sage") for i in range(10)
+    ]
+    times = [1000, 1200, 1400, 1600]
+    rid = "map-r001"
+    source = dict(
+        media_path="video",
+        map_id="map",
+        intervals={"1": [1000, 1600]},
+        roster=roster,
+        registration={"rect": [0, 0, 16, 16]},
+    )
+    hud = dict(
+        map_uid="map",
+        roster=roster,
+        provenance={"media_sha256": "sha"},
+        frames=[
+            dict(
+                video_ms=t,
+                round_uid=rid,
+                view_valid=True,
+                players=[
+                    dict(
+                        player_uid=p["player_uid"],
+                        life_state="alive",
+                        life_segment_id=None,
+                    )
+                    for p in roster
+                ],
+            )
+            for t in times
+        ],
+    )
+    monkeypatch.setattr(video, "map_image", lambda _: tmp_path / "map.png")
+    monkeypatch.setattr(video.smoke_layout, "template", lambda *args: None)
+    monkeypatch.setattr(
+        video.smoke_layout, "check", lambda *args: {"coordinate_transform_valid": True}
+    )
+    monkeypatch.setattr(
+        video.media,
+        "frames",
+        lambda *a, **kw: [(t, np.zeros((16, 16, 3), np.uint8)) for t in times],
+    )
+
+    class Reader:
+        def __init__(self, *args):
+            self.life = {}
+
+        def observe(self, rid, t, image, visible):
+            if t == 1200:
+                self.life["0"] = dict(life_state="alive", life_observed_at_ms=t)
+
+        def mapping(self):
+            return {}
+
+    monkeypatch.setattr(video, "RoundHUD", Reader)
+    for f in hud["frames"]:
+        f["players"][0]["life_observed_at_ms"] = f["video_ms"]
+    feed = {"events": [dict(video_ms=0, player_uid="0")]}
+
+    def timeline():
+        return video.timeline(source, 1, "sha", hud)
+
+    assert video.clove_returns(timeline(), feed)[0]["hud_witness_ms"] == times
+    for f in hud["frames"]:
+        f["players"][0].pop("life_observed_at_ms")
+    states = timeline()
+    assert [f["players"][0].get("life_observed_at_ms") for f in states["frames"]] == [
+        None,
+        1200,
+        None,
+        None,
+    ]
+    assert video.clove_returns(states, feed) == []
+    hud["frames"][1]["players"][0]["life_state"] = "dead"
+    assert timeline()["frames"][1]["players"][0].get("life_observed_at_ms") is None
+
+
+def test_requested_deaths_reports_unavailable_ocr_before_publication(
+    monkeypatch, tmp_path
+):
+    from src.vod_enrichment import trajectory_video_recovery as video
+
+    bundle = dict(frames=[dict(round_uid="r")], hud_mapping=dict(round_uid="r"))
+    monkeypatch.setattr(
+        video, "read", lambda _: {"sources": {"map": {"map_id": "map"}}}
+    )
+    monkeypatch.setattr(video, "sha", lambda _: "sha")
+    monkeypatch.setattr(video, "timeline", lambda *args: bundle)
+    monkeypatch.setattr(
+        video.killfeed, "scan", lambda *args: dict(status="ocr_unavailable", events=[])
+    )
+    with pytest.raises(RuntimeError, match="--deaths.*ocr_unavailable"):
+        video.run("video", "config", "map", 1, "models", tmp_path / "out", deaths=True)
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize(
+    "status,expected", [("resolved", "a"), ("conflicting_named_hud", None)]
+)
+def test_arc_mapping_uses_timestamp_scoped_round_report(monkeypatch, status, expected):
+    from src.vod_enrichment import trajectory_v2_evidence as evidence
+
+    raw = clip([[]])
+    for p in raw["roster"]:
+        p["team_uid"] = p["player_uid"]
+    routes = recover(raw)
+    player = routes["frames"][0]["players"][0]
+    player.update(position=[10, 20], uncertainty={"radius_percent": 4})
+    obs = raw["observations"][0]
+    obs["detections"].append(
+        dict(detection_id="origin", center_px=[10, 20], center_plot=[10, 20])
+    )
+    monkeypatch.setattr(evidence, "unsupported_times", lambda *_: {0: {"a"}})
+    monkeypatch.setattr(evidence.appearance, "_crops_at", lambda *_: [(0, None)])
+    monkeypatch.setattr(
+        evidence.arcs,
+        "propose",
+        lambda roi, centers, color, origins, diameter: (
+            [dict(color=color, score=1, center_px=[20, 20])] if color == "red" else []
+        ),
+    )
+    source = dict(
+        avatar_diameter_px=10,
+        media_path="video",
+        registration={
+            "rect": [0, 0, 100, 100],
+            "homography": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+        },
+    )
+    mapping = dict(
+        round_uid="r1",
+        intervals=[
+            dict(
+                start_ms=0,
+                end_ms=0,
+                status=status,
+                mapping={"teal": {"team_uid": "b"}, "red": {"team_uid": "a"}},
+            )
+        ],
+    )
+    assert (
+        evidence.supplement(
+            raw, routes, source, None, overlap_arcs=True, mapping=mapping
+        )["arcs_added"]
+        == 1
+    )
+    det = obs["detections"][-1]
+    assert det["identity_scores"] == {}
+    assert det["native_arc_evidence"].get("team_uid") == expected

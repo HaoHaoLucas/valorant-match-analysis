@@ -5,6 +5,7 @@ import math
 
 from . import trajectory_route_appearance as appearance
 from . import trajectory_route_arcs as arcs
+from .trajectory_round_team_mapping import mapped_detail
 from .trajectory_visual_trials import transform
 
 
@@ -35,11 +36,15 @@ def unsupported_times(routes, observations):
                 raise ValueError("Route writer reordered the round roster")
             if (
                 p.get("verified_displacement")
-                or p.get("life_segment_id") != segment
+                or (
+                    segment is not None
+                    and p.get("life_segment_id") not in (None, segment)
+                )
                 or (run and t - run[-1] > 350)
             ):
                 finish()
-            segment = p.get("life_segment_id")
+            if p.get("life_segment_id") is not None or p["life_state"] == "dead":
+                segment = p.get("life_segment_id")
             if (
                 appearance.valid(f)
                 and not f.get("validity", {}).get("broadcast_replay")
@@ -53,7 +58,9 @@ def unsupported_times(routes, observations):
     return targets
 
 
-def supplement(raw, routes, source, surface, *, lookback=False, overlap_arcs=False):
+def supplement(
+    raw, routes, source, surface, *, lookback=False, overlap_arcs=False, mapping=None
+):
     targets = unsupported_times(routes, raw["observations"])
     observations = {o["video_ms"]: o for o in raw["observations"]}
     diameter = source["avatar_diameter_px"]
@@ -147,6 +154,16 @@ def supplement(raw, routes, source, surface, *, lookback=False, overlap_arcs=Fal
                 for color in ("teal", "red")
                 for h in arcs.propose(roi, centers, color, origins, diameter)
             ]
+            bindings = (
+                mapped_detail(observations[t], {}, mapping)["team_bindings"]
+                if mapping
+                else {}
+            )
+            teams = {p.get("team_uid") for p in raw["roster"]}
+            mapped = {c: bindings.get(c, {}).get("team_uid") for c in ("red", "teal")}
+            resolved = (
+                len(teams) == 2 and None not in teams and set(mapped.values()) == teams
+            )
             for h in sorted(findings, key=lambda hit: -hit["score"]):
                 xy = h["center_px"]
                 position = transform(xy, source["registration"])
@@ -165,7 +182,9 @@ def supplement(raw, routes, source, surface, *, lookback=False, overlap_arcs=Fal
                         center_px=xy,
                         center_plot=position,
                         identity_scores={},
-                        native_arc_evidence=h,
+                        native_arc_evidence=dict(h, team_uid=mapped[h["color"]])
+                        if resolved
+                        else h,
                     )
                 )
                 added["arcs_added"] += 1

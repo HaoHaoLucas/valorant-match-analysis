@@ -44,6 +44,7 @@ class Sample:
     group_support: tuple = ()
     visual_method: str = "v2_track_assignment"
     quality: float = 1.0
+    eligible_uids: frozenset[str] | None = None
 
 
 @dataclass
@@ -104,18 +105,25 @@ def prepare(raw, *, pure_scores=False):
         )
         for uid, p in players.items():
             movement[uid] += uid in events[f["video_ms"]]
-            key = (
-                movement[uid],
-                views[-1],
-                p.get("life_segment_id"),
-                p["life_state"] == "dead",
+            dead = p["life_state"] == "dead"
+            boundary = movement[uid], views[-1], dead
+            # Missing HUD metadata can occur anywhere within the same life.
+            segment = p.get("life_segment_id")
+            last_boundary, known_segment, epoch = previous.get(uid, (None, None, i))
+            if boundary != last_boundary:
+                known_segment, epoch = None, i
+            elif (
+                segment is not None
+                and known_segment is not None
+                and segment != known_segment
+            ):
+                epoch = i
+            epochs[uid].append(epoch if visible and not dead else None)
+            previous[uid] = (
+                boundary,
+                segment if segment is not None else known_segment,
+                epoch,
             )
-            active = visible and p["life_state"] != "dead"
-            epoch = (
-                previous[uid][1] if uid in previous and previous[uid][0] == key else i
-            )
-            epochs[uid].append(epoch if active else None)
-            previous[uid] = key, epoch
         rows.append(players)
     lookup = dict(zip(times, range(len(times))))
     seen = set()
@@ -172,6 +180,19 @@ def prepare(raw, *, pure_scores=False):
                 owners = direct.get(did, set())
                 if "identity_scores" not in det and len(owners) == 1:
                     scores[next(iter(owners))] = 1.0
+                team = det.get("native_arc_evidence", {}).get("team_uid")
+                eligible = None
+                if team is not None:
+                    eligible = frozenset(
+                        p["player_uid"]
+                        for p in raw["roster"]
+                        if p.get("team_uid") == team
+                    )
+                    if not eligible or not set(members).issubset(eligible):
+                        raise ValueError(
+                            "Arc team conflicts with round roster or shared members"
+                        )
+                    scores = {u: v for u, v in scores.items() if u in eligible}
                 method = next(
                     (
                         name
@@ -193,6 +214,7 @@ def prepare(raw, *, pure_scores=False):
                     members,
                     visual_method=method,
                     quality=quality,
+                    eligible_uids=eligible,
                 )
                 samples.append(s)
                 ranked = sorted(scores.items(), key=lambda p: -p[1])
@@ -236,6 +258,7 @@ def bracketed_groups(batches, epochs, anchors, roster):
                 s
                 for s in samples
                 if not s.members
+                and (s.eligible_uids is None or uid in s.eligible_uids)
                 and max(math.dist(s.xy, edge.xy) for edge in (before, after)) <= 1.5
             ]
             if len(nearby) == 1:
@@ -263,6 +286,7 @@ def build_tracks(batches, views, epochs, *, max_duration_ms=ANCHOR_WINDOW):
                 dt = s.time - end.time
                 if (
                     dt <= MAX_SAMPLE_GAP
+                    and end.eligible_uids == s.eligible_uids
                     and s.time - tr.samples[0].time <= max_duration_ms
                     and math.dist(end.xy, s.xy) <= 1.0 + SPEED * dt
                 ):
@@ -307,7 +331,11 @@ def score_tracks(tracks, roster, epochs, anchors, *, weighted=False):
         first, last = tr.samples[0], tr.samples[-1]
         for uid in roster:
             epoch = epochs[uid][first.index]
-            if epoch is None or epochs[uid][last.index] != epoch:
+            if (
+                (first.eligible_uids is not None and uid not in first.eligible_uids)
+                or epoch is None
+                or epochs[uid][last.index] != epoch
+            ):
                 continue
             named = [
                 s.scores.get(uid, 0.0) * (s.quality if weighted else 1.0)
@@ -374,6 +402,7 @@ def frame_candidates(tracks, roster, epochs, anchors, *, additive, weighted):
                 epoch is None
                 or epochs[uid][last.index] != epoch
                 or (first.members and uid not in first.scores)
+                or (first.eligible_uids is not None and uid not in first.eligible_uids)
             ):
                 continue
             key = uid, epoch
@@ -497,7 +526,10 @@ def measured_points(tracks, candidates, chosen):
             source = "group_shared" if s.members else "observed" if named else "tracked"
             status = (
                 "assigned"
-                if clear and not conflicting and not s.members
+                if clear
+                and not conflicting
+                and not s.members
+                and s.visual_method != "native_arc_evidence"
                 else "ambiguous"
             )
             points[uid][s.index] = dict(
