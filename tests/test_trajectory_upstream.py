@@ -133,4 +133,4 @@ def test_impossible_successive_singletons_require_relocation_evidence():
             detections=[dict(detection_id=key,center_px=[x,10],center_plot=[x,10])]))
         ev[key]=dict(scores={'p':2.}, weight=1.,segment=0,direct_uid='p')
     assert len(assign_round(obs,ev,18)[0])==1
-    assert len(assign_round(obs,ev,18,[dict(player_uid='p',video_ms=33,evidence_id='cast')])[0])==2
+    assert len(assign_round(obs,ev,18,[dict(player_uid='p',video_ms=33,evidence_id='cast',verified=True,round_uid='r')])[0])==2
