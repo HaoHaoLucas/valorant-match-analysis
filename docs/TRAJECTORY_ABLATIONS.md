@@ -20,3 +20,15 @@ Each reference supplies `round_uid`, native `video_ms`, `player_uid`, `position`
 `trajectory_ablation_screen --case frozen.json --output screen-dir` reuses the producer's appearance, residual, flow and transition evidence. Each case specifies its round UID and `{path, sha256}` for `raw`, `config`, `receipt`, `references` and optional `proposals`. When proposals are omitted, the screen records a null seed count and marks the native-seed intervention unavailable. An explicitly supplied empty proposal array records zero seeds. The solver repeat checks the ordered full player state digest. Score final exports separately for interactions or consequential decisions.
 
 Disabling two components in a single export measures their joint effect. Compare both singles against the same baseline before interpreting the joint result. For conditional effects evaluate the same player and frame in all four arms. Keep synthetic gap masks separate from naturally invisible frames. A component that did not fire on a dataset requires a targeted positive control before a removal decision.
+
+## Paired upstream observations
+
+`trajectory_upstream` regenerates a single round's observations from its source video. Supply the existing native round timeline (including frame validity and player life), route source config, and its named-HUD `team-mapping.json`. Positions from the input timeline are discarded. The two arms share the timeline, roster, registration, center detector, compact portrait classifier and team-color model. The control runs the single-frame binding policy at 5 fps. The candidate samples at 15 fps, pools roster-masked portrait and team scores on geometry tracklets, and uses a binary MILP to assign at most one concurrent fragment per player. An unmatched detection remains available as an anonymous center. Missing named HUD colors leave mirrored agents unresolved. Neither arm creates interpolated positions.
+
+```sh
+python -m src.vod_enrichment.trajectory_upstream --timeline round/raw.json --config round/input.json --mapping round/team-mapping.json --models models.json --device cuda --output experiment/candidate
+python -m src.vod_enrichment.trajectory_upstream --timeline round/raw.json --config round/input.json --mapping round/team-mapping.json --models models.json --device cuda --output experiment/control --direct
+python -m src.vod_enrichment.trajectory_reconstruction routes --reconstruction experiment/candidate/raw.json --config round/input.json --output experiment/candidate/routes
+```
+
+Model paths are relative to the model configuration. Its keys are `detector` (object with `weights` and `model_sha256`), `checkpoint`, `checkpoint_sha256`, `team_color_checkpoint` and `team_color_checkpoint_sha256`. An optional `identity_policy` supplies the existing single-frame thresholds for the control. Pass identical downstream options, including any camera models, when exporting both arms. Compare named observations at common native timestamps, then compare final routes on the unchanged native frame grid.
