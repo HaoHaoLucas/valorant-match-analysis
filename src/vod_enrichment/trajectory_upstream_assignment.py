@@ -135,7 +135,8 @@ def assign_round(observations, evidence, diameter, relocations=()):
                               if start_xy is not None and end_xy is not None
                               else d > .6 + .006 * gap)
                 if impossible:
-                    if not any(e['player_uid'] == uid and e.get('evidence_id')
+                    if not any(e.get('verified') is True and e.get('player_uid') == uid and e.get('evidence_id')
+                               and e.get('round_uid') == observations[0]['round_uid']
                                and last['video_ms'] < e['video_ms'] <= t for e in relocations):
                         constraints.append(([var, other], [1., 1.], 1.))
                     continue
