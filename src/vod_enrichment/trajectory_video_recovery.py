@@ -13,6 +13,7 @@ from . import trajectory_route_displacements as displacement
 from .trajectory_upstream import read, run as detect
 from .trajectory_reconstruction import map_image, sha
 from .trajectory_route_export import write_viewer
+from .trajectory_route_appearance import valid
 from .trajectory_route_surface import load
 from .trajectory_video_hud import RoundHUD
 from .trajectory_v2 import SPEED_EXCLUSION_WINDOW, add_assignment_options, recover
@@ -153,41 +154,35 @@ def timeline(source, number, digest, hud=None, hud_options=None):
 
 
 def constrain_life(bundle, evidence):
-    """Limit revivable deaths to the witnessed interval when the HUD cannot see a return."""
-    frames = bundle["frames"]
-    times = [f["video_ms"] for f in frames]
-    sages = {p["team_uid"] for p in bundle["roster"] if p["agent"] == "sage"}
-    recoverable = {
-        p["player_uid"]
-        for p in bundle["roster"]
-        if p["team_uid"] in sages
-        or p["agent"].lower() in ("phoenix", "clove", "kay/o", "kayo")
-    }
-    originals = {
-        (i, p["player_uid"]): p.copy()
-        for i, f in enumerate(frames)
-        for p in f["players"]
-        if p["player_uid"] in recoverable
-    }
-    killfeed.apply(bundle, evidence)
-    end = {
-        (e["player_uid"], e["video_ms"]): e["last_seen_ms"] for e in evidence["events"]
-    }
-    for i, frame in enumerate(frames):
-        for j, p in enumerate(frame["players"]):
-            uid = p["player_uid"]
-            if (
-                uid not in recoverable
-                or p.get("life_source") != "named_opponent_killfeed"
-            ):
-                continue
-            old = originals[i, uid]
-            if (
-                old["life_state"] == "unknown"
-                and times[i] > end[uid, p["killfeed_video_ms"]]
-            ):
-                # Leave an evidence boundary after the last positively identified banner.
-                frame["players"][j] = old
+    """A confirmed death persists until fresh positive HUD evidence shows a return."""
+    # Supplied named HUD timelines can have positive dead readings even when
+    # the kill banner is obscured. Carry a sustained reading into unknown HUD
+    # frames until the HUD or a new life segment supplies contrary evidence.
+    for slot, member in enumerate(bundle["roster"]):
+        start = last = life = None
+        confirmed = False
+        for frame in bundle["frames"]:
+            state = frame["players"][slot]
+            if state["player_uid"] != member["player_uid"]:
+                state = next(p for p in frame["players"] if p["player_uid"] == member["player_uid"])
+            t = frame["video_ms"]
+            segment = state.get("life_segment_id")
+            if state["life_state"] == "alive" or (segment and life and segment != life):
+                confirmed = False
+            if segment:
+                life = segment
+            if state["life_state"] == "dead" and valid(frame) and not frame.get("validity", {}).get("broadcast_replay"):
+                if start is None or t - last > 350:
+                    start = t
+                last = t
+                confirmed |= t - start >= 600
+            else:
+                start = None
+            if confirmed and state["life_state"] == "unknown":
+                state.update(life_state="dead", life_segment_id=None, life_source="sustained_named_hud_death",
+                             position=None, position_source=None, observation_ids=[], identity_status="assigned",
+                             conditional_alive=False, break_before=True)
+    killfeed.apply(bundle, evidence, fresh_return=True)
 
 
 def clove_returns(bundle, feed):

@@ -306,11 +306,12 @@ def scan(bundle, source):
                 special_banners=[e for e in events if e['victim_status_badge']])
 
 
-def _active_again(native, states, start, stop):
+def _active_again(native, states, start, stop, *, fresh_return=False):
     # A persistent positive living HUD reading can supersede a kill. This also
     # protects temporary ability bodies and revivals without an explicit life ID.
     t0 = native[start]['video_ms']
     first = None
+    last_witness = t0
     last_valid = t0
     for i in range(start + 1, stop):
         t = native[i]['video_ms']
@@ -322,14 +323,21 @@ def _active_again(native, states, start, stop):
         last_valid = t
         if states[i]['life_state'] != 'alive' or t-t0 < 1000:
             first = None
-        elif first is None:
-            first = i
-        elif t-native[first]['video_ms'] >= 600:
-            return first
+        else:
+            if fresh_return:
+                if states[i].get('life_observed_at_ms') != t:
+                    continue
+                if t - last_witness > 350:
+                    first = None
+                last_witness = t
+            if first is None:
+                first = i
+            elif t-native[first]['video_ms'] >= 600:
+                return first
     return stop
 
 
-def apply(routes, evidence):
+def apply(routes, evidence, *, fresh_return=False):
     """Clip displayed routes against repeated victim readings within one round."""
     events = evidence['events']
     if not events:
@@ -356,7 +364,7 @@ def apply(routes, evidence):
             last_seen = max(last_seen, event['last_seen_ms'])
             if duplicate or start >= len(times):
                 continue
-            stop = _active_again(native, states, start, len(times)) if may_return else len(times)
+            stop = _active_again(native, states, start, len(times), fresh_return=fresh_return) if may_return else len(times)
             for i in range(start, stop):
                 state = states[i]
                 if state.get('life_source') == 'named_opponent_killfeed':

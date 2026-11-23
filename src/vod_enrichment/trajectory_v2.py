@@ -567,7 +567,7 @@ def dense_state(i, times, bridge_cache, indices, points, epoch, surface):
         left, right = points[a], points[b]
         dt = times[b] - times[a]
         distance = math.dist(left["position"], right["position"])
-        if distance <= 1.0 + dt * SPEED:
+        if distance <= 2.0 + dt * SPEED:
             alpha = (times[i] - times[a]) / dt
             xy = [
                 (1 - alpha) * x + alpha * y
@@ -584,8 +584,13 @@ def dense_state(i, times, bridge_cache, indices, points, epoch, surface):
             if surface is not None:
                 if (a, b) not in bridge_cache:
                     start, end = left["position"], right["position"]
+                    # Two jittering detections on the same edge may both be just
+                    # outside the artwork. Do not enlarge an interior crossing.
+                    edge_limit = 0.75
+                    if dt <= MAX_SAMPLE_GAP and distance <= 2.0 + SPEED * dt:
+                        edge_limit = max(edge_limit, min(1.5, max(surface.distance_at(start), surface.distance_at(end))))
                     blocked = distance >= 1.5 and any(
-                        surface.distance_at(point) > 0.75
+                        surface.distance_at(point) > edge_limit
                         for point in np.linspace(
                             start, end, math.ceil(distance * 2) + 1
                         )

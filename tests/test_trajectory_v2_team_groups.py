@@ -157,3 +157,34 @@ def test_native_measurement_between_detector_ticks_survives():
     apply_team_groups(raw, routes, src)
     assert middle["observation_ids"] == ["death-portrait"]
     assert middle["position"] == [14, 16]
+
+
+def test_subframe_join_is_interpolated_between_an_anchor_and_the_first_team_box():
+    raw, routes, src = example()
+    middle = copy.deepcopy(routes["frames"][1])
+    middle["video_ms"] = 50
+    for p in middle["players"]:
+        p.update(position=[75, 20], position_source="prior_only", observation_ids=[])
+    routes["frames"].insert(1, middle)
+    apply_team_groups(raw, routes, src)
+    estimate = middle["players"][0]
+    assert estimate["position_source"] == "interpolated"
+    assert estimate["position"] == pytest.approx([10.7, 15])
+    assert estimate["identity_status"] == "ambiguous"
+    assert set(estimate["support_ids"]) == {"a-0", "b-1"}
+
+
+def test_long_bracket_uses_visible_team_path_and_cannot_cross_replay():
+    raw, routes, src = example()
+    for ob, f in zip(raw["observations"], routes["frames"]):
+        ob["video_ms"] *= 2
+        f["video_ms"] *= 2
+    raw2, routes2 = copy.deepcopy((raw, routes))
+    apply_team_groups(raw, routes, src)
+    mid = routes["frames"][4]["players"][0]
+    assert mid["method"] == "v2_bracketed_team_path"
+    assert mid["position"] == [14, 15]
+    assert mid["identity_status"] == "ambiguous"
+    routes2["frames"][4]["validity"]["broadcast_replay"] = True
+    apply_team_groups(raw2, routes2, src)
+    assert all(p.get("method") != "v2_bracketed_team_path" for f in routes2["frames"] for p in f["players"])

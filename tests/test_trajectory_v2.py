@@ -113,6 +113,15 @@ class RouteRecoveryV2Test(unittest.TestCase):
         self.assertEqual(frames[0]["players"][0]["position"], [10, 20])
         self.assertIsNone(frames[1]["players"][0]["position"])
 
+    def test_native_jitter_between_two_detector_ticks_remains_continuous(self):
+        raw = clip([[(10, {"a": 1})], [], [], [], [(12.8, {"a": 1})]])
+        for i, (frame, observation) in enumerate(zip(raw["frames"], raw["observations"])):
+            frame["video_ms"] = observation["video_ms"] = i * 1000 / 60
+        states = [frame["players"][0] for frame in recover(raw)["frames"]]
+        for i, state in enumerate(states):
+            self.assertAlmostEqual(state["position"][0], 10 + 0.7 * i)
+        self.assertEqual(states[2]["position_source"], "interpolated")
+
     def test_no_straight_interpolation_through_unreachable_artwork(self):
         class Wall:
             def distance_at(self, point):

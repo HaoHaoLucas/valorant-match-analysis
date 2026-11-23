@@ -58,8 +58,8 @@ def test_revisit_uses_only_visible_long_windows():
     assert not unsupported_times(recover(raw), raw["observations"])
 
 
-def test_clove_unknown_after_death_banner_and_confirmed_death_for_other_player():
-    raw = clip([[] for _ in range(20)])
+def test_death_persists_after_banner_until_sustained_fresh_living_hud():
+    raw = clip([[] for _ in range(32)])
     raw["asset_id"] = "vod"
     raw["roster"] = [
         dict(player_uid="a", team_uid="one", agent="clove"),
@@ -70,12 +70,15 @@ def test_clove_unknown_after_death_banner_and_confirmed_death_for_other_player()
         round_uid="r1",
         events=[dict(player_uid=p, video_ms=100, last_seen_ms=500) for p in ("a", "b")],
     )
+    for frame in raw["frames"][13:]:
+        t = frame["video_ms"]
+        frame["players"][0].update(life_state="alive", life_observed_at_ms=t if t >= 2000 else 0)
     constrain_life(raw, ev)
-    assert [p["life_state"] for p in raw["frames"][3]["players"]] == ["dead", "dead"]
-    assert [p["life_state"] for p in raw["frames"][12]["players"]] == [
-        "unknown",
-        "dead",
-    ]
+    for frame in raw["frames"][1:20]:
+        assert all(p["life_state"] == "dead" and p["position"] is None for p in frame["players"])
+    returned, other = raw["frames"][20]["players"]
+    assert returned["life_state"] == "alive" and returned["break_before"]
+    assert other["life_state"] == "dead"
 
 
 def test_clove_return_requires_fresh_living_readings():
@@ -305,3 +308,13 @@ def test_arc_mapping_uses_timestamp_scoped_round_report(monkeypatch, status, exp
     det = obs["detections"][-1]
     assert det["identity_scores"] == {}
     assert det["native_arc_evidence"].get("team_uid") == expected
+
+
+def test_sustained_explicit_hud_death_persists_through_unknown():
+    raw = clip([[] for _ in range(14)])
+    for f in raw["frames"][:8]:
+        f["players"][0]["life_state"] = "dead"
+    constrain_life(raw, {"events": []})
+    p = raw["frames"][-1]["players"][0]
+    assert p["life_source"] == "sustained_named_hud_death"
+    assert p["life_state"] == "dead" and p["position"] is None

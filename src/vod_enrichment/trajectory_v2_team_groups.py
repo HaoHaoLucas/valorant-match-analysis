@@ -7,6 +7,7 @@ import math
 from .trajectory_route_appearance import valid
 from .trajectory_visual_trials import transform
 from .trajectory_v2 import MAX_SAMPLE_GAP, SPEED
+from .trajectory_v2_team_path import bracket_team_paths
 
 
 MEASURED = {"observed", "tracked", "group_shared"}
@@ -113,22 +114,26 @@ def _fill_gap(uid, team, sequence, left, right, diameter, frames):
         )
         # Apply after collecting all players so inferred points cannot become new anchors.
         accepted[j] = (i, update)
-    output = {}
-    for j, (i, point) in accepted.items():
-        output[i] = point
-        if j - 1 not in accepted:
+    output = {i: point for i, point in accepted.values()}
+    endpoints = dict(accepted)
+    for j in (left, right):
+        if 0 <= j < len(sequence):
+            _, i, players, _, _ = sequence[j]
+            endpoints[j] = (i, players[uid])
+    for j, (i, point) in endpoints.items():
+        if j - 1 not in endpoints or (j - 1 not in accepted and j not in accepted):
             continue
-        a, prev = accepted[j - 1]
+        a, prev = endpoints[j - 1]
         dt = sequence[j][0] - sequence[j - 1][0]
-        if (
-            dt > MAX_SAMPLE_GAP
-            or prev["identity_candidates"] != point["identity_candidates"]
-        ):
+        if dt > MAX_SAMPLE_GAP or math.dist(prev["position"], point["position"]) > 2.0 + SPEED * dt:
             continue
+        if j in accepted and j - 1 in accepted and prev["identity_candidates"] != point["identity_candidates"]:
+            continue
+        estimate = point if j in accepted else prev
         for k in range(a + 1, i):
             alpha = (frames[k]["video_ms"] - frames[a]["video_ms"]) / dt
             output[k] = dict(
-                point,
+                estimate,
                 position=[
                     x + (y - x) * alpha
                     for x, y in zip(prev["position"], point["position"])
@@ -138,8 +143,8 @@ def _fill_gap(uid, team, sequence, left, right, diameter, frames):
                 support_ids=prev["observation_ids"] + point["observation_ids"],
                 uncertainty={
                     "radius_percent": max(
-                        prev["uncertainty"]["radius_percent"],
-                        point["uncertainty"]["radius_percent"],
+                        (prev.get("uncertainty") or {}).get("radius_percent", 0),
+                        (point.get("uncertainty") or {}).get("radius_percent", 0),
                     )
                     + SPEED * dt / 2
                 },
@@ -247,6 +252,7 @@ def apply_team_groups(raw, routes, source):
                 known_life = life
             previous_time = f["video_ms"]
         finish()
+        bracket_team_paths(frames, ticks, uid, team, slot, diameter, changes)
     for i, f in enumerate(frames):
         for slot, p in enumerate(f["players"]):
             uid = p["player_uid"]
