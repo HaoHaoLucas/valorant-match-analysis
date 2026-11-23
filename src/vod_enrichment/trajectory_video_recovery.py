@@ -287,6 +287,11 @@ def run(
         if deaths or movements
         else dict(status="disabled", events=[])
     )
+    def color_feed():
+        nonlocal feed
+        feed = killfeed.scan(bundle, source)
+        return feed
+
     if deaths and feed["status"] != "scanned":
         raise RuntimeError(f"--deaths requires killfeed OCR (status={feed['status']})")
     returns = clove_returns(bundle, feed) if movements else []
@@ -311,7 +316,7 @@ def run(
             device=device,
             evidence_only=True,
             color_chain=team_color_chain,
-            feed=feed if deaths or movements else lambda: killfeed.scan(bundle, source),
+            feed=feed if deaths or movements else color_feed,
         )
         raw = read(stage / "raw.json")
         if team_color_chain:
