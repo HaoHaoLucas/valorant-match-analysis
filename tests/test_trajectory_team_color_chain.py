@@ -199,3 +199,51 @@ def test_lazy_feed_scans_only_when_portraits_cannot_resolve():
     complete_mapping(report, [], frames, ROSTER, scan, None)
     assert scans == [True]
     assert report["intervals"][0]["method"] == "named_killfeed"
+
+
+def test_five_mirrors_keep_ten_distinct_tracks_until_two_named_victims_resolve_sides():
+    frames, observations, report = fixture()
+    agents = ("omen", "sage", "neon", "cypher", "sova")
+    roster = [
+        dict(player_uid=team + agent, team_uid=team, agent=agent, name=team + agent)
+        for team in ("A", "B")
+        for agent in agents
+    ]
+    for frame, obs in zip(frames, observations, strict=True):
+        frame["players"] = [
+            dict(player_uid=p["player_uid"], life_state="alive", position=None)
+            for p in roster
+        ]
+        template = obs["detections"][0]
+        boxes = []
+        for j, p in enumerate(roster):
+            color = "red" if p["team_uid"] == "A" else "teal"
+            det = deepcopy(template)
+            det.update(detection_id=f"{obs['video_ms']}:{j}", center_plot=[j * 7, 10])
+            det["_color_input"].update(
+                portrait={p["agent"]: 0.999}, label=color, colors={color: 1.0}
+            )
+            boxes.append(det)
+        obs["detections"] = boxes
+    complete_mapping(report, observations, frames, roster, None, None)
+    assert not report["intervals"][0]["mapping"]
+    resolved = deepcopy(report)
+    complete_mapping(
+        resolved,
+        observations,
+        frames,
+        roster,
+        {"events": [feed("Aomen", "red"), feed("Bneon", "teal")]},
+        None,
+    )
+    assert resolved["intervals"][0]["mapping"]["red"]["team_uid"] == "A"
+    rebind_colors(
+        observations, {f["video_ms"]: (f, 0) for f in frames}, roster, report, None, {}
+    )
+    mirror_candidates({"observations": observations}, {"frames": frames})
+    for f in frames:
+        assert len(f["unbound_tracks"]) == 10
+        assert all(
+            p["position"] is None and len(p["position_candidates"]) == 2
+            for p in f["players"]
+        )
