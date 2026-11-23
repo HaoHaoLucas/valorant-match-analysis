@@ -1,0 +1,159 @@
+import copy
+
+import pytest
+
+from src.vod_enrichment.trajectory_v2_team_groups import apply_team_groups
+
+
+def example():
+    roster = [
+        dict(player_uid=u, team_uid="A" if u in ("a", "b") else "B")
+        for u in ("a", "b", "c")
+    ]
+    frames, obs = [], []
+    for i in range(9):
+        t = i * 100
+        boxes, players = [], []
+        for member in roster:
+            u = member["player_uid"]
+            xy = [10 + i + (0.4 if u == "a" else 0), 15] if u != "c" else [80, 90]
+            visible = u != "a" or i in (0, 8)
+            did = f"{u}-{i}"
+            if visible:
+                boxes.append(
+                    dict(
+                        detection_id=did,
+                        center_plot=xy,
+                        visual_team_uid=member["team_uid"],
+                    )
+                )
+            players.append(
+                dict(
+                    **member,
+                    life_state="alive",
+                    life_segment_id="s",
+                    position=xy if visible else [80, 50],
+                    position_source="observed" if visible else "prior_only",
+                    identity_status="assigned" if visible else "ambiguous",
+                    observation_ids=[did] if visible else [],
+                )
+            )
+        frames.append(dict(video_ms=t, view_valid=True, validity={}, players=players))
+        obs.append(dict(video_ms=t, view_valid=True, detections=boxes))
+    return (
+        dict(roster=roster, observations=obs),
+        dict(frames=frames),
+        dict(
+            avatar_diameter_px=3,
+            registration=dict(
+                rect=[0, 0, 100, 100], homography=[[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+            ),
+        ),
+    )
+
+
+def test_moving_group_preserves_peer_and_both_original_measurements():
+    raw, routes, src = example()
+    before = copy.deepcopy(routes["frames"])
+    assert apply_team_groups(raw, routes, src) == 7
+    for i, frame in enumerate(routes["frames"]):
+        a, b, c = frame["players"]
+        assert [b, c] == before[i]["players"][1:]
+        if i in (0, 8):
+            assert a == before[i]["players"][0]
+        else:
+            assert a["position"] == b["position"]
+            assert (a["position_source"], a["identity_status"]) == (
+                "group_shared",
+                "ambiguous",
+            )
+            assert a["identity_candidates"] == ["a", "b"]
+            assert a["observation_ids"] == b["observation_ids"]
+            assert a["uncertainty"]["radius_percent"] >= 3
+
+
+@pytest.mark.parametrize("barrier", ["dead", "replay", "cut", "relocation", "new_life"])
+def test_no_group_can_seed_an_unanchored_island_across_barriers(barrier):
+    raw, routes, src = example()
+    for i in (2, 6):
+        f = routes["frames"][i]
+        if barrier == "dead":
+            f["players"][0]["life_state"] = "dead"
+        if barrier == "replay":
+            f["validity"]["broadcast_replay"] = True
+        if barrier == "cut":
+            f["validity"]["cut"] = True
+        if barrier == "relocation":
+            f["players"][0]["verified_displacement"] = {"id": "event"}
+        if barrier == "new_life":
+            for later in routes["frames"][i:]:
+                later["players"][0]["life_segment_id"] = str(i)
+    apply_team_groups(raw, routes, src)
+    assert routes["frames"][4]["players"][0]["position_source"] == "prior_only"
+
+
+def test_last_missing_slot_can_use_an_unclaimed_box_but_not_a_fork_or_an_opponent():
+    raw, routes, src = example()
+    for i in range(9):
+        routes["frames"][i]["players"][1]["position"] = [60, 70]
+        raw["observations"][i]["detections"][-2]["center_plot"] = [60, 70]
+        if 0 < i < 8:
+            raw["observations"][i]["detections"].append(
+                dict(
+                    detection_id=f"x-{i}", center_plot=[10 + i, 15], visual_team_uid="A"
+                )
+            )
+    raw["observations"][4]["detections"].append(
+        dict(detection_id="fork", center_plot=[14, 14], visual_team_uid="A")
+    )
+    raw["observations"][5]["detections"][-1]["visual_team_uid"] = "B"
+    for i in (4, 5):
+        routes["frames"][i]["players"][0]["position"] = [10 + i, 15]
+    apply_team_groups(raw, routes, src)
+    a = routes["frames"][2]["players"][0]
+    assert (a["position_source"], a["identity_status"], a["observation_ids"]) == (
+        "tracked",
+        "ambiguous",
+        ["x-2"],
+    )
+    assert routes["frames"][4]["players"][0]["position_source"] == "prior_only"
+    assert routes["frames"][5]["players"][0]["position_source"] == "prior_only"
+
+
+def test_partial_group_cannot_jump_back_to_a_distant_fallback():
+    raw, routes, src = example()
+    raw["observations"][4]["detections"].clear()
+    original = copy.deepcopy(routes)
+    assert apply_team_groups(raw, routes, src) == 0
+    assert routes == original
+
+
+def test_shared_radius_covers_two_touching_peer_icons():
+    raw, routes, src = example()
+    raw["roster"][2]["team_uid"] = "A"
+    for i, (frame, obs) in enumerate(zip(routes["frames"], raw["observations"])):
+        c = frame["players"][2]
+        c["team_uid"] = "A"
+        c["position"] = [11 + i, 15]
+        det = next(d for d in obs["detections"] if d["detection_id"] == f"c-{i}")
+        det.update(visual_team_uid="A", center_plot=c["position"])
+    apply_team_groups(raw, routes, src)
+    a = routes["frames"][4]["players"][0]
+    assert a["position"] == [14.5, 15]
+    assert a["observation_ids"] == ["b-4", "c-4"]
+    assert a["uncertainty"]["radius_percent"] == 3.5
+
+
+def test_native_measurement_between_detector_ticks_survives():
+    raw, routes, src = example()
+    middle = routes["frames"][4]["players"][0]
+    middle.update(
+        position=[14, 16],
+        position_source="observed",
+        identity_status="assigned",
+        observation_ids=["death-portrait"],
+    )
+    raw["observations"].pop(4)
+    apply_team_groups(raw, routes, src)
+    assert middle["observation_ids"] == ["death-portrait"]
+    assert middle["position"] == [14, 16]

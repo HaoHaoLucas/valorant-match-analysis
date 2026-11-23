@@ -60,3 +60,26 @@ def test_one_slot_unverified_or_single_color_is_not_propagated():
         details = {0: {}, 200: dict(team_bindings=teams)}
         report = build_round_mapping([observation(0), observation(200)], details, ROSTER)
         assert not mapped_detail(observation(0), {}, report)['team_bindings']
+
+
+def test_single_side_continuation_needs_fresh_slots_after_previous_pair():
+    seq = [observation(0), observation(100, cut=True), observation(200), observation(300)]
+    red = pair(300)['red']
+    details = {0: dict(team_bindings=pair(0)), 300: dict(team_bindings={'red': red})}
+    report = build_round_mapping(seq, details, ROSTER, continue_single_side=True)
+    assert not mapped_detail(seq[2], {}, report)['team_bindings']
+    m = mapped_detail(seq[3], {}, report)['team_bindings']
+    assert [m[c]['team_uid'] for c in ('red','teal')] == ['A','B']
+    assert m['teal']['continuation_witness']['evidence_ids'] == ['hud:r:300:0','hud:r:300:1']
+    assert m['teal']['start_ms'] == 0
+
+    for barrier in [dict(broadcast_replay=True), dict(validity={'broadcast_replay': True})]:
+        replay = [seq[0], dict(seq[1], **barrier), *seq[2:]]
+        blocked = build_round_mapping(replay, details, ROSTER, continue_single_side=True)
+        assert not mapped_detail(seq[3], {}, blocked)['team_bindings']
+
+    for current in [dict(team_bindings={'red': pair(0)['red']}),
+                    dict(team_bindings={'red': pair(300,'B','A')['red']}),
+                    dict(team_bindings={'red':red}, named_color_claims={'teal':['A','B']})]:
+        blocked = build_round_mapping(seq, {0:details[0],300:current}, ROSTER, continue_single_side=True)
+        assert not mapped_detail(seq[3], {}, blocked)['team_bindings']

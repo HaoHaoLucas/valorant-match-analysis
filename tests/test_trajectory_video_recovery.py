@@ -203,7 +203,7 @@ def test_supplied_hud_preserves_witness_freshness(monkeypatch, tmp_path):
         def __init__(self, *args):
             self.life = {}
 
-        def observe(self, rid, t, image, visible):
+        def observe(self, rid, t, image, visible, *, broadcast_replay=False):
             if t == 1200:
                 self.life["0"] = dict(life_state="alive", life_observed_at_ms=t)
 

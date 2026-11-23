@@ -17,6 +17,7 @@ from .trajectory_route_surface import load
 from .trajectory_video_hud import RoundHUD
 from .trajectory_v2 import SPEED_EXCLUSION_WINDOW, add_assignment_options, recover
 from .trajectory_v2_evidence import death_observations, supplement
+from .trajectory_v2_team_groups import apply_team_groups
 
 
 def dump(path, data):
@@ -97,7 +98,7 @@ def timeline(source, number, digest, hud=None, hud_options=None):
                 for p in f["players"]
             }
         reader.observe(
-            rid, t, full, visible and not flags["broadcast_replay"] and not flags["cut"]
+            rid, t, full, visible and not flags["cut"], broadcast_replay=flags["broadcast_replay"]
         )
         if hud is None:
             states.update(reader.life)
@@ -249,6 +250,7 @@ def run(
     deaths=False,
     movements=False,
     bridge_dropouts=False,
+    team_groups=False,
     scoring="legacy",
     speed_window=SPEED_EXCLUSION_WINDOW,
     device="cpu",
@@ -356,7 +358,10 @@ def run(
                     scoring=scoring,
                     speed_window=speed_window,
                 )
+        group_points = apply_team_groups(raw, routes, source) if team_groups else 0
         receipt = dict(
+            team_groups=team_groups,
+            visible_team_group_points=group_points,
             round_uid=rid,
             media_sha256=digest,
             models_sha256=sha(models),
@@ -398,7 +403,7 @@ def main():
     parser.add_argument("--round", dest="number", type=int, required=True)
     for k in ("mapping", "hud"):
         parser.add_argument("--" + k, type=Path)
-    for k in ("lookback", "overlap-arcs", "deaths", "movements", "bridge-dropouts"):
+    for k in ("lookback", "overlap-arcs", "deaths", "movements", "bridge-dropouts", "team-groups"):
         parser.add_argument("--" + k, action="store_true")
     parser.add_argument("--device", default="cpu")
     add_assignment_options(parser)

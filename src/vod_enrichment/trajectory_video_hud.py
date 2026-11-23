@@ -31,11 +31,13 @@ class RoundHUD:
         self.slots = []
         self.life = {}
 
-    def observe(self, rid, t, image, visible):
+    def observe(self, rid, t, image, visible, *, broadcast_replay=False):
+        visible = visible and not broadcast_replay
         last = self.observations[-1] if self.observations else None
-        if last and last["view_valid"] == visible and t - last["video_ms"] < 199.999:
+        if (last and last["view_valid"] == visible
+                and last["broadcast_replay"] == broadcast_replay and t - last["video_ms"] < 199.999):
             return
-        self.observations.append(dict(round_uid=rid, video_ms=t, view_valid=visible))
+        self.observations.append(dict(round_uid=rid, video_ms=t, view_valid=visible, broadcast_replay=broadcast_replay))
         self.life = {}
         if not visible or not self.templates:
             return
@@ -79,6 +81,7 @@ class RoundHUD:
                 dict(player_uid=uid, slot_index=i, identity_status="assigned", raw=raw)
             )
         self.details[t] = dict(
+            named_color_claims={color: sorted({u for c, u in groups if c == color}) for color in ("red", "teal")},
             team_bindings={
                 color: dict(team_uid=team, start_ms=t, evidence=slots)
                 for (color, team), slots in groups.items()
@@ -96,4 +99,4 @@ class RoundHUD:
         )
 
     def mapping(self):
-        return build_round_mapping(self.observations, self.details, self.roster)
+        return build_round_mapping(self.observations, self.details, self.roster, continue_single_side=True)

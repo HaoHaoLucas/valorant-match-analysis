@@ -124,6 +124,10 @@ def observe(batch, detector, portrait, color, source, mapping, device, policy, d
                 and p['player_uid'] in scores}
             det['identity_scores'] = {uid: value * (1. if geo['geometry_eligible'] else .25)
                                       for uid, value in det['visual_identity_scores'].items()}
+            label = col['color']
+            if (label in teams and geo['geometry_eligible']
+                    and col['probabilities'].get(label, 0.) >= 0.90):
+                det['visual_team_uid'] = teams[label]['team_uid']
             pred['geometry_eligible'] = geo['geometry_eligible']
             apply_team_color(pred, dict(col, label=col['color']), obs, teams)
             bindings[did] = bind_frame_identity(pred, source['roster'], policy)
