@@ -248,6 +248,7 @@ def run(
     bridge_dropouts=False,
     team_groups=False,
     team_color_chain=True,
+    killfeed_decode_threads=0,
     scoring="legacy",
     speed_window=SPEED_EXCLUSION_WINDOW,
     device="cpu",
@@ -282,14 +283,22 @@ def run(
     )
     if colors["round_uid"] != rid:
         raise ValueError("Color mapping belongs to another round")
+    if killfeed_decode_threads < 0:
+        raise ValueError("killfeed_decode_threads must be nonnegative")
+
+    def scan_feed():
+        if killfeed_decode_threads:
+            return killfeed.scan(bundle, source, decode_threads=killfeed_decode_threads)
+        return killfeed.scan(bundle, source)
+
     feed = (
-        killfeed.scan(bundle, source)
+        scan_feed()
         if deaths or movements
         else dict(status="disabled", events=[])
     )
     def color_feed():
         nonlocal feed
-        feed = killfeed.scan(bundle, source)
+        feed = scan_feed()
         return feed
 
     if deaths and feed["status"] != "scanned":
@@ -381,6 +390,7 @@ def run(
             visible_frames=sum(f["view_valid"] for f in raw["frames"]),
             death_constraints=deaths,
             killfeed_status=feed["status"],
+            killfeed_decode_threads=killfeed_decode_threads,
             killfeed_events=len(feed["events"]),
             death_locations=sum(e["position"] is not None for e in death_events),
             death_portrait_observations=anchors,
@@ -415,6 +425,8 @@ def main():
     for k in ("lookback", "overlap-arcs", "deaths", "movements", "bridge-dropouts", "team-groups"):
         parser.add_argument("--" + k, action="store_true")
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--killfeed-decode-threads", type=int, default=0,
+                        help="FFmpeg threads per killfeed decoder (0: automatic, 1: serial)")
     parser.add_argument("--no-team-color-chain", action="store_false", dest="team_color_chain")
     add_assignment_options(parser)
     args = parser.parse_args()

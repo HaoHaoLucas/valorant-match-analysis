@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
-from functools import lru_cache
+from functools import lru_cache, partial
 from importlib.util import find_spec
 import json
 from pathlib import Path
@@ -183,10 +183,11 @@ def _read_frame(t, image, roster, recognizer, samples=None):
     return readings
 
 
-def _scan_readings(native, path, roster, recognizer, samples=None):
+def _scan_readings(native, path, roster, recognizer, samples=None, read_frames=None):
+    read_frames = read_frames or frames
     times = [f['video_ms'] for f in native]
     readings = []
-    for t, image in frames(path, times[0], times[-1]+.001, fps=4):
+    for t, image in read_frames(path, times[0], times[-1]+.001, fps=4):
         i = bisect_left(times, t)
         j = min((k for k in (i-1, i) if 0 <= k < len(times)), key=lambda k: abs(times[k]-t))
         if abs(times[j]-t) > 50 or not valid(native[j]):
@@ -196,7 +197,7 @@ def _scan_readings(native, path, roster, recognizer, samples=None):
         # A round can close on the first frame of its final elimination banner.
         # Post-window frames may confirm only names already visible on that frame.
         visible = set()
-        for t, image in frames(path, times[-1], times[-1]+300, fps=8):
+        for t, image in read_frames(path, times[-1], times[-1]+300, fps=8):
             inside = abs(t-times[-1]) <= .001
             if not inside and not visible:
                 break
@@ -210,11 +211,12 @@ def _scan_readings(native, path, roster, recognizer, samples=None):
     return readings
 
 
-def _native_onset(path, left, last, last_row, anchors, rivals):
+def _native_onset(path, left, last, last_row, anchors, rivals, read_frames=None):
+    read_frames = read_frames or frames
     # Decode the fraction of a second between the earliest sparse match and
     # the preceding sample. Keep timestamps on the native presentation clock.
     fine = []
-    for t, image in frames(path, left, last, fps=None):
+    for t, image in read_frames(path, left, last, fps=None):
         rows = {row: _banner_signature(crop, face, sign)
                 for row, crop, sign, badge, face in _banner_parts(image) if not badge}
         fine.append((t, rows))
@@ -226,7 +228,7 @@ def _native_onset(path, left, last, last_row, anchors, rivals):
     return last, last_row
 
 
-def _recover_onsets(events, samples, readings, native, path):
+def _recover_onsets(events, samples, readings, native, path, read_frames=None):
     """Date a confirmed victim banner by following its image back to first appearance."""
     if not events:
         return
@@ -278,14 +280,14 @@ def _recover_onsets(events, samples, readings, native, path):
             continue
         j = bisect_left(times, last)
         left = max(floor, last - 300, times[j - 1] + .002 if j else floor)
-        last, last_row = _native_onset(path, left, last, last_row, anchors, rivals)
+        last, last_row = _native_onset(path, left, last, last_row, anchors, rivals, read_frames)
         event['banner_onset'] = dict(video_ms=last, row=last_row, first_named_ms=start,
                                      matched_samples=list(reversed(support)))
         event['video_ms'] = last
     events.sort(key=lambda e: e['video_ms'])
 
 
-def scan(bundle, source):
+def scan(bundle, source, *, decode_threads=0):
     if find_spec('rapidocr_onnxruntime') is None:
         return dict(status='ocr_unavailable', events=[])
     from rapidocr_onnxruntime import RapidOCR
@@ -295,10 +297,11 @@ def scan(bundle, source):
     recognizer = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
     samples = {}
     path = Path(source['media_path'])
-    readings = _scan_readings(native, path, bundle['roster'], recognizer, samples)
+    read_frames = partial(frames, decode_threads=decode_threads) if decode_threads else frames
+    readings = _scan_readings(native, path, bundle['roster'], recognizer, samples, read_frames)
     module = Path(find_spec('rapidocr_onnxruntime').origin).parent
     events = [e for e in _events(readings) if e['video_ms'] - native[0]['video_ms'] > 850]
-    _recover_onsets(events, samples, readings, native, path)
+    _recover_onsets(events, samples, readings, native, path, read_frames)
     return dict(status='scanned', alias_sha256=sha(Path(__file__).with_name('hud_sources.json')),
                 asset_id=bundle['asset_id'], round_uid=native[0]['round_uid'],
                 engine_version=version('rapidocr-onnxruntime'),
