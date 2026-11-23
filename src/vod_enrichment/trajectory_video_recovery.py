@@ -19,6 +19,8 @@ from .trajectory_route_surface import load
 from .trajectory_video_hud import RoundHUD
 from .trajectory_v2 import SPEED_EXCLUSION_WINDOW, add_assignment_options, recover
 from .trajectory_v2_evidence import death_observations, supplement
+from .trajectory_v2_life import guard_unknown_positions
+from .trajectory_v2_relocations import portrait_relocations
 from .trajectory_v2_team_groups import apply_team_groups
 
 
@@ -373,11 +375,21 @@ def run(
                     scoring=scoring,
                     speed_window=speed_window,
                 )
+        switches = portrait_relocations(raw, source, raw["visual_relocations"]) if movements else []
+        if switches:
+            raw["visual_relocations"].extend(switches)
+            routes = recover(raw, surface, bridge_dropouts=bridge_dropouts,
+                             scoring=scoring, speed_window=speed_window)
         group_points = apply_team_groups(raw, routes, source) if team_groups else 0
+        # Mirror candidates use the per-player availability set by the HUD guard.
+        withheld = guard_unknown_positions(routes) if deaths else 0
+        unbound_points = mirror_candidates(raw, routes) if team_color_chain else 0
         receipt = dict(
+            unknown_positions_withheld=withheld,
+            portrait_switches=len(switches),
             team_color_chain=team_color_chain,
             team_color_chain_version=1 if team_color_chain else None,
-            unbound_track_points=mirror_candidates(raw, routes) if team_color_chain else 0,
+            unbound_track_points=unbound_points,
             team_groups=team_groups,
             visible_team_group_points=group_points,
             round_uid=rid,
@@ -394,7 +406,7 @@ def run(
             killfeed_events=len(feed["events"]),
             death_locations=sum(e["position"] is not None for e in death_events),
             death_portrait_observations=anchors,
-            verified_relocations=len(events),
+            verified_relocations=len(events) + len(switches),
             confirmed_life_returns=len(returns),
             lookback=lookback,
             overlap_arcs=overlap_arcs,

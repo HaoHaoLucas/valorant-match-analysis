@@ -55,7 +55,9 @@ def mirror_candidates(raw, routes):
                 candidates = [
                     p
                     for p in f["players"]
-                    if p["player_uid"] in h["uids"] and p["life_state"] != "dead"
+                    if p["player_uid"] in h["uids"]
+                    and p["life_state"] != "dead"
+                    and p.get("method") != "awaiting_visual_return"
                 ]
                 if not candidates:
                     continue
