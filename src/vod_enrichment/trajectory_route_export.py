@@ -113,6 +113,8 @@ def write_viewer(path, baseline, routes, source):
                      pts=[f['video_ms'] for f in routes['frames']], before=_viewer_frames(baseline, roster),
                      after=_viewer_frames(routes, roster), deaths=routes.get('death_events', []),
                      arcs=[[h['frame_index'], h['position'], h['candidate_uids']] for h in routes.get('overlap_arcs', [])],
+                     mirrors=[[i, t['position'], t['identity_candidates'], t['color'], t['agent']]
+                              for i, f in enumerate(routes['frames']) for t in f.get('unbound_tracks', ())],
                      minimap_rect=source.get('registration', {}).get('rect'),
                      video=Path(source['media_path']).resolve().as_uri(),
                      map=('data:image/png;base64,' + base64.b64encode(image.read_bytes()).decode() if image else None))

@@ -41,7 +41,6 @@ def _crops_at(path, rect, timestamps):
         return
     start, end = min(timestamps), max(timestamps)
     wanted = {round(t, 3): t for t in timestamps}
-    x, y, w, h = rect
     with av.open(str(path)) as container:
         stream = container.streams.video[0]
         stream.thread_type = 'AUTO'
@@ -55,6 +54,10 @@ def _crops_at(path, rect, timestamps):
             time = wanted.pop(round(pts, 3), None)
             if time is not None:
                 full = decoded.to_ndarray(format='bgr24')
+                if rect is None:
+                    yield time, full
+                    continue
+                x, y, w, h = rect
                 if x < 0 or y < 0 or x + w > full.shape[1] or y + h > full.shape[0]:
                     raise ValueError('Registered minimap exceeds native video bounds')
                 yield time, np.ascontiguousarray(full[y:y+h, x:x+w])

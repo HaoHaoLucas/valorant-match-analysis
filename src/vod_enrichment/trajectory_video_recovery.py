@@ -12,6 +12,7 @@ from . import trajectory_route_killfeed as killfeed
 from . import trajectory_route_displacements as displacement
 from .trajectory_upstream import read, run as detect
 from .trajectory_reconstruction import map_image, sha
+from .trajectory_mirror_candidates import mirror_candidates
 from .trajectory_route_export import write_viewer
 from .trajectory_route_appearance import valid
 from .trajectory_route_surface import load
@@ -246,6 +247,7 @@ def run(
     movements=False,
     bridge_dropouts=False,
     team_groups=False,
+    team_color_chain=True,
     scoring="legacy",
     speed_window=SPEED_EXCLUSION_WINDOW,
     device="cpu",
@@ -308,8 +310,12 @@ def run(
             stage,
             device=device,
             evidence_only=True,
+            color_chain=team_color_chain,
+            feed=feed if deaths or movements else lambda: killfeed.scan(bundle, source),
         )
         raw = read(stage / "raw.json")
+        if team_color_chain:
+            colors = raw["hud_mapping"]
         events = (
             displacement.find(
                 raw,
@@ -355,6 +361,9 @@ def run(
                 )
         group_points = apply_team_groups(raw, routes, source) if team_groups else 0
         receipt = dict(
+            team_color_chain=team_color_chain,
+            team_color_chain_version=1 if team_color_chain else None,
+            unbound_track_points=mirror_candidates(raw, routes) if team_color_chain else 0,
             team_groups=team_groups,
             visible_team_group_points=group_points,
             round_uid=rid,
@@ -401,6 +410,7 @@ def main():
     for k in ("lookback", "overlap-arcs", "deaths", "movements", "bridge-dropouts", "team-groups"):
         parser.add_argument("--" + k, action="store_true")
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--no-team-color-chain", action="store_false", dest="team_color_chain")
     add_assignment_options(parser)
     args = parser.parse_args()
     cv2.setNumThreads(2)

@@ -147,7 +147,7 @@ def mapped_detail(obs, detail, report):
         return result
     interval = next((i for i in report['intervals']
         if i['start_ms'] <= obs['video_ms'] <= i['end_ms']), None)
-    if interval and (interval['status'] == 'resolved' or (interval['status'] == 'continued_single_side'
+    if interval and (interval['status'] in ('resolved', 'visual_consensus') or (interval['status'] == 'continued_single_side'
                      and obs['video_ms'] >= interval['witnessed_from_ms'])):
         result['team_bindings'] = copy.deepcopy(interval['mapping'])
     elif not interval or interval['status'] == 'conflicting_named_hud':

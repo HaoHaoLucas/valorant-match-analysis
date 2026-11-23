@@ -73,6 +73,11 @@ slider.max=d.pts.length-1;video.src=d.video;
 const rows=d.roster.map((p,j)=>{const tr=el('list').insertRow();tr.tabIndex=0;tr.style.cursor='pointer';
  const select=()=>{el('player').value=j;draw();};tr.onclick=select;tr.onkeydown=e=>{if(e.key==='Enter')select();};for(let j=0;j<4;j++)tr.insertCell();return tr;});
 let i=0,playing=false,wall=0,startedAt=0,mediaPlaying=false;
+const mirrorFrames=new Map();
+for(const [k,xy,uids,side,agent] of d.mirrors||[]){
+ if(!mirrorFrames.has(k))mirrorFrames.set(k,[]);
+ mirrorFrames.get(k).push({xy,uids,side,agent});
+}
 const arcFrames=new Map();
 for(const [k,xy,uids] of d.arcs||[]){
  if(!arcFrames.has(k))arcFrames.set(k,[]);
@@ -116,11 +121,16 @@ function dash(s){return s==='prior_only'||s==='extrapolated'?[2,7]:s==='interpol
 function draw(){
  drawCrop();
  const data=d[el('version').value],pick=Number(el('player').value),first=idx(d.pts[i]-Number(el('trail').value)*1000),scale=7.2;
+ function sourceText(p,j){
+  if(p[2])return source[p[2]];
+  const count=data===d.after?(mirrorFrames.get(i)||[]).filter(h=>h.uids.includes(d.roster[j].player_uid)).length:0;
+  return count?`候选位置（${count}）`:'无位置';
+ }
  const labels=[],showConditional=el('conditional').checked;
  ctx.clearRect(0,0,720,720);if(img.naturalWidth)ctx.drawImage(img,0,0,720,720);ctx.lineJoin='round';
  for(let j=0;j<d.roster.length;j++){
   const c=data[i][j],row=rows[j];row.className=j===pick?'selected':'';
-  row.cells[0].textContent=d.roster[j].name||d.roster[j].player_uid;row.cells[0].style.color=color[j];row.cells[1].textContent=c[7]?.startsWith('camera_gap_')?'切镜估计':source[c[2]]||'无位置';
+  row.cells[0].textContent=d.roster[j].name||d.roster[j].player_uid;row.cells[0].style.color=color[j];row.cells[1].textContent=c[7]?.startsWith('camera_gap_')?'切镜估计':sourceText(c,j);
   row.cells[2].textContent=identity[c[3]]||'未知';row.cells[3].textContent=c[7]==='named_opponent_killfeed'?'阵亡（击杀栏）':life[c[4]];if(pick>=0&&pick!==j)continue;
   ctx.strokeStyle=color[j];ctx.fillStyle=color[j];ctx.lineWidth=pick<0?2:3;
   // Keep the dash phase across many native segments so dotted priors remain visible.
@@ -150,6 +160,14 @@ function draw(){
   if(el('uncertainty').checked&&c[6]>0){ctx.save();ctx.globalAlpha=.15;ctx.beginPath();ctx.arc(x,y,c[6]*scale,0,Math.PI*2);ctx.fill();ctx.restore();}
   ctx.beginPath();ctx.arc(x,y,pick<0?4:6,0,2*Math.PI);if(c[3]==='assigned')ctx.fill();else ctx.stroke();
   labels.push({x,y,name:(d.roster[j].name||d.roster[j].player_uid)+(c[4]==='unknown'?' ?':''),color:color[j]});
+ }
+ if(data===d.after){
+  for(const {xy,uids,side,agent} of mirrorFrames.get(i)||[]){
+   if(pick>=0&&!uids.includes(d.roster[pick].player_uid))continue;
+   ctx.save();ctx.strokeStyle=side==='red'?'#ff697c':'#50ded4';ctx.setLineDash([4,3]);ctx.lineWidth=2;
+   ctx.beginPath();ctx.arc(xy[0]*scale,xy[1]*scale,7,0,2*Math.PI);ctx.stroke();ctx.restore();
+   labels.push({x:xy[0]*scale,y:xy[1]*scale,name:agent+' ?',color:side==='red'?'#ff697c':'#50ded4'});
+  }
  }
  if(data===d.after&&el('arcToggle').checked){
   ctx.save();ctx.setLineDash([3,3]);ctx.strokeStyle='#ffe69a';ctx.lineWidth=2;
@@ -182,7 +200,7 @@ function draw(){
   ctx.strokeText(q.name,x+3,y);ctx.fillText(q.name,x+3,y);
  }
  let detail='点击选手可单独查看路线和位置依据。';
- if(pick>=0){const p=data[i][pick],parts=[d.roster[pick].name||d.roster[pick].player_uid,source[p[2]]||'无位置'];
+ if(pick>=0){const p=data[i][pick],parts=[d.roster[pick].name||d.roster[pick].player_uid,sourceText(p,pick)];
   if(p[0]!==null)parts.push('坐标 ('+p[0].toFixed(1)+', '+p[1].toFixed(1)+')');
   if(p[0]!==null&&p[4]==='unknown')parts.push('生死待定，坐标按仍存活估计');
   if(p[6]>=100)parts.push('位置范围可能覆盖全图');

@@ -15,6 +15,8 @@ from .trajectory_route_appearance import _crops_at, valid
 from .trajectory_round_team_mapping import mapped_detail
 from .trajectory_stage1_video import _load_detector
 from .agent_names import agent_key
+from .trajectory_team_color_chain import complete_mapping
+from .trajectory_sidebar_colors import sidebar_witnesses
 from .trajectory_upstream_assignment import assign_round, player_scores
 from .trajectory_visual_trials import transform
 
@@ -79,7 +81,7 @@ def detect_batch(model, crops, device):
     return detections
 
 
-def observe(batch, detector, portrait, color, source, mapping, device, policy, direct):
+def observe(batch, detector, portrait, color, source, mapping, device, policy, direct, *, collect_colors=False):
     crops = [item[1] for item in batch]
     images, records = [], []
     for (obs, roi, frame, segment), boxes in zip(batch, detect_batch(detector, crops, device), strict=True):
@@ -128,6 +130,10 @@ def observe(batch, detector, portrait, color, source, mapping, device, policy, d
             if (label in teams and geo['geometry_eligible']
                     and col['probabilities'].get(label, 0.) >= 0.90):
                 det['visual_team_uid'] = teams[label]['team_uid']
+            if collect_colors and not teams:
+                det['_color_input'] = dict(portrait=probabilities, colors=col['probabilities'], label=label,
+                    eligible=geo['geometry_eligible'], isolated=weight >= det['detector_score'] - 1e-6,
+                    readability=pred.get('readability_probability'))
             pred['geometry_eligible'] = geo['geometry_eligible']
             apply_team_color(pred, dict(col, label=col['color']), obs, teams)
             bindings[did] = bind_frame_identity(pred, source['roster'], policy)
@@ -138,7 +144,62 @@ def observe(batch, detector, portrait, color, source, mapping, device, policy, d
     return evidence, named if direct else {}
 
 
-def run(timeline_path, config_path, mapping_path, models_path, output, *, direct=False, device='cpu', evidence_only=False):
+def rebind_colors(observations, native, roster, mapping, policy, bindings, evidence=None):
+    by_agent = {}
+    for p in roster:
+        by_agent.setdefault(agent_key(p['agent']), []).append(p['player_uid'])
+    for obs in observations:
+        if not any('_color_input' in d for d in obs['detections']):
+            continue
+        teams = mapped_detail(obs, {}, mapping).get('team_bindings', {})
+        team_colors = {v['team_uid']: c for c, v in teams.items()}
+        frame = native[round(obs['video_ms'], 3)][0]
+        living = {p['player_uid'] for p in frame['players'] if p['life_state'] != 'dead'}
+        names = {}
+        for det in obs['detections']:
+            vote = det.pop('_color_input', None)
+            if not vote:
+                continue
+            did = det['detection_id']
+            label, probs = vote['label'], vote['portrait']
+            color_score = vote['colors'].get(label, 0.)
+            if not teams:
+                agent, score = max(probs.items(), key=lambda item: item[1])
+                uids = by_agent.get(agent, [])
+                if (len(uids) > 1 and set(uids) & living and vote['eligible'] and score >= .90
+                        and label in ('red', 'teal') and color_score >= .90):
+                    det['mirror_candidate'] = dict(agent=agent, color=label, uids=uids)
+                continue
+            bindings.pop(did, None)
+            if evidence is not None:
+                updated = player_scores(probs, vote['colors'], team_colors, roster)
+                evidence[did]['scores'] = {u: v for u, v in updated.items() if u in living}
+                evidence[did].pop('direct_uid', None)
+            if max(probs.get('unknown', 0), probs.get('non_player', 0)) >= .5:
+                continue
+            visual = {p['player_uid']: probs.get(agent_key(p['agent']), 0.) * vote['colors'][team_colors[p['team_uid']]]
+                      for p in roster if p['player_uid'] in living and p['team_uid'] in team_colors
+                      and agent_key(p['agent']) in probs}
+            det['visual_identity_scores'] = visual
+            det['identity_scores'] = {u: v * (1. if vote['eligible'] else .25) for u, v in visual.items()}
+            pred = dict(identity_probabilities=probs, geometry_eligible=vote['eligible'],
+                        readability_probability=vote['readability'])
+            if label in teams and color_score >= .90 and vote['eligible']:
+                team = teams[label]
+                det['visual_team_uid'] = team['team_uid']
+                pred.update(team_uid=team['team_uid'], team_binding_independent=True,
+                            team_binding_evidence_ids=team['evidence_ids'])
+            names[did] = bind_frame_identity(pred, roster, policy)
+        if names:
+            unique = reject_duplicate_uids([obs], names)
+            named = {did: b['player_uid'] for did, b in unique.items() if b.get('player_uid')}
+            bindings.update(named)
+            if evidence is not None:
+                for did, uid in named.items():
+                    evidence[did]['direct_uid'] = uid
+
+
+def run(timeline_path, config_path, mapping_path, models_path, output, *, direct=False, device='cpu', evidence_only=False, color_chain=False, feed=None):
     if direct and evidence_only:
         raise ValueError("Choose either direct control or native soft evidence")
     output = Path(output)
@@ -172,9 +233,16 @@ def run(timeline_path, config_path, mapping_path, models_path, output, *, direct
     stream = samples()
     while batch := list(itertools.islice(stream, 8)):
         scores, named = observe(batch, detector, portrait, color, source, mapping, device,
-                                models.get('identity_policy'), direct or evidence_only)
+                                models.get('identity_policy'), direct or evidence_only, collect_colors=color_chain)
         evidence.update(scores)
         bindings.update(named)
+    if color_chain:
+        def sidebar(times):
+            return sidebar_witnesses(video, times, source['roster'])
+        complete_mapping(mapping, observations, bundle['frames'], source['roster'], feed, sidebar)
+        rebind_colors(observations, native, source['roster'], mapping, models.get('identity_policy'),
+                      bindings, evidence if not direct and not evidence_only else None)
+        bundle['hud_mapping'] = mapping
     solver = None
     if not direct and not evidence_only:
         bindings, solver = assign_round(observations, evidence, source['avatar_diameter_px'], bundle.get('visual_relocations', ()))
