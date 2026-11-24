@@ -164,25 +164,29 @@ def test_route_export_dispatches_multi_round_and_legacy_video(tmp_path, monkeypa
     )
 
 
-@pytest.mark.parametrize("stored, requested", [
-    ("215-m2:r3", "215-m2-r003"), ("215-m2-r003", "215-m2:r3"), ("r003", "r003"),
+@pytest.mark.parametrize("map_uid, number, stored, requested", [
+    ("215-m2", 3, "215-m2:r3", "215-m2-r003"),
+    ("215-m2", 3, "215-m2-r003", "215-m2:r3"),
+    ("215-m2", 3, "r003", "r003"),
+    ("270-m1", 2, "video-lp-IlWP2raQ-split-r002", "270-m1:r2"),
+    ("270-m1", 2, "video-lp-IlWP2raQ-split-r002", "video-lp-IlWP2raQ-split-r002"),
 ])
-def test_routes_selects_round_three_and_normalizes_hud(tmp_path, monkeypatch, stored, requested):
+def test_routes_selects_round_and_normalizes_hud(tmp_path, monkeypatch, map_uid, number, stored, requested):
     from src.vod_enrichment import trajectory_reconstruction
 
     media = tmp_path / "clip"
     media.write_bytes(b"video")
     config = tmp_path / "config.json"
-    config.write_text(json.dumps({"sources": {"215-m2": {"media_path": str(media), "models": "manifest"}}}))
-    rows = [dict(round_uid=rid, video_ms=100, marker=i) for i, rid in enumerate(("215-m2-r002", stored))]
+    config.write_text(json.dumps({"sources": {map_uid: {"media_path": str(media), "models": "manifest"}}}))
+    rows = [dict(round_uid=rid, video_ms=100, marker=i) for i, rid in enumerate((f"{map_uid}-r001", stored))]
     raw = tmp_path / "raw.json"
-    raw.write_text(json.dumps(dict(map_uid="215-m2", mode="video_only", frames=rows, route_hud=rows,
+    raw.write_text(json.dumps(dict(map_uid=map_uid, mode="video_only", frames=rows, route_hud=rows,
                                    provenance=dict(media_sha256=digest.media_sha256(media)))))
     calls = []
 
     def recover(video_path, config_path, mid, number, models, output, *, hud, **options):
         data = json.loads(hud.read_bytes())
-        expected = [dict(rows[1], round_uid="215-m2-r003")]
+        expected = [dict(rows[1], round_uid=f"{mid}-r{number:03d}")]
         assert data["frames"] == data["route_hud"] == expected
         calls.append((mid, number))
         return {}
@@ -190,7 +194,9 @@ def test_routes_selects_round_three_and_normalizes_hud(tmp_path, monkeypatch, st
     monkeypatch.setattr(video, "run", recover)
     trajectory_reconstruction.main(["routes", "--reconstruction", str(raw), "--config", str(config),
                                     "--round-uid", requested, "--output", str(tmp_path / "out")])
-    assert calls == [("215-m2", 3)]
+    assert calls == [(map_uid, number)]
+    with pytest.raises(ValueError, match="native round UID"):
+        exporter.run(raw, config, tmp_path / "other", round_uid=f"video-other-split-r{number:03d}")
 
 
 def clip(points, sources, dt=100):

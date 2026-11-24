@@ -16,7 +16,10 @@ The second command can also read the model manifest path from the per-map
 `sources[map_id].models` entry, relative to the configuration file. A
 multi-round export writes a map index. The native round UID `215-m2-r003` and
 the HUD adapter UID `215-m2:r3` both select round 3 of map `215-m2` with
-`--round-uid`. A media-pinned, video-only input
+`--round-uid`. Historical reconstructions can also store Stage 0 video-scoped
+round IDs such as `video-lp-IlWP2raQ-split-r002`. Select these by their stored
+ID or the corresponding round of the bundle's map (e.g. `270-m1:r2`).
+A media-pinned, video-only input
 can supply the native HUD timeline. Historical assisted-roster inputs must identify
 the HUD life checkpoint and the original video-only life input lineage. Supplied
 HUD timelines require an explicit input mode. Declared RIB life inputs are

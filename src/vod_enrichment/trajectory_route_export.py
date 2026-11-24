@@ -125,9 +125,12 @@ def write_viewer(path, baseline, routes, source):
     path.write_text(template.replace('__DATA__', payload), encoding='utf-8')
 
 
-def _native_round_number(map_uid, rid):
-    # Native reconstructions, HUD adapters and older per-round exports.
+def _native_round_number(map_uid, rid, *, stored=False):
     match = re.fullmatch(rf'(?:{re.escape(map_uid)}(?:-r?|:r)|r)([0-9]+)', rid)
+    # Stage 0 keyed frames by video ID and map name, even in reconstructions
+    # indexed by a RIB map UID. Only interpret these IDs from the selected bundle.
+    if not match and stored:
+        match = re.fullmatch(r'video-[A-Za-z0-9_-]+-[A-Za-z0-9_]+-r([0-9]+)', rid)
     if not match or int(match[1]) < 1:
         raise ValueError(f'V2 expects a native round UID for {map_uid}: {rid}')
     return int(match[1])
@@ -146,7 +149,7 @@ def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
     round_ids = list(dict.fromkeys(f['round_uid'] for f in bundle['frames']))
     if pipeline == 'v2' and round_uid is not None and round_uid not in round_ids:
         number = _native_round_number(bundle['map_uid'], round_uid)
-        matches = [rid for rid in round_ids if _native_round_number(bundle['map_uid'], rid) == number]
+        matches = [rid for rid in round_ids if _native_round_number(bundle['map_uid'], rid, stored=True) == number]
         if len(matches) == 1:
             round_uid = matches[0]
     if not round_ids or round_uid is not None and round_uid not in round_ids:
@@ -179,7 +182,7 @@ def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
         selected = select_round(bundle,rid) if len(round_ids) > 1 else bundle
         if pipeline == 'v2':
             from .trajectory_video_recovery import run as recover_video
-            number = _native_round_number(bundle['map_uid'], rid)
+            number = _native_round_number(bundle['map_uid'], rid, stored=True)
             # Older reconstruction schemas lack a media-pinned HUD timeline.
             # Recover their HUD from native pixels using the configured interval.
             hud = None
