@@ -449,6 +449,22 @@ def _phoenix_returns(bundle, source, roots, banners, portrait_manifest):
             yield matches[0]
 
 
+def _extended_omen_switch(times, split, pixels):
+    """Require sustained, opposite changes at both registered sites on the same frame."""
+    scores = np.asarray(pixels['native_switch_score_pairs'])
+    if not 0 < split < len(times) or len(times) != len(scores):
+        return False
+    if any(b-a > 85 for a, b in zip(times, times[1:])):
+        return False
+    before = scores[(np.asarray(times) >= times[split]-140) & (np.asarray(times) < times[split])]
+    after = scores[(np.asarray(times) >= times[split]) & (np.asarray(times) <= times[split]+140)]
+    if len(before) < 3 or len(after) < 3:
+        return False
+    return bool(before[:, 0].min() >= .78 and before[:, 0].min()-after[:, 0].max() >= .35
+                and after[:, 1].min()-before[:, 1].max() >= .15
+                and scores[-1, 1] >= .78)
+
+
 def find(bundle, source, details, evidence=None, *, special_banners=(), portrait_manifest=None):
     frames = bundle['frames']
     times = [f['video_ms'] for f in frames]
@@ -468,7 +484,8 @@ def find(bundle, source, details, evidence=None, *, special_banners=(), portrait
         for k in range(1,len(nodes)):
             lo, old = nodes[k-1]
             hi, new = nodes[k]
-            if not ticks[1]-300 <= times[hi] <= ticks[2]+window or times[hi]-times[lo] > 650:
+            duration = times[hi]-times[lo]
+            if not ticks[1]-300 <= times[hi] <= ticks[2]+window or duration > (650 if chamber else 1250):
                 continue
             a, b = old['position'], new['position']
             if math.dist(a,b) < max(5.5 if chamber else 12., (.028 if chamber else .045)*(times[hi]-times[lo])):
@@ -487,14 +504,18 @@ def find(bundle, source, details, evidence=None, *, special_banners=(), portrait
             result = _native_change(source, frames, lo, hi, a, b)
             if result is None:
                 continue
-            i, evidence = result
+            i, pixels = result
+            if duration > 650:
+                if not _extended_omen_switch(times[lo:hi+1], i-lo, pixels):
+                    continue
+                pixels['extended_bracket_ms'] = duration
             events.append(dict(kind='ability_displacement', ability=ability,
                 source=('named_hud_charge_and_native_icon_relocation' if chamber else 'named_hud_ring_change_and_native_icon_relocation'), verified=True, human_confirmed=False,
                 asset_id=bundle['asset_id'], round_uid=frames[i]['round_uid'], player_uid=uid,
                 previous_video_ms=times[i-1], video_ms=times[i],
                 evidence_id=f"video-{ability}:{frames[i]['round_uid']}:{uid}:{times[i]:.6f}",
                 observation_ids=old['observation_ids']+new['observation_ids'], hud_slot=slot,
-                hud_pts_ms=ticks, native_evidence=evidence))
+                hud_pts_ms=ticks, native_evidence=pixels))
             if chamber or departure is not None:
                 break
             departure = a
