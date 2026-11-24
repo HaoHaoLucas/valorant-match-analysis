@@ -107,6 +107,12 @@ export type AnalysisRound = {
   plant_s: number | null;
   won: boolean;
   result: string;
+  got_fk?: boolean;
+  lost_fk?: boolean;
+  win_type?: string;
+  is_pistol?: boolean;
+  first_kill_player?: string | null;
+  duration_s?: number | null;
 };
 
 export type InsightRow = {
@@ -289,6 +295,54 @@ export type KeyEvent = {
   weapon: string | null;
 };
 
+export type ReplayPlayer = {
+  id: string;
+  name: string;
+  team: string;
+  agent: string;
+};
+
+export type ReplayEvent = {
+  t_ms: number;
+  action_ms: number;
+  type: "kill" | "plant" | "defuse" | "explode" | "ability";
+  actor_id: string;
+  target_id: string;
+  weapon: string | null;
+  ability: string | null;
+  pos: [number, number] | null;
+  target_pos: [number, number] | null;
+};
+
+export type RoundReplayPayload = {
+  map_id: string;
+  map_name: string;
+  map_number: number | null;
+  series_id: number | string;
+  event_name: string;
+  match_name: string;
+  start_date: string | null;
+  teams: string[];
+  round_num: number;
+  attacker: string;
+  winner: string;
+  win_type: string;
+  score_before: [number, number];
+  freeze_ms: number;
+  duration_ms: number;
+  terminal_action_ms: number | null;
+  geometry: MapGeometry;
+  players: Record<string, ReplayPlayer>;
+  tracks: Record<
+    string,
+    {
+      p: [number, number, number, number | null, number | null][];
+      s: [number, number, number | null, number | null, string | null][];
+    }
+  >;
+  events: ReplayEvent[];
+};
+
 async function getJson<T>(path: string, timeoutMs = 45_000, signal?: AbortSignal): Promise<T> {
   const ctrl = new AbortController();
   const abort = () => ctrl.abort(signal?.reason);
@@ -341,6 +395,8 @@ export const api = {
     getJson<{ map_id: string; round_num: number; events: KeyEvent[] }>(
       `/api/maps/${mapId}/rounds/${round}/events`,
     ),
+  roundReplay: (mapId: string, round: number, signal?: AbortSignal) =>
+    getJson<RoundReplayPayload>(`/api/maps/${encodeURIComponent(mapId)}/rounds/${round}/replay`, 45_000, signal),
   teams: (signal?: AbortSignal) => getJson<TeamRow[]>("/api/teams", 45_000, signal),
   teamMaps: (team: string, signal?: AbortSignal) => getJson<TeamMapRow[]>(`/api/teams/${encodeURIComponent(team)}/maps`, 45_000, signal),
   analysis: (q: AnalysisQuery, signal?: AbortSignal) => getJson<AnalysisPayload>(`/api/analysis?${analysisParams(q)}`, 45_000, signal),
@@ -431,6 +487,22 @@ export type ClutchVsRow = {
   overperform: number;
 };
 
+export type ClutchCase = {
+  map_id: string;
+  round_num: number;
+  map_name: string;
+  start_date: string | null;
+  match_name: string;
+  opponent: string;
+  side: "atk" | "def";
+  vs: number;
+  planted: boolean;
+  p_team: number;
+  won: boolean;
+  overperform: number;
+  action_s: number | null;
+};
+
 export type ClutchSummary = {
   n: number;
   wins: number;
@@ -438,6 +510,7 @@ export type ClutchSummary = {
   expected: number;
   overperform: number;
   by_vs: ClutchVsRow[];
+  cases?: ClutchCase[];
 };
 
 export type ReviewRound = {

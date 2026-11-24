@@ -235,6 +235,7 @@ def clutch_summary(clutches: pd.DataFrame) -> dict[str, Any]:
         "expected": 0.0,
         "overperform": 0.0,
         "by_vs": [],
+        "cases": [],
     }
     if clutches is None or clutches.empty:
         return empty
@@ -257,6 +258,34 @@ def clutch_summary(clutches: pd.DataFrame) -> dict[str, Any]:
             }
         )
     by_vs.sort(key=lambda r: int(r["vs"]))
+    cases: list[dict[str, Any]] = []
+    ordered = clutches.copy()
+    ordered["_date"] = ordered["start_date"].astype(str) if "start_date" in ordered.columns else ""
+    ordered = ordered.sort_values(["_date", "map_id", "round_num"], ascending=[False, False, True])
+    for rec in ordered.itertuples(index=False):
+        team = str(getattr(rec, "team", "") or "")
+        team_a = str(getattr(rec, "team_a", "") or "")
+        team_b = str(getattr(rec, "team_b", "") or "")
+        opponent = team_b if team and team == team_a else team_a if team and team == team_b else ""
+        action_s_raw = getattr(rec, "action_s", None)
+        action_s = float(action_s_raw) if action_s_raw is not None and pd.notna(action_s_raw) else None
+        cases.append(
+            {
+                "map_id": str(getattr(rec, "map_id")),
+                "round_num": int(getattr(rec, "round_num")),
+                "map_name": str(getattr(rec, "map_name", "") or ""),
+                "start_date": str(getattr(rec, "start_date", "") or "") or None,
+                "match_name": str(getattr(rec, "match_name", "") or ""),
+                "opponent": opponent,
+                "side": "atk" if str(getattr(rec, "side", "")).lower() == "atk" else "def",
+                "vs": int(getattr(rec, "vs")),
+                "planted": bool(int(getattr(rec, "planted", 0) or 0)),
+                "p_team": float(getattr(rec, "p_team")),
+                "won": bool(getattr(rec, "won")),
+                "overperform": float(getattr(rec, "overperform")),
+                "action_s": action_s,
+            }
+        )
     return {
         "n": n,
         "wins": wins,
@@ -264,6 +293,7 @@ def clutch_summary(clutches: pd.DataFrame) -> dict[str, Any]:
         "expected": expected,
         "overperform": over,
         "by_vs": by_vs,
+        "cases": cases,
     }
 
 

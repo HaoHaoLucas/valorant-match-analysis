@@ -17,7 +17,7 @@ export default defineConfig({
     host: true,
     port: 5173,
     proxy: {
-      "/api": "http://127.0.0.1:8001",
+      "/api": process.env.VITE_API_TARGET || "http://127.0.0.1:8001",
     },
   },
 });

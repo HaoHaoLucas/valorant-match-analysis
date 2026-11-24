@@ -86,8 +86,23 @@ function MatchCard({ match }: { match: StatsMatch }) {
   </details>;
 }
 
-function Profile({ profile, onSelectAgent, recentPage, onRecentPage, section, onSectionChange }: {
+function Profile({
+  profile,
+  compareProfile,
+  compareId,
+  compareCandidates,
+  onCompareChange,
+  onSelectAgent,
+  recentPage,
+  onRecentPage,
+  section,
+  onSectionChange,
+}: {
   profile: StatsProfile;
+  compareProfile?: StatsProfile;
+  compareId: string;
+  compareCandidates: { player_id: number; player_name: string; team: string | null }[];
+  onCompareChange: (id: string) => void;
   onSelectAgent: (agent: string) => void;
   recentPage: number;
   onRecentPage: (value: number) => void;
@@ -95,6 +110,58 @@ function Profile({ profile, onSelectAgent, recentPage, onRecentPage, section, on
   onSectionChange: (value: "recent" | "agents") => void;
 }) {
   return <>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+      <label className="ts-field" style={{ maxWidth: 260, width: "100%" }}>
+        <span>同范围对比 VLR 选手</span>
+        <select
+          aria-label="对比 VLR 选手"
+          value={compareId}
+          onChange={e => onCompareChange(e.target.value)}
+        >
+          <option value="">不对比</option>
+          {compareCandidates
+            .filter(c => String(c.player_id) !== String(profile.player.player_id))
+            .map(c => (
+              <option key={c.player_id} value={String(c.player_id)}>
+                {c.player_name} ({c.team || "—"})
+              </option>
+            ))}
+        </select>
+      </label>
+      {compareProfile && (
+        <span className="ts-tiny ts-mono">
+          {profile.player.player_name} ({profile.summary.maps}图) vs {compareProfile.player.player_name} ({compareProfile.summary.maps}图)
+        </span>
+      )}
+    </div>
+    {compareProfile && compareProfile.summary.maps > 0 && (
+      <section className="ts-compare-band" style={{ border: "1px solid var(--line)", borderRadius: 4, marginBottom: 14 }} aria-label="VLR 选手指标对比">
+        {(
+          [
+            { label: "ACS", a: profile.summary.acs ?? 0, b: compareProfile.summary.acs ?? 0, fmtA: number(profile.summary.acs, 1), fmtB: number(compareProfile.summary.acs, 1) },
+            { label: "ADR", a: profile.summary.adr ?? 0, b: compareProfile.summary.adr ?? 0, fmtA: number(profile.summary.adr, 1), fmtB: number(compareProfile.summary.adr, 1) },
+            { label: "K/D", a: profile.summary.kd ?? 0, b: compareProfile.summary.kd ?? 0, fmtA: number(profile.summary.kd, 2), fmtB: number(compareProfile.summary.kd, 2) },
+            { label: "KAST", a: profile.summary.kast ?? 0, b: compareProfile.summary.kast ?? 0, fmtA: percent(profile.summary.kast), fmtB: percent(compareProfile.summary.kast) },
+            { label: "首杀 FK", a: profile.summary.fk ?? 0, b: compareProfile.summary.fk ?? 0, fmtA: number(profile.summary.fk), fmtB: number(compareProfile.summary.fk) },
+          ] as const
+        ).map(row => {
+          const max = Math.max(Math.abs(row.a), Math.abs(row.b), 0.01);
+          return (
+            <div className="ts-compare-line" key={row.label}>
+              <div className="ts-compare-side">
+                <span className="ts-mono" style={{ textAlign: "right" }}>{row.fmtA}</span>
+                <span className="bar left"><i style={{ width: `${Math.min(100, (Math.abs(row.a) / max) * 100)}%` }} /></span>
+              </div>
+              <span>{row.label}</span>
+              <div className="ts-compare-side right-side">
+                <span className="bar right"><i style={{ width: `${Math.min(100, (Math.abs(row.b) / max) * 100)}%` }} /></span>
+                <span className="ts-mono" style={{ textAlign: "left" }}>{row.fmtB}</span>
+              </div>
+            </div>
+          );
+        })}
+      </section>
+    )}
     <SummaryMetrics summary={profile.summary}/>
     {profile.summary.maps > 0 && <>
       <div className="ps-profile-context"><span><CalendarDays size={14}/>{date(profile.summary.first_date)} — {date(profile.summary.last_date)}</span><span>{profile.events.length} 个赛事</span><span>HS {percent(profile.summary.hs)} <small>单图百分比均值</small></span><span>{number(profile.summary.assists)} 助攻</span></div>
@@ -111,6 +178,7 @@ export function PlayerStats({ initial, onQueryChange }: { initial: Record<string
   const [search, setSearch] = useState(initial.q || "");
   const [debouncedSearch, setDebouncedSearch] = useState(initial.q || "");
   const [playerId, setPlayerId] = useState(initial.vlr_player || "");
+  const [compareId, setCompareId] = useState(initial.compare_vlr || "");
   const [tab, setTab] = useState<"players" | "agents">(initial.stats_tab === "agents" ? "agents" : "players");
   const [sort, setSort] = useState<StatsSort>(SORTS.some(item => item.value === initial.stats_sort) ? initial.stats_sort as StatsSort : "acs");
   const [minimumMaps, setMinimumMaps] = useState(positiveInt(initial.min_maps, 1, 1000));
@@ -126,7 +194,9 @@ export function PlayerStats({ initial, onQueryChange }: { initial: Record<string
   const directoryQuery = useMemo(() => ({ ...scope, q: debouncedSearch, sort, min_maps: minimumMaps, page, page_size: PAGE_SIZE }), [scope, debouncedSearch, sort, minimumMaps, page]);
   const metadata = useData("stats-filters", signal => playerStatsApi.filters(signal));
   const directory = useData(JSON.stringify(directoryQuery), signal => playerStatsApi.directory(directoryQuery, signal), !playerId && tab === "players" && validDates);
+  const compareDirectory = useData(`cmp:${scopeKey}`, signal => playerStatsApi.directory({ ...scope, sort: "acs", min_maps: 1, page: 1, page_size: 60 }, signal), !!playerId && validDates);
   const detail = useData(`${playerId}:${scopeKey}:${recentPage}`, signal => playerStatsApi.profile(playerId, { ...scope, recent_limit: RECENT_SIZE, recent_offset: (recentPage - 1) * RECENT_SIZE }, signal), !!playerId && validDates);
+  const compareDetail = useData(`cmp-detail:${compareId}:${scopeKey}`, signal => playerStatsApi.profile(compareId, { ...scope, recent_limit: 1, recent_offset: 0 }, signal), !!playerId && !!compareId && compareId !== playerId && validDates);
   const agents = useData(scopeKey, signal => playerStatsApi.agents(scope, signal), !playerId && tab === "agents" && validDates);
   const data = metadata.data;
   const playerIdentity = detail.data?.player || (identity.current?.player_id === Number(playerId) ? identity.current : null);
@@ -151,14 +221,14 @@ export function PlayerStats({ initial, onQueryChange }: { initial: Record<string
   const viewQuery = useMemo(() => {
     const query: ResearchQuery = { view: "player", source: "vlr", stats_tab: tab };
     Object.entries(scope).forEach(([key, value]) => { if (value) query[key] = value; });
-    if (playerId) { query.vlr_player = playerId; query.profile_tab = profileTab; }
+    if (playerId) { query.vlr_player = playerId; query.profile_tab = profileTab; if (compareId && compareId !== playerId) query.compare_vlr = compareId; }
     if (debouncedSearch) query.q = debouncedSearch;
     if (sort !== "acs") query.stats_sort = sort;
     if (minimumMaps !== 1) query.min_maps = String(minimumMaps);
     if (page > 1) query.stats_page = String(page);
     if (recentPage > 1 && playerId) query.recent_page = String(recentPage);
     return query;
-  }, [scopeKey, playerId, tab, profileTab, debouncedSearch, sort, minimumMaps, page, recentPage]);
+  }, [scopeKey, playerId, compareId, tab, profileTab, debouncedSearch, sort, minimumMaps, page, recentPage]);
 
   const emitQuery = (query: ResearchQuery, options: QueryChangeOptions = { history: "replace", scroll: "preserve" }) => {
     const canonical = Object.fromEntries(Object.entries(query).filter(([, value]) => value !== "").sort(([a], [b]) => a.localeCompare(b)));
@@ -181,7 +251,7 @@ export function PlayerStats({ initial, onQueryChange }: { initial: Record<string
   };
   const returnToDirectory = () => {
     const query = { ...viewQuery };
-    delete query.vlr_player; delete query.profile_tab; delete query.recent_page;
+    delete query.vlr_player; delete query.compare_vlr; delete query.profile_tab; delete query.recent_page;
     emitQuery(query, { returnToDirectory: true });
   };
 
@@ -211,7 +281,7 @@ export function PlayerStats({ initial, onQueryChange }: { initial: Record<string
 
   const researchTitle = playerIdentity ? `${playerIdentity.player_name} · 比赛表现` : tab === "agents" ? "特工总览" : "选手比赛表现";
   const researchSummary = detail.data ? `${detail.data.summary.maps} 张地图 · ${detail.data.summary.matches} 场比赛` : currentEvent?.name || "全部赛事";
-  return <main className="ps-page" data-research-title={researchTitle} data-research-summary={researchSummary}>
+  return <div className="ps-page ts-pane-pad" data-research-title={researchTitle} data-research-summary={researchSummary}>
     {playerId && <button className="ps-back" onClick={returnToDirectory}><ArrowLeft size={15}/>返回选手目录<span>恢复目录筛选与位置</span></button>}
     <header className="ps-page-header"><div>{playerId ? <div className="ps-player-identity"><div className="ps-monogram" aria-hidden="true">{playerIdentity?.player_name.slice(0, 2) || "…"}</div><div><span className="ps-kicker">选手主页 · 比赛表现</span><h1>{playerIdentity?.player_name || (detail.error ? "选手主页" : "正在读取选手…")}</h1><p>{playerIdentity?.team || "—"}<span>最近记录的所属战队</span></p></div>{playerIdentity && <a className="ps-button" href={`https://www.vlr.gg/player/${playerIdentity.player_id}`} target="_blank" rel="noreferrer">VLR 主页<ExternalLink size={13}/></a>}</div> : <><span className="ps-kicker">比赛表现 / VCT 2026</span><h1>选手比赛表现</h1><p>按赛事、时间与特工筛选，了解选手表现和比赛近况。</p></>}</div><div className="ps-coverage"><span className="ps-live-dot"/><div><strong>来源：VLR 比赛记分板</strong><small>{data ? `${number(data.players)} 位选手 · ${number(data.maps)} 张地图 · ${data.events.filter(event => event.maps > 0).length} 个有样本赛事` : "正在读取数据覆盖"}</small>{data?.date_max && <small>比赛记录截至 {date(data.date_max)}</small>}</div></div></header>
     {playerId && <p className="ps-identity-sample">{detail.data ? `当前样本：${number(detail.data.summary.maps)} 张地图 · ${number(detail.data.summary.matches)} 场比赛 · ${date(detail.data.summary.first_date)} — ${date(detail.data.summary.last_date)}` : "正在更新当前范围的样本…"}</p>}
@@ -224,7 +294,7 @@ export function PlayerStats({ initial, onQueryChange }: { initial: Record<string
 
     <div className="ps-scope-line"><span>{currentEvent?.name || (scope.event_id ? `赛事 #${scope.event_id}` : "全部赛事")}</span><span>{scope.date_from || "最早记录"} — {scope.date_to || "最新记录"}</span>{scope.team && <button onClick={() => changeScope({ team: "" })} aria-label={`清除战队 ${scope.team}`}>{scope.team} ×</button>}{scope.agent && <button onClick={() => changeScope({ agent: "" })} aria-label={`清除特工 ${agentName(scope.agent)}`}>{agentName(scope.agent)} ×</button>}{scope.agent && <button onClick={() => changeScope({ agent: "" })}>全部特工</button>}</div>
 
-    {playerId ? <><Status loading={detail.loading} error={detail.error} retry={detail.retry} label="正在读取选手档案…"/>{detail.data && <><Profile profile={detail.data} onSelectAgent={selectAgent} recentPage={recentPage} onRecentPage={setRecentPage} section={profileTab} onSectionChange={changeProfileTab}/>{detail.data.summary.maps === 0 && <Empty title="这位选手在当前范围内没有出场数据" reset={reset}>已保留 {detail.data.player.player_name} 的主页，请扩大时间范围或更换赛事。</Empty>}</>}</> : <>
+    {playerId ? <><Status loading={detail.loading} error={detail.error} retry={detail.retry} label="正在读取选手档案…"/>{detail.data && <><Profile profile={detail.data} compareProfile={compareDetail.data} compareId={compareId} compareCandidates={compareDirectory.data?.players || []} onCompareChange={setCompareId} onSelectAgent={selectAgent} recentPage={recentPage} onRecentPage={setRecentPage} section={profileTab} onSectionChange={changeProfileTab}/>{detail.data.summary.maps === 0 && <Empty title="这位选手在当前范围内没有出场数据" reset={reset}>已保留 {detail.data.player.player_name} 的主页，请扩大时间范围或更换赛事。</Empty>}</>}</> : <>
       <div className="ps-directory-heading"><Tabs label="研究对象" value={tab} items={[{ value: "players", label: <><Users size={16}/>选手目录{directory.data && <span>{number(directory.data.total)}</span>}</> }, { value: "agents", label: <><Crosshair size={16}/>特工总览</> }]} onValueChange={changeTab}/>{tab === "players" && directory.data && <span className="ps-directory-sample">范围内 {number(directory.data.summary.maps)} 张地图 · {number(directory.data.summary.matches)} 场比赛</span>}</div>
       <div {...tabPanelProps("研究对象", "players", tab)}>{tab === "players" && <><div className="ps-directory-tools"><label className="ps-search"><Search size={17}/><input aria-label="搜索选手名称" placeholder="搜索选手名称" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} maxLength={100}/>{search && <button onClick={() => { setSearch(""); setPage(1); }} aria-label="清空搜索">×</button>}</label><label>最少出场<Select value={String(minimumMaps)} onValueChange={value => { setMinimumMaps(Number(value)); setPage(1); }}><SelectTrigger aria-label="最少出场"><SelectValue /></SelectTrigger><SelectContent>{![1, 5, 10, 20].includes(minimumMaps) && <SelectItem value={String(minimumMaps)}>{minimumMaps} 张地图</SelectItem>}{[1, 5, 10, 20].map(value => <SelectItem key={value} value={String(value)}>{value} 张地图</SelectItem>)}</SelectContent></Select></label><label>排序<Select value={sort} onValueChange={value => { setSort(value as StatsSort); setPage(1); }}><SelectTrigger aria-label="排序"><SelectValue /></SelectTrigger><SelectContent>{SORTS.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent></Select></label></div>
         <Status loading={directory.loading} error={directory.error} retry={directory.retry}/>
@@ -232,5 +302,5 @@ export function PlayerStats({ initial, onQueryChange }: { initial: Record<string
       </>}</div><div {...tabPanelProps("研究对象", "agents", tab)}>{tab === "agents" && <><p className="ps-subtitle">按出场人次排列 · 点击特工查看使用该特工的选手。同一地图双方使用相同特工分别计数。</p><Status loading={agents.loading} error={agents.error} retry={agents.retry} label="正在读取特工数据…"/>{agents.data && (agents.data.agents.length ? <AgentTable rows={[...agents.data.agents].sort((a, b) => b.maps - a.maps)} onSelect={selectAgent} global/> : <Empty title="当前范围没有特工数据" reset={reset}>调整赛事或时间范围，查看更多比赛。</Empty>)}</>}</div>
     </>}
     <details className="ps-method"><summary>数据来源与统计口径<ChevronDown size={13}/></summary><p>数据来自 VLR.gg 比赛统计。ACS、ADR、KAST 按有效地图回合数加权，K/D 为总击杀除以总死亡；HS 为单图百分比均值，不等同于全样本命中头部比例。缺失统计显示「—」，不计作 0。最少出场与搜索仅筛选目录，不改变选手主页样本。</p><p>比赛近况显示双方名称和原始比分。特工总览按选手出场统计，同一地图双方选用同一特工时分别计数。</p></details>
-  </main>;
+  </div>;
 }

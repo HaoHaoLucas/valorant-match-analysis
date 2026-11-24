@@ -1,44 +1,40 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, CalendarRange, Crosshair, Inbox, Users } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  CalendarRange,
+  ChevronRight,
+  Crosshair,
+  Inbox,
+  ListVideo,
+  Play,
+  Users,
+} from "lucide-react";
 
-import { EmptyState } from "@/components/EmptyState";
-import { Field } from "@/components/Field";
-import { Panel, PanelHead } from "@/components/Panel";
-import { Stat } from "@/components/Stat";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { cn } from "@/lib/utils";
-import { mapName } from "../lib/display";
-import type { QueryChangeHandler, QueryChangeOptions, ResearchQuery } from "../lib/workspace";
 import {
   api,
-  type ClutchSummary,
+  type ClutchCase,
   type PlayerDetailPayload,
   type PlayerFilterPayload,
   type PlayerListPayload,
   type PlayerQuery,
   type ReviewRound,
-  type WpaBreakdown,
 } from "../api";
+import { EvidenceDrawer, type EvidenceRow } from "../components/EvidenceDrawer";
+import { EmptyState } from "@/components/EmptyState";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatRoundNum, mapName } from "../lib/display";
+import {
+  buildClipRef,
+  clipRefId,
+  type EvidenceDrawerReturn,
+  type FilmClipRef,
+  type ObservationSnapshot,
+} from "../lib/studioStore";
+import type { QueryChangeHandler, QueryChangeOptions, ResearchQuery } from "../lib/workspace";
 
 export type PlayerViewQuery = {
   player?: string;
+  compare?: string;
   region?: string;
   tier?: string;
   stage_class?: string;
@@ -60,21 +56,123 @@ function fmtPp(delta: number | null | undefined): string {
   return `${sign}${pp.toFixed(1)}pp`;
 }
 
-function fmtWins(n: number | null | undefined) { return n == null ? "—" : `${n > 0 ? "+" : ""}${n.toFixed(2)} 局`; }
-
-function wpaClass(delta: number | null | undefined): string {
-  if (delta == null || Number.isNaN(delta) || delta === 0) return "";
-  return delta > 0 ? "text-good" : "text-bad";
+function fmtWins(n: number | null | undefined): string {
+  if (n == null || Number.isNaN(n)) return "—";
+  return `${n > 0 ? "+" : ""}${n.toFixed(2)} 局`;
 }
+
+function toneClass(delta: number | null | undefined): string {
+  if (delta == null || Number.isNaN(delta) || delta === 0) return "";
+  return delta > 0 ? "pos" : "neg";
+}
+
+function clutchCaseToRow(c: ClutchCase): EvidenceRow {
+  const anchorS = c.action_s ?? 0;
+  const clip = buildClipRef({
+    mapId: c.map_id,
+    mapName: c.map_name,
+    roundNum: c.round_num,
+    tMs: anchorS * 1000,
+    kind: "kill",
+    label: `1v${c.vs} 残局（期望 ${Math.round(c.p_team * 100)}%）`,
+    opponent: c.opponent,
+    side: c.side,
+    won: c.won,
+  });
+  return {
+    clip,
+    mapId: c.map_id,
+    mapName: c.map_name,
+    roundNum: c.round_num,
+    title: `${mapName(c.map_name)} vs ${c.opponent} · 1v${c.vs}${c.planted ? "（已下包）" : ""}`,
+    subtitle: `${c.start_date || "—"} · ${c.side === "atk" ? "进攻" : "防守"} · 起始期望 ${fmtPct(c.p_team)} · 超额 ${fmtWins(c.overperform)}`,
+    clockMs: anchorS * 1000,
+    won: c.won,
+    hit: c.won,
+  };
+}
+
+function reviewRoundToRow(r: ReviewRound): EvidenceRow {
+  const clip = buildClipRef({
+    mapId: r.map_id,
+    mapName: r.map_name,
+    roundNum: r.round_num,
+    tMs: 15_000,
+    kind: "manual",
+    label: `峰值胜率 ${fmtPct(r.peak_p_team)} 后失利`,
+    opponent: r.opponent,
+    side: r.side,
+    won: r.won,
+  });
+  return {
+    clip,
+    mapId: r.map_id,
+    mapName: r.map_name,
+    roundNum: r.round_num,
+    title: `${mapName(r.map_name)} vs ${r.opponent} · ${r.match_name || r.map_id}`,
+    subtitle: `${r.start_date || "—"} · ${r.side === "atk" ? "进攻" : "防守"} · 峰值胜率 ${fmtPct(r.peak_p_team)} · 选手 WPA ${fmtPp(r.wpa)}`,
+    clockMs: 0,
+    won: r.won,
+    hit: !r.won,
+  };
+}
+
+type DrawerState = {
+  open: boolean;
+  key: string;
+  title: string;
+  desc: string;
+  hitLabel: string;
+  otherLabel: string;
+  single: boolean;
+  rows: EvidenceRow[];
+  hitCount: number;
+  denCount: number;
+  group: "hit" | "other" | "all";
+  picks: FilmClipRef[];
+  scrollTop: number;
+};
+
+const EMPTY_DRAWER: DrawerState = {
+  open: false,
+  key: "",
+  title: "",
+  desc: "",
+  hitLabel: "赢局",
+  otherLabel: "丢局",
+  single: false,
+  rows: [],
+  hitCount: 0,
+  denCount: 0,
+  group: "hit",
+  picks: [],
+  scrollTop: 0,
+};
 
 export function PlayerWpa({
   initial,
   onQueryChange,
   onOpenReplay,
+  onLaunchFilm,
+  restoreEvidence,
+  onRestoreEvidenceConsumed,
 }: {
   initial: PlayerViewQuery;
   onQueryChange: QueryChangeHandler;
-  onOpenReplay: (mapId: string, roundNum: number) => void;
+  onOpenReplay: (mapId: string, roundNum: number, eventTime?: number) => void;
+  onLaunchFilm?: (
+    clips: FilmClipRef[],
+    index: number,
+    snapshot: ObservationSnapshot,
+    options?: {
+      ms?: number;
+      clipMode?: boolean;
+      sourceLabel?: string;
+      evidenceReturn?: EvidenceDrawerReturn | null;
+    },
+  ) => void;
+  restoreEvidence?: EvidenceDrawerReturn | null;
+  onRestoreEvidenceConsumed?: () => void;
 }) {
   const [tier, setTier] = useState(initial.tier || "VCT");
   const [region, setRegion] = useState(initial.region || "");
@@ -85,13 +183,17 @@ export function PlayerWpa({
   const [q, setQ] = useState(initial.q || "");
   const [qDebounced, setQDebounced] = useState(initial.q || "");
   const [playerId, setPlayerId] = useState(initial.player || "");
+  const [compareId, setCompareId] = useState(initial.compare || "");
   const [filters, setFilters] = useState<PlayerFilterPayload | null>(null);
   const [list, setList] = useState<PlayerListPayload | null>(null);
   const [detail, setDetail] = useState<PlayerDetailPayload | null>(null);
+  const [compareDetail, setCompareDetail] = useState<PlayerDetailPayload | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [drawer, setDrawer] = useState<DrawerState>(EMPTY_DRAWER);
+
   const emittedQuery = useRef("");
   const notify = useRef(onQueryChange);
   notify.current = onQueryChange;
@@ -118,8 +220,7 @@ export function PlayerWpa({
 
   const viewQuery = useMemo(() => {
     const rec: ResearchQuery = { view: "player", source: "rib" };
-    if (tier && tier !== "all") rec.tier = tier;
-    if (tier === "all") rec.tier = "all";
+    if (tier) rec.tier = tier;
     if (region) rec.region = region;
     if (stageClass) rec.stage_class = stageClass;
     if (dateFrom) rec.date_from = dateFrom;
@@ -127,45 +228,65 @@ export function PlayerWpa({
     if (team) rec.team = team;
     if (qDebounced) rec.q = qDebounced;
     if (playerId) rec.player = playerId;
+    if (compareId && compareId !== playerId) rec.compare = compareId;
     return rec;
-  }, [tier, region, stageClass, dateFrom, dateTo, team, qDebounced, playerId]);
-  const emitQuery = (query: ResearchQuery, options: QueryChangeOptions = { history: "replace", scroll: "preserve" }) => {
-    const canonical = Object.fromEntries(Object.entries(query).filter(([, value]) => value !== "").sort(([a], [b]) => a.localeCompare(b)));
+  }, [tier, region, stageClass, dateFrom, dateTo, team, qDebounced, playerId, compareId]);
+
+  const emitQuery = (
+    nextQ: ResearchQuery,
+    options: QueryChangeOptions = { history: "replace", scroll: "preserve" },
+  ) => {
+    const canonical = Object.fromEntries(
+      Object.entries(nextQ)
+        .filter(([, value]) => value !== "")
+        .sort(([a], [b]) => a.localeCompare(b)),
+    );
     const key = JSON.stringify(canonical);
     if (key === emittedQuery.current) return;
     emittedQuery.current = key;
     notify.current(canonical, options);
   };
-  useEffect(() => { emitQuery(viewQuery); }, [viewQuery]);
+  useEffect(() => {
+    emitQuery(viewQuery);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewQuery]);
 
+  // Load filter metadata
   useEffect(() => {
     if (!validDates) return;
-    const controller = new AbortController();
+    const ctrl = new AbortController();
     api
-      .playerFilters({
-        tier: query.tier,
-        date_from: query.date_from,
-        date_to: query.date_to,
-      }, controller.signal)
-      .then((payload) => {
-        if (controller.signal.aborted) return;
-        setFilters(payload);
+      .playerFilters(
+        { tier: query.tier, date_from: query.date_from, date_to: query.date_to },
+        ctrl.signal,
+      )
+      .then(payload => {
+        if (!ctrl.signal.aborted) setFilters(payload);
       })
-      .catch((err: Error) => { if (!controller.signal.aborted) setError(err.message); });
-    return () => controller.abort();
+      .catch((err: Error) => {
+        if (!ctrl.signal.aborted) setError(err.message);
+      });
+    return () => ctrl.abort();
   }, [query.tier, query.date_from, query.date_to, validDates, retry]);
 
+  // Load ranked player list
   useEffect(() => {
-    if (!validDates) { setList(null); setLoading(false); return; }
+    if (!validDates) {
+      setList(null);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
-    const controller = new AbortController();
+    const ctrl = new AbortController();
     setLoading(true);
     setError("");
     api
-      .players(query, controller.signal)
-      .then((payload) => {
+      .players(query, ctrl.signal)
+      .then(payload => {
         if (cancelled) return;
         setList(payload);
+        // Auto-select top player if none picked yet
+        setPlayerId(cur => cur || payload.players[0]?.player_id || "");
       })
       .catch((err: Error) => {
         if (!cancelled) {
@@ -178,10 +299,11 @@ export function PlayerWpa({
       });
     return () => {
       cancelled = true;
-      controller.abort();
+      ctrl.abort();
     };
   }, [query, validDates, retry]);
 
+  // Load selected player detail
   useEffect(() => {
     if (!playerId || !validDates) {
       setDetail(null);
@@ -189,12 +311,15 @@ export function PlayerWpa({
       return;
     }
     let cancelled = false;
-    const controller = new AbortController();
-    setDetailLoading(true); setDetail(null);
+    const ctrl = new AbortController();
+    setDetailLoading(true);
     api
-      .player(playerId, query, controller.signal)
-      .then((payload) => {
-        if (!cancelled) { setDetail(payload); selectedName.current = payload.player.name || playerId; }
+      .player(playerId, query, ctrl.signal)
+      .then(payload => {
+        if (!cancelled) {
+          setDetail(payload);
+          selectedName.current = payload.player.name || playerId;
+        }
       })
       .catch((err: Error) => {
         if (!cancelled) {
@@ -207,393 +332,697 @@ export function PlayerWpa({
       });
     return () => {
       cancelled = true;
-      controller.abort();
+      ctrl.abort();
     };
   }, [playerId, query, validDates, retry]);
 
-  const regions = filters?.regions || [];
+  // Load compared player detail
+  useEffect(() => {
+    if (!compareId || compareId === playerId || !validDates) {
+      setCompareDetail(null);
+      return;
+    }
+    let cancelled = false;
+    const ctrl = new AbortController();
+    api
+      .player(compareId, query, ctrl.signal)
+      .then(payload => {
+        if (!cancelled) setCompareDetail(payload);
+      })
+      .catch(() => {
+        if (!cancelled) setCompareDetail(null);
+      });
+    return () => {
+      cancelled = true;
+      ctrl.abort();
+    };
+  }, [compareId, playerId, query, validDates, retry]);
+
+  const scopeLabel = useMemo(() => {
+    if (!detail) return "RIB 回合影响";
+    return `${detail.player.name} (${detail.player.team || "—"}) · ${detail.sample.maps} 图 · ${detail.sample.rounds} 回合`;
+  }, [detail]);
+
+  const openClutchEvidence = useCallback(
+    (vsFilter: number | null, restore?: EvidenceDrawerReturn) => {
+      if (!detail) return;
+      const allCases = detail.clutch.cases || [];
+      const filtered = vsFilter == null ? allCases : allCases.filter(c => c.vs === vsFilter);
+      const rows = filtered.map(clutchCaseToRow);
+      const wins = filtered.filter(c => c.won).length;
+      setDrawer({
+        open: true,
+        key: vsFilter == null ? "clutch:all" : `clutch:${vsFilter}`,
+        title:
+          vsFilter == null
+            ? `${detail.player.name} · 全部 1vX 残局`
+            : `${detail.player.name} · 1v${vsFilter} 残局`,
+        desc: "点击任意残局直接进入该回合残局起点，可跨赢局/丢局勾选组成复盘队列。",
+        hitLabel: "残局赢",
+        otherLabel: "残局输",
+        single: false,
+        rows,
+        hitCount: wins,
+        denCount: filtered.length,
+        group: restore?.group || (wins > 0 ? "hit" : "all"),
+        picks: restore?.picks || [],
+        scrollTop: restore?.scrollTop || 0,
+      });
+    },
+    [detail],
+  );
+
+  const openReviewEvidence = useCallback(
+    (restore?: EvidenceDrawerReturn) => {
+      if (!detail) return;
+      const rows = detail.review.map(reviewRoundToRow);
+      setDrawer({
+        open: true,
+        key: "review",
+        title: `${detail.player.name} · 待复盘回合（高胜率后失利）`,
+        desc: "按队伍峰值胜率排序；选手 WPA 为模型差分线索，请结合回放核验上下文。",
+        hitLabel: "高胜率失利",
+        otherLabel: "其他",
+        single: true,
+        rows,
+        hitCount: rows.length,
+        denCount: rows.length,
+        group: restore?.group || "all",
+        picks: restore?.picks || [],
+        scrollTop: restore?.scrollTop || 0,
+      });
+    },
+    [detail],
+  );
+
+  // Restore drawer state when returning from Film Room
+  useEffect(() => {
+    if (!restoreEvidence || !detail) return;
+    if (restoreEvidence.key === "review") {
+      openReviewEvidence(restoreEvidence);
+    } else if (restoreEvidence.key.startsWith("clutch:")) {
+      const part = restoreEvidence.key.split(":")[1];
+      openClutchEvidence(part === "all" ? null : Number(part), restoreEvidence);
+    }
+    onRestoreEvidenceConsumed?.();
+  }, [restoreEvidence, detail, openClutchEvidence, openReviewEvidence, onRestoreEvidenceConsumed]);
+
+  const launchClips = (clips: FilmClipRef[], index: number, keepDrawer: boolean) => {
+    if (!clips.length) return;
+    const snap: ObservationSnapshot = {
+      title: drawer.open ? drawer.title : `${detail?.player.name || "选手"} 复盘回合`,
+      hit: drawer.open ? drawer.hitCount : null,
+      den: drawer.open ? drawer.denCount : detail?.sample.rounds || 1,
+      unit: "回合",
+      scopeLabel,
+      query: viewQuery,
+    };
+    const evidenceReturn: EvidenceDrawerReturn | null =
+      keepDrawer && drawer.open
+        ? {
+            key: drawer.key,
+            title: drawer.title,
+            group: drawer.group,
+            picks: drawer.picks,
+            scrollTop: drawer.scrollTop,
+          }
+        : null;
+    if (onLaunchFilm) {
+      onLaunchFilm(clips, index, snap, {
+        ms: clips[index].startMs,
+        clipMode: clips.length > 1,
+        sourceLabel: keepDrawer ? "选手证据" : "选手档案",
+        evidenceReturn,
+      });
+    } else {
+      const target = clips[index];
+      onOpenReplay(target.mapId, target.roundNum, target.tMs / 1000);
+    }
+  };
+
   const regionOpts = useMemo(() => {
     const seen = new Set<string>();
     const rows: { id: string; label: string }[] = [];
-    for (const row of regions) {
+    for (const row of filters?.regions || []) {
       if (seen.has(row.id)) continue;
       seen.add(row.id);
       rows.push({ id: row.id, label: row.label });
     }
     rows.sort((a, b) => a.label.localeCompare(b.label));
     return rows;
-  }, [regions]);
+  }, [filters]);
 
   const onSelectPlayer = (id: string) => {
     if (id === playerId) return;
-    selectedName.current = list?.players.find(player => player.player_id === id)?.name || id;
+    selectedName.current = list?.players.find(p => p.player_id === id)?.name || id;
+    if (id === compareId) setCompareId("");
     emitQuery({ ...viewQuery, player: id }, { history: "push", scroll: "preserve" });
     setPlayerId(id);
   };
 
-  return (
-    <main data-research-title={playerId ? `${detail?.player.name || selectedName.current} · 回合影响` : "选手回合影响"} data-research-summary={list ? `${list.sample.maps} 张地图 · ${list.sample.rounds} 回合` : "rib.gg 回放"}>
-      <header className="mb-5">
-        <span className="eyebrow">来源：rib.gg 二维回放</span>
-        <h1 className="mt-2 text-[27px] font-semibold tracking-[-0.01em]">选手回合影响</h1>
-        <p className="mt-1.5 max-w-[640px] text-[14px] leading-relaxed text-text-1">
-          查看击杀、下包和拆包前后的胜率变化，寻找值得复盘的回合。默认查看 VCT；挑战者赛事可单独选择。两个来源的选手 ID 独立，请在此重新选择选手。
-        </p>
-      </header>
+  const kd = detail
+    ? detail.wpa.deaths > 0
+      ? (detail.wpa.kills / detail.wpa.deaths).toFixed(2)
+      : `${detail.wpa.kills}.00`
+    : "—";
 
-      <section aria-label="筛选条件" className="mb-4 rounded-lg border border-line bg-bg-1 px-4 py-3.5">
-        <div className="grid grid-cols-7 gap-3 max-xl:grid-cols-4 max-md:grid-cols-2">
-          <Field label="赛区">
-            <Select value={region || "all"} onValueChange={(v) => setRegion(v === "all" ? "" : v)}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部</SelectItem>
-                {regionOpts.map((row) => (
-                  <SelectItem key={row.id} value={row.id}>
-                    {row.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field label="比赛类型">
-            <Select value={tier} onValueChange={setTier}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="VCT">仅 VCT</SelectItem>
-                <SelectItem value="VCL">仅 VCL</SelectItem>
-                <SelectItem value="all">全部</SelectItem>
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field label="阶段">
-            <Select value={stageClass || "all"} onValueChange={(v) => setStageClass(v === "all" ? "" : v)}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部阶段</SelectItem>
-                {(filters?.stage_classes || []).map((row) => (
-                  <SelectItem key={row.id} value={row.id}>
-                    {row.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field label="开始日期">
-            <Input aria-label="开始日期" type="date" value={dateFrom} onChange={event => setDateFrom(event.target.value)} />
-          </Field>
-          <Field label="结束日期">
-            <Input aria-label="结束日期" type="date" value={dateTo} min={dateFrom || undefined} onChange={event => setDateTo(event.target.value)} />
-          </Field>
-          <Field label="战队">
-            <Select value={team || "all"} onValueChange={(v) => setTeam(v === "all" ? "" : v)}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部战队</SelectItem>
-                {(filters?.teams || []).map((name) => (
-                  <SelectItem key={name} value={name}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field label="搜索">
-            <Input
-              type="search"
-              value={q}
-              placeholder="搜索选手名称"
-              onChange={(e) => setQ(e.target.value)}
+  return (
+    <div
+      data-research-title={
+        playerId ? `${detail?.player.name || selectedName.current} · 回合影响` : "选手回合影响"
+      }
+      data-research-summary={
+        list ? `${list.sample.maps} 张地图 · ${list.sample.rounds} 回合` : "rib.gg 回放"
+      }
+    >
+      {/* Compact Scope Filter Bar */}
+      <section className="ts-filter-bar" aria-label="筛选条件">
+        <div
+          className="ts-filter-grid"
+          style={{ gridTemplateColumns: "repeat(auto-fit, minmax(132px, 1fr))" }}
+        >
+          <label className="ts-field">
+            <span>赛区</span>
+            <select aria-label="赛区" value={region} onChange={e => setRegion(e.target.value)}>
+              <option value="">全部赛区</option>
+              {regionOpts.map(row => (
+                <option key={row.id} value={row.id}>
+                  {row.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="ts-field">
+            <span>赛事级别</span>
+            <select aria-label="比赛类型" value={tier} onChange={e => setTier(e.target.value)}>
+              <option value="VCT">仅 VCT</option>
+              <option value="VCL">仅 VCL</option>
+              <option value="all">全部级别</option>
+            </select>
+          </label>
+          <label className="ts-field">
+            <span>阶段</span>
+            <select aria-label="阶段" value={stageClass} onChange={e => setStageClass(e.target.value)}>
+              <option value="">全部阶段</option>
+              {(filters?.stage_classes || []).map(row => (
+                <option key={row.id} value={row.id}>
+                  {row.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="ts-field">
+            <span>开始日期</span>
+            <input aria-label="开始日期" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
+          </label>
+          <label className="ts-field">
+            <span>结束日期</span>
+            <input
+              aria-label="结束日期"
+              type="date"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={e => setDateTo(e.target.value)}
             />
-          </Field>
+          </label>
+          <label className="ts-field">
+            <span>战队</span>
+            <select aria-label="战队" value={team} onChange={e => setTeam(e.target.value)}>
+              <option value="">全部战队</option>
+              {(filters?.teams || []).map(name => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="ts-field">
+            <span>搜索选手</span>
+            <input
+              type="search"
+              aria-label="搜索选手名称"
+              value={q}
+              placeholder="输入选手名…"
+              onChange={e => setQ(e.target.value)}
+            />
+          </label>
         </div>
-        {!validDates && <p role="alert" className="mt-3 text-[12px] text-bad">开始日期不能晚于结束日期。</p>}
+
+        {!validDates && (
+          <p role="alert" style={{ marginTop: 8, fontSize: 12, color: "var(--atk)" }}>
+            开始日期不能晚于结束日期。
+          </p>
+        )}
         {list && (
-          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-dashed border-line pt-3 text-[12px] text-text-2">
+          <div className="ts-group" style={{ marginTop: 10, fontSize: 12, color: "var(--ink-3)" }}>
             <span>
-              <Users className="mr-1.5 inline size-[13px] align-[-2px]" aria-hidden="true" />
+              <Users size={13} style={{ marginRight: 4, verticalAlign: "-2px" }} />
               {list.sample.players} 名选手 · {list.sample.maps} 张图 · {list.sample.rounds} 回合
             </span>
             <span>
-              <CalendarRange className="mr-1.5 inline size-[13px] align-[-2px]" aria-hidden="true" />
+              <CalendarRange size={13} style={{ marginRight: 4, verticalAlign: "-2px" }} />
               {list.sample.date_from || "—"} 至 {list.sample.date_to || "—"}
             </span>
-            {loading ? <span>加载中…</span> : null}
+            <span className="ts-tiny">来源：rib.gg 二维回放（独立 ID，未与 VLR 混用）</span>
+            {loading && <span className="ts-mono">加载中…</span>}
           </div>
         )}
       </section>
 
       {error && (
-        <div role="alert" className="mb-3.5 flex items-center gap-2.5 rounded-md border border-atk/40 border-l-[3px] bg-atk/7 px-3.5 py-2.5 text-[14px] text-bad">
-          <AlertTriangle className="size-[15px] shrink-0" aria-hidden="true" />
-          <span>{error}</span><Button variant="secondary" onClick={() => setRetry(value => value + 1)}>重新加载</Button>
+        <div className="ts-alert" role="alert">
+          <AlertTriangle size={15} />
+          <span className="ts-grow">{error}</span>
+          <button type="button" className="ts-ghost" onClick={() => setRetry(v => v + 1)}>
+            重新加载
+          </button>
         </div>
       )}
 
-      <div className="grid grid-cols-[minmax(340px,420px)_minmax(0,1fr)] items-start gap-3.5 max-lg:grid-cols-1">
-        <Panel className="sticky top-[calc(var(--shell-h)+16px)] max-h-[calc(100vh-var(--shell-h)-32px)] overflow-auto p-0 max-lg:static max-lg:max-h-[480px]">
-          <div className="sticky top-0 z-10 border-b border-line bg-bg-1 px-4 pt-4 pb-2.5">
-            <h2 className="text-[15px] font-semibold">WPA / 回合</h2>
-            <p className="mt-1 text-[12px] leading-relaxed text-text-2">
-              未搜索时至少 20 回合才上榜。点选手看复盘队列与残局校准。
-            </p>
+      {/* Tactical Studio 2-Column Scouting Dossier */}
+      <div className="ts-player-layout">
+        {/* Left Ranked Player Rail */}
+        <aside className="ts-player-rail" aria-label="选手榜单">
+          <div className="ts-section-bar" style={{ position: "sticky", top: 0, zIndex: 2 }}>
+            <h2>WPA / 回合榜</h2>
+            <span className="ts-tiny ts-mono">{list?.players.length ?? 0} 人</span>
           </div>
-          <div className="px-2.5 pt-1.5 pb-3">
-            {!list || list.players.length === 0 ? (
-              loading ? (
-                <div aria-label="加载榜单" className="grid gap-1.5 p-1.5">
-                  {Array.from({ length: 8 }, (_, i) => (
-                    <Skeleton key={i} className="h-[38px]" />
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  icon={<Inbox aria-hidden="true" />}
-                  title="没有足够样本的选手"
-                  hint="这个筛选下没有满足条件的选手，试着放宽筛选。"
-                />
-              )
+          {!list || list.players.length === 0 ? (
+            loading ? (
+              <div style={{ padding: 12, display: "grid", gap: 6 }}>
+                {Array.from({ length: 8 }, (_, i) => (
+                  <Skeleton key={i} className="h-[42px]" />
+                ))}
+              </div>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="sticky top-0 bg-bg-1">#</TableHead>
-                    <TableHead className="sticky top-0 bg-bg-1">选手</TableHead>
-                    <TableHead className="sticky top-0 bg-bg-1">战队</TableHead>
-                    <TableHead className="sticky top-0 bg-bg-1">WPA/回合</TableHead>
-                    <TableHead className="sticky top-0 bg-bg-1">回合</TableHead>
-                    <TableHead className="sticky top-0 bg-bg-1">残局超额</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {list.players.map((row, i) => (
-                    <TableRow
-                      key={row.player_id}
-                      clickable
-                      selected={playerId === row.player_id}
-                      data-player-key={row.player_id}
-                      onClick={() => onSelectPlayer(row.player_id)}
-                    >
-                      <TableCell>
-                        <span className="inline-block min-w-[26px] font-display text-[12px] font-bold text-text-2 group-hover:text-brand-2">
-                          {String(i + 1).padStart(2, "0")}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <span className="font-semibold">{row.name || row.player_id}</span>
-                        <div className="text-[12px] text-text-2">{row.region_label}</div>
-                      </TableCell>
-                      <TableCell className="text-text-1">{row.team || "—"}</TableCell>
-                      <TableCell className={cn("font-semibold", wpaClass(row.wpa_per_round))}>
-                        {fmtPp(row.wpa_per_round)}
-                      </TableCell>
-                      <TableCell className="text-text-1">{row.rounds}</TableCell>
-                      <TableCell className={wpaClass(row.clutch_oe)}>{fmtWins(row.clutch_oe)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </div>
-        </Panel>
+              <EmptyState
+                icon={<Inbox aria-hidden="true" />}
+                title="没有足够样本的选手"
+                hint="放宽赛区、战队或日期筛选后再试。"
+              />
+            )
+          ) : (
+            <div>
+              {list.players.map((row, i) => (
+                <button
+                  key={row.player_id}
+                  type="button"
+                  data-player-key={row.player_id}
+                  className={`ts-item-row ${playerId === row.player_id ? "active" : ""}`}
+                  onClick={() => onSelectPlayer(row.player_id)}
+                >
+                  <span className="ts-mono ts-tiny" style={{ minWidth: 22 }}>
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <span className="ts-grow" style={{ minWidth: 0 }}>
+                    <b className="ts-mainline" style={{ display: "block" }}>
+                      {row.name || row.player_id}
+                    </b>
+                    <span className="ts-subline">
+                      {row.team || "—"} · {row.rounds} 回合
+                    </span>
+                  </span>
+                  <span
+                    className={`ts-mono ${row.wpa_per_round > 0 ? "" : ""}`}
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 650,
+                      color:
+                        row.wpa_per_round > 0
+                          ? "var(--def)"
+                          : row.wpa_per_round < 0
+                            ? "var(--atk)"
+                            : "var(--ink-2)",
+                    }}
+                  >
+                    {fmtPp(row.wpa_per_round)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </aside>
 
-        <div className="grid gap-3.5">
+        {/* Right Dossier Stage */}
+        <div className="ts-player-main">
           {!playerId ? (
-            <Panel>
+            <div className="ts-pane-pad">
               <EmptyState
                 icon={<Users aria-hidden="true" />}
-                title="选择一名回放选手"
-                hint="从名单中选择选手，查看胜率变化、待复盘回合和残局表现。"
+                title="选择一名选手"
+                hint="从左侧榜单选择选手，查看胜率贡献、同口径对比、残局证据与待复盘回合。"
               />
-            </Panel>
+            </div>
           ) : detailLoading && !detail ? (
-            <Panel aria-label="加载选手详情">
-              <Skeleton className="mb-2.5 h-[120px]" />
-              <Skeleton className="h-[200px]" />
-            </Panel>
+            <div className="ts-pane-pad">
+              <Skeleton className="mb-3 h-[110px]" />
+              <Skeleton className="h-[220px]" />
+            </div>
           ) : detail && detail.sample.rounds > 0 ? (
-            <PlayerDetail
-              detail={detail}
-              onOpenReplay={onOpenReplay}
-            />
+            <>
+              {/* Hero + Player Comparison Selector */}
+              <div className="ts-player-hero">
+                <div className="ts-agent-badge lg" aria-hidden="true">
+                  {(detail.player.name || "?").slice(0, 2).toUpperCase()}
+                </div>
+                <div className="ts-grow" style={{ minWidth: 200 }}>
+                  <div className="ts-sheet-kicker">{detail.player.region_label}</div>
+                  <h2>{detail.player.name || detail.player.player_id}</h2>
+                  <p className="ts-subline">
+                    {detail.player.team || "—"} · {detail.sample.maps} 张图 · {detail.sample.rounds} 回合 ·{" "}
+                    {detail.sample.date_from || "—"} 至 {detail.sample.date_to || "—"}
+                  </p>
+                </div>
+
+                <label className="ts-field" style={{ minWidth: 200 }}>
+                  <span>同范围对比选手</span>
+                  <select
+                    aria-label="对比选手"
+                    value={compareId}
+                    onChange={e => setCompareId(e.target.value)}
+                  >
+                    <option value="">不对比</option>
+                    {(list?.players || [])
+                      .filter(p => p.player_id !== detail.player.player_id)
+                      .slice(0, 80)
+                      .map(p => (
+                        <option key={p.player_id} value={p.player_id}>
+                          {p.name} ({p.team || "—"}) · {fmtPp(p.wpa_per_round)}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              </div>
+
+              {/* Dual-Bar Player Comparison Band */}
+              {compareDetail && compareDetail.sample.rounds > 0 && (
+                <section className="ts-compare-band" aria-label="选手横向对比">
+                  <div className="ts-group" style={{ justifyContent: "space-between", marginBottom: 8 }}>
+                    <span className="ts-mono" style={{ fontSize: 12 }}>
+                      <strong style={{ color: "var(--amber)" }}>{detail.player.name}</strong> vs{" "}
+                      <strong style={{ color: "var(--def)" }}>{compareDetail.player.name}</strong>
+                      <span className="ts-tiny" style={{ marginLeft: 8 }}>
+                        同筛选范围对比（点击下方证据进入回放对照）
+                      </span>
+                    </span>
+                    <div className="ts-group">
+                      {detail.review.length > 0 && (
+                        <button
+                          type="button"
+                          className="ts-text-btn"
+                          onClick={() => openReviewEvidence()}
+                        >
+                          看 {detail.player.name} 待复盘证据
+                        </button>
+                      )}
+                      {detail.clutch.n > 0 && (
+                        <button
+                          type="button"
+                          className="ts-text-btn"
+                          onClick={() => openClutchEvidence(null)}
+                        >
+                          看 {detail.player.name} 残局证据
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {(
+                    [
+                      {
+                        label: "WPA/回合",
+                        a: detail.wpa.per_round * 100,
+                        b: compareDetail.wpa.per_round * 100,
+                        fmtA: fmtPp(detail.wpa.per_round),
+                        fmtB: fmtPp(compareDetail.wpa.per_round),
+                      },
+                      {
+                        label: "击杀",
+                        a: detail.wpa.kills,
+                        b: compareDetail.wpa.kills,
+                        fmtA: String(detail.wpa.kills),
+                        fmtB: String(compareDetail.wpa.kills),
+                      },
+                      {
+                        label: "高杠杆击杀",
+                        a: detail.wpa.high_leverage_kills,
+                        b: compareDetail.wpa.high_leverage_kills,
+                        fmtA: String(detail.wpa.high_leverage_kills),
+                        fmtB: String(compareDetail.wpa.high_leverage_kills),
+                      },
+                      {
+                        label: "残局胜场",
+                        a: detail.clutch.wins,
+                        b: compareDetail.clutch.wins,
+                        fmtA: `${detail.clutch.wins}/${detail.clutch.n}`,
+                        fmtB: `${compareDetail.clutch.wins}/${compareDetail.clutch.n}`,
+                      },
+                    ] as const
+                  ).map(row => {
+                    const max = Math.max(Math.abs(row.a), Math.abs(row.b), 0.01);
+                    const wA = Math.min(100, (Math.abs(row.a) / max) * 100);
+                    const wB = Math.min(100, (Math.abs(row.b) / max) * 100);
+                    return (
+                      <div className="ts-compare-line" key={row.label}>
+                        <div className="ts-compare-side">
+                          <span className="ts-mono" style={{ textAlign: "right" }}>
+                            {row.fmtA}
+                          </span>
+                          <span className="bar left">
+                            <i style={{ width: `${wA}%` }} />
+                          </span>
+                        </div>
+                        <span>{row.label}</span>
+                        <div className="ts-compare-side right-side">
+                          <span className="bar right">
+                            <i style={{ width: `${wB}%` }} />
+                          </span>
+                          <span className="ts-mono" style={{ textAlign: "left" }}>
+                            {row.fmtB}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </section>
+              )}
+
+              {/* 5-Stat Strip */}
+              <section className="ts-stat-grid" aria-label="核心回合影响指标">
+                <div>
+                  <b className={toneClass(detail.wpa.per_round)}>{fmtPp(detail.wpa.per_round)}</b>
+                  <span>WPA / 回合（合计 {fmtPp(detail.wpa.total)}）</span>
+                </div>
+                <div>
+                  <b className={toneClass(detail.wpa.kill)}>{fmtPp(detail.wpa.kill)}</b>
+                  <span>
+                    击杀贡献 · {detail.wpa.kills} 杀（高杠杆 {detail.wpa.high_leverage_kills}）
+                  </span>
+                </div>
+                <div>
+                  <b className={toneClass(detail.wpa.death)}>{fmtPp(detail.wpa.death)}</b>
+                  <span>
+                    阵亡贡献 · {detail.wpa.deaths} 死（K/D {kd}）
+                  </span>
+                </div>
+                <div>
+                  <b className={toneClass(detail.wpa.plant + detail.wpa.defuse)}>
+                    {fmtPp(detail.wpa.plant + detail.wpa.defuse)}
+                  </b>
+                  <span>
+                    安包 {fmtPp(detail.wpa.plant)} · 拆包 {fmtPp(detail.wpa.defuse)}
+                  </span>
+                </div>
+                <div>
+                  <b className={toneClass(detail.clutch.overperform)}>
+                    {fmtWins(detail.clutch.overperform)}
+                  </b>
+                  <span>
+                    残局超额 · {detail.clutch.wins} / {detail.clutch.n} 赢
+                  </span>
+                </div>
+              </section>
+
+              {/* Split: Clutch Calibration (Left) + Review Queue (Right) */}
+              <div className="ts-player-split">
+                <section>
+                  <div className="ts-section-bar">
+                    <h2>残局期望校准（1vX）</h2>
+                    {detail.clutch.n > 0 && (
+                      <button
+                        type="button"
+                        className="ts-text-btn"
+                        onClick={() => openClutchEvidence(null)}
+                      >
+                        查看全部残局 ({detail.clutch.n})
+                      </button>
+                    )}
+                  </div>
+                  {!detail.clutch.n ? (
+                    <p className="ts-empty">当前筛选范围内没有 1vX 残局记录。</p>
+                  ) : (
+                    <>
+                      <p className="ts-subline" style={{ padding: "10px 20px 6px" }}>
+                        {detail.clutch.wins} / {detail.clutch.n} 赢（{fmtPct(detail.clutch.win_pct)}），起始期望{" "}
+                        {fmtPct(detail.clutch.expected / detail.clutch.n)}，超额{" "}
+                        <b style={{ color: detail.clutch.overperform >= 0 ? "var(--def)" : "var(--atk)" }}>
+                          {fmtWins(detail.clutch.overperform)}
+                        </b>
+                        （斜纹行表示样本不足 3 局）。
+                      </p>
+                      <div className="ts-table-scroll">
+                        <table className="ts-table">
+                          <thead>
+                            <tr>
+                              <th>残局</th>
+                              <th>胜 / 总</th>
+                              <th>胜率</th>
+                              <th>期望</th>
+                              <th>超额</th>
+                              <th className="right">证据</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {detail.clutch.by_vs.map(row => (
+                              <tr key={row.vs} className={row.n < 3 ? "low-sample" : ""}>
+                                <td className="ts-mono">1v{row.vs}</td>
+                                <td className="ts-mono">
+                                  {row.wins} / {row.n}
+                                </td>
+                                <td className="ts-mono">{fmtPct(row.win_pct)}</td>
+                                <td className="ts-mono">{fmtPct(row.n ? row.expected / row.n : null)}</td>
+                                <td
+                                  className="ts-mono"
+                                  style={{ color: row.overperform >= 0 ? "var(--def)" : "var(--atk)" }}
+                                >
+                                  {fmtWins(row.overperform)}
+                                </td>
+                                <td className="right">
+                                  <button
+                                    type="button"
+                                    className="ts-text-btn"
+                                    onClick={() => openClutchEvidence(row.vs)}
+                                  >
+                                    看残局 <ChevronRight size={12} style={{ verticalAlign: "-2px" }} />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
+                </section>
+
+                <section>
+                  <div className="ts-section-bar">
+                    <h2>待复盘回合 · 高胜率后失利</h2>
+                    {detail.review.length > 0 && (
+                      <button
+                        type="button"
+                        className="ts-text-btn"
+                        onClick={() => openReviewEvidence()}
+                      >
+                        <ListVideo size={13} style={{ marginRight: 4, verticalAlign: "-2px" }} />
+                        勾选对比片段 ({detail.review.length})
+                      </button>
+                    )}
+                  </div>
+                  {detail.review.length === 0 ? (
+                    <EmptyState
+                      icon={<Crosshair aria-hidden="true" />}
+                      title="没有高胜率失利回合"
+                      hint="当前范围内暂无峰值胜率高的失利复盘条目。"
+                    />
+                  ) : (
+                    <div>
+                      {detail.review.map(row => (
+                        <button
+                          key={`${row.map_id}-${row.round_num}`}
+                          type="button"
+                          data-round-key={`${row.map_id}:${row.round_num}`}
+                          className="ts-round-row"
+                          onClick={() => {
+                            const clip = reviewRoundToRow(row).clip;
+                            launchClips([clip], 0, false);
+                          }}
+                        >
+                          <span className="ts-rnum">{formatRoundNum(row.round_num)}</span>
+                          <span className="ts-grow">
+                            <b className="ts-mainline">
+                              {mapName(row.map_name)} · {row.match_name || row.map_id}
+                            </b>
+                            <span className="ts-subline">
+                              vs {row.opponent} · {row.side === "atk" ? "进攻" : "防守"} · 峰值{" "}
+                              {fmtPct(row.peak_p_team)} · WPA {fmtPp(row.wpa)}
+                            </span>
+                          </span>
+                          <Play size={14} style={{ color: "var(--amber)" }} />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </div>
+            </>
           ) : (
-            <Panel>
-              <EmptyState icon={<Users aria-hidden="true" />} title="当前范围没有这位选手的回放样本" hint={`已保留 ${selectedName.current || playerId} 的选择，请调整比赛范围，或从名单选择其他选手。`}/>
-              <Button className="mt-4" onClick={() => { const next = { ...viewQuery }; delete next.player; emitQuery(next, { history: "push", scroll: "preserve" }); setPlayerId(""); }}>清除选手选择</Button>
-            </Panel>
+            <div className="ts-pane-pad">
+              <EmptyState
+                icon={<Users aria-hidden="true" />}
+                title="当前范围没有这位选手的回放样本"
+                hint={`已保留 ${selectedName.current || playerId} 的选择，请放宽日期/赛区或从左侧选择其他选手。`}
+              />
+              <button
+                type="button"
+                className="ts-ghost"
+                style={{ marginTop: 12 }}
+                onClick={() => {
+                  const next = { ...viewQuery };
+                  delete next.player;
+                  emitQuery(next, { history: "push", scroll: "preserve" });
+                  setPlayerId("");
+                }}
+              >
+                清除选手选择
+              </button>
+            </div>
           )}
         </div>
       </div>
-    </main>
-  );
-}
 
-function PlayerDetail({
-  detail,
-  onOpenReplay,
-}: {
-  detail: PlayerDetailPayload;
-  onOpenReplay: (mapId: string, roundNum: number) => void;
-}) {
-  const { player, sample, wpa, clutch, review } = detail;
-  return (
-    <>
-      <Panel>
-        <span className="eyebrow">{player.region_label}</span>
-        <h2 className="mt-1.5 text-[22px] font-semibold">{player.name || player.player_id}</h2>
-        <p className="mt-1.5 text-[12px] leading-relaxed text-text-2">
-          {player.team || "—"} · {sample.maps} 张图 · {sample.rounds} 回合 · {sample.date_from || "—"} 至{" "}
-          {sample.date_to || "—"}
-        </p>
-        <WpaStrip wpa={wpa} />
-        <details className="mt-3 text-[12px] text-text-2"><summary>胜率变化口径</summary><p className="mt-2 leading-relaxed">击杀事件前后的胜率变化绝对值达到 8 个百分点记为较大变化，低于 3 个百分点记为较小变化。这是模型事件窗口的变化，不代表击杀的战术价值或个人责任。</p></details>
-      </Panel>
-
-      <Panel>
-        <PanelHead
-          title="待复盘回合 · 高胜率阶段后失利"
-          sub="按队伍峰值胜率排序。选手 WPA 为模型事件差分，需结合回合上下文核验，不能用于直接归责。"
-        />
-        {review.length === 0 ? (
-          <EmptyState
-            icon={<Crosshair aria-hidden="true" />}
-            title="没有符合条件的复盘回合"
-            hint="这个样本里没有符合条件的回合。"
-          />
-        ) : (
-          <ul>
-            {review.map((row) => (
-              <ReviewItem key={`${row.map_id}-${row.round_num}`} row={row} onOpenReplay={onOpenReplay} />
-            ))}
-          </ul>
-        )}
-      </Panel>
-
-      <Panel>
-        <PanelHead title="残局校准" sub="1vX 开始时的期望胜率对比实际结果" />
-        <ClutchBlock clutch={clutch} />
-      </Panel>
-    </>
-  );
-}
-
-function WpaStrip({ wpa }: { wpa: WpaBreakdown }) {
-  const cells: { label: string; value: string; cls?: string; sub?: string }[] = [
-    {
-      label: "WPA / 回合",
-      value: fmtPp(wpa.per_round),
-      cls: wpaClass(wpa.per_round),
-      sub: `合计 ${fmtPp(wpa.total)} · ${wpa.rounds} 回合`,
-    },
-    {
-      label: "击杀",
-      value: fmtPp(wpa.kill),
-      cls: wpaClass(wpa.kill),
-      sub: `${wpa.kills} 个 · 较大胜率变化 ${wpa.high_leverage_kills} · 较小胜率变化 ${wpa.low_value_kills}`,
-    },
-    {
-      label: "死亡",
-      value: fmtPp(wpa.death),
-      cls: wpaClass(wpa.death),
-      sub: `${wpa.deaths} 次`,
-    },
-    {
-      label: "下包 / 拆包",
-      value: fmtPp(wpa.plant + wpa.defuse),
-      cls: wpaClass(wpa.plant + wpa.defuse),
-      sub: `下包 ${fmtPp(wpa.plant)} · 拆包 ${fmtPp(wpa.defuse)}`,
-    },
-    {
-      label: "技能事件窗口（估计）",
-      value: fmtPp(wpa.ability),
-      cls: wpaClass(wpa.ability),
-      sub: "1 秒网格窗口，含站位噪声",
-    },
-  ];
-  return (
-    <div className="mt-4 grid grid-cols-5 gap-2.5 max-xl:grid-cols-3 max-md:grid-cols-2">
-      {cells.map((cell) => (
-        <Stat
-          key={cell.label}
-          label={cell.label}
-          value={cell.value}
-          valueClassName={cell.cls}
-          foot={cell.sub}
-        />
-      ))}
-    </div>
-  );
-}
-
-function ReviewItem({
-  row,
-  onOpenReplay,
-}: {
-  row: ReviewRound;
-  onOpenReplay: (mapId: string, roundNum: number) => void;
-}) {
-  return (
-    <li className="flex items-center justify-between gap-3 border-b border-line px-0.5 py-2.5 last:border-b-0">
-      <div className="min-w-0">
-        <strong className="block text-[14px] font-semibold">
-          <span className="mr-2 inline-grid h-5 min-w-[34px] place-items-center rounded-sm border border-line-2 bg-bg-3 px-1.5 align-[2px] font-display text-[12px] font-bold tracking-[0.06em]">
-            R{row.round_num}
-          </span>
-          {row.match_name || row.map_id} · {mapName(row.map_name)}
-        </strong>
-        <div className="mt-1 text-[12px] leading-relaxed text-text-2">
-          vs {row.opponent} · {row.side === "atk" ? "进攻" : "防守"} · 峰值胜率 {fmtPct(row.peak_p_team)} ·
-          选手 WPA <span className={wpaClass(row.wpa)}>{fmtPp(row.wpa)}</span>
-        </div>
-      </div>
-      <Button variant="ghost" size="sm" data-round-key={`${row.map_id}:${row.round_num}`} onClick={() => onOpenReplay(row.map_id, row.round_num)}>
-        回放
-      </Button>
-    </li>
-  );
-}
-
-function ClutchBlock({ clutch }: { clutch: ClutchSummary }) {
-  if (!clutch.n) {
-    return (
-      <EmptyState
-        icon={<Inbox aria-hidden="true" />}
-        title="没有 1vX 残局"
-        hint="这个样本里没有出现 1vX 残局。"
+      {/* Evidence Drawer for Clutches & Review Rounds */}
+      <EvidenceDrawer
+        open={drawer.open}
+        title={drawer.title}
+        desc={drawer.desc}
+        scopeLabel={scopeLabel}
+        hitCount={drawer.hitCount}
+        denCount={drawer.denCount}
+        hitLabel={drawer.hitLabel}
+        otherLabel={drawer.otherLabel}
+        single={drawer.single}
+        rows={drawer.rows}
+        loading={false}
+        error=""
+        group={drawer.group}
+        picks={drawer.picks}
+        initialScrollTop={drawer.scrollTop}
+        onGroupChange={group => setDrawer(d => ({ ...d, group }))}
+        onTogglePick={clip => {
+          const id = clipRefId(clip);
+          setDrawer(d => {
+            const exists = d.picks.some(p => clipRefId(p) === id);
+            return {
+              ...d,
+              picks: exists ? d.picks.filter(p => clipRefId(p) !== id) : [...d.picks, clip],
+            };
+          });
+        }}
+        onClearPicks={() => setDrawer(d => ({ ...d, picks: [] }))}
+        onScrollTopChange={scrollTop => setDrawer(d => ({ ...d, scrollTop }))}
+        onLaunchQueue={clips => launchClips(clips, 0, true)}
+        onClose={() => setDrawer(EMPTY_DRAWER)}
       />
-    );
-  }
-  return (
-    <>
-      <p className="mb-3 text-[12px] leading-relaxed text-text-2">
-        {clutch.wins} / {clutch.n} 赢（{fmtPct(clutch.win_pct)}），期望 {fmtPct(clutch.expected / clutch.n)}，超额{" "}
-        <span className={wpaClass(clutch.overperform)}>{fmtWins(clutch.overperform)}</span>
-        。超额 = 实际胜场 − 各残局开始时模型胜率之和。
-      </p>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>残局</TableHead>
-            <TableHead>样本</TableHead>
-            <TableHead>胜率</TableHead>
-            <TableHead>期望</TableHead>
-            <TableHead>超额</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {clutch.by_vs.map((row) => (
-            <TableRow key={row.vs}>
-              <TableCell>1v{row.vs}</TableCell>
-              <TableCell>
-                {row.wins} / {row.n}
-              </TableCell>
-              <TableCell>{fmtPct(row.win_pct)}</TableCell>
-              <TableCell className="text-text-2">{fmtPct(row.n ? row.expected / row.n : null)}</TableCell>
-              <TableCell className={wpaClass(row.overperform)}>{fmtWins(row.overperform)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </>
+    </div>
   );
 }

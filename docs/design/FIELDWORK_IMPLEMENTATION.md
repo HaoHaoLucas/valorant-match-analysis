@@ -1,4 +1,6 @@
-# FIELDWORK 正式应用实施与验收
+# FIELDWORK 正式应用实施与验收（历史版本）
+
+> **历史归档提示（2026-11-23）**：本文记录 2026-09-17 初代 `FIELDWORK` 前端的迁移与验收情况。正式前端已全面替换为 **Tactical Studio**，请以最新唯一设计入口 **[WORKBENCH_DESIGN.md](./WORKBENCH_DESIGN.md)** 为准。本文仅保留用于追溯历史演进与早期指标口径决策。
 
 日期：2026-09-17
 

@@ -1,91 +1,103 @@
-import { EnrichmentPanel } from "./EnrichmentPanel";
-import { agentName, mapName } from "../lib/display";
-import "./RoundReplay.css";
-import { getEnrichment, type EnrichmentPayload } from "../lib/enrichment";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, LineChart as LineChartIcon, Zap } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+  AlertTriangle,
+  ArrowLeft,
+  Bookmark,
+  ChevronLeft,
+  ChevronRight,
+  Clapperboard,
+  Columns2,
+  Database,
+  ExternalLink,
+  Film,
+  FolderOpen,
+  Layers,
+  ListFilter,
+  Pause,
+  Play,
+  RefreshCw,
+  Search,
+  SkipBack,
+  SkipForward,
+  SlidersHorizontal,
+  TrendingUp,
+  Tv,
+  Users,
+  X,
+} from "lucide-react";
 
-import { EmptyState } from "@/components/EmptyState";
-import { Field } from "@/components/Field";
-import { Panel, PanelHead } from "@/components/Panel";
-import { Segmented, SegItem } from "@/components/Segmented";
-import { Badge } from "@/components/ui/badge";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { cn } from "@/lib/utils";
 import {
   api,
+  type AnalysisRound,
   type CurvePoint,
   type EventRow,
-  type KeyEvent,
   type MapDetail,
   type ModelInfo,
+  type ReplayEvent,
+  type ReplayPlayer,
   type RoundCurve,
-  type RoundSummary,
+  type RoundReplayPayload,
   type SeriesDetail,
   type SeriesRow,
 } from "../api";
+import { FilmProbabilityBand, type AliveSnapshot } from "../components/FilmProbabilityBand";
+import { RoundRibbon, type RoundRibbonItem } from "../components/RoundRibbon";
+import { SaveNoteModal } from "../components/StudioDialogs";
+import {
+  broadcastVideoSec,
+  formatBroadcastTime,
+  getBroadcastInfo,
+} from "../lib/broadcast";
+import {
+  agentInitials,
+  agentName,
+  eventTypeLabel,
+  formatClock,
+  formatRoundNum,
+  mapName,
+  teamTag,
+  winTypeLabel,
+} from "../lib/display";
+import { getEnrichment, type EnrichmentPayload } from "../lib/enrichment";
+import { ribHeadingToPlotAngle, ribToUnit } from "../lib/projection";
+import {
+  drawStudioMap,
+  getStudioBasemap,
+  type StudioMapHit,
+  type StudioMapMark,
+  type StudioMapPlayer,
+  type StudioMapSite,
+} from "../lib/studioMap";
+import {
+  buildClipRef,
+  writeRecentFilm,
+  type FilmClipRef,
+  type ObservationNote,
+  type ObservationSnapshot,
+} from "../lib/studioStore";
+import type { ResearchQuery } from "../lib/workspace";
+import { EnrichmentPanel } from "./EnrichmentPanel";
 
-export type ReplayDeepLink = { mapId: string; roundNum: number };
-const EnrichmentReferences = lazy(() => import('./EnrichmentReferences').then(module => ({ default: module.EnrichmentReferences })));
+const EnrichmentReferences = lazy(() =>
+  import("./EnrichmentReferences").then(m => ({ default: m.EnrichmentReferences })),
+);
 
-const TYPE_LABEL: Record<string, string> = {
-  kill: "击杀",
-  plant: "安包",
-  defuse: "拆包（防守胜）",
-  explode: "爆炸（进攻胜）",
+export type ReplayDeepLink = {
+  mapId: string;
+  roundNum: number;
+  ms?: number;
 };
 
-const WIN_TYPE: Record<string, string> = {
-  opponentEliminated: "歼灭",
-  bombExploded: "爆炸（进攻胜）",
-  bombDefused: "拆包（防守胜）",
-  timeExpired: "超时",
+export type FilmSessionInput = {
+  id: number;
+  queue: FilmClipRef[];
+  index: number;
+  ms?: number;
+  clipMode?: boolean;
+  snapshot: ObservationSnapshot;
 };
 
-function terminalDot(props: {
-  cx?: number;
-  cy?: number;
-  payload?: CurvePoint & { p?: number };
-}) {
-  const { cx, cy, payload } = props;
-  if (!payload?.is_terminal || cx == null || cy == null) return <g />;
-  return (
-    <circle
-      cx={cx}
-      cy={cy}
-      r={5}
-      fill="var(--warn)"
-      stroke="var(--bg-0)"
-      strokeWidth={1.5}
-    />
-  );
-}
+type ViewMode = "map" | "vod" | "split";
 
 const VLR_TIER_ORDER = ["VCT", "VCL", "T3", "GC", "CG", "Off"];
 const VLR_TIER_SET = new Set(VLR_TIER_ORDER);
@@ -94,602 +106,2118 @@ function eventTier(ev: EventRow): string {
   return ev.tier || "T3";
 }
 
-function playerLabel(p: KeyEvent["actor"] | null) {
-  if (!p) return "—";
-  const name = p.name || p.id || "?";
-  return p.agent ? `${name}（${agentName(p.agent)}）` : name;
+function posAt(
+  pts: [number, number, number, number | null, number | null][],
+  ms: number,
+): { x: number; y: number; vx: number | null; vy: number | null } | null {
+  if (!pts.length) return null;
+  if (ms <= pts[0][0]) return { x: pts[0][1], y: pts[0][2], vx: pts[0][3], vy: pts[0][4] };
+  const last = pts[pts.length - 1];
+  if (ms >= last[0]) return { x: last[1], y: last[2], vx: last[3], vy: last[4] };
+  let lo = 0;
+  let hi = pts.length - 1;
+  while (lo < hi - 1) {
+    const mid = (lo + hi) >> 1;
+    if (pts[mid][0] <= ms) lo = mid;
+    else hi = mid;
+  }
+  const a = pts[lo];
+  const b = pts[hi];
+  const gap = b[0] - a[0];
+  if (gap <= 0 || gap > 2600) return { x: a[1], y: a[2], vx: a[3], vy: a[4] };
+  const f = (ms - a[0]) / gap;
+  return {
+    x: a[1] + (b[1] - a[1]) * f,
+    y: a[2] + (b[2] - a[2]) * f,
+    vx: a[3] != null && b[3] != null ? a[3] + (b[3] - a[3]) * f : (a[3] ?? b[3]),
+    vy: a[4] != null && b[4] != null ? a[4] + (b[4] - a[4]) * f : (a[4] ?? b[4]),
+  };
 }
 
-function eventDeltaAtk(points: CurvePoint[], tMs: number): number | null {
+function stateAt(
+  rows: [number, number, number | null, number | null, string | null][],
+  ms: number,
+): { alive: boolean; hp: number | null; armor: number | null; weapon: string | null } {
+  if (!rows.length) return { alive: true, hp: 100, armor: null, weapon: null };
+  let lo = 0;
+  let hi = rows.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (rows[mid][0] <= ms) lo = mid + 1;
+    else hi = mid;
+  }
+  const r = rows[Math.max(0, lo - 1)];
+  return { alive: r[1] === 1, hp: r[2], armor: r[3], weapon: r[4] };
+}
+
+function buildAliveSeries(replay: RoundReplayPayload | null): AliveSnapshot[] {
+  if (!replay) return [];
+  const playerIds = Object.keys(replay.players);
+  if (!playerIds.length) return [];
+  const timeSet = new Set<number>([0]);
+  for (const pid of playerIds) {
+    const rows = replay.tracks[pid]?.s || [];
+    for (const r of rows) timeSet.add(Math.max(0, r[0]));
+  }
+  const times = Array.from(timeSet).sort((a, b) => a - b);
+  return times.map(tMs => {
+    let atk = 0;
+    let def = 0;
+    for (const pid of playerIds) {
+      const p = replay.players[pid];
+      const st = stateAt(replay.tracks[pid]?.s || [], tMs);
+      if (!st.alive) continue;
+      if (p.team === replay.attacker) atk++;
+      else def++;
+    }
+    return { tMs, atk, def };
+  });
+}
+
+function eventDeltaAtk(points: CurvePoint[], actionMs: number): number | null {
   let before: CurvePoint | undefined;
   let after: CurvePoint | undefined;
   for (const pt of points) {
-    if (pt.t_ms < tMs) before = pt;
+    const ptMs = Math.round(pt.action_s * 1000);
+    if (ptMs < actionMs) before = pt;
     else {
       after = pt;
       break;
     }
   }
-  if (before == null || after == null) return null;
+  if (!before || !after) return null;
   return after.p_atk - before.p_atk;
 }
 
 function fmtPp(delta: number | null): string {
   if (delta == null || Number.isNaN(delta)) return "—";
   const pp = delta * 100;
-  const sign = pp > 0 ? "+" : "";
-  return `${sign}${pp.toFixed(1)}pp`;
+  return `${pp > 0 ? "+" : ""}${pp.toFixed(1)}pp`;
 }
 
-function wpaClass(delta: number | null): string {
-  if (delta == null || Number.isNaN(delta) || delta === 0) return "";
-  return delta > 0 ? "text-good" : "text-bad";
+function formatEventText(ev: ReplayEvent, players: Record<string, ReplayPlayer>): string {
+  const actor = players[ev.actor_id]?.name || ev.actor_id || "未知";
+  const target = players[ev.target_id]?.name || ev.target_id || "";
+  if (ev.type === "kill") {
+    const wp = ev.weapon ? ` (${ev.weapon})` : "";
+    return `${actor} → ${target || "对手"}${wp}`;
+  }
+  if (ev.type === "plant") return `${actor} 安放爆能器`;
+  if (ev.type === "defuse") return `${actor} 拆除爆能器`;
+  if (ev.type === "explode") return "爆能器引爆";
+  if (ev.type === "ability") return `${actor} 施放 ${ev.ability || "技能"}`;
+  return `${actor} ${eventTypeLabel(ev.type)}`;
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 }
 
 export function RoundReplay({
   deepLink,
+  filmSession,
   initial = {},
+  sourceLabel = "工作台",
+  onReturn,
   onDeepLinkConsumed,
   onQueryChange,
+  onSaveNote,
+  onOpenSearch,
+  onToast,
 }: {
   deepLink: ReplayDeepLink | null;
-  initial?: Record<string, string>;
+  filmSession?: FilmSessionInput | null;
+  initial?: ResearchQuery;
+  sourceLabel?: string;
+  onReturn: () => void;
   onDeepLinkConsumed: () => void;
-  onQueryChange: (q: Record<string, string>) => void;
+  onQueryChange: (q: ResearchQuery) => void;
+  onSaveNote: (note: ObservationNote) => void;
+  onOpenSearch: () => void;
+  onToast?: (msg: string) => void;
 }) {
   const boot = useRef(initial).current;
+
+  // Match/catalog picker state
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [modelId, setModelId] = useState<string>(boot.model || "");
-  const [events, setEvents] = useState<EventRow[]>([]);
+  const [userPickedModel, setUserPickedModel] = useState(Boolean(boot.model));
+  const [sourceMtime, setSourceMtime] = useState<string | null>(null);
+  const [eventsCatalog, setEventsCatalog] = useState<EventRow[]>([]);
   const [tierId, setTierId] = useState<string>(boot.tier || "all");
   const [eventId, setEventId] = useState<number | "">(boot.event ? Number(boot.event) : "");
   const [seriesList, setSeriesList] = useState<SeriesRow[]>([]);
-  const [seriesId, setSeriesId] = useState<string>("");
+  const [seriesId, setSeriesId] = useState<string>(boot.series || "");
   const [series, setSeries] = useState<SeriesDetail | null>(null);
-  const [mapId, setMapId] = useState<string>("");
-  const [map, setMap] = useState<MapDetail | null>(null);
-  const [roundNum, setRoundNum] = useState<number | null>(null);
+
+  // Active map & round
+  const [mapId, setMapId] = useState<string>(
+    filmSession?.queue[filmSession.index]?.mapId || deepLink?.mapId || boot.map || "",
+  );
+  const [roundNum, setRoundNum] = useState<number | null>(
+    filmSession?.queue[filmSession.index]?.roundNum ??
+      deepLink?.roundNum ??
+      (boot.round ? Number(boot.round) : null),
+  );
+  const [mapDetail, setMapDetail] = useState<MapDetail | null>(null);
+  const [replay, setReplay] = useState<RoundReplayPayload | null>(null);
   const [curve, setCurve] = useState<RoundCurve | null>(null);
+  const [loadingReplay, setLoadingReplay] = useState(false);
+  const [error, setError] = useState("");
+
+  // Film queue & snapshot
+  const [queue, setQueue] = useState<FilmClipRef[]>(() => filmSession?.queue || []);
+  const [queueIndex, setQueueIndex] = useState<number>(() => filmSession?.index || 0);
+  const [snapshot, setSnapshot] = useState<ObservationSnapshot | null>(() => filmSession?.snapshot || null);
+  const [clipMode, setClipMode] = useState<boolean>(() => Boolean(filmSession?.clipMode));
+
+  // Playback clock & map layers
+  const initialMsFromProps =
+    filmSession?.ms ??
+    filmSession?.queue[filmSession.index]?.startMs ??
+    deepLink?.ms ??
+    (boot.event_t != null && Number.isFinite(Number(boot.event_t)) ? Math.max(0, Math.round(Number(boot.event_t) * 1000)) : 0);
+  const [ms, setMs] = useState<number>(initialMsFromProps);
+  const msRef = useRef(ms);
+  msRef.current = ms;
+  const pendingSeekMsRef = useRef<number | null>(initialMsFromProps > 0 ? initialMsFromProps : null);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState<number>(1);
+  const [perspective, setPerspective] = useState<"atk" | "def">(boot.perspective === "def" ? "def" : "atk");
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
+  const [showTrails, setShowTrails] = useState(true);
+  const [showFacing, setShowFacing] = useState(true);
+  const [showLabels, setShowLabels] = useState(true);
+  const [showCasts, setShowCasts] = useState(false);
+  const [basemapTick, setBasemapTick] = useState(0);
+
+  // Stage mode: pure 3-col map | broadcast VOD | local video split
+  const [viewMode, setViewMode] = useState<ViewMode>("map");
+  const [smallPane, setSmallPane] = useState<"map" | "video">("map");
+  const [vodMountSec, setVodMountSec] = useState<number | null>(null);
+  const [vodFrameKey, setVodFrameKey] = useState(0);
+
+  // Local video file split mode
+  const [localVideoUrl, setLocalVideoUrl] = useState<string>("");
+  const [localVideoName, setLocalVideoName] = useState<string>("");
+  const [localVideoOffset, setLocalVideoOffset] = useState<number | null>(null);
+  const localVideoRef = useRef<HTMLVideoElement>(null);
+  const localFileInputRef = useRef<HTMLInputElement>(null);
+
+  // Modals & drawers inside Film Room
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [deltaModalOpen, setDeltaModalOpen] = useState(false);
+  const [similarOpen, setSimilarOpen] = useState(false);
+  const [similarLoading, setSimilarLoading] = useState(false);
+  const [similarRounds, setSimilarRounds] = useState<AnalysisRound[]>([]);
+  const [lineupModalOpen, setLineupModalOpen] = useState(false);
+
+  // Preserved VOD enrichment & blind reference support
+  const hasBootEnrichmentParam = Boolean(
+    boot.enrichment_review ||
+      boot.enrichment_reference ||
+      boot.utility ||
+      boot.skill ||
+      boot.smoke_position ||
+      boot.omen_smoke ||
+      boot.omen_location ||
+      boot.smoke_location,
+  );
+  const [enrichmentOpen, setEnrichmentOpen] = useState(hasBootEnrichmentParam);
+  const [referenceOnly, setReferenceOnly] = useState(boot.enrichment_reference === "1");
   const [enrichment, setEnrichment] = useState<EnrichmentPayload | null>(null);
   const [enrichmentError, setEnrichmentError] = useState("");
   const [enrichmentLoading, setEnrichmentLoading] = useState(false);
   const [enrichmentRefresh, setEnrichmentRefresh] = useState(0);
-  const [referenceOnly, setReferenceOnly] = useState(boot.enrichment_reference === '1');
-  const [keyEvents, setKeyEvents] = useState<KeyEvent[]>([]);
-  const [selectedT, setSelectedT] = useState<number | null>(boot.event_t != null ? Number(boot.event_t) : null);
-  const [omenSelection, setOmenSelection] = useState({map: boot.map || '', round: boot.round || '', id: boot.omen_smoke || ''});
-  const [locationSelection, setLocationSelection] = useState({map: boot.map || '', round: boot.round || '', id: boot.omen_location || ''});
-  const [smokeSelection, setSmokeSelection] = useState({map:boot.map||'',round:boot.round||'',id:boot.smoke_location||'',cast:boot.smoke_cast||''});
-  const [sideView, setSideView] = useState<"atk" | "def">(boot.perspective === "def" ? "def" : "atk");
-  const [error, setError] = useState<string>("");
-  const [loading, setLoading] = useState(false);
-  const [sourceMtime, setSourceMtime] = useState<string | null>(null);
-  const [userPickedModel, setUserPickedModel] = useState(Boolean(boot.model));
+  const [omenSelection, setOmenSelection] = useState({ map: boot.map || "", round: boot.round || "", id: boot.omen_smoke || "" });
+  const [locationSelection, setLocationSelection] = useState({ map: boot.map || "", round: boot.round || "", id: boot.omen_location || "" });
+  const [smokeSelection, setSmokeSelection] = useState({ map: boot.map || "", round: boot.round || "", id: boot.smoke_location || "", cast: boot.smoke_cast || "" });
+
   const skipEventReset = useRef(false);
   const skipSeriesReset = useRef(false);
+  const mapCanvasRef = useRef<HTMLCanvasElement>(null);
+  const mapHitsRef = useRef<StudioMapHit[]>([]);
 
+  // Consume new filmSession updates when user launches from another view while mounted
+  const lastSessionId = useRef<number | null>(filmSession?.id ?? null);
   useEffect(() => {
-    Promise.all([api.models().catch(() => null), api.events()])
-      .then(([m, ev]) => {
-        if (m) { setModels(m.models);
-          setModelId(m.models.some(row => row.id === boot.model) ? boot.model : m.default || m.models[0]?.id || "");
-          setSourceMtime(m.source_mtime); }
-        setEvents(ev);
-        if (!deepLink && !boot.event && ev[0]) setEventId(ev[0].event_id);
-      })
-      .catch((err: Error) => setError(err.message));
+    if (!filmSession || filmSession.id === lastSessionId.current) return;
+    lastSessionId.current = filmSession.id;
+    const clip = filmSession.queue[filmSession.index] || filmSession.queue[0];
+    setQueue(filmSession.queue);
+    setQueueIndex(filmSession.index);
+    setSnapshot(filmSession.snapshot);
+    setClipMode(Boolean(filmSession.clipMode));
+    setPlaying(false);
+    if (clip) {
+      const targetMs = filmSession.ms ?? clip.startMs;
+      pendingSeekMsRef.current = targetMs;
+      setMs(targetMs);
+      setMapId(clip.mapId);
+      setRoundNum(clip.roundNum);
+      setVodMountSec(broadcastVideoSec(clip.mapId, clip.roundNum, targetMs));
+      setVodFrameKey(k => k + 1);
+    }
+  }, [filmSession]);
+
+  // Consume deepLink updates
+  useEffect(() => {
+    if (!deepLink) return;
+    setPlaying(false);
+    const targetMs = deepLink.ms ?? 0;
+    pendingSeekMsRef.current = targetMs;
+    setMs(targetMs);
+    setMapId(deepLink.mapId);
+    setRoundNum(deepLink.roundNum);
+    setVodMountSec(broadcastVideoSec(deepLink.mapId, deepLink.roundNum, targetMs));
+    setVodFrameKey(k => k + 1);
+    onDeepLinkConsumed();
+  }, [deepLink, onDeepLinkConsumed]);
+
+  // Load models & events catalog + 5s refresh guard
+  useEffect(() => {
+    Promise.all([api.models().catch(() => null), api.events().catch(() => [])]).then(([m, ev]) => {
+      if (m) {
+        setModels(m.models);
+        setModelId(cur =>
+          m.models.some(row => row.id === (cur || boot.model))
+            ? cur || boot.model
+            : m.default || m.models[0]?.id || "",
+        );
+        setSourceMtime(m.source_mtime);
+      }
+      setEventsCatalog(ev);
+      if (!mapId && !deepLink && !filmSession && !boot.map && !boot.event && ev[0]) {
+        setEventId(ev[0].event_id);
+      }
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      Promise.all([api.models().catch(() => null), api.events()])
-        .then(([m, ev]) => {
-          setEvents(ev);
-          if (!m) return;
-          setModels(m.models);
-          const ids = new Set(m.models.map((row) => row.id));
-          setModelId((current) => {
-            if (current && ids.has(current) && userPickedModel) return current;
-            if (m.default && ids.has(m.default)) return m.default;
-            return m.models[0]?.id || current;
-          });
-          setSourceMtime((prev) => (prev === m.source_mtime ? prev : m.source_mtime));
-        })
-        .catch(() => undefined);
+      Promise.all([api.models().catch(() => null), api.events().catch(() => null)]).then(([m, ev]) => {
+        if (ev) setEventsCatalog(ev);
+        if (!m) return;
+        setModels(m.models);
+        const ids = new Set(m.models.map(r => r.id));
+        setModelId(current => {
+          if (current && ids.has(current) && userPickedModel) return current;
+          if (m.default && ids.has(m.default)) return m.default;
+          return m.models[0]?.id || current;
+        });
+        setSourceMtime(prev => (prev === m.source_mtime ? prev : m.source_mtime));
+      });
     }, 5000);
     return () => window.clearInterval(timer);
   }, [userPickedModel]);
 
-  useEffect(() => {
-    if (!deepLink) return;
-    let cancelled = false;
-    api
-      .map(deepLink.mapId)
-      .then((detail) => {
-        if (cancelled) return;
-        skipEventReset.current = true;
-        skipSeriesReset.current = true;
-        const ev = detail.event_id;
-        if (ev != null) setEventId(ev);
-        setSeriesId(String(detail.series_id));
-        setMapId(detail.map_id);
-        setMap(detail);
-        const found = detail.rounds.find((r) => r.round_num === deepLink.roundNum);
-        setRoundNum(found?.round_num ?? null);
-        if (!found) setError("该来源回合已不可用，请返回来源或选择其他回合。");
-        onDeepLinkConsumed();
-      })
-      .catch((err: Error) => {
-        if (!cancelled) setError(err.message);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [deepLink?.mapId, deepLink?.roundNum]);
-
   const presentTiers = useMemo(() => {
     const have = new Map<string, string>();
-    for (const ev of events) {
+    for (const ev of eventsCatalog) {
       const id = eventTier(ev);
       have.set(id, ev.tier_label || id);
     }
-    const ordered = VLR_TIER_ORDER.filter((id) => have.has(id)).map((id) => ({
-      id,
-      label: have.get(id) || id,
-    }));
+    const ordered = VLR_TIER_ORDER.filter(id => have.has(id)).map(id => ({ id, label: have.get(id) || id }));
     for (const [id, label] of have) {
-      if (!VLR_TIER_SET.has(id)) {
-        ordered.push({ id, label });
-      }
+      if (!VLR_TIER_SET.has(id)) ordered.push({ id, label });
     }
     return ordered;
-  }, [events]);
+  }, [eventsCatalog]);
 
-  const filteredEvents = useMemo(() => {
-    if (tierId === "all") return events;
-    return events.filter((ev) => eventTier(ev) === tierId);
-  }, [events, tierId]);
+  const filteredEvents = useMemo(
+    () => (tierId === "all" ? eventsCatalog : eventsCatalog.filter(ev => eventTier(ev) === tierId)),
+    [eventsCatalog, tierId],
+  );
 
   useEffect(() => {
-    if (!events.length) return;
+    if (!eventsCatalog.length) return;
     if (!filteredEvents.length) {
       if (eventId !== "") setEventId("");
       return;
     }
-    if (eventId !== "" && !filteredEvents.some((ev) => ev.event_id === eventId)) {
+    if (eventId !== "" && !filteredEvents.some(ev => ev.event_id === eventId)) {
       setEventId(filteredEvents[0].event_id);
     }
-  }, [filteredEvents, eventId, events.length]);
+  }, [filteredEvents, eventId, eventsCatalog.length]);
 
   useEffect(() => {
     if (eventId === "") return;
-    const controller = new AbortController();
-    const preserve = skipEventReset.current; skipEventReset.current = false;
-    if (!preserve) { setSeriesList([]); setSeriesId(""); setSeries(null); setMapId(""); setMap(null); setRoundNum(null); setCurve(null); setKeyEvents([]); }
-    api.series(eventId, controller.signal).then(rows => {
-      if (controller.signal.aborted) return;
-      setSeriesList(rows);
-      if (!preserve && rows[0]) setSeriesId(String(eventId) === boot.event && rows.some(r => String(r.series_id) === boot.series) ? boot.series : String(rows[0].series_id));
-    }).catch(err => { if (!controller.signal.aborted) setError(err.message); });
-    return () => controller.abort();
+    const ctrl = new AbortController();
+    const preserve = skipEventReset.current;
+    skipEventReset.current = false;
+    api
+      .series(eventId, ctrl.signal)
+      .then(rows => {
+        if (ctrl.signal.aborted) return;
+        setSeriesList(rows);
+        if (!preserve && rows[0]) {
+          const picked =
+            String(eventId) === boot.event && rows.some(r => String(r.series_id) === boot.series)
+              ? boot.series
+              : String(rows[0].series_id);
+          setSeriesId(picked);
+        }
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId]);
 
   useEffect(() => {
     if (!seriesId) return;
-    const controller = new AbortController();
-    const preserve = skipSeriesReset.current; skipSeriesReset.current = false;
-    if (!preserve) { setMapId(""); setMap(null); setRoundNum(null); setCurve(null); setKeyEvents([]); }
-    api.seriesDetail(seriesId, controller.signal).then(detail => {
-      if (controller.signal.aborted) return;
-      setSeries(detail);
-      if (!preserve && detail.maps[0]) setMapId(detail.maps.some(r => r.map_id === boot.map) ? boot.map : detail.maps[0].map_id);
-    }).catch(err => { if (!controller.signal.aborted) setError(err.message); });
-    return () => controller.abort();
+    const ctrl = new AbortController();
+    const preserve = skipSeriesReset.current;
+    skipSeriesReset.current = false;
+    api
+      .seriesDetail(seriesId, ctrl.signal)
+      .then(detail => {
+        if (ctrl.signal.aborted) return;
+        setSeries(detail);
+        if (!preserve && detail.maps[0]) {
+          const nextMap = detail.maps.some(m => m.map_id === boot.map) ? boot.map : detail.maps[0].map_id;
+          setMapId(nextMap);
+          setRoundNum(null);
+        }
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seriesId]);
 
+  // Fetch map metadata
   useEffect(() => {
     if (!mapId) return;
-    if (map?.map_id === mapId && map.rounds.length) {
-      if (roundNum == null && !deepLink && map.rounds[0]) setRoundNum(map.rounds[0].round_num);
-      return;
-    }
-    const controller = new AbortController();
-    setRoundNum(null); setCurve(null); setKeyEvents([]);
-    api.map(mapId, controller.signal).then(detail => {
-      if (controller.signal.aborted) return;
-      setMap(detail);
-      const desired = mapId === boot.map ? detail.rounds.find(r => r.round_num === Number(boot.round)) : null;
-      setRoundNum(desired?.round_num ?? detail.rounds[0]?.round_num ?? null);
-    }).catch(err => { if (!controller.signal.aborted) setError(err.message); });
-    return () => controller.abort();
+    const ctrl = new AbortController();
+    api
+      .map(mapId, ctrl.signal)
+      .then(detail => {
+        if (ctrl.signal.aborted) return;
+        setMapDetail(detail);
+        if (detail.event_id != null && detail.event_id !== eventId) {
+          skipEventReset.current = true;
+          setEventId(detail.event_id);
+        }
+        if (String(detail.series_id) !== seriesId) {
+          skipSeriesReset.current = true;
+          setSeriesId(String(detail.series_id));
+        }
+        setRoundNum(cur => {
+          if (cur != null && detail.rounds.some(r => r.round_num === cur)) return cur;
+          return detail.rounds[0]?.round_num ?? null;
+        });
+      })
+      .catch((err: Error) => {
+        if (!ctrl.signal.aborted) setError(err.message);
+      });
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapId]);
 
+  // Fetch full 2D round replay
   useEffect(() => {
-    setEnrichment(null); setEnrichmentError("");
-    if (!mapId || roundNum == null || referenceOnly) { setEnrichmentLoading(false); return; }
-    const controller = new AbortController();
-    setEnrichmentLoading(true);
-    getEnrichment(mapId, roundNum, controller.signal).then(value => {
-      if (controller.signal.aborted) return;
-      setEnrichment(value);
-      setSelectedT(t => t == null ? 0 : Math.min(Math.max(Math.min(0, ...value.ultimate_timeline.map(r => r.start_ms / 1000)), t), value.action_end_ms / 1000));
-    }).catch(err => { if (!controller.signal.aborted) setEnrichmentError(err.message); })
-      .finally(() => { if (!controller.signal.aborted) setEnrichmentLoading(false); });
-    return () => controller.abort();
-  }, [mapId, roundNum, enrichmentRefresh, referenceOnly]);
-
-  useEffect(() => {
-    setKeyEvents([]);
     if (!mapId || roundNum == null) return;
-    let cancelled = false;
-    api.eventsForRound(mapId, roundNum).then(ev => { if (!cancelled) setKeyEvents(ev.events); })
-      .catch(err => { if (!cancelled) setError(err.message); });
-    return () => { cancelled = true; };
+    const ctrl = new AbortController();
+    setLoadingReplay(true);
+    setError("");
+    api
+      .roundReplay(mapId, roundNum, ctrl.signal)
+      .then(payload => {
+        if (ctrl.signal.aborted) return;
+        setReplay(payload);
+        setSelectedPlayerId(null);
+        const target =
+          pendingSeekMsRef.current != null
+            ? Math.max(0, Math.min(payload.duration_ms, pendingSeekMsRef.current))
+            : 0;
+        pendingSeekMsRef.current = null;
+        setMs(target);
+        if (viewMode === "vod") {
+          setVodMountSec(broadcastVideoSec(mapId, roundNum, target));
+          setVodFrameKey(k => k + 1);
+        }
+      })
+      .catch((err: Error) => {
+        if (!ctrl.signal.aborted) {
+          setReplay(null);
+          setError(err.message);
+        }
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setLoadingReplay(false);
+      });
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapId, roundNum]);
 
+  // Fetch win-probability curve
   useEffect(() => {
-    setCurve(null); setError(""); setLoading(false);
+    setCurve(null);
     if (!mapId || roundNum == null || !modelId) return;
     let cancelled = false;
-    setLoading(true);
-    api.curve(mapId, roundNum, modelId).then(c => { if (!cancelled) setCurve(c); })
-      .catch(err => { if (!cancelled) setError(err.message); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+    api
+      .curve(mapId, roundNum, modelId)
+      .then(c => {
+        if (!cancelled) setCurve(c);
+      })
+      .catch(() => {
+        if (!cancelled) setCurve(null);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [mapId, roundNum, modelId, sourceMtime]);
 
+  // On-demand VOD enrichment fetch (only when drawer opened or blind reference mode)
   useEffect(() => {
-    const q: Record<string, string> = { view: "replay" };
+    if (!enrichmentOpen || referenceOnly || !mapId || roundNum == null) {
+      setEnrichmentLoading(false);
+      return;
+    }
+    const ctrl = new AbortController();
+    setEnrichmentLoading(true);
+    setEnrichmentError("");
+    getEnrichment(mapId, roundNum, ctrl.signal)
+      .then(val => {
+        if (!ctrl.signal.aborted) setEnrichment(val);
+      })
+      .catch((err: Error) => {
+        if (!ctrl.signal.aborted) setEnrichmentError(err.message);
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setEnrichmentLoading(false);
+      });
+    return () => ctrl.abort();
+  }, [enrichmentOpen, referenceOnly, mapId, roundNum, enrichmentRefresh]);
+
+  // Sync URL query
+  useEffect(() => {
+    const q: ResearchQuery = { view: "replay" };
     if (tierId !== "all") q.tier = tierId;
     if (eventId !== "") q.event = String(eventId);
     if (seriesId) q.series = seriesId;
     if (mapId) q.map = mapId;
     if (roundNum != null) q.round = String(roundNum);
     if (modelId) q.model = modelId;
-    q.perspective = sideView;
-    if (selectedT != null) q.event_t = String(selectedT);
+    q.perspective = perspective;
+    if (ms > 0) q.event_t = (ms / 1000).toFixed(1);
     if ((!mapId || mapId === boot.map) && (roundNum == null || String(roundNum) === boot.round)) {
-      for (const key of ['enrichment_review', 'enrichment_reference', 'utility', 'skill', 'smoke_position']) if (boot[key]) q[key] = boot[key];
+      for (const key of ["enrichment_review", "enrichment_reference", "utility", "skill", "smoke_position"]) {
+        if (boot[key]) q[key] = boot[key];
+      }
     }
-    if (omenSelection.id && omenSelection.map === mapId && omenSelection.round === String(roundNum)) q.omen_smoke = omenSelection.id;
-    if (locationSelection.id && locationSelection.map === mapId && locationSelection.round === String(roundNum)) q.omen_location = locationSelection.id;
-    if (smokeSelection.map===mapId && smokeSelection.round===String(roundNum)) {
-      if(smokeSelection.id) q.smoke_location=smokeSelection.id;
-      if(smokeSelection.cast) q.smoke_cast=smokeSelection.cast;
+    if (omenSelection.id && omenSelection.map === mapId && omenSelection.round === String(roundNum)) {
+      q.omen_smoke = omenSelection.id;
     }
-    if (referenceOnly) q.enrichment_reference = '1'; else delete q.enrichment_reference;
+    if (locationSelection.id && locationSelection.map === mapId && locationSelection.round === String(roundNum)) {
+      q.omen_location = locationSelection.id;
+    }
+    if (smokeSelection.map === mapId && smokeSelection.round === String(roundNum)) {
+      if (smokeSelection.id) q.smoke_location = smokeSelection.id;
+      if (smokeSelection.cast) q.smoke_cast = smokeSelection.cast;
+    }
+    if (referenceOnly) q.enrichment_reference = "1";
+    else delete q.enrichment_reference;
     onQueryChange(q);
-  }, [tierId, eventId, seriesId, mapId, roundNum, modelId, sideView, selectedT, referenceOnly, omenSelection, locationSelection, smokeSelection, onQueryChange]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tierId, eventId, seriesId, mapId, roundNum, modelId, perspective, referenceOnly, omenSelection, locationSelection, smokeSelection, onQueryChange]);
 
-  const currentRound: RoundSummary | undefined = useMemo(
-    () => map?.rounds.find((r) => r.round_num === roundNum),
-    [map, roundNum],
+  // Clean up object URL for local video
+  useEffect(() => {
+    return () => {
+      if (localVideoUrl) URL.revokeObjectURL(localVideoUrl);
+    };
+  }, [localVideoUrl]);
+
+  // Derived data
+  const durationMs = replay?.duration_ms || 100_000;
+  const activeClip = useMemo<FilmClipRef | null>(() => {
+    const c = queue[queueIndex];
+    if (c && c.mapId === mapId && c.roundNum === roundNum) return c;
+    return null;
+  }, [queue, queueIndex, mapId, roundNum]);
+
+  const effectiveQueue = useMemo<FilmClipRef[]>(() => {
+    if (queue.length > 0) return queue;
+    if (!mapId || roundNum == null) return [];
+    return [
+      buildClipRef({
+        mapId,
+        mapName: replay?.map_name || mapDetail?.map_name,
+        roundNum,
+        tMs: ms,
+        durationMs,
+        kind: "manual",
+        label: "单回合浏览",
+      }),
+    ];
+  }, [queue, mapId, roundNum, replay?.map_name, mapDetail?.map_name, ms, durationMs]);
+
+  const effectiveSnapshot = useMemo<ObservationSnapshot>(() => {
+    if (snapshot) return snapshot;
+    const mName = replay?.map_name || mapDetail?.map_name || mapId;
+    return {
+      title: replay?.match_name || mapDetail?.match_name || "回放观察",
+      hit: null,
+      den: mapDetail?.rounds.length || 1,
+      unit: "回合",
+      scopeLabel: `${replay?.match_name || mapDetail?.match_name || mapId} · ${mapName(mName)}`,
+    };
+  }, [snapshot, replay, mapDetail, mapId]);
+
+  const saveResume = useCallback(
+    (nextMs: number) => {
+      if (!effectiveQueue.length) return;
+      writeRecentFilm({
+        queue: effectiveQueue,
+        index: Math.min(queueIndex, effectiveQueue.length - 1),
+        ms: Math.round(nextMs),
+        clipMode,
+        snapshot: effectiveSnapshot,
+        label: `${mapName(replay?.map_name || mapDetail?.map_name || mapId).toUpperCase()} ${roundNum != null ? formatRoundNum(roundNum) : ""}`,
+        at: Date.now(),
+      });
+    },
+    [effectiveQueue, queueIndex, clipMode, effectiveSnapshot, replay?.map_name, mapDetail?.map_name, mapId, roundNum],
   );
 
-  const chartData = useMemo(() => {
-    const src = curve?.points ?? [];
-    return src.map((pt) => ({
-      ...pt,
-      p: sideView === "atk" ? pt.p_atk : 1 - pt.p_atk,
-    }));
-  }, [curve, sideView]);
+  // Playback loop
+  useEffect(() => {
+    if (!playing) return;
+    let raf = 0;
+    let last = performance.now();
+    const stopAt = clipMode && activeClip ? Math.min(durationMs, activeClip.endMs) : durationMs;
+    const tick = (now: number) => {
+      const dt = (now - last) * speed;
+      last = now;
+      const next = Math.min(stopAt, msRef.current + dt);
+      setMs(next);
+      if (next >= stopAt) {
+        setPlaying(false);
+        saveResume(next);
+        return;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [playing, speed, clipMode, activeClip, durationMs, saveResume]);
 
-  const terminalT = curve?.terminal_t ?? curve?.points.find((p) => p.is_terminal)?.t_ms ?? null;
+  // Sync local video element if aligned
+  useEffect(() => {
+    if (viewMode !== "split" || localVideoOffset == null) return;
+    const vid = localVideoRef.current;
+    if (!vid) return;
+    const targetSec = Math.max(0, ms / 1000 + localVideoOffset);
+    if (Math.abs(vid.currentTime - targetSec) > 0.35) {
+      try {
+        vid.currentTime = targetSec;
+      } catch {
+        /* ignore while metadata loads */
+      }
+    }
+    if (playing && vid.paused) vid.play().catch(() => {});
+    if (!playing && !vid.paused) vid.pause();
+    vid.playbackRate = speed;
+  }, [viewMode, localVideoOffset, ms, playing, speed]);
 
-  const overlayEvents = useMemo(() => {
-    if (terminalT == null) return keyEvents;
-    return keyEvents.filter((ev) => ev.t_ms <= terminalT + 1);
-  }, [keyEvents, terminalT]);
-
-  const eventsWithDelta = useMemo(() => {
-    const points = curve?.points ?? [];
-    return overlayEvents.map((ev) => {
-      const dAtk = eventDeltaAtk(points, ev.t_ms);
-      const dwp = dAtk == null ? null : sideView === "atk" ? dAtk : -dAtk;
-      return { ...ev, dwp };
+  // Map data & sites
+  const sites = useMemo<StudioMapSite[]>(() => {
+    const letters = replay?.geometry?.site_letters;
+    if (letters && letters.length) {
+      return letters.map(s => ({ label: s.letter, x: s.x / 100, y: s.y / 100 }));
+    }
+    const rawSites = replay?.geometry?.sites || [];
+    const bounds = replay?.geometry?.bounds;
+    if (!rawSites.length || !bounds || !replay) return [];
+    return rawSites.map((pt, i) => {
+      const [ux, uy] = ribToUnit(pt[0], pt[1], bounds, replay.map_name);
+      return { label: String.fromCharCode(65 + i), x: ux, y: uy };
     });
-  }, [overlayEvents, curve, sideView]);
+  }, [replay]);
 
-  const terminalActionS = useMemo(() => {
-    const snap = chartData.find((pt) => pt.is_terminal);
-    return snap?.action_s ?? null;
-  }, [chartData]);
+  const aliveSeries = useMemo(() => buildAliveSeries(replay), [replay]);
 
-  const pLabel = sideView === "atk" ? "进攻方胜率" : "防守方胜率";
+  const keyEvents = useMemo(
+    () => (replay?.events || []).filter(e => ["kill", "plant", "defuse", "explode"].includes(e.type)),
+    [replay],
+  );
+  const visibleEvents = useMemo(
+    () => (replay?.events || []).filter(e => e.type !== "ability" || showCasts),
+    [replay, showCasts],
+  );
+
+  // Compute current roster state at ms
+  const { atkPlayers, defPlayers, mapPlayers, atkAlive, defAlive } = useMemo(() => {
+    if (!replay) {
+      return { atkPlayers: [], defPlayers: [], mapPlayers: [] as StudioMapPlayer[], atkAlive: 0, defAlive: 0 };
+    }
+    const bounds = replay.geometry.bounds;
+    const atkList: (ReplayPlayer & { alive: boolean; hp: number | null; weapon: string | null })[] = [];
+    const defList: (ReplayPlayer & { alive: boolean; hp: number | null; weapon: string | null })[] = [];
+    const mPlayers: StudioMapPlayer[] = [];
+    let aAlive = 0;
+    let dAlive = 0;
+
+    const sortedPlayers = Object.values(replay.players).sort((a, b) => a.name.localeCompare(b.name));
+    for (const p of sortedPlayers) {
+      const track = replay.tracks[p.id];
+      const st = stateAt(track?.s || [], ms);
+      const isAtk = p.team === replay.attacker;
+      if (st.alive) {
+        if (isAtk) aAlive++;
+        else dAlive++;
+      }
+      const row = { ...p, alive: st.alive, hp: st.hp, weapon: st.weapon };
+      if (isAtk) atkList.push(row);
+      else defList.push(row);
+
+      const pos = posAt(track?.p || [], ms);
+      if (pos) {
+        const [ux, uy] = ribToUnit(pos.x, pos.y, bounds, replay.map_name);
+        const heading =
+          pos.vx != null && pos.vy != null
+            ? ribHeadingToPlotAngle(pos.vx, pos.vy, bounds, replay.map_name)
+            : null;
+        let trail: [number, number][] | undefined;
+        if (showTrails && track?.p.length) {
+          const fromMs = ms - 5000;
+          trail = [];
+          for (const sample of track.p) {
+            if (sample[0] >= fromMs && sample[0] <= ms) {
+              trail.push(ribToUnit(sample[1], sample[2], bounds, replay.map_name));
+            }
+          }
+          trail.push([ux, uy]);
+        }
+        mPlayers.push({
+          id: p.id,
+          name: p.name,
+          team: p.team,
+          x: ux,
+          y: uy,
+          alive: st.alive,
+          heading,
+          trail,
+        });
+      }
+    }
+    return { atkPlayers: atkList, defPlayers: defList, mapPlayers: mPlayers, atkAlive: aAlive, defAlive: dAlive };
+  }, [replay, ms, showTrails]);
+
+  // Active marks on map around ms
+  const mapMarks = useMemo<StudioMapMark[]>(() => {
+    if (!replay) return [];
+    const bounds = replay.geometry.bounds;
+    const out: StudioMapMark[] = [];
+    for (const ev of replay.events) {
+      if (ev.type === "ability" && !showCasts) continue;
+      const dt = ms - ev.action_ms;
+      const show =
+        ev.type === "plant" || ev.type === "defuse" || ev.type === "explode"
+          ? dt >= 0 && dt <= 60000
+          : dt >= -250 && dt <= 2200;
+      if (!show) continue;
+      const raw = ev.target_pos || ev.pos;
+      if (!raw) continue;
+      const [ux, uy] = ribToUnit(raw[0], raw[1], bounds, replay.map_name);
+      out.push({ x: ux, y: uy, kind: ev.type });
+    }
+    return out;
+  }, [replay, ms, showCasts]);
+
+  // Draw 2D tactical map canvas
+  const redrawMap = useCallback(() => {
+    const canvas = mapCanvasRef.current;
+    if (!canvas || !replay) return;
+    const img = getStudioBasemap(replay.map_name, () => setBasemapTick(t => t + 1));
+    mapHitsRef.current = drawStudioMap(canvas, {
+      variant: "replay",
+      image: img,
+      sites,
+      players: mapPlayers,
+      atk: replay.attacker,
+      selected: selectedPlayerId,
+      labels: showLabels ? "all" : "selected",
+      trails: showTrails,
+      facing: showFacing,
+      marks: mapMarks,
+    });
+  }, [replay, sites, mapPlayers, selectedPlayerId, showLabels, showTrails, showFacing, mapMarks]);
+
+  useEffect(() => {
+    redrawMap();
+  }, [redrawMap, basemapTick, viewMode, smallPane]);
+
+  useEffect(() => {
+    const canvas = mapCanvasRef.current;
+    if (!canvas || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => redrawMap());
+    ro.observe(canvas);
+    return () => ro.disconnect();
+  }, [redrawMap, viewMode]);
+
+  // Navigation & queue actions
+  const selectRound = useCallback(
+    (nextRound: number, seekMs = 0) => {
+      setPlaying(false);
+      setClipMode(false);
+      pendingSeekMsRef.current = seekMs;
+      setMs(seekMs);
+      setRoundNum(nextRound);
+      if (viewMode === "vod" && mapId) {
+        setVodMountSec(broadcastVideoSec(mapId, nextRound, seekMs));
+        setVodFrameKey(k => k + 1);
+      }
+    },
+    [viewMode, mapId],
+  );
+
+  const jumpQueue = useCallback(
+    (delta: number) => {
+      if (queue.length < 2) return;
+      const nextIdx = (queueIndex + delta + queue.length) % queue.length;
+      const clip = queue[nextIdx];
+      setPlaying(false);
+      setQueueIndex(nextIdx);
+      pendingSeekMsRef.current = clip.startMs;
+      setMs(clip.startMs);
+      setMapId(clip.mapId);
+      setRoundNum(clip.roundNum);
+      if (viewMode === "vod") {
+        setVodMountSec(broadcastVideoSec(clip.mapId, clip.roundNum, clip.startMs));
+        setVodFrameKey(k => k + 1);
+      }
+    },
+    [queue, queueIndex, viewMode],
+  );
+
+  const jumpEvent = useCallback(
+    (dir: -1 | 1) => {
+      if (!keyEvents.length) return;
+      setPlaying(false);
+      if (dir > 0) {
+        const next = keyEvents.find(e => e.action_ms > msRef.current + 120);
+        if (next) setMs(next.action_ms);
+      } else {
+        const prev = [...keyEvents].reverse().find(e => e.action_ms < msRef.current - 120);
+        if (prev) setMs(prev.action_ms);
+      }
+    },
+    [keyEvents],
+  );
+
+  const toggleVodMode = useCallback(() => {
+    if (viewMode === "vod") {
+      setViewMode("map");
+      return;
+    }
+    setPlaying(false);
+    const sec = mapId && roundNum != null ? broadcastVideoSec(mapId, roundNum, msRef.current) : null;
+    setVodMountSec(sec);
+    setVodFrameKey(k => k + 1);
+    setViewMode("vod");
+    setSmallPane("video");
+  }, [viewMode, mapId, roundNum]);
+
+  const syncVodToMapClock = useCallback(() => {
+    if (!mapId || roundNum == null) return;
+    const sec = broadcastVideoSec(mapId, roundNum, msRef.current);
+    setVodMountSec(sec);
+    setVodFrameKey(k => k + 1);
+    if (sec != null) {
+      onToast?.(`已回到当前地图时刻（转播约 ${formatBroadcastTime(sec)}）`);
+    }
+  }, [mapId, roundNum, onToast]);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      if (
+        isTypingTarget(ev.target) ||
+        pickerOpen ||
+        noteOpen ||
+        deltaModalOpen ||
+        similarOpen ||
+        lineupModalOpen ||
+        enrichmentOpen
+      ) {
+        return;
+      }
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      if (ev.code === "Space") {
+        ev.preventDefault();
+        setPlaying(p => !p);
+      } else if (ev.key === "j" || ev.key === "J") {
+        jumpQueue(1);
+      } else if (ev.key === "k" || ev.key === "K") {
+        jumpQueue(-1);
+      } else if (ev.key === "[") {
+        jumpEvent(-1);
+      } else if (ev.key === "]") {
+        jumpEvent(1);
+      } else if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
+        ev.preventDefault();
+        setPlaying(false);
+        const step = (ev.shiftKey ? 5000 : 1000) * (ev.key === "ArrowRight" ? 1 : -1);
+        setMs(cur => Math.max(0, Math.min(durationMs, cur + step)));
+      } else if (ev.key === "v" || ev.key === "V") {
+        setViewMode(m => (m === "split" ? "map" : "split"));
+      } else if (ev.key === "m" || ev.key === "M") {
+        ev.preventDefault();
+        setPlaying(false);
+        setNoteOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [
+    pickerOpen,
+    noteOpen,
+    deltaModalOpen,
+    similarOpen,
+    lineupModalOpen,
+    enrichmentOpen,
+    jumpQueue,
+    jumpEvent,
+    durationMs,
+  ]);
+
+  // Broadcast info for current map + round
+  const broadcastBase = useMemo(
+    () => (mapId ? getBroadcastInfo(mapId, roundNum, ms) : null),
+    [mapId, roundNum, ms],
+  );
+  const activeVodEmbedUrl = useMemo(() => {
+    if (!broadcastBase) return "";
+    const tPart = vodMountSec != null ? `&t=${vodMountSec}` : "";
+    return `https://player.bilibili.com/player.html?bvid=${broadcastBase.bvid}&cid=${broadcastBase.cid}&page=${broadcastBase.page}${tPart}&autoplay=0`;
+  }, [broadcastBase, vodMountSec]);
+
+  // Team tags & names
+  const teamAName = replay?.teams[0] || mapDetail?.teams[0] || "Team A";
+  const teamBName = replay?.teams[1] || mapDetail?.teams[1] || "Team B";
+  const tagA = teamTag(teamAName);
+  const tagB = teamTag(teamBName);
+  const attackerTag = replay?.attacker === "B" ? tagB : tagA;
+  const defenderTag = replay?.attacker === "B" ? tagA : tagB;
+
+  // Ribbon items
+  const { ribbonItems, roundWinners } = useMemo(() => {
+    const winners = new Map<number, "A" | "B">();
+    const items: RoundRibbonItem[] = (mapDetail?.rounds || []).map(r => {
+      const w = r.winner === "B" ? "B" : "A";
+      winners.set(r.round_num, w);
+      return {
+        roundNum: r.round_num,
+        won: w === "A",
+        winnerLabel: r.winner_name,
+        inSample: true,
+      };
+    });
+    return { ribbonItems: items, roundWinners: winners };
+  }, [mapDetail]);
+
+  // Active event highlight index
+  const activeEventIdx = useMemo(() => {
+    let best = -1;
+    for (let i = 0; i < visibleEvents.length; i++) {
+      if (visibleEvents[i].action_ms <= ms + 150) best = i;
+    }
+    return best;
+  }, [visibleEvents, ms]);
+
+  // Load similar rounds on demand
+  const openSimilarModal = useCallback(() => {
+    setSimilarOpen(true);
+    if (!replay) return;
+    setSimilarLoading(true);
+    const focusTeam = replay.attacker === "A" ? teamAName : teamBName;
+    api
+      .analysisRounds({ team: focusTeam, map: replay.map_name, side: "atk", last_n: 20 })
+      .then(res => setSimilarRounds(res.rounds.filter(r => !(r.map_id === mapId && r.round_num === roundNum)).slice(0, 12)))
+      .catch(() => setSimilarRounds([]))
+      .finally(() => setSimilarLoading(false));
+  }, [replay, teamAName, teamBName, mapId, roundNum]);
+
+  // Event ΔWP rows for modal
+  const deltaRows = useMemo(() => {
+    const pts = curve?.points || [];
+    return keyEvents.map(ev => {
+      const dAtk = eventDeltaAtk(pts, ev.action_ms);
+      const dView = dAtk == null ? null : perspective === "atk" ? dAtk : -dAtk;
+      return { ev, dView };
+    });
+  }, [curve, keyEvents, perspective]);
+
+  const currentModelName = models.find(m => m.id === modelId)?.name || modelId || "Enhanced";
   const currentEnrichment = enrichment?.map_id === mapId && enrichment.round_num === roundNum ? enrichment : null;
-  const roundEndS = currentEnrichment ? currentEnrichment.action_end_ms / 1000 : terminalActionS ?? chartData.at(-1)?.action_s ?? 0;
+
+  // Blind enrichment reference mode (preserved deep link)
+  if (referenceOnly && mapId && roundNum != null) {
+    return (
+      <main className="ts-pane-pad">
+        <div className="ts-group" style={{ marginBottom: 12 }}>
+          <button type="button" className="ts-ghost" onClick={onReturn}>
+            <ArrowLeft />
+            返回{sourceLabel}
+          </button>
+          <button type="button" className="ts-ghost" onClick={() => setReferenceOnly(false)}>
+            退出盲标并打开二维回放
+          </button>
+        </div>
+        <Suspense fallback={<p role="status">正在加载源视频盲标…</p>}>
+          <EnrichmentReferences
+            key={`${mapId}:${roundNum}`}
+            mapId={mapId}
+            roundNum={roundNum}
+            onExit={() => setReferenceOnly(false)}
+          />
+        </Suspense>
+      </main>
+    );
+  }
 
   return (
-    <main className="fw-replay" data-research-title={series?.match_name ? `${series.match_name} · ${map ? mapName(map.map_name) : "回合复盘"}` : "回合复盘"} data-research-summary={`第 ${roundNum} 回合`}>
-      <header className="fw-page-header flex items-end justify-between gap-5 max-md:flex-col max-md:items-start">
-        <div>
-          <h1 className="mt-2 text-[27px] font-semibold tracking-[-0.01em]">回合复盘</h1>
-          <p className="mt-1.5 max-w-[640px] text-[14px] leading-relaxed text-text-1">
-            选择比赛和回合，联动查看胜率、关键事件与二维站位。
-          </p>
+    <main
+      className="ts-film"
+      data-research-title={
+        replay?.match_name
+          ? `${replay.match_name} · ${mapName(replay.map_name)}`
+          : mapDetail?.match_name || "回放室"
+      }
+      data-research-summary={roundNum != null ? `第 ${roundNum} 回合` : ""}
+    >
+      {/* Row 1: Compact 38px NLE Header */}
+      <header className="ts-film-head">
+        <div className="ts-group">
+          <button type="button" className="ts-ghost" onClick={onReturn}>
+            <ArrowLeft />
+            返回{sourceLabel}
+          </button>
+          <h1>
+            {mapName(replay?.map_name || mapDetail?.map_name || mapId || "回放室").toUpperCase()}
+            {roundNum != null && <span className="ts-chip amber">{formatRoundNum(roundNum)}</span>}
+          </h1>
+          {replay && (
+            <span className="ts-film-score-pill">
+              局前 {tagA} {replay.score_before[0]}:{replay.score_before[1]} {tagB}
+            </span>
+          )}
+          <button
+            type="button"
+            className="ts-ghost"
+            onClick={() => setPickerOpen(true)}
+            title="切换赛事、比赛与地图"
+          >
+            <SlidersHorizontal />
+            选场
+          </button>
         </div>
-        <div className="flex shrink-0 items-center gap-2.5 pb-1">
-          <Segmented label="胜率视角">
-            <SegItem tone="atk" active={sideView === "atk"} onClick={() => setSideView("atk")}>
-              进攻
-            </SegItem>
-            <SegItem tone="def" active={sideView === "def"} onClick={() => setSideView("def")}>
-              防守
-            </SegItem>
-          </Segmented>
+
+        <div className="ts-group">
+          {queue.length > 1 && (
+            <>
+              <button
+                type="button"
+                className="ts-iconbtn"
+                title="队列上一段 (K)"
+                aria-label="队列上一段"
+                onClick={() => jumpQueue(-1)}
+              >
+                <ChevronLeft />
+              </button>
+              <span className="ts-mono ts-tiny" style={{ whiteSpace: "nowrap" }}>
+                队列 {queueIndex + 1}/{queue.length}
+              </span>
+              <button
+                type="button"
+                className="ts-iconbtn"
+                title="队列下一段 (J)"
+                aria-label="队列下一段"
+                onClick={() => jumpQueue(1)}
+              >
+                <ChevronRight />
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            className={`ts-ghost ${viewMode === "split" ? "active" : ""}`}
+            aria-pressed={viewMode === "split"}
+            onClick={() => {
+              setViewMode(m => (m === "split" ? "map" : "split"));
+              setSmallPane("video");
+            }}
+            title="切换纯地图与本机视频并排看片 (V)"
+          >
+            <Columns2 />
+            <span className="ts-desktop-only">{viewMode === "split" ? "纯地图" : "并排看片"}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`ts-vod-btn ${viewMode === "vod" ? "on" : ""}`}
+            aria-pressed={viewMode === "vod"}
+            onClick={toggleVodMode}
+            title={
+              broadcastBase
+                ? broadcastBase.anchored
+                  ? `打开赛事录像（已核实锚点 · ${broadcastBase.mapLabel}）`
+                  : `打开赛事录像（逐图入口 · ${broadcastBase.mapLabel}）`
+                : "查看赛事录像来源"
+            }
+          >
+            <Tv />
+            赛事录像
+            {broadcastBase && (
+              <span className="ts-tiny ts-mono" style={{ opacity: 0.85 }}>
+                {broadcastBase.anchored ? "·锚点" : "·逐图"}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className="ts-film-note-btn"
+            onClick={() => {
+              setPlaying(false);
+              setNoteOpen(true);
+            }}
+            title="保存备战观察 (M)"
+          >
+            <Bookmark />
+            记观察
+          </button>
+
+          <button
+            type="button"
+            className="ts-ghost ts-desktop-only"
+            onClick={() => setEnrichmentOpen(true)}
+            title="查看本回合视频补充证据（技能/烟雾核验）"
+          >
+            <Database />
+            补充数据
+          </button>
+
+          <button
+            type="button"
+            className="ts-iconbtn"
+            aria-label="全局搜索"
+            title="全局搜索 (Ctrl+K)"
+            onClick={onOpenSearch}
+          >
+            <Search />
+          </button>
         </div>
       </header>
 
-      <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="赛事级别">
-        <button
-          type="button"
-          onClick={() => setTierId("all")}
-          aria-pressed={tierId === "all"}
-          className={cn(
-            "cursor-pointer rounded-full border border-line bg-bg-1 px-3.5 py-1.5 text-[12px] font-medium text-text-1 transition-all duration-150 hover:border-line-2 hover:text-text-0",
-            tierId === "all" && "border-brand-line bg-brand-soft text-brand-2",
-          )}
-        >
-          全部
-        </button>
-        {presentTiers.map((tier) => (
-          <button
-            key={tier.id}
-            type="button"
-            onClick={() => setTierId(tier.id)}
-            aria-pressed={tierId === tier.id}
-            className={cn(
-              "cursor-pointer rounded-full border border-line bg-bg-1 px-3.5 py-1.5 text-[12px] font-medium text-text-1 transition-all duration-150 hover:border-line-2 hover:text-text-0",
-              tierId === tier.id && "border-brand-line bg-brand-soft text-brand-2",
-            )}
-          >
-            {tier.label}
-          </button>
-        ))}
+      {/* Row 2: Frameless 30px Round Ribbon */}
+      <div className="ts-film-rounds">
+        {ribbonItems.length > 0 ? (
+          <RoundRibbon
+            rounds={ribbonItems}
+            activeRound={roundNum}
+            teamALabel={tagA}
+            teamBLabel={tagB}
+            roundWinners={roundWinners}
+            onSelect={rn => selectRound(rn, 0)}
+          />
+        ) : (
+          <span className="ts-tiny ts-mono">正在加载回合条…</span>
+        )}
       </div>
 
-      <section aria-label="选场" className="mb-4 rounded-lg border border-line bg-bg-1 px-4 py-3.5">
-        <div className="grid grid-cols-[1.6fr_1.6fr_0.9fr] gap-3 max-lg:grid-cols-2 max-sm:grid-cols-1">
-          <Field label="赛事">
-            <Select
-              value={eventId === "" ? "" : String(eventId)}
-              onValueChange={(v) => setEventId(v ? Number(v) : "")}
-            >
-              <SelectTrigger><SelectValue placeholder="选择赛事" /></SelectTrigger>
-              <SelectContent>
-                {tierId === "all"
-                  ? presentTiers.map((tier) => (
-                      <SelectGroup key={tier.id}>
-                        <SelectLabel>{tier.label}</SelectLabel>
-                        {events
-                          .filter((ev) => eventTier(ev) === tier.id)
-                          .map((ev) => (
-                            <SelectItem key={ev.event_id} value={String(ev.event_id)}>
-                              {ev.event_name}
-                            </SelectItem>
-                          ))}
-                      </SelectGroup>
-                    ))
-                  : filteredEvents.map((ev) => (
-                      <SelectItem key={ev.event_id} value={String(ev.event_id)}>
-                        {ev.event_name}
-                      </SelectItem>
-                    ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field label="比赛">
-            <Select value={seriesId} onValueChange={setSeriesId}>
-              <SelectTrigger><SelectValue placeholder="选择比赛" /></SelectTrigger>
-              <SelectContent>
-                {seriesList.map((s) => (
-                  <SelectItem key={String(s.series_id)} value={String(s.series_id)}>
-                    {s.start_date} · {s.match_name} ({s.stage})
-                  </SelectItem>
+      {/* Row 3: Stage — Pure 2D 3-Column OR Split Broadcast VOD / Local Video */}
+      <section
+        className={`ts-film-stage ${viewMode !== "map" ? "split" : ""}`}
+        data-pane={smallPane}
+        aria-label="回放舞台"
+      >
+        {/* Left Column: 10-Player Roster (Pure 2D mode) */}
+        {viewMode === "map" && (
+          <aside className="ts-film-panel ts-film-roster" aria-label="选手状态">
+            <div className="ts-inspect-head">
+              <span>选手状态</span>
+              <span className="ts-mono ts-tiny">
+                <b style={{ color: "var(--atk)" }}>{atkAlive}</b> v{" "}
+                <b style={{ color: "var(--def)" }}>{defAlive}</b>
+              </span>
+            </div>
+            <div className="ts-roster-scroll">
+              <div className="ts-roster-group is-atk">
+                <div className="ts-roster-head atk">
+                  <span>{attackerTag} · 进攻</span>
+                  <span>{atkAlive} / 5</span>
+                </div>
+                {atkPlayers.map(p => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`ts-roster-row ${!p.alive ? "dead" : ""} ${selectedPlayerId === p.id ? "chosen" : ""}`}
+                    onClick={() => setSelectedPlayerId(cur => (cur === p.id ? null : p.id))}
+                  >
+                    <span className="ts-agent-badge atk" title={agentName(p.agent)}>
+                      {agentInitials(p.agent)}
+                    </span>
+                    <b>{p.name}</b>
+                    <span className="ts-roster-meta">
+                      <small>{p.alive ? `${p.hp ?? 100} HP${p.weapon ? ` · ${p.weapon}` : ""}` : "阵亡"}</small>
+                      <span className="ts-hp-bar">
+                        <i style={{ width: `${p.alive ? Math.max(0, Math.min(100, p.hp ?? 100)) : 0}%` }} />
+                      </span>
+                    </span>
+                  </button>
                 ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field label="地图">
-            <Select value={mapId} onValueChange={setMapId}>
-              <SelectTrigger><SelectValue placeholder="选择地图" /></SelectTrigger>
-              <SelectContent>
-                {(series?.maps || []).map((m) => (
-                  <SelectItem key={m.map_id} value={m.map_id}>
-                    地图 {m.map_number} · {mapName(m.map_name)}
-                  </SelectItem>
+              </div>
+
+              <div className="ts-roster-group">
+                <div className="ts-roster-head">
+                  <span>{defenderTag} · 防守</span>
+                  <span>{defAlive} / 5</span>
+                </div>
+                {defPlayers.map(p => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`ts-roster-row ${!p.alive ? "dead" : ""} ${selectedPlayerId === p.id ? "chosen" : ""}`}
+                    onClick={() => setSelectedPlayerId(cur => (cur === p.id ? null : p.id))}
+                  >
+                    <span className="ts-agent-badge def" title={agentName(p.agent)}>
+                      {agentInitials(p.agent)}
+                    </span>
+                    <b>{p.name}</b>
+                    <span className="ts-roster-meta">
+                      <small>{p.alive ? `${p.hp ?? 100} HP${p.weapon ? ` · ${p.weapon}` : ""}` : "阵亡"}</small>
+                      <span className="ts-hp-bar">
+                        <i style={{ width: `${p.alive ? Math.max(0, Math.min(100, p.hp ?? 100)) : 0}%` }} />
+                      </span>
+                    </span>
+                  </button>
                 ))}
-              </SelectContent>
-            </Select>
-          </Field>
+              </div>
+            </div>
+          </aside>
+        )}
 
-        </div>
-      </section>
-
-      <details className="replay-settings">
-        <summary>分析设置<span>{models.find(model => model.id === modelId)?.name || '胜率模型'}</span></summary>
-        <div className="replay-settings-content">
-          <Field label="胜率模型">
-            <Select
-              value={modelId}
-              onValueChange={(v) => {
-                setUserPickedModel(true);
-                setModelId(v);
-              }}
-            >
-              <SelectTrigger><SelectValue placeholder="选择模型" /></SelectTrigger>
-              <SelectContent>
-                {models.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    {m.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <p>用于比较模型估计。切换模型后，胜率曲线和事件前后的变化会同步更新。</p>
-        </div>
-      </details>
-
-      {map && currentRound && (
-        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[14px] text-text-1">
-          <strong className="text-text-0">{map.match_name} · {mapName(map.map_name)}</strong>
-          <span>
-            第 {currentRound.round_num} 回合 · {currentRound.attacker_name} 进攻 vs {currentRound.defender_name}
-          </span>
-          <Badge variant={currentRound.win_type === "bombDefused" ? "defuse" : currentRound.win_type === "bombExploded" ? "explode" : "kill"}>
-            {currentRound.winner_name} · {WIN_TYPE[currentRound.win_type] || currentRound.win_type}
-          </Badge>
-        </div>
-      )}
-
-      {(map?.rounds.length ?? 0) > 0 && (
-        <div aria-label="选择回合" className="mb-4 flex flex-wrap gap-1.5 rounded-lg border border-line bg-bg-1 px-3.5 py-3">
-          {(map?.rounds || []).map((r) => (
-            <button
-              key={r.round_num}
-              onClick={() => setRoundNum(r.round_num)}
-              aria-pressed={roundNum === r.round_num}
-              aria-label={`第 ${r.round_num} 回合，${r.winner_name} 获胜`}
-              className={cn(
-                "relative h-[36px] min-w-[40px] max-sm:h-[44px] max-sm:min-w-[44px] cursor-pointer rounded-sm border border-line bg-bg-0 px-1 font-display text-[12px] font-semibold tracking-[0.04em] text-text-1 transition-all duration-150 hover:border-line-2 hover:text-text-0",
-                r.y
-                  ? "after:absolute after:inset-x-1.5 after:bottom-0.5 after:h-0.5 after:rounded-sm after:bg-atk"
-                  : "after:absolute after:inset-x-1.5 after:bottom-0.5 after:h-0.5 after:rounded-sm after:bg-def",
-                roundNum === r.round_num && "border-brand bg-brand text-white after:bg-white/85",
+        {/* Center (or Left in Split): Constant-Dark 2D Tactical Map */}
+        <div className="ts-film-map">
+          <div className="ts-film-tools">
+            <span className="ts-side-legend">
+              <span>
+                <i className="sq" />
+                {attackerTag} 攻
+              </span>
+              <span>
+                <i className="ci" />
+                {defenderTag} 守
+              </span>
+              {replay && (
+                <span className="ts-tiny ts-mono ts-desktop-only">
+                  · {replay.winner === "A" ? tagA : tagB} {winTypeLabel(replay.win_type)}
+                </span>
               )}
-            >
-              R{r.round_num}
-            </button>
-          ))}
-        </div>
-      )}
+              {selectedPlayerId && replay?.players[selectedPlayerId] && (
+                <button
+                  type="button"
+                  className="ts-chip amber"
+                  onClick={() => setSelectedPlayerId(null)}
+                  title="点击取消选中选手"
+                >
+                  {replay.players[selectedPlayerId].name} ×
+                </button>
+              )}
+            </span>
 
-      {error && (
-        <div role="alert" className="mb-3.5 flex items-center gap-2.5 rounded-md border border-atk/40 border-l-[3px] bg-atk/7 px-3.5 py-2.5 text-[14px] text-bad">
-          <AlertTriangle className="size-[15px] shrink-0" aria-hidden="true" />
-          {error}
-        </div>
-      )}
+            <div className="ts-group">
+              {viewMode !== "map" && (
+                <>
+                  <button
+                    type="button"
+                    className="ts-tooltoggle"
+                    onClick={() => setLineupModalOpen(true)}
+                    title="查看 10 人状态"
+                  >
+                    <Users size={12} style={{ marginRight: 3, verticalAlign: "-2px" }} />
+                    {atkAlive}v{defAlive}
+                  </button>
+                  <button
+                    type="button"
+                    className="ts-tooltoggle ts-small-pane-switch"
+                    onClick={() => setSmallPane("video")}
+                  >
+                    切到录像
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className={`ts-tooltoggle ${showTrails ? "on" : ""}`}
+                aria-pressed={showTrails}
+                onClick={() => setShowTrails(v => !v)}
+              >
+                轨迹
+              </button>
+              <button
+                type="button"
+                className={`ts-tooltoggle ${showFacing ? "on" : ""}`}
+                aria-pressed={showFacing}
+                onClick={() => setShowFacing(v => !v)}
+              >
+                朝向
+              </button>
+              <button
+                type="button"
+                className={`ts-tooltoggle ${showLabels ? "on" : ""}`}
+                aria-pressed={showLabels}
+                onClick={() => setShowLabels(v => !v)}
+              >
+                姓名
+              </button>
+              <button
+                type="button"
+                className={`ts-tooltoggle ${showCasts ? "on" : ""}`}
+                aria-pressed={showCasts}
+                onClick={() => setShowCasts(v => !v)}
+              >
+                施放
+              </button>
+              {viewMode === "map" && broadcastBase && (
+                <button
+                  type="button"
+                  className="ts-tooltoggle ts-vod-stage-btn"
+                  onClick={toggleVodMode}
+                >
+                  <Tv />
+                  转播
+                </button>
+              )}
+            </div>
+          </div>
 
-      <div className="fw-replay-console"><Panel variant="plain" className="mb-4">
-        <PanelHead
-          title={
-            <>
-              {pLabel}
-              {loading ? <span className="text-text-2"> · 加载中</span> : ""}
-            </>
-          }
-          sub="点击曲线或拖动时间游标，查看同一时刻的站位与事件。"
-          icon={<LineChartIcon aria-hidden="true" />}
-        />
-        {chartData.length === 0 ? (
-          <EmptyState
-            icon={<LineChartIcon aria-hidden="true" />}
-            title={mapId && roundNum != null ? (loading ? "正在加载胜率曲线" : "胜率曲线暂不可用") : "选择一场地图回合后显示曲线"}
-            hint={mapId && roundNum != null ? "可继续查看关键事件和二维站位；有视频补充的回合也可浏览证据。" : "从上方依次选择赛事、比赛、地图与回合。"}
-          />
-        ) : (
-          <ResponsiveContainer width="100%" height={320}>
-            <LineChart data={chartData} onClick={state => { if (state?.activeLabel != null && Number.isFinite(Number(state.activeLabel))) setSelectedT(Number(state.activeLabel)); }} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}>
-              <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" vertical={false} />
-              <XAxis
-                dataKey="action_s"
-                type="number"
-                tickFormatter={(v: number) => `${v.toFixed(0)}s`}
-                stroke="var(--chart-axis)"
-                tickLine={false}
-              />
-              <YAxis domain={[0, 1]} stroke="var(--chart-axis)" tickFormatter={(v: number) => v.toFixed(1)} tickLine={false} axisLine={false} />
-              <Tooltip
-                formatter={(value: number) => [value.toFixed(3), pLabel]}
-                labelFormatter={(label: number) => `${Number(label).toFixed(1)}s`}
-                contentStyle={{
-                  background: "var(--chart-tooltip)", color: "var(--chart-tooltip-text)",
-                  border: "1px solid var(--line-2)",
-                  borderRadius: 6,
-                  fontSize: 12,
+          <div className="ts-film-map-wrap">
+            {error && !replay ? (
+              <div className="ts-video-empty" style={{ margin: "auto", paddingTop: 48 }}>
+                <AlertTriangle size={24} style={{ color: "var(--atk)" }} />
+                <p>{error}</p>
+                <button type="button" className="ts-ghost" onClick={() => setPickerOpen(true)}>
+                  选择其他比赛
+                </button>
+              </div>
+            ) : loadingReplay && !replay ? (
+              <div className="ts-video-empty" style={{ margin: "auto", paddingTop: 64 }}>
+                <p className="ts-mono">正在加载二维回放轨迹…</p>
+              </div>
+            ) : (
+              <canvas
+                ref={mapCanvasRef}
+                className="ts-map-canvas"
+                aria-label="二维战术回放地图，点击选手圆点可高亮该选手轨迹与朝向"
+                onClick={e => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const cx = e.clientX - rect.left;
+                  const cy = e.clientY - rect.top;
+                  let best: StudioMapHit | null = null;
+                  let bestDist = Infinity;
+                  for (const hit of mapHitsRef.current) {
+                    const d = Math.hypot(cx - hit.x, cy - hit.y);
+                    if (d <= hit.r && d < bestDist) {
+                      best = hit;
+                      bestDist = d;
+                    }
+                  }
+                  setSelectedPlayerId(cur => (best ? (cur === best.id ? null : best.id) : null));
                 }}
               />
-              <ReferenceLine y={0.5} stroke="var(--chart-axis)" strokeDasharray="4 4" />
-              {selectedT != null && <ReferenceLine x={selectedT} stroke="var(--chart-cursor)" />}
-              {terminalActionS != null && (
-                <ReferenceLine x={terminalActionS} stroke="var(--warn)" strokeDasharray="3 3" strokeOpacity={0.7} />
-              )}
-              {overlayEvents.map((ev, i) => (
-                <ReferenceLine
-                  key={`${ev.t_ms}-${i}`}
-                  x={ev.action_s}
-                  stroke={ev.type === "kill" ? "var(--atk)" : ev.type === "plant" ? "var(--good)" : ev.type === "defuse" ? "var(--def)" : "var(--warn)"}
-                  strokeOpacity={0.45}
-                />
-              ))}
-              <Line
-                isAnimationActive={false}
-                type="linear"
-                dataKey="p"
-                stroke="var(--chart-line)"
-                dot={terminalDot}
-                strokeWidth={2}
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        )}
-        {roundEndS > 0 && <label className="fw-cursor">行动时间<input aria-label="回合时间游标" type="range" min={currentEnrichment ? Math.floor(Math.min(0, ...currentEnrichment.ultimate_timeline.map(r => r.start_ms / 1000))) : 0} max={roundEndS} step="0.01" value={selectedT ?? 0} onChange={e => setSelectedT(Number(e.target.value))}/><output>{(selectedT ?? 0).toFixed(2)} s</output></label>}
-        {chartData.length > 0 && (selectedT ?? 0) >= 0 && <div className="fw-moment"><div><span>{pLabel}</span><strong>{((chartData.reduce((a,b) => Math.abs(b.action_s - (selectedT ?? 0)) < Math.abs(a.action_s - (selectedT ?? 0)) ? b : a).p) * 100).toFixed(1)}%</strong></div><div><span>最近关键事件</span>{eventsWithDelta.length ? (() => { const ev = eventsWithDelta.reduce((a,b) => Math.abs(b.action_s - (selectedT ?? 0)) < Math.abs(a.action_s - (selectedT ?? 0)) ? b : a); return <>{ev.action_s.toFixed(1)}s · {TYPE_LABEL[ev.type]} · {playerLabel(ev.actor)}<span>胜率变化 {fmtPp(ev.dwp)}</span></>; })() : "—"}</div></div>}
-        <details className="replay-method"><summary>胜率与变化如何计算</summary><p>曲线表示模型对当前{sideView === 'atk' ? '进攻' : '防守'}方赢下回合的估计，防守方胜率 = 1 − 进攻方胜率。横轴从行动阶段开始计时，终点按真实回合结果显示。</p><p>胜率变化（ΔWP）是事件前后两个采样点的差值，单位为百分点（pp），随当前攻防视角变化。它用于定位复盘片段，不能单独证明事件造成了变化或归因于某位选手。</p></details>
-      </Panel>
+            )}
+          </div>
+        </div>
 
-      <Panel variant="plain">
-        <PanelHead
-          title="关键事件"
-          sub="选择事件，定位到回合中的对应时刻。"
-          icon={<Zap aria-hidden="true" />}
-        />
-        {overlayEvents.length === 0 ? (
-          <EmptyState
-            icon={<Zap aria-hidden="true" />}
-            title="本回合没有击杀 / 安拆包事件"
-            hint="换一个回合看看。"
-          />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>时间</TableHead>
-                <TableHead>类型</TableHead>
-                <TableHead>发起</TableHead>
-                <TableHead>目标</TableHead>
-                <TableHead>武器</TableHead>
-                <TableHead>胜率变化</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {eventsWithDelta.map((ev, i) => (
-                <TableRow
-                  key={`${ev.t_ms}-${i}`}
-                  clickable
-                  selected={selectedT === ev.action_s}
-                  onClick={() => setSelectedT(ev.action_s)}
-                >
-                  <TableCell><button type="button" className="replay-event-time" onClick={event => { event.stopPropagation(); setSelectedT(ev.action_s); }} aria-label={`定位到 ${ev.action_s.toFixed(1)} 秒的${TYPE_LABEL[ev.type] || ev.type}`}>{ev.action_s.toFixed(1)}s</button></TableCell>
-                  <TableCell>
-                    <Badge variant={ev.type === "kill" ? "kill" : ev.type === "plant" ? "plant" : ev.type === "defuse" ? "defuse" : "explode"}>
-                      {TYPE_LABEL[ev.type] || ev.type}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>{playerLabel(ev.actor)}</TableCell>
-                  <TableCell>{ev.type === "kill" ? playerLabel(ev.target) : "—"}</TableCell>
-                  <TableCell className="text-text-1">{ev.weapon || "—"}</TableCell>
-                  <TableCell className={wpaClass(ev.dwp)}>{fmtPp(ev.dwp)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+        {/* Right Column (Pure 2D): Key Events List */}
+        {viewMode === "map" && (
+          <aside className="ts-film-panel ts-film-events" aria-label="关键事件">
+            <div className="ts-inspect-head">
+              <span>关键事件</span>
+              <span className="ts-tiny ts-mono">{visibleEvents.length} 条</span>
+            </div>
+            <div className="ts-events-mini">
+              {visibleEvents.length === 0 ? (
+                <p className="ts-empty">本回合暂无事件记录。</p>
+              ) : (
+                visibleEvents.map((ev, idx) => (
+                  <button
+                    key={`${ev.action_ms}-${ev.type}-${idx}`}
+                    type="button"
+                    className="ts-event-line"
+                    aria-current={idx === activeEventIdx ? "time" : undefined}
+                    onClick={() => {
+                      setPlaying(false);
+                      setMs(ev.action_ms);
+                      saveResume(ev.action_ms);
+                    }}
+                  >
+                    <span className="ev-t">{formatClock(ev.action_ms)}</span>
+                    <span className="ev-d">{formatEventText(ev, replay?.players || {})}</span>
+                    <span
+                      className={`ev-tag ${
+                        ev.type === "ability" ? "cast" : ev.type !== "kill" ? "key" : ""
+                      }`}
+                    >
+                      {eventTypeLabel(ev.type)}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          </aside>
         )}
-      </Panel></div>
-      {referenceOnly && mapId && roundNum != null ? <Suspense fallback={<p role="status">正在加载源视频盲标…</p>}><EnrichmentReferences key={`${mapId}:${roundNum}`} mapId={mapId} roundNum={roundNum} onExit={()=>setReferenceOnly(false)}/></Suspense> : <EnrichmentPanel data={currentEnrichment} error={enrichmentError} loading={enrichmentLoading} time={selectedT ?? 0} onTime={setSelectedT} onData={setEnrichment} onRetry={() => setEnrichmentRefresh(n => n + 1)} onOmenSelect={id=>setOmenSelection({map:mapId,round:String(roundNum),id})} onLocationSelect={id=>setLocationSelection({map:mapId,round:String(roundNum),id})} onSmokeSelect={(id,cast)=>setSmokeSelection({map:mapId,round:String(roundNum),id:id||"",cast:cast||""})}/>}
+
+        {/* Right Pane (Broadcast VOD Mode) */}
+        {viewMode === "vod" && (
+          <section className="ts-video-pane" aria-label="真实赛事录像">
+            <div className="ts-video-head">
+              <div className="ts-group">
+                <button
+                  type="button"
+                  className="ts-tooltoggle ts-small-pane-switch"
+                  onClick={() => setSmallPane("map")}
+                >
+                  切回地图
+                </button>
+                <Tv size={14} style={{ color: "var(--amber)" }} />
+                <span>真实赛事录像</span>
+                {broadcastBase && (
+                  <span className="ts-tiny ts-mono">
+                    {broadcastBase.matchLabel} · {broadcastBase.mapLabel}
+                  </span>
+                )}
+              </div>
+              <div className="ts-group">
+                {broadcastBase && (
+                  <a
+                    className="ts-text-btn"
+                    href={broadcastBase.externalUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    B站原页
+                    <ExternalLink size={12} style={{ marginLeft: 3, verticalAlign: "-1px" }} />
+                  </a>
+                )}
+                {broadcastBase?.youtubeUrl && (
+                  <a
+                    className="ts-text-btn"
+                    href={broadcastBase.youtubeUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    YouTube 备用
+                    <ExternalLink size={12} style={{ marginLeft: 3, verticalAlign: "-1px" }} />
+                  </a>
+                )}
+                <button
+                  type="button"
+                  className="ts-ghost"
+                  onClick={() => setViewMode("split")}
+                  style={{ minHeight: 24, padding: "2px 7px", fontSize: 11.5 }}
+                >
+                  本机录像
+                </button>
+                <button
+                  type="button"
+                  className="ts-iconbtn"
+                  aria-label="关闭转播并返回三栏地图"
+                  onClick={() => setViewMode("map")}
+                >
+                  <X />
+                </button>
+              </div>
+            </div>
+
+            {broadcastBase ? (
+              <>
+                <div className="ts-vod-notice" role="status">
+                  <div className="ts-vod-notice-text">
+                    {broadcastBase.anchored ? (
+                      <>
+                        <b>已定位到本回合附近，两个播放器独立播放</b>
+                        <span className="ts-mono">
+                          {roundNum != null ? formatRoundNum(roundNum) : ""}
+                          {replay ? `（局前 ${tagA} ${replay.score_before[0]}:${replay.score_before[1]} ${tagB}）` : ""}
+                          · 地图 {formatClock(ms)} → 转播约{" "}
+                          {broadcastBase.formattedTime || (vodMountSec != null ? formatBroadcastTime(vodMountSec) : "—")}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <b>逐图入口，两个播放器独立播放</b>
+                        <span>
+                          当前 {roundNum != null ? formatRoundNum(roundNum) : ""} 仅有地图级来源（{broadcastBase.mapLabel} · P{broadcastBase.page}），尚未登记回合锚点，请在同图录像中查找对应回合。
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  {broadcastBase.anchored && (
+                    <button
+                      type="button"
+                      className="ts-text-btn ts-vod-sync-btn"
+                      onClick={syncVodToMapClock}
+                    >
+                      <RefreshCw size={12} style={{ marginRight: 4, verticalAlign: "-1px" }} />
+                      回到当前地图时刻（{broadcastBase.formattedTime}）
+                    </button>
+                  )}
+                </div>
+
+                <div className="ts-video-body">
+                  <iframe
+                    key={`${mapId}-${roundNum}-${vodMountSec ?? "map"}-${vodFrameKey}`}
+                    className="ts-vod-iframe"
+                    src={activeVodEmbedUrl}
+                    title={`赛事转播 ${broadcastBase.matchLabel} ${broadcastBase.mapLabel}`}
+                    allow="autoplay; fullscreen"
+                    allowFullScreen
+                    referrerPolicy="no-referrer"
+                  />
+                </div>
+
+                <div className="ts-video-details">
+                  <span className="ts-video-foot">
+                    来源：{broadcastBase.castLabel}（BV {broadcastBase.bvid} · P{broadcastBase.page}）
+                  </span>
+                  <span className="ts-video-foot">
+                    联动边界：外部转播播放器与二维行动时钟独立运行，仅按需外链加载；项目不存储视频文件。
+                  </span>
+                </div>
+              </>
+            ) : (
+              <div className="ts-video-body">
+                <div className="ts-video-empty">
+                  <Tv size={28} style={{ margin: "0 auto", color: "var(--ink-3)" }} />
+                  <h3 style={{ marginTop: 10, fontSize: 15, color: "var(--ink)" }}>
+                    当前比赛暂无已登记的赛事录像
+                  </h3>
+                  <p>
+                    项目只保存公开赛事来源链接、地图分 P 映射与已核实的时间锚点（当前已登记样例：360-m1 Sunset / 360-m2 Haven）。对于尚未登记转播的比赛，你可以载入本机视频文件手动对齐，或返回三栏地图回放。
+                  </p>
+                  <div className="ts-group" style={{ justifyContent: "center" }}>
+                    <button type="button" className="ts-btn" onClick={() => setViewMode("split")}>
+                      <FolderOpen />
+                      载入本机录像
+                    </button>
+                    <button type="button" className="ts-ghost" onClick={() => setViewMode("map")}>
+                      返回三栏地图
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Right Pane (Local Video Split Mode) */}
+        {viewMode === "split" && (
+          <section className="ts-video-pane" aria-label="本机赛事录像">
+            <div className="ts-video-head">
+              <div className="ts-group">
+                <button
+                  type="button"
+                  className="ts-tooltoggle ts-small-pane-switch"
+                  onClick={() => setSmallPane("map")}
+                >
+                  切回地图
+                </button>
+                <Film size={14} style={{ color: "var(--amber)" }} />
+                <span>本机录像并排看片</span>
+                {localVideoName && <span className="ts-tiny ts-mono">{localVideoName}</span>}
+              </div>
+              <div className="ts-group">
+                <button
+                  type="button"
+                  className="ts-ghost"
+                  style={{ minHeight: 24, padding: "2px 7px", fontSize: 11.5 }}
+                  onClick={() => localFileInputRef.current?.click()}
+                >
+                  <FolderOpen size={13} />
+                  选择文件
+                </button>
+                {localVideoUrl && (
+                  <button
+                    type="button"
+                    className="ts-ghost"
+                    style={{ minHeight: 24, padding: "2px 7px", fontSize: 11.5 }}
+                    onClick={() => {
+                      const vid = localVideoRef.current;
+                      if (!vid) return;
+                      setLocalVideoOffset(vid.currentTime - ms / 1000);
+                      onToast?.(`已对齐：视频 ${formatClock(vid.currentTime * 1000)} ↔ 地图 ${formatClock(ms)}`);
+                    }}
+                  >
+                    对准当前时刻
+                  </button>
+                )}
+                {localVideoOffset != null && (
+                  <button
+                    type="button"
+                    className="ts-ghost"
+                    style={{ minHeight: 24, padding: "2px 7px", fontSize: 11.5 }}
+                    onClick={() => setLocalVideoOffset(null)}
+                  >
+                    解除对齐
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="ts-iconbtn"
+                  aria-label="关闭并排看片"
+                  onClick={() => setViewMode("map")}
+                >
+                  <X />
+                </button>
+              </div>
+            </div>
+
+            <input
+              ref={localFileInputRef}
+              type="file"
+              accept="video/*"
+              hidden
+              onChange={e => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                if (localVideoUrl) URL.revokeObjectURL(localVideoUrl);
+                setLocalVideoUrl(URL.createObjectURL(file));
+                setLocalVideoName(file.name);
+                setLocalVideoOffset(null);
+              }}
+            />
+
+            <div className="ts-video-body">
+              {localVideoUrl ? (
+                <video ref={localVideoRef} src={localVideoUrl} controls playsInline />
+              ) : (
+                <div className="ts-video-empty">
+                  <Film size={28} style={{ margin: "0 auto", color: "var(--ink-3)" }} />
+                  <h3 style={{ marginTop: 10, fontSize: 15, color: "var(--ink)" }}>
+                    载入本机录像与二维地图对照
+                  </h3>
+                  <p>
+                    视频仅在本浏览器本地读取，不上传服务器。载入后把视频停在任意已确认事件画面，点「对准当前时刻」即可联动跟随。
+                  </p>
+                  <div className="ts-group" style={{ justifyContent: "center" }}>
+                    <button
+                      type="button"
+                      className="ts-btn"
+                      onClick={() => localFileInputRef.current?.click()}
+                    >
+                      <FolderOpen />
+                      选择本机视频
+                    </button>
+                    {broadcastBase && (
+                      <button type="button" className="ts-ghost" onClick={toggleVodMode}>
+                        改看在线赛事录像
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="ts-video-details">
+              <span className="ts-video-foot">
+                {localVideoOffset != null
+                  ? `已对齐偏移：${localVideoOffset >= 0 ? "+" : ""}${localVideoOffset.toFixed(2)}s`
+                  : "尚未对齐：拖动视频至对应回合画面后点「对准当前时刻」。"}
+              </span>
+              <span className="ts-video-foot">本地文件不会离开本机浏览器</span>
+            </div>
+          </section>
+        )}
+      </section>
+
+      {/* Row 4: Bottom NLE Transport + Full-Width Win-Probability Band */}
+      <footer className="ts-timeline" aria-label="播放控制与胜率曲线">
+        <div className="ts-transport">
+          <div className="ts-group">
+            <button
+              type="button"
+              className="ts-btn"
+              onClick={() => {
+                if (!playing && ms >= durationMs - 50) setMs(clipMode && activeClip ? activeClip.startMs : 0);
+                setPlaying(p => !p);
+              }}
+            >
+              {playing ? <Pause /> : <Play />}
+              {playing ? "暂停" : "播放"}
+            </button>
+            <button
+              type="button"
+              className="ts-iconbtn"
+              title="上一个关键事件 ([)"
+              aria-label="上一个关键事件"
+              onClick={() => jumpEvent(-1)}
+            >
+              <SkipBack />
+            </button>
+            <button
+              type="button"
+              className="ts-iconbtn"
+              title="下一个关键事件 (])"
+              aria-label="下一个关键事件"
+              onClick={() => jumpEvent(1)}
+            >
+              <SkipForward />
+            </button>
+            <span className="ts-film-clock ts-mono">
+              {formatClock(ms)} <span className="ts-tiny">/ {formatClock(durationMs)}</span>
+            </span>
+          </div>
+
+          <div className="ts-group">
+            <label className="ts-sr" htmlFor="ts-speed-sel">
+              播放倍速
+            </label>
+            <select
+              id="ts-speed-sel"
+              aria-label="播放倍速"
+              value={String(speed)}
+              onChange={e => setSpeed(Number(e.target.value))}
+            >
+              <option value="0.5">0.5×</option>
+              <option value="1">1×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2×</option>
+            </select>
+
+            {activeClip && activeClip.endMs > activeClip.startMs && (
+              <button
+                type="button"
+                className={`ts-tooltoggle ${clipMode ? "on" : ""}`}
+                onClick={() => setClipMode(v => !v)}
+                title="按片段窗口播放或完整播放整回合"
+              >
+                {clipMode ? "按片段" : "整回合"}
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="ts-tooltoggle"
+              onClick={() => setPerspective(p => (p === "atk" ? "def" : "atk"))}
+              title="切换攻守胜率视角"
+            >
+              {perspective === "atk" ? "攻方视角" : "守方视角"}
+            </button>
+
+            {models.length > 0 && (
+              <select
+                aria-label="胜率模型"
+                value={modelId}
+                onChange={e => {
+                  setUserPickedModel(true);
+                  setModelId(e.target.value);
+                }}
+              >
+                {models.map(m => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <button
+              type="button"
+              className="ts-tooltoggle ts-desktop-only"
+              onClick={() => setDeltaModalOpen(true)}
+            >
+              <TrendingUp size={12} style={{ marginRight: 3, verticalAlign: "-1px" }} />
+              事件胜率
+            </button>
+
+            <button
+              type="button"
+              className="ts-tooltoggle ts-desktop-only"
+              onClick={openSimilarModal}
+            >
+              <Layers size={12} style={{ marginRight: 3, verticalAlign: "-1px" }} />
+              找同类回合
+            </button>
+          </div>
+        </div>
+
+        <FilmProbabilityBand
+          attackerTag={attackerTag}
+          defenderTag={defenderTag}
+          perspective={perspective}
+          modelName={currentModelName}
+          points={curve?.points || []}
+          durationMs={durationMs}
+          currentMs={ms}
+          clip={activeClip}
+          events={replay?.events || []}
+          showCasts={showCasts}
+          aliveSeries={aliveSeries}
+          onPauseForScrub={() => setPlaying(false)}
+          onSeek={nextMs => setMs(nextMs)}
+          onSeekCommit={() => saveResume(msRef.current)}
+        />
+      </footer>
+
+      {/* Modal 1: Match & Model Picker */}
+      {pickerOpen && (
+        <div
+          className="ts-backdrop"
+          role="presentation"
+          onMouseDown={e => {
+            if (e.target === e.currentTarget) setPickerOpen(false);
+          }}
+        >
+          <div className="ts-dialog wide" role="dialog" aria-modal="true" aria-label="选择比赛与地图">
+            <div className="ts-dialog-head">
+              <h2>选择赛事、比赛与地图</h2>
+              <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={() => setPickerOpen(false)}>
+                <X />
+              </button>
+            </div>
+            <div className="ts-dialog-body">
+              <div className="ts-filters" role="group" aria-label="赛事级别">
+                <button
+                  type="button"
+                  className={tierId === "all" ? "active" : ""}
+                  onClick={() => setTierId("all")}
+                >
+                  全部级别
+                </button>
+                {presentTiers.map(t => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={tierId === t.id ? "active" : ""}
+                    onClick={() => setTierId(t.id)}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="ts-form">
+                <label>
+                  赛事
+                  <select
+                    className="ts-select"
+                    value={eventId === "" ? "" : String(eventId)}
+                    onChange={e => setEventId(e.target.value ? Number(e.target.value) : "")}
+                  >
+                    {filteredEvents.map(ev => (
+                      <option key={ev.event_id} value={String(ev.event_id)}>
+                        {ev.event_name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label>
+                  比赛系列赛
+                  <select
+                    className="ts-select"
+                    value={seriesId}
+                    onChange={e => setSeriesId(e.target.value)}
+                  >
+                    {seriesList.map(s => (
+                      <option key={String(s.series_id)} value={String(s.series_id)}>
+                        {s.start_date || "—"} · {s.match_name} ({s.stage || "—"})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label>
+                  地图
+                  <select
+                    className="ts-select"
+                    value={mapId}
+                    onChange={e => {
+                      const nextMap = e.target.value;
+                      setMapId(nextMap);
+                      setRoundNum(1);
+                      setQueue([]);
+                      setQueueIndex(0);
+                      setSnapshot(null);
+                      pendingSeekMsRef.current = 0;
+                    }}
+                  >
+                    {(series?.maps || []).map(m => (
+                      <option key={m.map_id} value={m.map_id}>
+                        地图 {m.map_number} · {mapName(m.map_name)} ({m.rounds} 回合)
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {models.length > 0 && (
+                  <label>
+                    胜率模型
+                    <select
+                      className="ts-select"
+                      value={modelId}
+                      onChange={e => {
+                        setUserPickedModel(true);
+                        setModelId(e.target.value);
+                      }}
+                    >
+                      {models.map(m => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+            </div>
+            <div className="ts-dialog-foot">
+              <span className="ts-tiny ts-mono">
+                当前：{mapId || "—"} {roundNum != null ? formatRoundNum(roundNum) : ""}
+              </span>
+              <button type="button" className="ts-btn" onClick={() => setPickerOpen(false)}>
+                完成
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 2: Save Observation Note (M) */}
+      {noteOpen && (
+        <SaveNoteModal
+          snapshot={effectiveSnapshot}
+          clips={effectiveQueue}
+          activeIndex={Math.min(queueIndex, Math.max(0, effectiveQueue.length - 1))}
+          currentMs={ms}
+          durationMs={durationMs}
+          onSave={note => {
+            onSaveNote(note);
+            setNoteOpen(false);
+          }}
+          onClose={() => setNoteOpen(false)}
+        />
+      )}
+
+      {/* Modal 3: Event-by-Event ΔWP */}
+      {deltaModalOpen && (
+        <div
+          className="ts-backdrop"
+          role="presentation"
+          onMouseDown={e => {
+            if (e.target === e.currentTarget) setDeltaModalOpen(false);
+          }}
+        >
+          <div className="ts-dialog wide" role="dialog" aria-modal="true" aria-label="关键事件胜率变化">
+            <div className="ts-dialog-head">
+              <h2>
+                关键事件胜率变化（{perspective === "atk" ? "攻方视角" : "守方视角"} · {currentModelName}）
+              </h2>
+              <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={() => setDeltaModalOpen(false)}>
+                <X />
+              </button>
+            </div>
+            <div className="ts-dialog-body">
+              <p className="ts-tiny" style={{ marginBottom: 10 }}>
+                ΔWP 为事件前后相邻模型快照的差值（百分点 pp），用于快速定位转折点，不作为单人因果判责。点击行可跳转到对应时刻。
+              </p>
+              {deltaRows.length === 0 ? (
+                <p className="ts-empty">本回合暂无击杀或安拆包事件。</p>
+              ) : (
+                deltaRows.map(({ ev, dView }, i) => (
+                  <button
+                    key={`${ev.action_ms}-${i}`}
+                    type="button"
+                    className="ts-round-row"
+                    style={{ paddingInline: 8 }}
+                    onClick={() => {
+                      setMs(ev.action_ms);
+                      setDeltaModalOpen(false);
+                    }}
+                  >
+                    <span className="ts-mono ts-tiny" style={{ minWidth: 50 }}>
+                      {formatClock(ev.action_ms)}
+                    </span>
+                    <span className="ts-grow ts-mainline">
+                      {formatEventText(ev, replay?.players || {})}
+                    </span>
+                    <span className={`ts-ev-delta ${dView != null && dView > 0 ? "def" : dView != null && dView < 0 ? "atk" : ""}`}>
+                      {fmtPp(dView)}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 4: Similar Rounds */}
+      {similarOpen && (
+        <div
+          className="ts-backdrop"
+          role="presentation"
+          onMouseDown={e => {
+            if (e.target === e.currentTarget) setSimilarOpen(false);
+          }}
+        >
+          <div className="ts-dialog wide" role="dialog" aria-modal="true" aria-label="同图同类回合">
+            <div className="ts-dialog-head">
+              <h2>
+                <ListFilter size={15} style={{ marginRight: 6, verticalAlign: "-2px" }} />
+                同图进攻回合样本（{replay ? mapName(replay.map_name) : ""}）
+              </h2>
+              <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={() => setSimilarOpen(false)}>
+                <X />
+              </button>
+            </div>
+            <div className="ts-dialog-body">
+              {similarLoading ? (
+                <p className="ts-empty">正在检索同队同图回合…</p>
+              ) : similarRounds.length === 0 ? (
+                <p className="ts-empty">当前未检索到更多同图回合。</p>
+              ) : (
+                similarRounds.map(r => (
+                  <button
+                    key={`${r.map_id}-${r.round_num}`}
+                    type="button"
+                    className="ts-round-row"
+                    style={{ paddingInline: 8 }}
+                    onClick={() => {
+                      setSimilarOpen(false);
+                      pendingSeekMsRef.current = r.first_kill_s != null ? Math.max(0, (r.first_kill_s - 5) * 1000) : 0;
+                      setMapId(r.map_id);
+                      setRoundNum(r.round_num);
+                    }}
+                  >
+                    <span className="ts-rnum">{formatRoundNum(r.round_num)}</span>
+                    <span className="ts-grow">
+                      <b className="ts-mainline">
+                        {r.match_name} · {r.score}
+                      </b>
+                      <span className="ts-subline">
+                        {r.start_date || "—"} · 首杀 {r.first_kill_s != null ? `${r.first_kill_s.toFixed(1)}s` : "—"} · 下包{" "}
+                        {r.plant_s != null ? `${r.plant_s.toFixed(1)}s` : "—"}
+                      </span>
+                    </span>
+                    <span className={`ts-result ${r.won ? "win" : "loss"}`}>{r.won ? "赢" : "输"}</span>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 5: Split Mode 10-Player Lineup Inspector */}
+      {lineupModalOpen && (
+        <div
+          className="ts-backdrop"
+          role="presentation"
+          onMouseDown={e => {
+            if (e.target === e.currentTarget) setLineupModalOpen(false);
+          }}
+        >
+          <div className="ts-dialog" role="dialog" aria-modal="true" aria-label="10 人实时状态">
+            <div className="ts-dialog-head">
+              <h2>
+                选手实时状态（{formatClock(ms)} · {atkAlive} v {defAlive}）
+              </h2>
+              <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={() => setLineupModalOpen(false)}>
+                <X />
+              </button>
+            </div>
+            <div className="ts-dialog-body" style={{ padding: 0 }}>
+              <div className="ts-roster-head atk">
+                <span>{attackerTag} · 进攻</span>
+                <span>{atkAlive} / 5</span>
+              </div>
+              {atkPlayers.map(p => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`ts-roster-row ${!p.alive ? "dead" : ""} ${selectedPlayerId === p.id ? "chosen" : ""}`}
+                  onClick={() => {
+                    setSelectedPlayerId(cur => (cur === p.id ? null : p.id));
+                    setLineupModalOpen(false);
+                  }}
+                >
+                  <span className="ts-agent-badge atk">{agentInitials(p.agent)}</span>
+                  <b>{p.name}</b>
+                  <small>{p.alive ? `${p.hp ?? 100} HP · ${p.weapon || "—"}` : "阵亡"}</small>
+                </button>
+              ))}
+              <div className="ts-roster-head">
+                <span>{defenderTag} · 防守</span>
+                <span>{defAlive} / 5</span>
+              </div>
+              {defPlayers.map(p => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`ts-roster-row ${!p.alive ? "dead" : ""} ${selectedPlayerId === p.id ? "chosen" : ""}`}
+                  onClick={() => {
+                    setSelectedPlayerId(cur => (cur === p.id ? null : p.id));
+                    setLineupModalOpen(false);
+                  }}
+                >
+                  <span className="ts-agent-badge def">{agentInitials(p.agent)}</span>
+                  <b>{p.name}</b>
+                  <small>{p.alive ? `${p.hp ?? 100} HP · ${p.weapon || "—"}` : "阵亡"}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Drawer 6: Preserved VOD Enrichment Evidence Panel */}
+      {enrichmentOpen && (
+        <div
+          className="ts-backdrop drawer-backdrop"
+          role="presentation"
+          onMouseDown={e => {
+            if (e.target === e.currentTarget) setEnrichmentOpen(false);
+          }}
+        >
+          <div className="ts-dialog drawer" style={{ width: "min(620px, 100vw)" }} role="dialog" aria-modal="true" aria-label="视频补充证据">
+            <div className="ts-dialog-head">
+              <h2>
+                <Clapperboard size={16} style={{ marginRight: 6, verticalAlign: "-2px" }} />
+                视频补充数据（{mapId} {roundNum != null ? formatRoundNum(roundNum) : ""}）
+              </h2>
+              <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={() => setEnrichmentOpen(false)}>
+                <X />
+              </button>
+            </div>
+            <div className="ts-dialog-body">
+              <EnrichmentPanel
+                data={currentEnrichment}
+                error={enrichmentError}
+                loading={enrichmentLoading}
+                time={ms / 1000}
+                onTime={sec => setMs(Math.max(0, Math.round(sec * 1000)))}
+                onData={setEnrichment}
+                onRetry={() => setEnrichmentRefresh(n => n + 1)}
+                onOmenSelect={id => setOmenSelection({ map: mapId, round: String(roundNum), id })}
+                onLocationSelect={id => setLocationSelection({ map: mapId, round: String(roundNum), id })}
+                onSmokeSelect={(id, cast) =>
+                  setSmokeSelection({ map: mapId, round: String(roundNum), id: id || "", cast: cast || "" })
+                }
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
