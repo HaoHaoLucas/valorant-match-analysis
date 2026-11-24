@@ -165,6 +165,34 @@ def _events(readings):
     return sorted(events, key=lambda e: e['video_ms'])
 
 
+def _replay_label(image, recognizer):
+    """Read the large broadcast replay graphic in the lower right corner."""
+    height, width = image.shape[:2]
+    corner = image[round(.85 * height):, round(.74 * width):]
+    tokens, _ = recognizer(corner, use_cls=False)
+    for box, text, confidence in tokens or ():
+        if text.strip().upper() == 'REPLAY' and confidence >= .90:
+            ys = [point[1] for point in box]
+            if max(ys) - min(ys) >= .035 * height:
+                return float(confidence)
+    return None
+
+
+def _split_replay_banners(events, readings):
+    live, replays = [], []
+    for event in events:
+        witnesses = {r['video_ms']: r['replay_label_score'] for r in readings
+                     if r.get('replay_label_score') is not None and r['player_uid'] == event['player_uid']
+                     and r['color'] == event['readings'][0]['color']
+                     and event['video_ms'] <= r['video_ms'] <= event['last_seen_ms']}
+        if witnesses and max(witnesses) - min(witnesses) >= 120:
+            replays.append(dict(event, replay_label_readings=[
+                dict(video_ms=t, score=s) for t, s in sorted(witnesses.items())]))
+        else:
+            live.append(event)
+    return live, replays
+
+
 def _read_frame(t, image, roster, recognizer, samples=None):
     crops = list(_banner_parts(image))
     if samples is not None:
@@ -180,6 +208,11 @@ def _read_frame(t, image, roster, recognizer, samples=None):
             readings.append(dict(player_uid=uid, video_ms=t, row=row, text=text,
                                  color='red' if sign > 0 else 'teal', victim_status_badge=badge,
                                  ocr_score=round(float(confidence), 4)))
+    if readings:
+        score = _replay_label(image, recognizer)
+        if score is not None:
+            for reading in readings:
+                reading['replay_label_score'] = score
     return readings
 
 
@@ -301,12 +334,13 @@ def scan(bundle, source, *, decode_threads=0):
     readings = _scan_readings(native, path, bundle['roster'], recognizer, samples, read_frames)
     module = Path(find_spec('rapidocr_onnxruntime').origin).parent
     events = [e for e in _events(readings) if e['video_ms'] - native[0]['video_ms'] > 850]
+    events, replays = _split_replay_banners(events, readings)
     _recover_onsets(events, samples, readings, native, path, read_frames)
     return dict(status='scanned', alias_sha256=sha(Path(__file__).with_name('hud_sources.json')),
                 asset_id=bundle['asset_id'], round_uid=native[0]['round_uid'],
                 engine_version=version('rapidocr-onnxruntime'),
                 recognizer_sha256=sha(module/'models/ch_PP-OCRv4_rec_infer.onnx'), events=[e for e in events if not e['victim_status_badge']],
-                special_banners=[e for e in events if e['victim_status_badge']])
+                special_banners=[e for e in events if e['victim_status_badge']], replay_banners=replays)
 
 
 def _active_again(native, states, start, stop, *, fresh_return=False):

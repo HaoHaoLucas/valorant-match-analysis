@@ -87,6 +87,36 @@ def test_final_frame_banner_requires_in_window_identity(monkeypatch, valid_end):
         assert events == []
 
 
+def test_highlight_label_can_appear_after_the_killfeed_name():
+    from src.vod_enrichment import trajectory_route_killfeed as feed
+
+    reads = [dict(video_ms=t, player_uid="victim", row=0, color="red") for t in
+             (1000, 1250, 1500, 1750, 6000, 6250)]
+    for row in reads[2:4]:
+        row["replay_label_score"] = .95
+    events = feed._events(reads)
+    live, replays = feed._split_replay_banners(events, reads)
+    assert [e["video_ms"] for e in live] == [6000]
+    assert [r["video_ms"] for r in replays[0]["replay_label_readings"]] == [1500, 1750]
+    del reads[2]["replay_label_score"]
+    assert feed._split_replay_banners(events, reads) == (events, [])
+
+
+@pytest.mark.parametrize("text,score,height,accepted", [
+    ("REPLAY", .93, 60, True), ("REPLAY", .93, 17, False),
+    ("REPLAY", .72, 60, False), ("Player", .99, 60, False)])
+def test_only_large_replay_label_counts(text, score, height, accepted):
+    from src.vod_enrichment import trajectory_route_killfeed as feed
+
+    def recognize(crop, use_cls):
+        assert crop.shape[:2] == (162, 499)
+        box = [[0, 0], [120, 0], [120, height], [0, height]]
+        return [(box, text, score)], None
+
+    image = np.zeros((1080, 1920, 3), np.uint8)
+    assert (feed._replay_label(image, recognize) is not None) == accepted
+
+
 def mark(roi, x=50, y=50):
     cv2.line(roi, (x - 5, y - 5), (x + 5, y + 5), (20, 20, 190), 2)
     cv2.line(roi, (x + 5, y - 5), (x - 5, y + 5), (20, 20, 190), 2)
