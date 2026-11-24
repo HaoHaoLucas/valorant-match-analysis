@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 import time
 
+from .media_digest import media_sha256
 from .trajectory_compact_video import read, write, classify_frame, reject_duplicate_uids
 from .trajectory_point_tracking import file_sha256
 from .trajectory_visual_trials import transform
@@ -92,7 +93,7 @@ def run(manifest, output, *, current_run):
         if inputs[candidate['weights']] != candidate['model_sha256']:
             raise ValueError('Center detector drift')
     for source in config['sources'].values():
-        inputs[source['media_path']] = file_sha256(source['media_path'])
+        inputs[source['media_path']] = media_sha256(source['media_path'])
         if inputs[source['media_path']] != source['media_sha256']:
             raise ValueError('Media drift')
     launch = dict(schema_version=1, inputs=inputs, sources=sources, gold_opened=False,

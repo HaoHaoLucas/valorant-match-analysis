@@ -14,6 +14,7 @@ import math
 from pathlib import Path
 import time
 
+from .media_digest import media_sha256
 from .agent_identity_bundle_loader import file_sha256
 from .trajectory_compact_identity import (
     CompactIdentity, native_square_crop, bind_frame_identity, aggregate_tracklet_identity,
@@ -178,7 +179,7 @@ def run(config_path, output, *, device='cuda'):
             raise ValueError('Unexpected center model')
         media_path = source['media_path']
         if media_path not in inputs:
-            inputs[media_path] = file_sha256(media_path)
+            inputs[media_path] = media_sha256(media_path)
             if inputs[media_path] != source['media_sha256']:
                 raise ValueError('Original video changed')
         directory = output / entry['map_id'] / evidence['round_uid']

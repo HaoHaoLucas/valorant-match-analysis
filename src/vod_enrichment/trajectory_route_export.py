@@ -7,6 +7,7 @@ import hashlib
 import html
 import json
 import math
+import re
 import tempfile
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from . import trajectory_route_killfeed, trajectory_route_motion_curve, trajecto
 from . import trajectory_route_flow, trajectory_route_surface, trajectory_route_fragments, trajectory_route_portrait_bank, trajectory_routes
 from . import trajectory_route_continuity, trajectory_route_displacements, trajectory_route_overlap, trajectory_route_portal_gallery, trajectory_route_roster
 from .trajectory_reconstruction import map_image, read, sha
+from .media_digest import media_sha256
 from .store import atomic_json
 
 
@@ -123,33 +125,80 @@ def write_viewer(path, baseline, routes, source):
     path.write_text(template.replace('__DATA__', payload), encoding='utf-8')
 
 
+def _native_round_number(map_uid, rid):
+    # Native reconstructions, HUD adapters and older per-round exports.
+    match = re.fullmatch(rf'(?:{re.escape(map_uid)}(?:-r?|:r)|r)([0-9]+)', rid)
+    if not match or int(match[1]) < 1:
+        raise ValueError(f'V2 expects a native round UID for {map_uid}: {rid}')
+    return int(match[1])
+
+
 def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
         observation_path=None, transitions_path=None, portrait_rounds=(), round_uid=None, route_prior=None, camera_models=None,
-        native_positions=True, center_recheck_models=None, overlap_arcs=True):
+        native_positions=None, center_recheck_models=None, overlap_arcs=None,
+        pipeline="v2", models=None, device="cpu", media_digests=None):
     reconstruction, config, output = map(Path, (reconstruction, config, output))
     if output.exists():
         raise FileExistsError(output)
     if bool(cached) != bool(cache_sha256):
         raise ValueError('A reused appearance file requires its SHA-256')
-    baseline_sha, config_sha = sha(reconstruction), sha(config)
     bundle = read(reconstruction)
     round_ids = list(dict.fromkeys(f['round_uid'] for f in bundle['frames']))
+    if pipeline == 'v2' and round_uid is not None and round_uid not in round_ids:
+        number = _native_round_number(bundle['map_uid'], round_uid)
+        matches = [rid for rid in round_ids if _native_round_number(bundle['map_uid'], rid) == number]
+        if len(matches) == 1:
+            round_uid = matches[0]
     if not round_ids or round_uid is not None and round_uid not in round_ids:
         raise ValueError('Requested native video round is missing')
     source = read(config)['sources'][bundle['map_uid']]
+    if pipeline not in ('v2', 'legacy'):
+        raise ValueError('Unknown route pipeline')
+    if pipeline == 'v2':
+        if any((cached, observation_path, transitions_path, portrait_rounds, route_prior,
+                camera_models, native_positions is not None, center_recheck_models, overlap_arcs)):
+            raise ValueError('Legacy route options require --pipeline legacy')
+        if models is None and source.get('models'):
+            models = config.parent / source['models']
+        if models is None:
+            raise ValueError('Production V2 requires a broadcast model manifest (--models)')
     prior = None
     if route_prior is not None:
         image = map_image(source)
         if image is None:
             raise ValueError('A route prior requires a hash-registered map overview')
         prior = trajectory_route_prior.RoutePrior(route_prior, image.stem.lower(), bundle['map_uid'])
-    media_sha = sha(Path(source['media_path']))
-    if source.get('media_sha256', media_sha) != media_sha:
+    media_sha = media_sha256(source['media_path'], media_digests)
+    if (source.get('media_sha256', media_sha) != media_sha or
+            bundle.get('provenance', {}).get('media_sha256', media_sha) != media_sha):
         raise ValueError('Source video digest mismatch')
+    if pipeline == 'legacy':
+        baseline_sha, config_sha = sha(reconstruction), sha(config)
+
     def build(rid, target):
         selected = select_round(bundle,rid) if len(round_ids) > 1 else bundle
+        if pipeline == 'v2':
+            from .trajectory_video_recovery import run as recover_video
+            number = _native_round_number(bundle['map_uid'], rid)
+            # Older reconstruction schemas lack a media-pinned HUD timeline.
+            # Recover their HUD from native pixels using the configured interval.
+            hud = None
+            if bundle.get('provenance', {}).get('media_sha256'):
+                hud = reconstruction
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+                if hud and (len(round_ids) > 1 or rid != f"{bundle['map_uid']}-r{number:03d}"):
+                    hud = Path(tmp)/'hud.json'
+                    times = {f['video_ms'] for f in selected['frames']}
+                    canonical = f"{bundle['map_uid']}-r{number:03d}"
+                    compact_json(hud, {**selected, 'frames': [{**f, 'round_uid': canonical} for f in selected['frames']],
+                                       'route_hud': [{**f, 'round_uid': canonical} for f in bundle.get('route_hud', [])
+                                                     if f['video_ms'] in times
+                                                     and f.get('round_uid', rid) in (rid, canonical)]})
+                return recover_video(source['media_path'], config, bundle['map_uid'], number,
+                                     models, target, hud=hud, device=device, media_digests=media_digests)
         return _run_round(selected, source, target, baseline_sha, config_sha, media_sha,
-                          len(round_ids) > 1, cached, cache_sha256, observation_path, transitions_path, portrait_rounds, prior, camera_models, native_positions, center_recheck_models, overlap_arcs)
+                          len(round_ids) > 1, cached, cache_sha256, observation_path, transitions_path, portrait_rounds, prior, camera_models, native_positions is not False, center_recheck_models, overlap_arcs is not False)
 
     if round_uid is not None or len(round_ids) == 1:
         return build(round_uid or round_ids[0],output)

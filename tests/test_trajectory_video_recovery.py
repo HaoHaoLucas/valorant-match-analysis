@@ -171,6 +171,7 @@ def test_supplied_hud_preserves_witness_freshness(monkeypatch, tmp_path):
         registration={"rect": [0, 0, 16, 16]},
     )
     hud = dict(
+        mode="video_only",
         map_uid="map",
         roster=roster,
         provenance={"media_sha256": "sha"},
@@ -245,10 +246,10 @@ def test_requested_deaths_reports_unavailable_ocr_before_publication(
     monkeypatch.setattr(
         video, "read", lambda _: {"sources": {"map": {"map_id": "map"}}}
     )
-    monkeypatch.setattr(video, "sha", lambda _: "sha")
+    monkeypatch.setattr(video, "media_sha256", lambda *_: "sha")
     monkeypatch.setattr(video, "timeline", lambda *args: bundle)
     monkeypatch.setattr(
-        video.killfeed, "scan", lambda *args: dict(status="ocr_unavailable", events=[])
+        video.killfeed, "scan", lambda *args, **kwargs: dict(status="ocr_unavailable", events=[])
     )
     with pytest.raises(RuntimeError, match="--deaths.*ocr_unavailable"):
         video.run("video", "config", "map", 1, "models", tmp_path / "out", deaths=True)

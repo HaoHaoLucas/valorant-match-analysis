@@ -18,6 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
+from .media_digest import media_sha256
 from .agent_names import agent_key
 from . import store
 from .trajectory_schema import (
@@ -230,7 +231,7 @@ def audit_sources(sources, *, hash_media=True):
         stat = path.stat()
         row.update(media_path=str(path), size_bytes=stat.st_size, mtime_ns=stat.st_mtime_ns)
         if hash_media:
-            row['media_sha256'] = sha256(path)
+            row['media_sha256'] = media_sha256(path)
         if not row.get('media_sha256'):
             raise ValueError('Source content hash required')
         for key in groups:
@@ -828,7 +829,7 @@ def verify_batch(root, *, media=False):
         path = Path(s['media_path']); stat = path.stat()
         if (stat.st_size, stat.st_mtime_ns) != (s['size_bytes'], s['mtime_ns']):
             raise ValueError('Source media changed')
-        if media and sha256(path) != s['media_sha256']:
+        if media and media_sha256(path) != s['media_sha256']:
             raise ValueError('Source media digest changed')
     selection = read(root / 'selection.json')
     expected = {(s['map_id'], f'{s["map_id"]}-{r["kind"]}-{i:03}'): r for s in manifest['sources']

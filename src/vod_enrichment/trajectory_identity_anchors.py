@@ -15,6 +15,8 @@ import time
 
 import numpy as np
 
+from .media_digest import media_sha256
+
 
 def sha256(path):
     with Path(path).open('rb') as f:
@@ -138,7 +140,7 @@ def scan_identity_anchors(source, output_dir, *, coarse_fps=1, dense_fps=5,
     media = Path(source['media_path']).resolve()
     rect = source['registration']['rect']
     matrix = np.asarray(source['registration']['homography'], dtype=float)
-    media_hash = sha256(media)
+    media_hash = media_sha256(media)
     if source.get('media_sha256') and source['media_sha256'] != media_hash:
         raise ValueError('Media hash mismatch')
     started = time.monotonic()

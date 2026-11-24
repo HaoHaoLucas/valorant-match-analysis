@@ -6,6 +6,8 @@ from pathlib import Path
 import tempfile
 
 import cv2
+from .media_digest import media_sha256
+from .trajectory_v2_continuity import reconcile
 from . import media, smoke_layout
 from . import trajectory_route_deaths as casualties
 from . import trajectory_route_killfeed as killfeed
@@ -17,7 +19,7 @@ from .trajectory_route_export import write_viewer
 from .trajectory_route_appearance import valid
 from .trajectory_route_surface import load
 from .trajectory_video_hud import RoundHUD
-from .trajectory_v2 import SPEED_EXCLUSION_WINDOW, add_assignment_options, recover
+from .trajectory_v2 import add_assignment_options, recover
 from .trajectory_v2_evidence import death_observations, supplement
 from .trajectory_v2_life import guard_unknown_positions
 from .trajectory_v2_relocations import portrait_relocations
@@ -29,7 +31,40 @@ def dump(path, data):
         json.dump(data, stream, separators=(",", ":"), allow_nan=False)
 
 
+def video_hud_provenance(hud):
+    if not isinstance(hud, dict) or hud.get("mode") not in ("video_only", "rib_assisted"):
+        return False
+    provenance = hud.get("provenance")
+    if not isinstance(provenance, dict):
+        return False
+    allowed_inputs = {"round_interval", "map_roster_and_agents", "video_HUD_order"}
+    visual_sources = ("named_health_bar", "supplied_hud", "unchanged_frozen_video_HUD")
+    # The upstream detector retains the original life provenance under timeline_producer.
+    producer = provenance
+    while True:
+        inputs = producer.get("external_inputs", [])
+        if (producer.get("matched_replay_positions_used", False) is not False
+                or ("life_source" in producer and producer["life_source"] not in visual_sources)
+                or not isinstance(inputs, list)
+                or any(not isinstance(item, str) or item not in allowed_inputs for item in inputs)):
+            return False
+        if "timeline_producer" not in producer:
+            break
+        producer = producer["timeline_producer"]
+        if not isinstance(producer, dict):
+            return False
+    if hud["mode"] == "video_only":
+        return True
+    # Historical broadcast fixtures used an assisted roster, but measured life
+    # from HUD cards. Require their explicit visual lineage before using life.
+    return (provenance.get("matched_replay_positions_used") is False
+            and bool(provenance.get("life_sha256"))
+            and set(provenance.get("external_inputs", [])) == allowed_inputs)
+
+
 def timeline(source, number, digest, hud=None, hud_options=None):
+    if hud is not None and not video_hud_provenance(hud):
+        raise ValueError("Production V2 requires video-only HUD evidence")
     video = Path(source["media_path"])
     mid = source["map_id"]
     rid = f"{mid}-r{number:03d}"
@@ -243,16 +278,18 @@ def run(
     *,
     mapping=None,
     hud=None,
-    lookback=False,
+    pipeline="v2",
+    media_digests=None,
+    lookback=True,
     overlap_arcs=False,
-    deaths=False,
-    movements=False,
+    deaths=True,
+    movements=True,
     bridge_dropouts=False,
-    team_groups=False,
+    team_groups=True,
     team_color_chain=True,
-    killfeed_decode_threads=0,
-    scoring="legacy",
-    speed_window=SPEED_EXCLUSION_WINDOW,
+    killfeed_decode_threads=1,
+    scoring="weighted_sum",
+    speed_window=2000,
     device="cpu",
 ):
     output = Path(output)
@@ -260,7 +297,17 @@ def run(
         raise FileExistsError(output)
     source = read(config)["sources"][map_id].copy()
     video = Path(video).resolve()
-    digest = sha(video)
+    if pipeline == "legacy" and hud:
+        from .trajectory_route_export import run as export
+        if Path(source["media_path"]).resolve() != video:
+            raise ValueError("Legacy reconstruction requires a matching source video")
+        return export(hud, config, output, round_uid=f"{map_id}-r{number:03d}",
+                      pipeline="legacy", media_digests=media_digests)
+    if pipeline not in ("v2", "legacy"):
+        raise ValueError("Unknown route pipeline")
+    if not models:
+        raise ValueError("Native detection requires a broadcast model manifest (--models)")
+    digest = media_sha256(video, media_digests)
     if source.get("media_sha256", digest) != digest or source["map_id"] != map_id:
         raise ValueError("Video/config mismatch")
     source["media_path"] = str(video)
@@ -270,11 +317,12 @@ def run(
             hud_options[field] = str(
                 (Path(models).parent / hud_options[field]).resolve()
             )
+    hud_bundle = read(hud) if hud else None
     bundle = timeline(
         source,
         number,
         digest,
-        read(hud) if hud else None,
+        hud_bundle,
         hud_options,
     )
     rid = bundle["frames"][0]["round_uid"]
@@ -293,6 +341,8 @@ def run(
             return killfeed.scan(bundle, source, decode_threads=killfeed_decode_threads)
         return killfeed.scan(bundle, source)
 
+    if pipeline == "legacy":
+        deaths = movements = team_color_chain = False
     feed = (
         scan_feed()
         if deaths or movements
@@ -325,10 +375,15 @@ def run(
             models,
             stage,
             device=device,
-            evidence_only=True,
+            direct=pipeline == "legacy",
+            evidence_only=pipeline == "v2",
             color_chain=team_color_chain,
             feed=feed if deaths or movements else color_feed,
         )
+        if pipeline == "legacy":
+            from .trajectory_route_export import run as export
+            return export(stage / "raw.json", root / "source.json", output, pipeline="legacy",
+                          media_digests=media_digests)
         raw = read(stage / "raw.json")
         if team_color_chain:
             colors = raw["hud_mapping"]
@@ -384,7 +439,11 @@ def run(
         # Mirror candidates use the per-player availability set by the HUD guard.
         withheld = guard_unknown_positions(routes) if deaths else 0
         unbound_points = mirror_candidates(raw, routes) if team_color_chain else 0
+        portal_events = reconcile(routes, source, surface, movements=movements)
+        raw["visual_relocations"].extend(portal_events)
         receipt = dict(
+            pipeline="v2",
+            reacquired_portals=len(portal_events),
             unknown_positions_withheld=withheld,
             portrait_switches=len(switches),
             team_color_chain=team_color_chain,
@@ -401,12 +460,13 @@ def run(
             native_frames=len(routes["frames"]),
             visible_frames=sum(f["view_valid"] for f in raw["frames"]),
             death_constraints=deaths,
+            movements=movements,
             killfeed_status=feed["status"],
             killfeed_decode_threads=killfeed_decode_threads,
             killfeed_events=len(feed["events"]),
             death_locations=sum(e["position"] is not None for e in death_events),
             death_portrait_observations=anchors,
-            verified_relocations=len(events) + len(switches),
+            verified_relocations=len(events) + len(switches) + len(portal_events),
             confirmed_life_returns=len(returns),
             lookback=lookback,
             overlap_arcs=overlap_arcs,
@@ -420,6 +480,7 @@ def run(
         routes["provenance"]["video_recovery"] = receipt
         dump(stage / "raw.json", raw)
         dump(stage / "routes.json", routes)
+        receipt["routes_sha256"] = sha(stage / "routes.json")
         dump(stage / "receipt.json", receipt)
         write_viewer(stage / "routes.html", raw, routes, source)
         stage.rename(output)
@@ -428,20 +489,26 @@ def run(
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for k in ("video", "config", "models", "output"):
+    for k in ("video", "config", "output"):
         parser.add_argument("--" + k, type=Path, required=True)
+    parser.add_argument("--models", type=Path)
+    parser.add_argument("--pipeline", choices=("v2", "legacy"), default="v2")
+    parser.add_argument("--media-digests", type=Path)
     parser.add_argument("--map-id", required=True)
     parser.add_argument("--round", dest="number", type=int, required=True)
     for k in ("mapping", "hud"):
         parser.add_argument("--" + k, type=Path)
     for k in ("lookback", "overlap-arcs", "deaths", "movements", "bridge-dropouts", "team-groups"):
-        parser.add_argument("--" + k, action="store_true")
+        parser.add_argument("--" + k, action=argparse.BooleanOptionalAction,
+                            default=k in ("lookback","deaths","movements","team-groups"))
     parser.add_argument("--device", default="cpu")
-    parser.add_argument("--killfeed-decode-threads", type=int, default=0,
+    parser.add_argument("--killfeed-decode-threads", type=int, default=1,
                         help="FFmpeg threads per killfeed decoder (0: automatic, 1: serial)")
     parser.add_argument("--no-team-color-chain", action="store_false", dest="team_color_chain")
     add_assignment_options(parser)
     args = parser.parse_args()
+    if args.media_digests:
+        args.media_digests = read(args.media_digests)
     cv2.setNumThreads(2)
     print(json.dumps(run(**vars(args))))
 

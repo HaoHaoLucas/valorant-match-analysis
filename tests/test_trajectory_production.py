@@ -1,0 +1,359 @@
+import hashlib
+import json
+import os
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from src.vod_enrichment import media_digest as digest
+from src.vod_enrichment import trajectory_route_export as exporter
+from src.vod_enrichment import trajectory_v2_continuity as continuity
+from src.vod_enrichment import trajectory_video_recovery as video
+
+
+def test_digest_batch_reuse_and_invalidation(tmp_path, monkeypatch):
+    path = tmp_path / "clip.mp4"
+    path.write_bytes(b"first")
+    opens = []
+    real_open = Path.open
+
+    def counted(p, *args, **kwargs):
+        if p == path and args == ("rb",):
+            opens.append(p)
+        return real_open(p, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", counted)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        assert set(pool.map(digest.media_sha256, [path] * 24)) == {
+            hashlib.sha256(b"first").hexdigest()
+        }
+    assert len(opens) == 1
+    batch = {str(path.resolve()): digest.receipt(path)}
+    monkeypatch.setattr(digest, "_cache", {})  # fresh worker
+    assert digest.media_sha256(path, batch) == batch[str(path)]["sha256"]
+    assert len(opens) == 1
+    stamp = path.stat().st_mtime_ns
+    path.write_bytes(b"other")
+    os.utime(path, ns=(stamp, stamp + 2_000_000_000))
+    assert digest.media_sha256(path, batch) == hashlib.sha256(b"other").hexdigest()
+    assert len(opens) == 2
+    stamp = path.stat().st_mtime_ns
+    path.write_bytes(b"longer")
+    os.utime(path, ns=(stamp, stamp))
+    assert digest.media_sha256(path, batch) == hashlib.sha256(b"longer").hexdigest()
+    assert len(opens) == 3
+    os.utime(path, ns=(stamp, stamp + 4_000_000_000))
+    assert digest.media_sha256(path, batch) == hashlib.sha256(b"longer").hexdigest()
+    assert len(opens) == 4
+
+
+def test_digest_retries_if_file_changes_during_scan(tmp_path, monkeypatch):
+    path = tmp_path / "changing.mp4"
+    path.write_bytes(b"original")
+    scan = hashlib.file_digest
+    calls = []
+
+    def changing(stream, name):
+        result = scan(stream, name)
+        if not calls:
+            with path.open("ab") as out:
+                out.write(b" extended")
+        calls.append(result.hexdigest())
+        return result
+
+    monkeypatch.setattr(hashlib, "file_digest", changing)
+    assert digest.media_sha256(path) == hashlib.sha256(b"original extended").hexdigest()
+    assert len(calls) == 2
+
+
+def test_broadcast_cli_default_and_overrides(monkeypatch):
+    import inspect
+    import sys
+
+    base = [
+        "video",
+        "--video",
+        "v",
+        "--config",
+        "c",
+        "--map-id",
+        "m",
+        "--round",
+        "1",
+        "--models",
+        "m",
+        "--output",
+        "o",
+    ]
+    expected = dict(
+        pipeline="v2",
+        scoring="weighted_sum",
+        speed_window=2000,
+        lookback=True,
+        deaths=True,
+        movements=True,
+        team_groups=True,
+        team_color_chain=True,
+        killfeed_decode_threads=1,
+        overlap_arcs=False,
+    )
+    signature = inspect.signature(video.run)
+    assert {k: signature.parameters[k].default for k in expected} == expected
+    calls = []
+    monkeypatch.setattr(video, "run", lambda **kw: calls.append(kw))
+    monkeypatch.setattr(sys, "argv", base)
+    video.main()
+    assert {k: calls[-1][k] for k in expected} == expected
+    monkeypatch.setattr(
+        sys, "argv", base + ["--no-lookback", "--killfeed-decode-threads", "3"]
+    )
+    video.main()
+    assert not calls[-1]["lookback"] and calls[-1]["killfeed_decode_threads"] == 3
+
+
+def test_route_export_dispatches_multi_round_and_legacy_video(tmp_path, monkeypatch):
+    mid = "map"
+    clip = tmp_path / "video"
+    clip.write_bytes(b"verified")
+    config = tmp_path / "config"
+    config.write_text(
+        json.dumps(
+            {
+                "sources": {
+                    mid: {"map_id": mid, "media_path": str(clip), "models": "manifest"}
+                }
+            }
+        )
+    )
+    frames = [dict(round_uid=f"map-r{n:03d}", video_ms=100 * n) for n in (1, 2)]
+    raw = tmp_path / "raw"
+    raw.write_text(
+        json.dumps(
+            dict(
+                map_uid=mid,
+                mode="video_only",
+                frames=frames,
+                route_hud=frames,
+                provenance=dict(media_sha256=digest.media_sha256(clip)),
+            )
+        )
+    )
+    calls = []
+    real = video.run
+
+    def build(v, cfg, mid, number, models, output, *, hud, **kwargs):
+        data = json.loads(hud.read_bytes())
+        assert data["frames"] == data["route_hud"] == [frames[number - 1]]
+        assert models == config.parent / "manifest"
+        calls.append(number)
+        output.mkdir()
+        return {"routes_sha256": "hash"}
+
+    monkeypatch.setattr(video, "run", build)
+    result = exporter.run(raw, config, tmp_path / "map")
+    assert calls == [1, 2] and len(result["rounds"]) == 2
+    monkeypatch.setattr(exporter, "run", lambda *args, **kw: kw)
+    fallback = real(
+        clip, config, mid, 1, None, tmp_path / "legacy", pipeline="legacy", hud=raw
+    )
+    assert (
+        fallback["pipeline"] == "legacy"
+        and fallback["round_uid"] == frames[0]["round_uid"]
+    )
+
+
+@pytest.mark.parametrize("stored, requested", [
+    ("215-m2:r3", "215-m2-r003"), ("215-m2-r003", "215-m2:r3"), ("r003", "r003"),
+])
+def test_routes_selects_round_three_and_normalizes_hud(tmp_path, monkeypatch, stored, requested):
+    from src.vod_enrichment import trajectory_reconstruction
+
+    media = tmp_path / "clip"
+    media.write_bytes(b"video")
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"sources": {"215-m2": {"media_path": str(media), "models": "manifest"}}}))
+    rows = [dict(round_uid=rid, video_ms=100, marker=i) for i, rid in enumerate(("215-m2-r002", stored))]
+    raw = tmp_path / "raw.json"
+    raw.write_text(json.dumps(dict(map_uid="215-m2", mode="video_only", frames=rows, route_hud=rows,
+                                   provenance=dict(media_sha256=digest.media_sha256(media)))))
+    calls = []
+
+    def recover(video_path, config_path, mid, number, models, output, *, hud, **options):
+        data = json.loads(hud.read_bytes())
+        expected = [dict(rows[1], round_uid="215-m2-r003")]
+        assert data["frames"] == data["route_hud"] == expected
+        calls.append((mid, number))
+        return {}
+
+    monkeypatch.setattr(video, "run", recover)
+    trajectory_reconstruction.main(["routes", "--reconstruction", str(raw), "--config", str(config),
+                                    "--round-uid", requested, "--output", str(tmp_path / "out")])
+    assert calls == [("215-m2", 3)]
+
+
+def clip(points, sources, dt=100):
+    return {
+        "asset_id": "test-asset",
+        "frames": [
+            dict(
+                round_uid="r",
+                video_ms=i * dt,
+                view_valid=True,
+                players=[
+                    dict(
+                        player_uid="p",
+                        life_state="alive",
+                        life_segment_id="one",
+                        position_source=src,
+                        identity_status="ambiguous"
+                        if src == "prior_only"
+                        else "assigned",
+                        position=xy,
+                        observation_ids=[] if src == "prior_only" else [str(i)],
+                    )
+                ],
+            )
+            for i, (xy, src) in enumerate(zip(points, sources))
+        ]
+    }
+
+
+def test_edge_approach_and_unsupported_reacquisition():
+    a, b = [0, 1], [4, 1]
+    srcs = ["tracked", "prior_only", "prior_only", "observed"]
+    routes = clip([a, a, a, b], srcs)
+
+    class Surface:
+        def distance_at(self, xy):
+            return max(0, 1.5 - 0.5 * xy[0])
+
+    continuity.reconcile(routes, {}, Surface())
+    states = [f["players"][0] for f in routes["frames"]]
+    assert [s["position_source"] for s in states] == [
+        "tracked",
+        "interpolated",
+        "interpolated",
+        "observed",
+    ]
+    assert all(s["support_ids"] == ["0", "3"] for s in states[1:3])
+    assert not states[-1]["break_before"]
+    blocked = clip([a, a, a, [20, 1]], srcs)
+    continuity.reconcile(blocked, {}, Surface())
+    assert (
+        blocked["frames"][-1]["players"][0]["boundary_reason"]
+        == "unsupported_prior_reacquisition"
+    )
+    direct = clip([a, [20, 1]], ["observed", "observed"])
+    continuity.reconcile(direct, {}, Surface())
+    assert "break_before" not in direct["frames"][1]["players"][0]
+
+
+@pytest.mark.parametrize(
+    "entrance_change,cut,expected",
+    [(True, False, 1), (False, False, 0), (True, True, 0)],
+)
+def test_occluded_portal_requires_synchronous_native_pixels(
+    monkeypatch, entrance_change, cut, expected
+):
+    _, a, b = continuity.BIND_PORTALS[0]
+    a, b = list(a), list(b)
+    routes = clip(
+        [a] * 6 + [b] * 5, ["tracked"] * 3 + ["prior_only"] * 3 + ["tracked"] * 5, dt=50
+    )
+    routes["frames"][4]["validity"] = {"cut": cut}
+    source = dict(
+        media_path="v",
+        avatar_diameter_px=8,
+        registration=dict(
+            overview_sha256=continuity.BIND_OVERVIEW,
+            rect=[0, 0, 400, 400],
+            homography=[[0.25, 0, 0], [0, 0.25, 0], [0, 0, 1]],
+        ),
+    )
+    texture = np.random.default_rng(42).integers(50, 255, (9, 9, 3), dtype=np.uint8)
+
+    def crops(_v, _rect, times):
+        for t in times:
+            image = np.zeros((400, 400, 3), dtype=np.uint8)
+            for on, xy in [(t < 250 or not entrance_change, a), (t >= 250, b)]:
+                if on:
+                    x, y = np.rint(4 * np.array(xy)).astype(int)
+                    image[y - 4 : y + 5, x - 4 : x + 5] = texture
+            yield t, image
+
+    monkeypatch.setattr(continuity.visual, "_crops_at", crops)
+    events = continuity.reconcile(routes, source, None)
+    assert len(events) == expected
+    if events:
+        assert events[0]["asset_id"] == routes["asset_id"]
+        assert events[0]["video_ms"] == 250 and events[0]["observation_ids"] == [
+            "2",
+            "6",
+        ]
+        assert (
+            routes["frames"][5]["players"][0]["verified_displacement"]["portal"]
+            == events[0]["portal"]
+        )
+
+
+def test_legacy_can_bootstrap_native_detections_without_hud(tmp_path, monkeypatch):
+    media = tmp_path / "video.mp4"
+    media.write_bytes(b"local")
+    config = tmp_path / "config.json"
+    config.write_text(
+        json.dumps({"sources": {"map": {"map_id": "map", "media_path": str(media)}}})
+    )
+    models = tmp_path / "models.json"
+    models.write_text("{}")
+    rid = "map-r001"
+    monkeypatch.setattr(
+        video,
+        "timeline",
+        lambda *args: dict(
+            frames=[dict(round_uid=rid)], hud_mapping=dict(round_uid=rid)
+        ),
+    )
+
+    def detect(timeline, cfg, mapping, manifest, stage, **opts):
+        assert opts["direct"] and not opts["evidence_only"] and not opts["color_chain"]
+        stage.mkdir()
+        (stage / "raw.json").write_text("{}")
+
+    monkeypatch.setattr(video, "detect", detect)
+
+    def export(raw, source, output, **opts):
+        assert raw.is_file() and opts["pipeline"] == "legacy"
+        return dict(engine="legacy")
+
+    monkeypatch.setattr(exporter, "run", export)
+    assert video.run(
+        media, config, "map", 1, models, tmp_path / "out", pipeline="legacy"
+    ) == dict(engine="legacy")
+
+
+def test_assisted_hud_needs_explicit_pixel_lineage():
+    lineage = dict(
+        matched_replay_positions_used=False,
+        life_sha256="hud",
+        external_inputs=["round_interval", "map_roster_and_agents", "video_HUD_order"],
+    )
+    assert video.video_hud_provenance(dict(mode="rib_assisted", provenance=lineage))
+    assert not video.video_hud_provenance(dict(mode="rib_assisted", provenance={}))
+    assert not video.video_hud_provenance(
+        dict(mode="rib_assisted", provenance=dict(lineage, external_inputs=["rib_life"]))
+    )
+
+
+@pytest.mark.parametrize("hud", [
+    {"provenance": {}},
+    {"mode": "unknown", "provenance": {}},
+    {"mode": "video_only", "provenance": {"external_inputs": ["rib_life"]}},
+    {"mode": "video_only", "provenance": {"life_source": "rib_life"}},
+    {"mode": "video_only", "provenance": {"timeline_producer": {"external_inputs": ["rib_life"]}}},
+    {"mode": "video_only", "provenance": {"matched_replay_positions_used": True}},
+])
+def test_timeline_rejects_unverified_life_before_decoding(hud):
+    with pytest.raises(ValueError, match="video-only HUD evidence"):
+        video.timeline({}, 3, "sha", hud)

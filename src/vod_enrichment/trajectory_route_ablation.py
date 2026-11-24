@@ -96,6 +96,8 @@ def intervention(disabled):
 def run(case, output, disabled=()):
     manifest = read(case)
     options = dict(manifest.get("options", {}))
+    if options.setdefault("pipeline", "legacy") != "legacy":
+        raise ValueError("Legacy stage ablations require the legacy route pipeline")
     if "historical_prior" in disabled:
         options.pop("route_prior", None)
     # A cache of an already corrected image search cannot be used with a different seed.

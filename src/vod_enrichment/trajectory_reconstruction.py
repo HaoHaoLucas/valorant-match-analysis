@@ -8,6 +8,7 @@ import time
 import math
 from pathlib import Path
 
+from .media_digest import media_sha256
 from .store import atomic_json, digest
 
 
@@ -169,7 +170,7 @@ def load_initialization(path, predictions_path):
 
 def run(predictions_path, output, *, config_path=None, mode='video_only',
         sampling='native', keys=None, tracking_path=None, initialization_path=None, resume=False,
-        association_backend='auto', schema_version='trajectory-reconstruction-1', validity_path=None):
+        association_backend='auto', schema_version='trajectory-reconstruction-1', validity_path=None, media_digests=None):
     from .trajectory_reconstruction_solver import reconstruct_bundle
     from .trajectory_reconstruction_schema import validate_reconstruction
     from .trajectory_reconstruction_review import review
@@ -187,7 +188,7 @@ def run(predictions_path, output, *, config_path=None, mode='video_only',
                 'initialization_sha256': sha(initialization_path) if initialization_path else None,
                 'validity_sha256': sha(validity_path) if validity_path else None,
                 'schema_version': schema_version,
-                'media_sha256': {m: sha(s['media_path']) for m, s in config.get('sources', {}).items()
+                'media_sha256': {m: media_sha256(s['media_path'], media_digests) for m, s in config.get('sources', {}).items()
                                  if s.get('media_path') and any(k.startswith(m+':') for k in (keys or predictions))},
                 'association_backend': association_backend,
                 'mode': mode, 'sampling': sampling, 'keys': keys,
@@ -300,16 +301,21 @@ def main(argv=None):
     routes.add_argument('--appearance-sha256')
     routes.add_argument('--camera-models', type=Path, help='Pinned center and portrait models for camera-boundary evidence')
     routes.add_argument('--no-overlap-arcs', dest='overlap_arcs', action='store_false',
-                        help='Disable exposed circular arc recovery for a paired route comparison')
+                        default=None, help='Disable exposed circular arc recovery for a paired route comparison')
     routes.add_argument('--center-recheck-models', type=Path,
                         help='Recheck isolated native candidates with a digest-pinned center detector')
-    routes.add_argument('--native-positions', action=argparse.BooleanOptionalAction, default=True,
+    routes.add_argument('--native-positions', action=argparse.BooleanOptionalAction, default=None,
                         help='Associate detector centers by repeated portraits and read intervening native motion')
     routes.add_argument('--route-prior', type=Path, help='Aggregate movement prior trained on other series of this map')
     routes.add_argument('--observations', type=Path, help='Stage 1 video-evidence.json for this round')
     routes.add_argument('--portrait-round', action='append', default=[], type=Path,
                         help='Another registered native round of this same video and roster')
     routes.add_argument('--transitions', type=Path, help='Verified native skill/portal displacement records')
+    for command in (routes, execute):
+        command.add_argument('--media-digests', type=Path, help='Trusted batch media digest manifest')
+    routes.add_argument('--pipeline', choices=('v2','legacy'), default='v2')
+    routes.add_argument('--models', type=Path, help='V2 broadcast model manifest')
+    routes.add_argument('--device', default='cpu')
     graph = sub.add_parser('associate-tracking', help='Build/solve an actual native candidate graph without GPU')
     graph.add_argument('--predictions', required=True, type=Path)
     graph.add_argument('--tracking', required=True, type=Path)
@@ -322,6 +328,8 @@ def main(argv=None):
     if args.command == 'routes':
         from .trajectory_route_export import run as export_routes
         result = export_routes(args.reconstruction, args.config, args.output,
+                               pipeline=args.pipeline, models=args.models, device=args.device,
+                               media_digests=read(args.media_digests) if args.media_digests else None,
                                cached=args.appearance, cache_sha256=args.appearance_sha256,
                                observation_path=args.observations, transitions_path=args.transitions,
                                portrait_rounds=args.portrait_round, round_uid=args.round_uid, route_prior=args.route_prior,
@@ -371,7 +379,8 @@ def main(argv=None):
                      mode=args.mode, sampling=args.sampling, keys=args.key, tracking_path=args.tracking,
                      initialization_path=args.initialization, resume=args.resume,
                      association_backend=args.association_backend, schema_version=args.schema_version,
-                     validity_path=args.validity)
+                     validity_path=args.validity,
+                     media_digests=read(args.media_digests) if args.media_digests else None)
     print(json.dumps(result, ensure_ascii=False))
 
 

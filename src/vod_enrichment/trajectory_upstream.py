@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 import tempfile
 
+from .media_digest import media_sha256
 from .agent_identity_bundle_loader import file_sha256
 from .agent_team_color import TeamColor
 from .player_icon_circle_v2 import POLICY
@@ -208,7 +209,7 @@ def run(timeline_path, config_path, mapping_path, models_path, output, *, direct
     bundle, mapping, models = map(read, (timeline_path, mapping_path, models_path))
     source = read(config_path)['sources'][bundle['map_uid']]
     video = Path(source['media_path'])
-    digest = file_sha256(video)
+    digest = media_sha256(video)
     if digest != bundle['provenance']['media_sha256']:
         raise ValueError('Source media differs from the native timeline')
     native = native_timeline(bundle, source, mapping)

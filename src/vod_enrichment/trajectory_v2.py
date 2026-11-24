@@ -814,11 +814,11 @@ def recover(
 
 
 def add_assignment_options(parser):
-    parser.add_argument("--scoring", choices=SCORE_MODES, default="legacy")
+    parser.add_argument("--scoring", choices=SCORE_MODES, default="weighted_sum")
     parser.add_argument(
         "--speed-window",
         type=float,
-        default=SPEED_EXCLUSION_WINDOW,
+        default=2000,
         help="Exclusive ownership speed horizon in milliseconds",
     )
 
