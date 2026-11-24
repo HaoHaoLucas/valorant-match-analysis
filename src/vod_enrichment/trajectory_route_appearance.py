@@ -113,13 +113,23 @@ def _portraits(samples, disk, radius):
     for uid, entries in samples.items():
         vectors = np.stack([_unit_vector(patch, disk) for patch, _ in entries])
         agreement = vectors @ vectors.T
+        # A nonconstant normalized patch agrees exactly with itself. Float32
+        # dot products on different CPU kernels can round its diagonal in
+        # opposite directions and choose opposite members of a two-image pair.
+        np.fill_diagonal(agreement, np.any(vectors != 0, axis=1).astype(agreement.dtype))
         remaining = np.ones(len(entries), dtype=bool)
         # Different stable appearances include the observed-player border and spike.
         # Every exemplar must have support from other time-separated real readings.
         for _ in range(3):
             members = (agreement >= .78) & remaining[np.newaxis, :]
             support = (agreement * members).sum(axis=1)
-            best = int(np.argmax(np.where(remaining, support, -1)))
+            if not remaining.any():
+                break
+            peak = support[remaining].max()
+            # Samples arrive in source order. Keep that order for arithmetic
+            # ties while allowing a materially better exemplar to win.
+            tied = remaining & np.isclose(support, peak, rtol=2e-6, atol=2e-6)
+            best = int(np.flatnonzero(tied)[0])
             cluster = np.flatnonzero(members[best])
             if not remaining[best] or len(cluster) < 2:
                 break
