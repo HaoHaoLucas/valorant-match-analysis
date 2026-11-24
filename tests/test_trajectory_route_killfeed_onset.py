@@ -114,3 +114,23 @@ def test_backtrack_abstains_on_conflicts_or_missing_continuity(case, monkeypatch
     baseline = deepcopy(events)
     feed._recover_onsets(events, samples, reads, native, "test")
     assert events == baseline
+
+
+def test_serial_killfeed_decode_preserves_native_times_and_pixels(tmp_path):
+    av = pytest.importorskip("av")
+    path = tmp_path / "sample.mp4"
+    with av.open(str(path), "w") as out:
+        stream = out.add_stream("mpeg4", rate=24)
+        stream.width, stream.height, stream.pix_fmt = 96, 64, "yuv420p"
+        for i in range(24):
+            rgb = np.full((64, 96, 3), (i*8, 90, 200-i*4), dtype=np.uint8)
+            for packet in stream.encode(av.VideoFrame.from_ndarray(rgb, format="rgb24")):
+                out.mux(packet)
+        for packet in stream.encode():
+            out.mux(packet)
+    auto = list(feed.frames(path, 125, 850, fps=8))
+    serial = list(feed.frames(path, 125, 850, fps=8, decode_threads=1))
+    assert len(auto) > 1
+    for (a, first), (b, second) in zip(auto, serial, strict=True):
+        assert a == b
+        np.testing.assert_array_equal(first, second)

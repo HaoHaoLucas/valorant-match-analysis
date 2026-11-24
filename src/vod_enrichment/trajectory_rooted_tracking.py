@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 
+from .media_digest import media_sha256
 from .trajectory_compact_video import read
 from .trajectory_adaptive_vision import atomic_write,digest,resume_valid
 from .trajectory_point_tracking import file_sha256
@@ -114,7 +115,7 @@ def run_rooted(manifest,config,seeds,scope_by_round,inputs,output,checkpoint,sou
     if plan_only:return plan
     for w in manifest['windows']:inputs[w['baseline']]=w['baseline_sha256']
     for source in config['sources'].values():
-        inputs[source['media_path']]=file_sha256(source['media_path'])
+        inputs[source['media_path']]=media_sha256(source['media_path'])
         if inputs[source['media_path']]!=source['media_sha256']:raise ValueError('Media drift')
     if any(file_sha256(p)!=sha for p,sha in sources.items()):raise ValueError('Source changed during plan')
     tracker_sources={str(p):file_sha256(p) for p in sorted(Path(source_root).rglob('*.py'))}

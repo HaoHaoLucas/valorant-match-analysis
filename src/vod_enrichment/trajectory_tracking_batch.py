@@ -17,6 +17,8 @@ import time
 import cv2
 import numpy as np
 
+from .media_digest import media_sha256
+
 from .trajectory_point_tracking import PointQuery, TapNextPPAdapter, file_sha256
 from .trajectory_tracking_canary import export_cli_tracking
 
@@ -87,7 +89,7 @@ def run(args):
                     runner_sha256=file_sha256(__file__), adapter_sha256=file_sha256(Path(__file__).with_name('trajectory_point_tracking.py')),
                     export_module_sha256=file_sha256(Path(__file__).with_name('trajectory_tracking_canary.py')),
                     source_commit=subprocess.check_output(['git', '-C', args.source_root, 'rev-parse', 'HEAD'], text=True).strip(),
-                    expected_media_sha256=source.get('media_sha256'), media_sha256=file_sha256(media),
+                    expected_media_sha256=source.get('media_sha256'), media_sha256=media_sha256(media),
                     chunk_frames=args.chunk_frames)
     if identity['expected_media_sha256'] and identity['media_sha256'] != identity['expected_media_sha256']:
         raise RuntimeError('Media hash mismatch')

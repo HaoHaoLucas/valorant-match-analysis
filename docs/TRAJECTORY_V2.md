@@ -1,0 +1,145 @@
+# Production trajectory recovery
+
+The broadcast exporter and the reconstruction `routes` command default to V2.
+A production round uses weighted-sum assignment, a 2,000 ms exclusion window,
+portrait lookback, killfeed deaths, verified movements, the team-color chain
+and visible team groups. Killfeed decoding uses one thread. Overlap arcs,
+dropout bridging and the experimental yellow dual-model path are disabled.
+Use the pinned center, portrait and team-color checkpoints in the broadcast manifest.
+
+```sh
+python -m src.vod_enrichment.trajectory_video_recovery --video match.mp4 --config match.json --map-id MAP_ID --round 1 --models models.json --output output/round-1 --device cuda
+python -m src.vod_enrichment.trajectory_reconstruction routes --reconstruction round/raw.json --config match.json --models models.json --output output/map --device cuda
+```
+
+The second command can also read the model manifest path from the per-map
+`sources[map_id].models` entry, relative to the configuration file. A
+multi-round export writes a map index. The native round UID `215-m2-r003` and
+the HUD adapter UID `215-m2:r3` both select round 3 of map `215-m2` with
+`--round-uid`. Historical reconstructions can also store Stage 0 video-scoped
+round IDs such as `video-lp-IlWP2raQ-split-r002`. Select these by their stored
+ID or the corresponding round of the bundle's map (e.g. `270-m1:r2`).
+A media-pinned, video-only input
+can supply the native HUD timeline. Historical assisted-roster inputs must identify
+the HUD life checkpoint and the original video-only life input lineage. Supplied
+HUD timelines require an explicit input mode. Declared RIB life inputs are
+rejected, including those recorded in upstream timeline provenance. Older
+inputs without a media digest select
+the configured video round and the decoder reads its HUD. Install the VOD
+runtime including RapidOCR, and place the registered PNG overview in
+`web/public/minimaps/`. Its SHA-256 must match `registration.overview_sha256`.
+
+To use the previous multi-stage exporter with its original arguments, pass
+`--pipeline legacy` to the reconstruction routes command, or
+`pipeline="legacy"` to `trajectory_route_export.run`. From the broadcast
+CLI, pass `--pipeline legacy` to use direct 5 Hz portrait detections as legacy
+input. To replay an existing legacy input exactly, also supply its registered
+native reconstruction via `--hud round/raw.json`.
+The legacy exporter supports its original appearance, camera and prior options.
+
+### Batch media verification
+
+```sh
+python -m src.vod_enrichment.media_digest match.mp4 --output batch-media.json
+```
+
+Pass `--media-digests batch-media.json` to each broadcast or reconstruction
+worker. The parent reads each file once. Workers trust this manifest from
+their own batch only when the resolved path, byte length and nanosecond mtime
+match. A changed stamp triggers a fresh hash. Independent config/HUD/model
+pins still apply. A producer replacing bytes while restoring both size and
+mtime must start a fresh process and regenerate the manifest.
+
+## Standalone assignment
+
+The lower-level solver can also consume a round of frozen detector evidence.
+It requires NumPy and SciPy with `optimize.milp`.
+
+```sh
+python -m src.vod_enrichment.trajectory_v2 raw.json v2/routes.json --config input.json --viewer v2/routes.html
+```
+
+## Input from the baseline pipeline
+
+Use the existing round's `raw.json` for both the main exporter and V2. The supported native input
+format is `trajectory-reconstruction-2`, one round in `plot_percent` coordinates.
+For each sampled observation supply native `video_ms`, `view_valid`, and a
+`detections` array. Each detection needs a unique `detection_id` and a two-element
+`center_plot`. Preserve even the unbound detections. The roster contains the
+round's player UIDs. The native frames carry a complete roster, life state and
+optional life segment ID at each timestamp.
+
+A baseline round identifies a named observation through
+the native player's `position_source=observed`, `identity_status=assigned`
+and same-frame `observation_ids`. Only its identity vote is used. The detection
+provides the coordinates. For a producer that exposes soft evidence, a detection
+can instead supply `identity_scores` mapping player UIDs to strengths in [0,1].
+Scores take precedence over the named vote for that detection. Optional
+`shared_uids` requires at least two identified group members. Inferred coordinates
+and final routes are never inputs to identity scoring.
+
+## Solve and output
+
+Nearby one-to-one detections form short anonymous tracks. A collision, a cut or
+a gap splits the track. Clean named observations before and after a track support
+candidate owners. If several named players bracket the same isolated detection,
+it can supply a shared position. A round-level binary optimization chooses at
+most one owner per ordinary track, with time exclusivity for each player and
+constraints on implausible short transitions. A detection can remain unclaimed.
+The uncertainty decision compares competing owners and overlapping tracks; this
+score margin is a heuristic, not a calibrated probability.
+
+One writer expands the selected observations onto the native frame grid. Output
+uses `observed`, `tracked`, `group_shared`, `interpolated`, and `prior_only`
+with a separate identity status. A one-sided estimate holds the nearest measured
+location within the same valid life/view interval, with an expanding radius.
+An infeasible relocation starts a new route segment. A player with no supported
+location anywhere in an interval remains unlocated. Output preserves evidence
+IDs and input provenance. Life and respawns come from the supplied timeline.
+
+Evaluate the conditional coverage on the same visible, non-dead player-frames
+for both methods. Inspect the accuracy of newly assigned identities as well as
+their duration. The standalone solver exports assignment results without running the broadcast plugins.
+
+## Broadcast inputs and overrides
+
+Run one round with the same calibrated map source and pinned vision-model manifest used by the upstream experiment.
+
+```sh
+python -m src.vod_enrichment.trajectory_video_recovery --video match.mp4 --config match.json --map-id MAP_ID --round 1 --models models.json --output output/round-1 --device cuda
+```
+
+The source entry supplies the round interval (video milliseconds), registered minimap crop and homography, measured icon diameter, ordered roster and optional broadcast name templates. The decoder checks the registered artwork against the visible minimap on native presentation timestamps. When known, set `live_spans_ms` or `broadcast_replay_intervals_ms` in the source, keyed by round number. The outline alone cannot distinguish a replay shown with the same overlay.
+
+The models manifest specifies the center detector, portrait model and team-color model. Optional `hud_options.layout` and `hud_options.dependency` enable the existing broadcast HUD ability reader. Name templates and visible health bars can establish round-local team colors. An explicit `--mapping` can supply a previously verified mapping. A missing mapping can leave mirrored agents unnamed. `--hud` optionally supplies matched native life and visibility readings for controlled comparisons. The decoder checks the media digest, roster and native frame grid and discards supplied coordinates.
+
+The 15 Hz detector emits absolute identity evidence for each observed center. One V2 solve assigns tracks. The independent single-frame bindings supply portrait exemplars. The output directory contains `raw.json` with the pixel evidence, `routes.json` on the native video grid, `routes.html` for review and `receipt.json` with input hashes and plugin counts.
+
+Use `--no-lookback`, `--no-deaths`, `--no-movements`, `--no-team-groups` or `--no-team-color-chain` for ablations. Override the decoder budget with `--killfeed-decode-threads N`.
+
+- `--deaths` reads repeated killfeed names and measures death markers and portrait-to-glyph transitions. Only a measured last living portrait can add an observation to the solver. If visible dead readings span at least 120 ms and life then becomes unknown, V2 withholds the named location until living HUD evidence, a new life segment, or 400 ms of consistent assigned native portrait observations. While a player waits for this evidence, an unbound mirrored portrait can still be a candidate for another living player. The receipt counts only removed coordinates in `unknown_positions_withheld`.
+- `--movements` uses verified native relocation events to split the affected player's movement segment. Named killfeed evidence and repeated living HUD readings can also establish a new Clove life. A sustained same-team portrait at two incompatible locations can also split the segment. This requires an isolated arrival, sustained identity on both sides, and a native-frame old-site disappearance and same-face arrival. Two native frames must support each side of the switch. One neighboring frame on each side of the detector interval can corroborate the change, and the first frame at the destination must fall after the last old detection and at or before the first new detection. These events carry pixel witnesses without inferring the ability used. The receipt counts them in `portrait_switches`.
+- `--lookback` searches original pixels for named portraits within visible gaps longer than one second. `--overlap-arcs` searches around nearby icons in such windows and contributes anonymous centers. These observations enter a second V2 solve.
+- `--bridge-dropouts` allows short bracketed gaps in minimap visibility to support interpolation on visible frames. Explicit cuts, replays, deaths and verified relocations remain boundaries.
+
+
+### Prior reacquisition and Bind
+
+The final broadcast pass checks runs of held positions between measurements in
+one valid life and view. A short, speed-feasible line that steadily approaches
+the walkable interior from within 1.5 plot units of its edge can bridge a
+localization offset. Unsupported reacquisitions retain their measured position
+and carry a boundary reason. These ordinary boundaries still count in speed
+audits. On the registered Bind overview a repeated assignment on both sides of
+a one-way portal can trigger a native check. The exit icon is followed backwards
+to its first appearance. Both mouths must change on the same frame, and the
+exit texture must persist. Verified events and pixel witnesses are retained in
+`raw.json`; the route carries the event ID at the first destination frame.
+
+## Ownership ablation
+
+Both CLIs default to `--scoring weighted_sum --speed-window 2000`. The original assignment objective is available with `--scoring legacy --speed-window 350`. The speed horizon affects assignment only. Changes of life, view and verified relocation remain identity boundaries.
+
+New detector records retain the geometry-adjusted `identity_scores` for the legacy reader and additionally expose `visual_identity_scores` (portrait mass times team-color evidence) and `quality_weight` (detector confidence, crowding and crop eligibility). These outputs are uncalibrated. For paired comparisons with pre-split archives, reconstruct the two fields from the original crop geometry and same-frame detections or regenerate the observations. When the fields are absent, the reader can only use the available identity scores and detector confidence.
+
+The four modes `frame_mean`, `weighted_mean`, `frame_sum` and `weighted_sum` share frame-local anchor support for weak observations and a fixed per-track cost. A separate `legacy_quality` arm retains the old endpoint bonus. The solver receipt records the selected mode, exclusion horizon and constraint matrix size.

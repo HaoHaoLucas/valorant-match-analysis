@@ -64,13 +64,15 @@ def acquire(url: str, *, root: Path = ROOT) -> dict:
     return result
 
 
-def frames(path: Path, start_ms: float, end_ms: float, fps: float | None = 5):
+def frames(path: Path, start_ms: float, end_ms: float, fps: float | None = 5, *, decode_threads: int = 0):
     """Yield actual presentation timestamps; sampling never invents frame times."""
     import av
 
     with av.open(str(path)) as container:
         stream = container.streams.video[0]
         stream.thread_type = "AUTO"
+        if decode_threads:
+            stream.thread_count = decode_threads
         container.seek(max(0, int(start_ms / 1000 / float(stream.time_base))), stream=stream, backward=True)
         next_time = start_ms
         for frame in container.decode(stream):

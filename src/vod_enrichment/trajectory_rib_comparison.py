@@ -15,6 +15,7 @@ import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from .agent_names import agent_key
 from .alignment import inverse_map_time, segments_from
 from src.team_analysis.minimap import rib_to_plot
 
@@ -32,7 +33,7 @@ def fixed_bindings(roster, replay):
     for p in roster:
         matches = [str(pid) for pid, q in replay['roster'].items()
                    if p.get('name', '').casefold() == q['name'].casefold()
-                   and p.get('agent') == replay['agents'].get(str(pid))]
+                   and agent_key(p.get('agent')) == agent_key(replay['agents'].get(str(pid)))]
         if len(matches) != 1:
             raise ValueError('Name/agent binding must be unique: '+p['player_uid'])
         result[p['player_uid']] = matches[0]

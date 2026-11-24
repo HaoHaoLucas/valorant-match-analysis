@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from itertools import groupby
 import math
 
+from .agent_names import agent_key
 from . import trajectory_route_appearance as visual
 from .trajectory_route_camera_portraits import CameraPortraits
 from .trajectory_route_occluded_portrait import _consistent_runs
@@ -54,14 +55,14 @@ def _seed(index, rows, frame, roster, player, hue, diameter):
             return
         key = ids.pop()
         row = visible[key]
-        if key in accounted or row["agent"] != roster[uid].get("agent") or row["score"] < 0.90:
+        if key in accounted or agent_key(row["agent"]) != agent_key(roster[uid].get("agent")) or row["score"] < 0.90:
             return
         accounted[key] = uid
     remaining = visible.keys() - accounted.keys()
     if len(accounted) < 2 or len(remaining) != 1:
         return
     row = visible[remaining.pop()]
-    if row["agent"] != player["agent"] or row["score"] < 0.55 or row["margin"] < 0.20:
+    if agent_key(row["agent"]) != agent_key(player["agent"]) or row["score"] < 0.55 or row["margin"] < 0.20:
         return
     if any(row["id"] in (p.get("observation_ids") or []) for p in frame["players"]):
         return
@@ -81,12 +82,12 @@ def _confirmation(rows, seed, agent, companion, hue, diameter):
         for r in rows
         if r.get("color") == hue and r["color_score"] >= 0.95 and r.get("detection", 0) >= 0.5
     ]
-    targets = [r for r in candidates if r["agent"] == agent and r["score"] >= 0.94]
+    targets = [r for r in candidates if agent_key(r["agent"]) == agent_key(agent) and r["score"] >= 0.94]
     if len(targets) != 1 or math.dist(targets[0]["center"], seed["center"]) > 0.5 * diameter:
         return
     target = targets[0]
     if any(
-        r["agent"] == companion
+        agent_key(r["agent"]) == agent_key(companion)
         and r["score"] >= 0.9
         and 0.25 * diameter <= math.dist(r["center"], target["center"]) <= diameter
         for r in candidates
@@ -113,10 +114,10 @@ def _pair(rows, frame, companion, agent, hue, diameter):
     ]
     pairs = {}
     for lead in choices:
-        if lead["agent"] != companion["agent"] or lead["score"] < 0.8:
+        if agent_key(lead["agent"]) != agent_key(companion["agent"]) or lead["score"] < 0.8:
             continue
         for other in choices:
-            if other["agent"] not in (companion["agent"], agent) and other["score"] > 0.9:
+            if agent_key(other["agent"]) not in (agent_key(companion["agent"]), agent_key(agent)) and other["score"] > 0.9:
                 continue
             if 0.25 * diameter <= math.dist(lead["center"], other["center"]) <= diameter:
                 keys = tuple(sorted((lead["id"], other["id"])))

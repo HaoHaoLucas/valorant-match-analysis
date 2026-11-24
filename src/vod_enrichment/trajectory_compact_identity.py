@@ -11,6 +11,9 @@ import math
 
 import numpy as np
 
+from .agent_names import agent_key
+
+
 DEFAULT_POLICY = dict(score_threshold=.9, margin_threshold=.2, readability_threshold=.8,
                       time_bin_ms=1000, min_support_bins=2, min_distinct_crop_hashes=2)
 
@@ -122,7 +125,7 @@ def _field(record, name, default=None):
 
 
 def _players(roster):
-    players = [dict(player_uid=_field(r,'player_uid'),agent=_field(r,'agent'),
+    players = [dict(player_uid=_field(r,'player_uid'),agent=agent_key(_field(r,'agent')),
                     team_uid=_field(r,'team_uid')) for r in roster]
     if any(not p['player_uid'] or not p['agent'] for p in players) or len({p['player_uid'] for p in players})!=len(players):
         raise ValueError('Roster requires unique nonempty player_uid and agent')
@@ -148,9 +151,11 @@ def bind_frame_identity(classification, roster, policy=None):
     if any(not isinstance(v,(int,float)) or isinstance(v,bool) or not math.isfinite(v) or not 0<=v<=1 for v in probs.values()):
         raise ValueError('Finite [0,1] identity probabilities required')
     ordered = sorted(probs.items(),key=lambda x:(-x[1],x[0]))
-    agent,score = ordered[0]; margin = score-(ordered[1][1] if len(ordered)>1 else 0)
+    raw_agent,score = ordered[0]
+    agent = agent_key(raw_agent)
+    margin = score-(ordered[1][1] if len(ordered)>1 else 0)
     result.update(candidate_agent=agent,score=score,margin=margin,
-        unsupported_roster_agents=sorted({p['agent'] for p in players}-set(probs)))
+        unsupported_roster_agents=sorted({p['agent'] for p in players}-{agent_key(label) for label in probs}))
     if classification.get('view_valid') is False or classification.get('invalid_view') is True:
         return dict(result,reason='invalid_view')
     if classification.get('geometry_eligible') is False:
