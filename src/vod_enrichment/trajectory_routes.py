@@ -361,8 +361,11 @@ def _recover_segment(times, originals, states, points, start, stop, residual=Non
                 states[i].update(group_id='residual:'+match['ids'][0], group_evidence_ids=match['ids'])
     for i,sample in (portal_points or {}).items():
         if start <= i < stop and not _direct_or_tracked(originals[i]):
-            _estimate(states[i], sample['position'], 'tracked', 'portal_portrait_support', 2.,
-                      [dict(video_ms=times[i], observation_ids=sample['observation_ids'], event=sample['event'])])
+            support = dict(video_ms=times[i], observation_ids=sample['observation_ids'], event=sample['event'])
+            if 'named_observation_ms' in sample:
+                support['named_observation_ms'] = sample['named_observation_ms']
+            _estimate(states[i], sample['position'], 'tracked', sample.get('method','portal_portrait_support'), 2.,
+                      [support])
     anchors = [i for i in range(start, stop) if _direct_or_tracked(originals[i])
                or states[i]['method'] == 'portal_portrait_support'
                or states[i]['method'].endswith('native_flow')
