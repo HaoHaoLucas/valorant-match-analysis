@@ -13,6 +13,8 @@ import math
 from pathlib import Path
 import time
 
+from .media_digest import media_sha256
+
 
 def _digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
@@ -132,6 +134,7 @@ def plan_segments(observations, timeline, *, periodic_ms=5000., event_cooldown_m
 def export_segment(segment, records, timeline, source, *, agreement_px=9.):
     """Keep original direction coordinates and gate a unique mutual spatial pair."""
     import numpy as np
+
     matrix = np.asarray(source['registration']['homography'], dtype=float)
     roi = segment['forward_anchor']['roi_px']
     rid = segment['forward_anchor']['round_uid']
@@ -224,7 +227,7 @@ def run(args):
         bundle = predictions[key]; mid, rid, _ = key.split(':'); source = config['sources'][mid]
         directory = root/mid/rid; directory.mkdir(parents=True, exist_ok=True)
         media = Path(source['media_path'])
-        media_hash = file_sha256(media)
+        media_hash = media_sha256(media)
         if source.get('media_sha256') and source['media_sha256'] != media_hash:
             raise ValueError('Source media SHA mismatch')
         observations = sorted(bundle['observations'], key=lambda r: r['video_ms'])

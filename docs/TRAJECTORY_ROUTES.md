@@ -1,9 +1,11 @@
-# Continuous native video routes
+# Legacy continuous native video routes
+
+For the production V2 pipeline and model manifest see [Trajectory V2](TRAJECTORY_V2.md). Commands on this page select the legacy exporter.
 
 Run the offline route stage after producing a registered, native reconstruction with ten roster UIDs. It uses the native video and the existing reconstruction as inputs. It initializes portraits automatically from separated named observations. The route stage reads no reference labels or RIB positions. A reconstruction made with an assisted roster retains its original input mode.
 
 ```sh
-python -m src.vod_enrichment.trajectory_reconstruction routes \
+python -m src.vod_enrichment.trajectory_reconstruction routes --pipeline legacy \
   --reconstruction round/display-reconstruction.json --config video-config.json \
   --observations round/video-evidence.json --output output/round-routes
 ```
@@ -112,7 +114,7 @@ For a long gap with measured positions on both sides, an optional map-specific m
 python -m src.vod_enrichment.trajectory_route_prior_training \
   --replay-repo REPLAY_REPOSITORY --map-id MAP_ID_1 MAP_ID_2 MAP_ID_3 \
   --output output/map-route-prior.npz
-python -m src.vod_enrichment.trajectory_reconstruction routes \
+python -m src.vod_enrichment.trajectory_reconstruction routes --pipeline legacy \
   --config map-config.json --reconstruction round/display-reconstruction.json \
   --route-prior output/map-route-prior.npz --output output/round-with-prior
 ```

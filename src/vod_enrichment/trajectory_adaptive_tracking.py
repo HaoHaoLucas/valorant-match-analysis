@@ -13,6 +13,7 @@ import json
 import math
 from pathlib import Path
 
+from .media_digest import media_sha256
 from .trajectory_compact_video import read, write
 from .trajectory_point_tracking import file_sha256
 from .trajectory_visual_trials import transform, consensus_positions
@@ -232,7 +233,7 @@ def run(manifest_path,vision_summary,output,checkpoint,source_root,*,plan_only=F
     if plan_only:return plan
     for window in m['windows']:inputs[window['baseline']]=window['baseline_sha256']
     for source in config['sources'].values():
-        inputs[source['media_path']]=file_sha256(source['media_path'])
+        inputs[source['media_path']]=media_sha256(source['media_path'])
         if inputs[source['media_path']]!=source['media_sha256']:raise ValueError('Media drift')
     sources=sources_at_entry
     if any(file_sha256(p)!=sha for p,sha in sources.items()):

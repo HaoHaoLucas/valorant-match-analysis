@@ -14,6 +14,7 @@ import time
 import shutil
 from pathlib import Path
 
+from .media_digest import media_sha256
 from . import store
 
 DEFAULT_ACTIVE = store.ROOT / 'yolo/player-icons-finetune/active.json'
@@ -321,7 +322,7 @@ def validate_frozen(root):
     pre = read(identity['preflight']['path'])
     verify_inference_preflight(pre)
     for source in identity['config']['sources'].values():
-        if pin(source['media_path'])['sha256'] != source['media_sha256']:
+        if media_sha256(source['media_path']) != source['media_sha256']:
             raise ValueError('Frozen media changed')
     bundles = read(root / 'predictions.json')
     check_pairs(bundles, identity['expected_pairs'])
@@ -467,7 +468,7 @@ def run(*, preflight, config, mode='both', output=DEFAULT_OUTPUT, device='cpu', 
             if image is None:
                 raise ValueError('Unreadable video prototype')
             prototypes.append({**entry, 'image': image})
-        if pin(source['media_path'])['sha256'] != source['media_sha256']:
+        if media_sha256(source['media_path']) != source['media_sha256']:
             raise ValueError('Media identity mismatch')
         for rnd in inp['rounds']:
             rid = rnd['round_uid']

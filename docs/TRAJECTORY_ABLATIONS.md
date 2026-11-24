@@ -28,7 +28,7 @@ Disabling two components in a single export measures their joint effect. Compare
 ```sh
 python -m src.vod_enrichment.trajectory_upstream --timeline round/raw.json --config round/input.json --mapping round/team-mapping.json --models models.json --device cuda --output experiment/candidate
 python -m src.vod_enrichment.trajectory_upstream --timeline round/raw.json --config round/input.json --mapping round/team-mapping.json --models models.json --device cuda --output experiment/control --direct
-python -m src.vod_enrichment.trajectory_reconstruction routes --reconstruction experiment/candidate/raw.json --config round/input.json --output experiment/candidate/routes
+python -m src.vod_enrichment.trajectory_reconstruction routes --pipeline legacy --reconstruction experiment/candidate/raw.json --config round/input.json --output experiment/candidate/routes
 ```
 
 Model paths are relative to the model configuration. Its keys are `detector` (object with `weights` and `model_sha256`), `checkpoint`, `checkpoint_sha256`, `team_color_checkpoint` and `team_color_checkpoint_sha256`. An optional `identity_policy` supplies the existing single-frame thresholds for the control. Pass identical downstream options, including any camera models, when exporting both arms. Compare named observations at common native timestamps, then compare final routes on the unchanged native frame grid.

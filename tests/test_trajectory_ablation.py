@@ -249,7 +249,8 @@ def test_run_publishes_only_when_export_and_ablation_receipts_complete(
     case.write_text(json.dumps(dict(config="config.json", reconstruction="raw.json")))
     output = tmp_path / "export"
 
-    def export(raw, config, destination):
+    def export(raw, config, destination, *, pipeline):
+        assert pipeline == "legacy"
         destination.mkdir()
         (destination / "receipt.json").write_text("{}")
         return {}

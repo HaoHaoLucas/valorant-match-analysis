@@ -8,6 +8,7 @@ from pathlib import Path
 def prepare_reference_packet(sidecar, media_path, registration, output, *, count=16):
     import av
     import cv2
+    from .media_digest import media_sha256
     from .store import atomic_json
     from .trajectory_reconstruction import sha
     directory = Path(output)
@@ -38,7 +39,7 @@ def prepare_reference_packet(sidecar, media_path, registration, output, *, count
                 break
     packet = dict(schema_version='trajectory-natural-reference-packet-1',
         purpose='Development research labels; not a pre-frozen independent holdout',
-        media_sha256=sha(media_path),map_uid=sidecar['map_uid'],roster=sidecar['roster'],
+        media_sha256=media_sha256(media_path),map_uid=sidecar['map_uid'],roster=sidecar['roster'],
         selection=dict(method='uniform native frame indices',count=count),records=records,
         predictions_displayed=False,prior_exposure_must_be_declared=True,
         population_size=10,labels_imported=False,accuracy_accepted=False)

@@ -260,7 +260,7 @@ def test_routes_command_atomic_publication_and_cache_binding(tmp_path, monkeypat
     original = tmp_path / 'input.json'
     original.write_text(json.dumps(b))
     out = tmp_path / 'round'
-    args = ['routes', '--config', str(config), '--reconstruction', str(original), '--output', str(out)]
+    args = ['routes', '--pipeline', 'legacy', '--config', str(config), '--reconstruction', str(original), '--output', str(out)]
     monkeypatch.setattr(export.trajectory_route_killfeed, 'scan', lambda *_: {'events': []})
     monkeypatch.setattr(visual,'search',lambda *args: {'exemplars': [], 'frames': []})
     viewer = export.write_viewer
@@ -319,12 +319,12 @@ def test_map_command_exports_each_round_without_cross_round_continuity(tmp_path,
     monkeypatch.setattr(export.trajectory_route_killfeed, 'scan', lambda *_: {'events': []})
     monkeypatch.setattr(visual,'search',lambda *args: {'exemplars': [], 'frames': []})
     out = tmp_path/'all'
-    result = export.run(original,cfg,out)
+    result = export.run(original,cfg,out,pipeline="legacy")
     assert [r['round_uid'] for r in result['rounds']] == ['r002','r003']
     assert (out/'index.html').exists()
     receipt=json.loads((out/'round-002/receipt.json').read_bytes())
     assert receipt['inputs']['round_uid'] == 'r003' and receipt['after']['frames'] == 2
-    result = export.run(original,cfg,tmp_path/'one',round_uid='r003')
+    result = export.run(original,cfg,tmp_path/'one',pipeline="legacy",round_uid='r003')
     assert result['routes_sha256'] == receipt['routes_sha256']
     native_report = tmp_path/'one'/'native-observations.json'
     assert json.loads(native_report.read_text())['status'] == 'native_geometry_unavailable'
@@ -336,10 +336,10 @@ def test_map_command_exports_each_round_without_cross_round_continuity(tmp_path,
         assert code[path.name] == export.sha(path)
     native_code = result['provenance']['supplementary']['native_position_code_sha256']
     assert len(native_code) == 3 and native_code.items() <= code.items()
-    compatibility = export.run(original,cfg,tmp_path/'baseline',round_uid='r003',native_positions=False)
+    compatibility = export.run(original,cfg,tmp_path/'baseline',pipeline="legacy",round_uid='r003',native_positions=False)
     assert 'native_observations_sha256' not in compatibility['provenance']['supplementary']
     with pytest.raises(ValueError,match='missing'):
-        export.run(original,cfg,tmp_path/'invalid',round_uid='r099')
+        export.run(original,cfg,tmp_path/'invalid',pipeline="legacy",round_uid='r099')
 
 
 def test_two_roster_members_sharing_a_detector_id_cannot_both_be_observed():
