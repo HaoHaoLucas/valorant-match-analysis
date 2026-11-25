@@ -343,7 +343,7 @@ def scan(bundle, source, *, decode_threads=0):
                 special_banners=[e for e in events if e['victim_status_badge']], replay_banners=replays)
 
 
-def _active_again(native, states, start, stop, *, fresh_return=False):
+def _active_again(native, states, start, stop, *, fresh_return=False, kill_ms=None):
     # A persistent positive living HUD reading can supersede a kill. This also
     # protects temporary ability bodies and revivals without an explicit life ID.
     t0 = native[start]['video_ms']
@@ -358,6 +358,11 @@ def _active_again(native, states, start, stop, *, fresh_return=False):
             first = None
             continue
         last_valid = t
+        # An offline card sequence already confirmed this exact death and
+        # return. Keep its first observed living frame across a map dropout.
+        if (fresh_return and kill_ms is not None and states[i].get('verified_return_from_kill_ms') == kill_ms
+                and states[i]['life_state'] == 'alive'):
+            return i
         if states[i]['life_state'] != 'alive' or t-t0 < 1000:
             first = None
         else:
@@ -372,6 +377,17 @@ def _active_again(native, states, start, stop, *, fresh_return=False):
             elif t-native[first]['video_ms'] >= 600:
                 return first
     return stop
+
+
+def distinct_victim_kills(events):
+    """Yield the first reading of each kill banner for a single victim."""
+    last_seen = float('-inf')
+    for event in sorted(events, key=lambda e: e['video_ms']):
+        onset = event['video_ms']
+        duplicate = onset - last_seen < 1800
+        last_seen = max(last_seen, event.get('last_seen_ms', onset))
+        if not duplicate:
+            yield event
 
 
 def apply(routes, evidence, *, fresh_return=False):
@@ -394,14 +410,11 @@ def apply(routes, evidence, *, fresh_return=False):
             continue
         states = [next(x for x in f['players'] if x['player_uid'] == uid) for f in native]
         may_return = not p.get('agent') or p['team_uid'] in sage_teams or p['agent'].casefold() in {'phoenix', 'clove', 'kayo', 'kay/o'}
-        last_seen = float('-inf')
-        for event in sorted(by_uid[uid], key=lambda e: e['video_ms']):
+        for event in distinct_victim_kills(by_uid[uid]):
             start = bisect_left(times, event['video_ms'] - .001)
-            duplicate = event['video_ms'] - last_seen < 1800
-            last_seen = max(last_seen, event['last_seen_ms'])
-            if duplicate or start >= len(times):
+            if start >= len(times):
                 continue
-            stop = _active_again(native, states, start, len(times), fresh_return=fresh_return) if may_return else len(times)
+            stop = _active_again(native, states, start, len(times), fresh_return=fresh_return, kill_ms=event['video_ms']) if may_return else len(times)
             for i in range(start, stop):
                 state = states[i]
                 if state.get('life_source') == 'named_opponent_killfeed':

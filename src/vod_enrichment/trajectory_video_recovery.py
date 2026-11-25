@@ -23,7 +23,7 @@ from .trajectory_v2 import add_assignment_options, recover
 from .trajectory_v2_evidence import death_observations, supplement
 from .trajectory_v2_life import guard_unknown_positions
 from .trajectory_v2_relocations import portrait_relocations
-from .trajectory_v2_team_groups import apply_team_groups
+from .trajectory_v2_team_groups import apply_team_groups, repair_isolated_brackets
 
 
 def dump(path, data):
@@ -182,6 +182,7 @@ def timeline(source, number, digest, hud=None, hud_options=None):
         roster=roster,
         frames=result,
         route_hud=hud.get("route_hud", []) if hud else reader.slots,
+        return_cards=reader.return_cards if (hud_options or {}).get("observe_returns") else {},
         hud_mapping=reader.mapping(),
         provenance=dict(
             media_sha256=digest,
@@ -221,6 +222,83 @@ def constrain_life(bundle, evidence):
                              position=None, position_source=None, observation_ids=[], identity_status="assigned",
                              conditional_alive=False, break_before=True)
     killfeed.apply(bundle, evidence, fresh_return=True)
+
+
+def sage_returns(bundle, feed):
+    """Confirm a named living -> gray -> living HUD sequence across a named death."""
+    cards = bundle.pop("return_cards", {})
+    events = []
+    for slot, member in enumerate(bundle["roster"]):
+        uid = member["player_uid"]
+        if uid not in cards:
+            continue
+        victim_events = (e for e in feed["events"] if e["player_uid"] == uid)
+        kills = [e["video_ms"] for e in killfeed.distinct_victim_kills(victim_events)]
+        for death, stop in zip(kills, [*kills[1:], float("inf")]):
+            samples = cards[uid]
+            if not any(death-3000 <= t < death and v == "living_bar" for t, v in samples.items()):
+                continue
+            gray = []
+            living = []
+            confirmed_gray = False
+            for frame in bundle["frames"]:
+                t = frame["video_ms"]
+                if not death <= t < stop:
+                    continue
+                flags = frame.get("validity", {})
+                if not valid(frame) or flags.get("broadcast_replay"):
+                    # Skip a registration dropout. The next positive observation
+                    # must still be within the normal 350 ms evidence gap.
+                    if (not flags.get("cut") and not flags.get("broadcast_replay")
+                            and flags.get("registration_valid") is False):
+                        continue
+                    if flags.get("broadcast_replay") or flags.get("cut"):
+                        confirmed_gray = False
+                    living.clear()
+                    gray.clear()
+                    continue
+                if t not in samples:
+                    continue
+                cue = samples[t]
+                for run, expected in ((gray, "gray_portrait"), (living, "living_bar")):
+                    if cue != expected or (run and t-run[-1] > 350):
+                        run.clear()
+                    if cue == expected:
+                        run.append(t)
+                if gray and gray[-1]-gray[0] >= 600:
+                    confirmed_gray = True
+                if confirmed_gray and living and living[0]-death >= 2000 and living[-1]-living[0] >= 600:
+                    start = living[0]
+                    events.append(dict(kind="life_return", verified=True, player_uid=uid,
+                                       asset_id=bundle["asset_id"], round_uid=frame["round_uid"],
+                                       video_ms=start, evidence_id=f"life-return:{uid}:{start:.6f}",
+                                       killfeed_ms=death, hud_witness_ms=living.copy(),
+                                       source="named_kill_then_restored_card"))
+                    break
+            else:
+                continue
+            # Supply fresh positive readings to the existing latch. The next
+            # named kill starts its own interval even when its banner persists.
+            last_witness = float("-inf")
+            for frame in bundle["frames"]:
+                t = frame["video_ms"]
+                if not start <= t < stop:
+                    continue
+                state = frame["players"][slot]
+                if state["player_uid"] != uid:
+                    state = next(p for p in frame["players"] if p["player_uid"] == uid)
+                if not valid(frame) or frame.get("validity", {}).get("broadcast_replay"):
+                    last_witness = float("-inf")
+                    continue
+                if t in samples:
+                    last_witness = t if samples[t] == "living_bar" else float("-inf")
+                if t == start:
+                    state["verified_return_from_kill_ms"] = death
+                if t-last_witness <= 350:
+                    state.update(life_state="alive", life_observed_at_ms=last_witness)
+                if state["life_state"] != "dead" and not state.get("life_segment_id"):
+                    state["life_segment_id"] = events[-1]["evidence_id"]
+    return events
 
 
 def clove_returns(bundle, feed):
@@ -317,6 +395,7 @@ def run(
             hud_options[field] = str(
                 (Path(models).parent / hud_options[field]).resolve()
             )
+    hud_options["observe_returns"] = pipeline == "v2" and deaths
     hud_bundle = read(hud) if hud else None
     bundle = timeline(
         source,
@@ -357,7 +436,12 @@ def run(
         raise RuntimeError(f"--deaths requires killfeed OCR (status={feed['status']})")
     returns = clove_returns(bundle, feed) if movements else []
     if deaths:
+        returns.extend(e for e in sage_returns(bundle, feed)
+                       if not any(r["player_uid"] == e["player_uid"] and r["killfeed_ms"] == e["killfeed_ms"]
+                                  for r in returns))
         constrain_life(bundle, feed)
+    else:
+        bundle.pop("return_cards", None)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         root = Path(temp)
@@ -441,6 +525,7 @@ def run(
         unbound_points = mirror_candidates(raw, routes) if team_color_chain else 0
         portal_events = reconcile(routes, source, surface, movements=movements)
         raw["visual_relocations"].extend(portal_events)
+        bracket_points = repair_isolated_brackets(raw, routes, source) if team_groups else 0
         receipt = dict(
             pipeline="v2",
             reacquired_portals=len(portal_events),
@@ -451,6 +536,7 @@ def run(
             unbound_track_points=unbound_points,
             team_groups=team_groups,
             visible_team_group_points=group_points,
+            repaired_bracket_points=bracket_points,
             round_uid=rid,
             media_sha256=digest,
             models_sha256=sha(models),

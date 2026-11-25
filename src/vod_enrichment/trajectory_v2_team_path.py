@@ -42,17 +42,19 @@ def _same_live_map(left, right, uid):
     return witnesses >= 2
 
 
-def bracket_team_paths(frames, ticks, uid, team, slot, diameter, changes):
+def bracket_team_paths(frames, ticks, uid, team, slot, diameter, changes, brackets=None):
     """Only fill supported gaps between independent endpoints in one life."""
     samples = sorted(ticks)
-    roots = [i for i in samples if ticks[i][2][uid]["position_source"] in ("observed", "tracked", "group_shared")]
-    for a, b in pairwise(roots):
+    if brackets is None:
+        roots = [i for i in samples if ticks[i][2][uid]["position_source"] in ("observed", "tracked", "group_shared")]
+        brackets = ((a, None, b) for a, b in pairwise(roots))
+    for a, suspect, b in brackets:
         ta, tb = frames[a]["video_ms"], frames[b]["video_ms"]
         if tb - ta <= 1000:
             continue
         gap = frames[a:b+1]
         states = [f["players"][slot] for f in gap]
-        if not any(p["position_source"] == "prior_only" for p in states):
+        if suspect is None and not any(p["position_source"] == "prior_only" for p in states):
             continue
         if not any(p["identity_status"] == "assigned" for p in (states[0], states[-1])):
             continue
@@ -85,6 +87,18 @@ def bracket_team_paths(frames, ticks, uid, team, slot, diameter, changes):
         if not forward:
             continue
         backward = _reachable(layers[::-1])
+        if suspect is not None:
+            if suspect not in nodes:
+                continue
+            n = nodes.index(suspect)
+            reachable = forward[n].keys() & backward[len(nodes)-1-n].keys()
+            point = ticks[suspect][2][uid]
+            # Revise the isolated measurement only if every complete path
+            # passes elsewhere and agrees within a portrait at this instant.
+            centers = [layers[n][1][j][0] for j in reachable]
+            if (not centers or any(math.dist(point["position"], xy) <= diameter for xy in centers)
+                    or any(math.dist(x, y) > diameter for x in centers for y in centers)):
+                continue
         j = 0
         selected = []
         for n in reversed(range(len(nodes))):
