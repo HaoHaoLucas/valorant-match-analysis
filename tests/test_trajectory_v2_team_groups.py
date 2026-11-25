@@ -188,3 +188,33 @@ def test_long_bracket_uses_visible_team_path_and_cannot_cross_replay():
     routes2["frames"][4]["validity"]["broadcast_replay"] = True
     apply_team_groups(raw2, routes2, src)
     assert all(p.get("method") != "v2_bracketed_team_path" for f in routes2["frames"] for p in f["players"])
+
+
+@pytest.mark.parametrize("variant", ["isolated", "named", "supported", "reachable", "replay"])
+def test_isolated_bracket_requires_two_portraits_and_an_incompatible_singleton(variant):
+    from src.vod_enrichment.trajectory_v2_team_groups import repair_isolated_brackets
+
+    raw, routes, source = example()
+    for i, (frame, tick) in enumerate(zip(routes["frames"], raw["observations"])):
+        frame["video_ms"] = tick["video_ms"] = 200*i
+        p = frame["players"][0]
+        if 0 < i < 8:
+            p.update(method="v2_bracket", position_source="interpolated")
+    mid = routes["frames"][4]["players"][0]
+    point = [14, 15] if variant == "reachable" else [34, 15]
+    mid.update(method="v2_track_assignment", position=point,
+               position_source="observed" if variant == "named" else "tracked",
+               observation_ids=["solo"], identity_status="assigned",
+               identity_support_ids=["solo", "second"] if variant == "supported" else ["solo"])
+    raw["observations"][4]["detections"].append(dict(detection_id="solo", center_plot=point, visual_team_uid="A"))
+    if variant == "replay":
+        routes["frames"][3]["validity"]["broadcast_replay"] = True
+    before = copy.deepcopy(routes)
+    count = repair_isolated_brackets(raw, routes, source)
+    if variant != "isolated":
+        assert count == 0 and routes == before
+    else:
+        assert count == 7
+        assert mid["position"] == [14, 15] and mid["identity_status"] == "ambiguous"
+        assert routes["frames"][0] == before["frames"][0]
+        assert routes["frames"][-1] == before["frames"][-1]

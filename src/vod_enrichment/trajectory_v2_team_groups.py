@@ -171,8 +171,7 @@ def _joined_runs(proposals, frames, slot):
                 yield i, proposals[i]
 
 
-def apply_team_groups(raw, routes, source):
-    """Use the frozen assignment. No video decoding or new named identity anchors."""
+def _team_ticks(raw, routes, source):
     frames = routes["frames"]
     teams = {p["player_uid"]: p["team_uid"] for p in raw["roster"]}
     lookup = {f["video_ms"]: i for i, f in enumerate(frames)}
@@ -195,6 +194,14 @@ def apply_team_groups(raw, routes, source):
     for i, frame in enumerate(frames):
         if i not in ticks and any(p["position_source"] in MEASURED for p in frame["players"]):
             ticks[i] = (frame["video_ms"], i, *_evidence(frame, {"detections": []}, teams))
+
+    return teams, ticks, diameter
+
+
+def apply_team_groups(raw, routes, source):
+    """Use the frozen assignment. No video decoding or new named identity anchors."""
+    frames = routes["frames"]
+    teams, ticks, diameter = _team_ticks(raw, routes, source)
 
     changes = {}
     for uid, team in teams.items():
@@ -253,6 +260,10 @@ def apply_team_groups(raw, routes, source):
             previous_time = f["video_ms"]
         finish()
         bracket_team_paths(frames, ticks, uid, team, slot, diameter, changes)
+    return _apply_changes(frames, changes)
+
+
+def _apply_changes(frames, changes):
     for i, f in enumerate(frames):
         for slot, p in enumerate(f["players"]):
             uid = p["player_uid"]
@@ -269,3 +280,37 @@ def apply_team_groups(raw, routes, source):
                     if math.dist(prev, p["position"]) > 1 + SPEED * dt:
                         p["break_before"] = True
     return len(changes)
+
+def isolated_brackets(frames, slot):
+    """Find a single weak root between two measured portraits, after all normal recovery."""
+    roots = [i for i, f in enumerate(frames) if f["players"][slot]["position_source"] in MEASURED]
+    for a, mid, b in zip(roots, roots[1:], roots[2:]):
+        times = [frames[i]["video_ms"] for i in (a, mid, b)]
+        if min(times[1]-times[0], times[2]-times[1]) <= MAX_SAMPLE_GAP:
+            continue
+        left, point, right = (frames[i]["players"][slot] for i in (a, mid, b))
+        if (point.get("method") != "v2_track_assignment" or point["position_source"] != "tracked"
+                or point.get("identity_support_ids") != point.get("observation_ids")
+                or len(point.get("observation_ids", ())) != 1):
+            continue
+        if not all(p["position_source"] == "observed" and p["identity_status"] == "assigned"
+                   for p in (left, right)):
+            continue
+        if all(i == mid or frames[i]["players"][slot].get("method") == "v2_bracket"
+               for i in range(a+1, b)):
+            yield a, mid, b
+
+
+def repair_isolated_brackets(raw, routes, source):
+    frames = routes["frames"]
+    if not frames:
+        return 0
+    cases = [(slot, p["player_uid"], list(isolated_brackets(frames, slot)))
+             for slot, p in enumerate(frames[0]["players"])]
+    if not any(brackets for _, _, brackets in cases):
+        return 0
+    teams, ticks, diameter = _team_ticks(raw, routes, source)
+    changes = {}
+    for slot, uid, brackets in cases:
+        bracket_team_paths(frames, ticks, uid, teams[uid], slot, diameter, changes, brackets)
+    return _apply_changes(frames, changes)

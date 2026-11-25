@@ -319,3 +319,66 @@ def test_sustained_explicit_hud_death_persists_through_unknown():
     p = raw["frames"][-1]["players"][0]
     assert p["life_source"] == "sustained_named_hud_death"
     assert p["life_state"] == "dead" and p["position"] is None
+
+
+@pytest.mark.parametrize("variant", ["return", "gray_only", "missing_gray", "stale", "replay", "map_dropout", "cut", "duplicate_banner"])
+def test_sage_return_reopens_only_after_fresh_named_card_transition(variant):
+    from src.vod_enrichment.trajectory_video_recovery import sage_returns
+
+    raw = clip([[] for _ in range(65)])
+    raw["asset_id"] = "vod"
+    raw["roster"] = [dict(player_uid=u, team_uid="one", agent="sage") for u in ("a", "b")]
+    readings = {t: "living_bar" for t in range(0, 1000, 200)}
+    readings.update({t: "gray_portrait" for t in range(1200, 3600, 200)})
+    if variant == "missing_gray":
+        readings = dict.fromkeys(readings, "living_bar")
+    if variant != "gray_only":
+        readings.update({t: "living_bar" for t in range(3600, 5400, 1000 if variant == "stale" else 200)})
+    if variant == "replay":
+        raw["frames"][35].setdefault("validity", {})["broadcast_replay"] = True
+    if variant in ("map_dropout", "cut", "duplicate_banner"):
+        f = raw["frames"][39]
+        f["view_valid"] = False
+        f["validity"] = dict(registration_valid=False, cut=variant == "cut")
+    raw["return_cards"] = {"a": readings}
+    feed = dict(asset_id="vod", round_uid="r1", events=[
+        dict(player_uid="a", video_ms=t, last_seen_ms=t+200) for t in (1000, 5600)])
+    if variant == "duplicate_banner":
+        # The second repeat is within 1800 ms only of the first repeat's last sighting.
+        # The genuine kill at 5600 is exactly 1800 ms after the banner disappears.
+        feed["events"].extend(dict(player_uid="a", video_ms=t, last_seen_ms=end)
+                              for t, end in [(3700, 3800), (2100, 2200)])
+    events = sage_returns(raw, feed)
+    constrain_life(raw, feed)
+    states = [f["players"][0] for f in raw["frames"]]
+    assert states[12]["life_state"] == states[-1]["life_state"] == "dead"
+    if variant in ("return", "map_dropout", "duplicate_banner"):
+        assert len(events) == 1 and events[0]["video_ms"] == 3600
+        assert events[0]["killfeed_ms"] == states[36]["verified_return_from_kill_ms"] == 1000
+        assert states[36]["life_state"] == "alive"
+        assert states[36]["break_before"] and states[40]["life_state"] == "alive"
+        assert states[40]["life_segment_id"] == events[0]["evidence_id"]
+    else:
+        assert not events and states[40]["life_state"] == "dead"
+
+
+def test_compact_hp_recognizes_low_chroma_portrait_with_digits_and_a_thin_bar():
+    import numpy as np
+    from src.vod_enrichment.trajectory_video_hud import named_return_card
+
+    frame = np.zeros((180, 480, 3), dtype=np.uint8)
+    tpl = {"rect": [100, 40, 100, 24]}
+    frame[40:64, 28:76] = (200, 80, 40)
+    frame[69:77, 125:140] = 235
+    frame[74:80, 160:280] = (180, 230, 20)
+    assert named_return_card(frame, tpl, "left") == "living_bar"
+    assert named_return_card(frame[:, ::-1], {"rect": [280, 40, 100, 24]}, "right") == "living_bar"
+    frame[40:64, 28:76] = 70
+    assert named_return_card(frame, tpl, "left") == "living_bar"
+    frame[40:64, 28:76] = (200, 80, 40)
+    frame[69:77, 125:140] = 0
+    assert named_return_card(frame, tpl, "left") is None
+    frame[64:88, 160:280] = (180, 230, 20)
+    assert named_return_card(frame, tpl, "left") is None
+    frame[40:64, 28:76] = 70
+    assert named_return_card(frame, tpl, "left") == "gray_portrait"
