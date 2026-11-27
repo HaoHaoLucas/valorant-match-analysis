@@ -5,6 +5,7 @@ import pytest
 
 from src.vod_enrichment import trajectory_route_appearance as appearance
 from src.vod_enrichment import trajectory_v2_relocations as movement
+from src.vod_enrichment import trajectory_v2_omen as omen
 from src.vod_enrichment.trajectory_mirror_candidates import mirror_candidates
 from src.vod_enrichment.trajectory_v2 import recover
 from src.vod_enrichment.trajectory_v2_life import guard_unknown_positions
@@ -178,6 +179,64 @@ def test_verified_switch_keeps_destination_measurements_inside_speed_window(
     assert out[7]["players"][0]["position"] == [10, 20]
     assert out[9]["players"][0]["position"] == [70, 20]
     assert out[9]["players"][0]["verified_displacement"]
+
+
+@pytest.mark.parametrize(
+    ("agent", "rival_index", "expected"),
+    [("omen", 10, True), ("omen", 9, False), ("yoru", 10, False)],
+)
+def test_omen_switch_can_use_exclusive_local_frames_before_later_competition(
+    monkeypatch, agent, rival_index, expected,
+):
+    raw = switch_clip()
+    raw["roster"][0]["agent"] = agent
+    observation = raw["observations"][rival_index]
+    rival = dict(deepcopy(observation["detections"][0]), detection_id="rival")
+    observation["detections"].append(rival)
+    monkeypatch.setattr(movement, "_native_change", pixels)
+
+    events = movement.portrait_relocations(raw, SOURCE, [])
+
+    if expected:
+        assert len(events) == 1
+        assert events[0]["video_ms"] == 750
+        assert events[0]["source"] == "local_native_portrait_switch"
+    else:
+        assert events == []
+
+
+@pytest.mark.parametrize("clock_kind", ["live", "pause", "missing", "replay"])
+def test_omen_gap_uses_video_landing_and_respects_nonlive_boundaries(monkeypatch, clock_kind):
+    raw = switch_clip()
+    raw["roster"][0]["agent"] = "omen"
+    routes = recover(raw)
+    frames = routes["frames"]
+    origin, landing = frames[7]["players"][0], frames[11]["players"][0]
+    for endpoint, index in ((origin, 7), (landing, 8)):
+        face = raw["observations"][index]["detections"][0]
+        endpoint.update(position=face["center_plot"], position_source="observed",
+                        identity_status="assigned", method="v2_track_assignment",
+                        observation_ids=[face["detection_id"]])
+    for frame in frames[8:11]:
+        frame["players"][0].update(
+            position=origin["position"], method="v2_last_or_next_location",
+            position_source="prior_only", identity_status="ambiguous",
+        )
+    frames[9]["validity"] = {"clock_span_kind": clock_kind}
+    before = deepcopy(routes)
+    monkeypatch.setattr(omen, "_native_phases", lambda *args: ([0, None, 1, 1, 1], 0, 2))
+
+    events = omen.resolve_omen_gaps(routes, raw, SOURCE)
+
+    if clock_kind != "live":
+        assert events == []
+        assert routes == before
+        return
+    assert len(events) == 1 and events[0]["video_ms"] == frames[9]["video_ms"]
+    assert frames[8]["players"][0]["position"] is None
+    assert frames[9]["players"][0]["position"] == landing["position"]
+    assert frames[9]["players"][0]["verified_displacement"]["evidence_id"] == events[0]["evidence_id"]
+    assert all(f["players"][1] == old["players"][1] for f, old in zip(frames, before["frames"]))
 
 
 @pytest.mark.parametrize(
