@@ -298,7 +298,7 @@ def _assisted(inp, evidence, source):
     # Imports and disk access deliberately confined to the assisted entry point.
     from .replay import context
     from .alignment import segments_from, map_time
-    from src.team_analysis.minimap import rib_to_plot
+    from src.team_analysis.minimap import rib_to_broadcast_plot
     inp, rnd = _input(inp, evidence)
     mid = source['map_id']
     if Path(mid).name != mid or '/' in mid or '\\' in mid:
@@ -333,7 +333,7 @@ def _assisted(inp, evidence, source):
                       and abs(r['action_ms']-action) <= 1000 and r['action_ms'] <= action < r['valid_until_ms']]
             if nearby and life.get(uid) == 'alive':
                 pos = min(nearby, key=lambda r:abs(r['action_ms']-action))
-                projected[uid] = rib_to_plot(pos['x'], pos['y'], ctx['geometry']['bounds'], ctx['map_name'])
+                projected[uid] = rib_to_broadcast_plot(pos['x'], pos['y'], ctx['geometry']['bounds'], ctx['map_name'])
         candidates = {}
         if obs['view_valid']:
             for d in obs['detections']:

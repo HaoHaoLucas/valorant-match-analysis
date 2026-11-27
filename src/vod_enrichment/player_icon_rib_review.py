@@ -28,7 +28,7 @@ QUOTAS = {'270-m1': 60, '274-m1': 30, '274-m2': 30}
 def projected_players(ctx, action_ms, calibration, crop, width, height):
     """Nearest live snapshot only. Projection is a cue, never a detection box."""
     from .attribution_features import inverse_points
-    from src.team_analysis.minimap import rib_to_plot
+    from src.team_analysis.minimap import rib_to_broadcast_plot
     if action_ms is None:
         return []
     alive = {}
@@ -46,7 +46,7 @@ def projected_players(ctx, action_ms, calibration, crop, width, height):
         if not candidates:
             continue
         p = min(candidates, key=lambda p: abs(p['action_ms'] - action_ms))
-        plot = rib_to_plot(p['x'], p['y'], ctx['geometry']['bounds'], ctx['map_name'])
+        plot = rib_to_broadcast_plot(p['x'], p['y'], ctx['geometry']['bounds'], ctx['map_name'])
         px, py = inverse_points([plot], calibration)[0]
         # Calibration maps full-frame pixels. Existing PNGs retain their ORIGINAL crop.
         x, y = float(px) - crop[0], float(py) - crop[1]

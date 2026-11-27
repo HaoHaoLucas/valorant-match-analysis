@@ -42,6 +42,8 @@ class RoutePrior:
                 raise ValueError(
                     "Route prior must use the registered map and disjoint training series"
                 )
+            if map_name == "summit" and meta.get("projection") != "broadcast-artwork-v2":
+                raise ValueError("Rebuild the Summit route prior in broadcast artwork coordinates")
             self.bins = {}
             for sec in DURATIONS:
                 v = model[f"seconds_{sec}"]

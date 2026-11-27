@@ -1,12 +1,15 @@
 """Decode one registered broadcast round and export ten V2 routes and a replay."""
 
 import argparse
+from bisect import bisect_right
+from collections import Counter
 import json
 from pathlib import Path
 import tempfile
 
 import cv2
 from .media_digest import media_sha256
+from .alignment import segments_from
 from .trajectory_v2_continuity import reconcile
 from . import media, smoke_layout
 from . import trajectory_route_deaths as casualties
@@ -19,6 +22,7 @@ from .trajectory_route_export import write_viewer
 from .trajectory_route_appearance import valid
 from .trajectory_route_surface import load
 from .trajectory_video_hud import RoundHUD
+from .trajectory_replay_title import ReplayTitle
 from .trajectory_v2 import add_assignment_options, recover
 from .trajectory_v2_evidence import death_observations, supplement
 from .trajectory_v2_life import guard_unknown_positions
@@ -91,29 +95,45 @@ def timeline(source, number, digest, hud=None, hud_options=None):
         if len(frozen) != len(hud["frames"]):
             raise ValueError("Duplicate HUD timestamps")
     x, y, w, h = source["registration"]["rect"]
+    if min(x, y) < 0 or min(w, h) <= 0:
+        raise ValueError("Invalid native minimap crop")
     result = []
     prev = None
+    prev_visible = False
     reader = RoundHUD(source, hud_options or {})
     live = source.get("live_spans_ms", {}).get(str(number), [[start, end]])
     replay = source.get("broadcast_replay_intervals_ms", {}).get(str(number), [])
+    clock_rows = source.get("clock_segments", {}).get(str(number))
+    clock_spans = segments_from(clock_rows) if clock_rows is not None else None
+    starts = [s.video_start_ms for s in clock_spans or ()]
+    title = ReplayTitle(source.get("replay_wordmarks", ())) if (hud_options or {}).get("read_replay_title") else None
     for t, full in media.frames(video, start, end + 0.001, fps=None):
         if result and t <= result[-1]["video_ms"]:
             raise ValueError("Non-monotonic native video")
         roi = full[y : y + h, x : x + w]
-        visible = bool(smoke_layout.check(roi, reference)["coordinate_transform_valid"])
-        tiny = cv2.resize(roi, (32, 32), interpolation=cv2.INTER_AREA)
-        cut = (
-            prev is not None
-            and sum(cv2.mean(cv2.absdiff(tiny, prev))[:3]) / (3 * 255) > 0.25
-        )
-        prev = tiny
+        size = source["registration"].get("native_size")
+        fits = (x >= 0 and y >= 0 and roi.shape[:2] == (h, w)
+                and (size is None or list(full.shape[:2][::-1]) == size))
+        visible = fits and bool(smoke_layout.check(roi, reference)["coordinate_transform_valid"])
+        tiny = cv2.resize(roi, (32, 32), interpolation=cv2.INTER_AREA) if fits else None
+        cut = prev is not None and tiny is not None and smoke_layout.is_cut(
+            prev, tiny, registered_pair=visible and prev_visible)
+        clock_kind = None
+        if clock_spans is not None:
+            index = bisect_right(starts, t) - 1
+            clock_kind = (clock_spans[index].kind if index >= 0 and t < clock_spans[index].video_end_ms
+                          else "missing")
+            visible &= clock_kind == "live"
         flags = dict(
             cut=cut,
             layout_valid=visible,
             registration_valid=visible,
             broadcast_replay=any(a <= t < b for a, b in replay)
-            or not any(a - 0.001 <= t <= b + 0.001 for a, b in live),
+            or not any(a - 0.001 <= t <= b + 0.001 for a, b in live)
+            or clock_kind == "replay" or (title is not None and title.visible(full)),
         )
+        if clock_kind is not None:
+            flags["clock_span_kind"] = clock_kind
         states = {u: dict(life_state="unknown", life_segment_id=None) for u in uids}
         if hud is not None:
             f = frozen.pop(round(t, 3), None)
@@ -136,6 +156,7 @@ def timeline(source, number, digest, hud=None, hud_options=None):
                 }
                 for p in f["players"]
             }
+        prev, prev_visible = tiny, visible and not flags["broadcast_replay"]
         reader.observe(
             rid, t, full, visible and not flags["cut"], broadcast_replay=flags["broadcast_replay"]
         )
@@ -374,6 +395,11 @@ def run(
     if output.exists():
         raise FileExistsError(output)
     source = read(config)["sources"][map_id].copy()
+    override = source.get("round_layouts", {}).get(str(number), {})
+    allowed = {"registration", "name_templates", "avatar_diameter_px", "crop_margin", "hud_layout", "replay_wordmarks"}
+    if set(override) - allowed:
+        raise ValueError("Unknown round layout field")
+    source.update(override)
     video = Path(video).resolve()
     if pipeline == "legacy" and hud:
         from .trajectory_route_export import run as export
@@ -395,6 +421,9 @@ def run(
             hud_options[field] = str(
                 (Path(models).parent / hud_options[field]).resolve()
             )
+    if source.get("hud_layout"):
+        hud_options["layout"] = str((Path(config).parent / source["hud_layout"]).resolve())
+    hud_options["read_replay_title"] = pipeline == "v2"
     hud_options["observe_returns"] = pipeline == "v2" and deaths
     hud_bundle = read(hud) if hud else None
     bundle = timeline(
@@ -528,6 +557,11 @@ def run(
         bracket_points = repair_isolated_brackets(raw, routes, source) if team_groups else 0
         receipt = dict(
             pipeline="v2",
+            broadcast_replay_frames=sum(f["validity"].get("broadcast_replay", False) for f in bundle["frames"]),
+            registration={key: source["registration"].get(key)
+                          for key in ("overview_sha256", "method", "status", "landmark_p95_px")},
+            clock_span_frames=dict(Counter(f["validity"]["clock_span_kind"] for f in bundle["frames"]
+                                           if "clock_span_kind" in f["validity"])),
             reacquired_portals=len(portal_events),
             unknown_positions_withheld=withheld,
             portrait_switches=len(switches),

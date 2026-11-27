@@ -14,7 +14,7 @@ def extras(root, identity, bundles, findings=()):
     from .player_icon_circle_v2 import _match_center, POLICY
     from .replay import context
     from .alignment import segments_from, map_time
-    from src.team_analysis.minimap import rib_to_plot
+    from src.team_analysis.minimap import rib_to_broadcast_plot
     pre=read(identity["preflight"]["path"])
     ref=read(pre["provenance"]["snapshot"]["path"])
     selected=read(pre["provenance"]["selection"]["path"])["rows"]
@@ -45,7 +45,7 @@ def extras(root, identity, bundles, findings=()):
                 q=min(positions,key=lambda q:abs(q["action_ms"]-mapped[0]),default=None)
                 if q is None or abs(q["action_ms"]-mapped[0])>600:continue
                 delta=abs(q["action_ms"]-mapped[0]);pk=(player["player_uid"],q["action_ms"])
-                distance=math.dist(player["position"],rib_to_plot(q["x"],q["y"],ctx["geometry"]["bounds"],ctx["map_name"]))
+                distance=math.dist(player["position"],rib_to_broadcast_plot(q["x"],q["y"],ctx["geometry"]["bounds"],ctx["map_name"]))
                 if pk not in pairs or delta<pairs[pk][0]:pairs[pk]=(delta,distance)
         vals=[v[1] for v in pairs.values()]
         consistency.append(dict(source=key,mode=b["mode"],pairs=len(vals),median_plot_percent=statistics.median(vals) if vals else None,max_snapshot_delta_ms=600,scope="low_frequency_consistency_not_independent_accuracy",alignment_used_only_after_freeze=True))

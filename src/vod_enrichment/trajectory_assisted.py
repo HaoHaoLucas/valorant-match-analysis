@@ -19,7 +19,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 from .agent_names import agent_key
-from src.team_analysis.minimap import rib_to_plot
+from src.team_analysis.minimap import rib_to_broadcast_plot
 
 from . import store, trajectory_stage0 as stage
 from .alignment import map_time, segments_from
@@ -439,7 +439,7 @@ def _rib_players(ctx: _Context, mid: str, number: int, video_ms: float, action_w
             skipped.append({'player_id': pid, 'name': player['name'], 'reason': 'no_valid_rib_snapshot'})
             continue
         snapshot = min(candidates, key=lambda row: abs(row['action_ms'] - action_ms))
-        plot = rib_to_plot(snapshot['x'], snapshot['y'], rib_context['geometry']['bounds'], rib_context['map_name'])
+        plot = rib_to_broadcast_plot(snapshot['x'], snapshot['y'], rib_context['geometry']['bounds'], rib_context['map_name'])
         native = inverse_points([plot], calibration)[0]
         px, py = float(native[0]) - x, float(native[1]) - y
         if not (0 <= px < w and 0 <= py < h):
@@ -609,7 +609,7 @@ def _audit(ctx: _Context, items: dict):
     audit = {'version': VERSION, 'batch_id': ctx.batch.name, 'created_at': _now(),
              'source': {'hud_analysis': str(ctx.analysis['root']),
                         'hud_manifest_sha256': _sha256(ctx.analysis['manifest_path']),
-                        'projection_method': 'RIB bounds -> rib_to_plot -> inverse registration homography -> native crop offset',
+                        'projection_method': 'RIB planar coordinates -> rib_to_broadcast_plot -> inverse registration homography -> native crop offset',
                         'used_for_fit': False,
                         'independent_accuracy_claim': False,
                         'note': 'Human blind centers are used only as an audit reference; no transform or threshold is fitted.'},

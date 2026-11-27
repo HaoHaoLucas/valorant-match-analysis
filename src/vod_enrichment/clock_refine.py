@@ -11,6 +11,8 @@ from .store import ROOT,asset_path,atomic_json
 
 
 def clock_mask(frame):
+    if frame.shape[:2] != (1080, 1920):
+        frame = cv2.resize(frame, (1920, 1080), interpolation=cv2.INTER_LINEAR)
     roi=frame[29:64,925:990]
     return ((roi.min(axis=2)>180)&((roi.max(axis=2).astype(int)-roi.min(axis=2))<65)).astype(np.uint8)
 
@@ -22,7 +24,10 @@ def similarity(a,b):
 def refine(reader,path,config,rnd):
     anchor=rnd['anchor_video_ms'];templates=[]
     for offset in (1200,2200,3200,4200):
-        pts,frame=next(frames(path,anchor+offset,anchor+offset+1000,None))
+        sample=next(frames(path,anchor+offset,anchor+offset+1000,None), None)
+        if sample is None:
+            return {"status":"unknown","reason":"No native calibration frame in segment"}
+        pts,frame=sample
         header=reader.read(frame)
         if header['round_num']!=rnd['round_num'] or header['clock_seconds'] is None:return {'status':'unknown','reason':'Round/clock unreadable at calibration frames'}
         templates.append((pts,header['clock_seconds'],clock_mask(frame)))

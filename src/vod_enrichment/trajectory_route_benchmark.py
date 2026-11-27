@@ -10,12 +10,12 @@ from pathlib import Path
 from statistics import fmean
 
 from .agent_names import agent_key
-from .alignment import inverse_map_time, map_time, segments_from
+from .alignment import inverse_map_time, map_time, segments_from, same_live_segment, shift_live_clock
 from .replay import context, load_replay
 from .store import atomic_json
 from .trajectory_reconstruction import read, sha
 from .trajectory_route_appearance import valid
-from src.team_analysis.minimap import rib_to_plot
+from src.team_analysis.minimap import rib_to_broadcast_plot
 
 
 def metrics(distances):
@@ -86,7 +86,7 @@ def raw_snapshots(replay, round_num):
         if not 0 <= t <= rnd['durationMs'] - rnd['freezetimeEndT']:
             continue
         raw = event['pos']
-        xy = rib_to_plot(raw['x'], raw['y'], replay['bounds'], replay['map'])
+        xy = rib_to_broadcast_plot(raw['x'], raw['y'], replay['bounds'], replay['map'])
         cells = readings[str(event['actorId'])]
         # A conflicting simultaneous location also blocks interpolation across it.
         cells[t] = xy if all(math.isfinite(v) for v in xy) and cells.get(t, xy) == xy else None
@@ -94,6 +94,7 @@ def raw_snapshots(replay, round_num):
 
 
 def compare(before, after, ctx, segments, references, shift_ms=0., *, raw=None):
+    segments = shift_live_clock(segments, shift_ms)
     frames = after['frames']
     times = [f['video_ms'] for f in frames]
     if ([(f['round_uid'], f['video_ms']) for f in before['frames']]
@@ -104,7 +105,7 @@ def compare(before, after, ctx, segments, references, shift_ms=0., *, raw=None):
     ids = {pid: uid for uid, pid in bindings.items()}
     snap = defaultdict(list)
     for p in ctx['positions']:
-        xy = rib_to_plot(p['x'], p['y'], ctx['geometry']['bounds'], ctx['map_name'])
+        xy = rib_to_broadcast_plot(p['x'], p['y'], ctx['geometry']['bounds'], ctx['map_name'])
         snap[p['player_id']].append((p['action_ms'], p['valid_until_ms'], xy))
     ts = {pid: [p[0] for p in samples] for pid, samples in snap.items()}
     if any(t != sorted(set(t)) for t in ts.values()):
@@ -122,7 +123,7 @@ def compare(before, after, ctx, segments, references, shift_ms=0., *, raw=None):
         i = _nearest(times, t, .001)
         if i is None:
             raise ValueError('Human reference missing from the native timeline')
-        at = map_time(segments, t-shift_ms)
+        at = map_time(segments, t)
         pid = bindings[uid]
         rp = interpolated(snap[pid], ts.get(pid, []), at[0]) if at else None
         x, y = (c[i][uid] for c in cells)
@@ -142,10 +143,13 @@ def compare(before, after, ctx, segments, references, shift_ms=0., *, raw=None):
             if t < 0:
                 continue
             mapped = inverse_map_time(segments, t)
-            target = mapped[0]+shift_ms if mapped else None
+            target = mapped[0] if mapped else None
             inside = target is not None and times[0]-20 <= target <= times[-1]+20
             i = _nearest(times, target, 20.) if inside else None
+            if i is not None and not same_live_segment(segments, times[i], target):
+                i = None
             row = dict(uid=uid, action_ms=t, in_clip=inside, video_ms=target,
+                       alignment_error_ms=mapped[1] if mapped else None,
                        before=None, after=None, source=None, alternative_uid=None)
             if i is not None:
                 estimate = cells[1][i][uid].get('camera_gap_estimate')
@@ -227,12 +231,16 @@ def main(argv=None):
     shifts = {'configured': 0.}
     if args.native_clock:
         clock = read(args.native_clock).get(str(args.round)) or {}
-        if clock.get('status') == 'candidate' and abs(clock['old_anchor_video_ms']-rnd['anchor_video_ms']) < .01:
+        if (clock.get('status') == 'candidate'
+                and abs(clock['old_anchor_video_ms'] - rnd['anchor_video_ms']) < .01
+                and abs(clock['shift_ms']) <= 2000 and len(clock.get('edges', ())) >= 2
+                and clock.get('tick_fit_spread_ms', float('inf')) <= 40
+                and abs(clock['anchor_video_ms']-rnd['anchor_video_ms']-clock['shift_ms']) < .01):
             shifts['hud_tick_candidate'] = clock['shift_ms']
     catalog, replay = load_replay(after['map_uid'], args.replay_repo)
     raw = raw_snapshots(replay, args.round)
     result = {k: compare(before, after, ctx, spans, refs, v, raw=raw) for k, v in shifts.items()}
-    result['freeze'] = dict(routes_sha256=receipt['routes_sha256'], alignment_sha256=sha(args.alignment),
+    result['freeze'] = dict(projection='broadcast-artwork-v2', routes_sha256=receipt['routes_sha256'], alignment_sha256=sha(args.alignment),
                             references_sha256=sha(args.references) if args.references else None,
                             native_clock_sha256=sha(args.native_clock) if args.native_clock else None,
                             replay_sha256=sha(args.replay_repo/'exports'/'vct_2026'/catalog['rel_path']),

@@ -6,7 +6,7 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from .alignment import Segment, segments_from
+from .alignment import Segment, segments_from, shift_live_clock
 from .store import digest
 
 VERSION = 'utility-clock-3'
@@ -21,6 +21,8 @@ def propose(config, rnd, root):
     latency_uncertainty = 1500.0
     source = 'coarse_index'
     if (candidate.get('status') == 'candidate' and len(candidate.get('edges', [])) >= 2
+            and abs(candidate.get('old_anchor_video_ms', rnd['anchor_video_ms']) - rnd['anchor_video_ms']) < .01
+            and abs(candidate.get('anchor_video_ms', float('inf')) - rnd['anchor_video_ms'] - candidate.get('shift_ms',9999)) < .01
             and candidate.get('tick_fit_spread_ms', 9999) <= 40
             and abs(candidate.get('shift_ms', 9999)) <= 2000):
         nominal_shift = float(candidate['anchor_video_ms'])-rnd['anchor_video_ms']
@@ -33,12 +35,12 @@ def propose(config, rnd, root):
         latency_uncertainty = max(1000.0, float(candidate.get('latency_uncertainty_ms', 1000.0)))
         source = 'native_clock_candidate'
     total_error = max(1500.0, (fit_error or 0.0) + latency_uncertainty)
-    new = [asdict(Segment(s.video_start_ms, s.video_end_ms, s.action_start_ms-nominal_shift,
-                         s.action_end_ms-nominal_shift,
+    new = [asdict(Segment(s.video_start_ms, s.video_end_ms, s.action_start_ms,
+                         s.action_end_ms,
                          max(s.error_ms, total_error, (fit_error or s.clock_fit_error_ms or 0)+latency_uncertainty), s.kind,
                          clock_fit_error_ms=fit_error if fit_error is not None else s.clock_fit_error_ms,
                          latency_uncertainty_ms=latency_uncertainty,
-                         alignment_source=source)) for s in old]
+                         alignment_source=source)) for s in shift_live_clock(old, nominal_shift)]
     # A human/independently verified calibration can override clock-only fits.
     # This is a separate sidecar so automatic config regeneration cannot erase it.
     verified = root/'alignment'/config['map_id']/f"r{rnd['round_num']:03d}.json"
@@ -63,7 +65,7 @@ def propose(config, rnd, root):
         latency_values = [s.get('latency_uncertainty_ms') for s in live]
         latency_uncertainty = max(latency_values) if all(v is not None for v in latency_values) else None
     record = {'version': VERSION, 'segments': new,
-              'status': 'independently_checked' if accepted else 'native_clock_candidate' if nominal_shift else 'coarse_index_only',
+              'status': 'independently_checked' if accepted else 'native_clock_candidate' if fit_error is not None else 'coarse_index_only',
               'native_clock_fit': candidate, 'nominal_shift_ms': nominal_shift,
               'hud_latency_removed_ms': 0, 'raw_rib_times_modified': False,
               'clock_fit_error_ms': fit_error, 'latency_uncertainty_ms': latency_uncertainty,
@@ -83,19 +85,33 @@ def exclude_unreadable(record, samples, *, max_gap_ms=450):
     """
     result = copy.deepcopy(record)
     spans = []
-    for row in samples:
-        if row.get('live') is not True:
-            continue
-        t = row['video_ms'];sid = row['source_segment']
-        if spans and spans[-1][2] == sid and t-spans[-1][1] <= max_gap_ms:
-            spans[-1][1] = t
-        else:
-            spans.append([t, t, sid])
-    segments = []
     originals = segments_from(record['segments'])
+    previous = None
+    last_start = None
+    for row in samples:
+        t, sid = row['video_ms'], row['source_segment']
+        if previous is not None and t <= previous:
+            raise ValueError('Clock samples must be ordered')
+        previous = t
+        if spans:
+            # An explicit negative sample is a hard stop, even for a single
+            # missing tick between two nominal 5 Hz HUD reads.
+            spans[-1][1] = min(spans[-1][1], t)
+        if row.get('live') is not True:
+            last_start = None
+            continue
+        s = originals[sid]
+        if s.kind != 'live' or not s.video_start_ms <= t < s.video_end_ms:
+            raise ValueError('Live clock sample outside its live source segment')
+        end = min(t+200, s.video_end_ms)
+        if last_start is not None and spans[-1][2] == sid and t - last_start <= max_gap_ms:
+            spans[-1][1] = end
+        else:
+            spans.append([t, end, sid])
+        last_start = t
+    segments = []
     for a, b, sid in spans:
         s = originals[sid]
-        b = min(b+200, s.video_end_ms)
         if b <= a:
             continue
         scale = (s.action_end_ms-s.action_start_ms)/(s.video_end_ms-s.video_start_ms)

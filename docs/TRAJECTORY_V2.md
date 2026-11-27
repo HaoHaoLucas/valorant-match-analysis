@@ -143,3 +143,48 @@ Both CLIs default to `--scoring weighted_sum --speed-window 2000`. The original 
 New detector records retain the geometry-adjusted `identity_scores` for the legacy reader and additionally expose `visual_identity_scores` (portrait mass times team-color evidence) and `quality_weight` (detector confidence, crowding and crop eligibility). These outputs are uncalibrated. For paired comparisons with pre-split archives, reconstruct the two fields from the original crop geometry and same-frame detections or regenerate the observations. When the fields are absent, the reader can only use the available identity scores and detector confidence.
 
 The four modes `frame_mean`, `weighted_mean`, `frame_sum` and `weighted_sum` share frame-local anchor support for weak observations and a fixed per-track cost. A separate `legacy_quality` arm retains the old endpoint bonus. The solver receipt records the selected mode, exclusion horizon and constraint matrix size.
+
+### Broadcast artwork and clock registration
+
+Summit trajectory references use the full display artwork's world-to-texture
+transform, with horizontal coordinate `100 * (0.000075*y + 0.047401)` and
+vertical coordinate `100 * (-0.000075*x + 0.978891)`. RIB viewer percentages
+have a separate axis remap and inset. Regenerate Summit video priors before
+using them with this projection. The map coefficients come from
+[Summit map metadata](https://valorant-api.com/v1/maps/756da597-416b-c0f2-f47b-afbdf28670bc).
+
+For a north-up broadcast, the outline calibration searches at the native
+resolution. For a shifted or rotated **fixed** minimap, capture a native
+frame and register it with paired structural landmarks.
+
+```sh
+python -m src.vod_enrichment.calibration --frame frame.png --overview web/public/minimaps/summit.png --landmarks controls.json --output registration.json
+```
+
+In `controls.json`, give `rect` as native full-frame `[x,y,width,height]`.
+The `fit` and `check` arrays each contain at least three non-collinear points.
+Use different corners spanning the artwork in each set. Each point has a
+unique `instance_id`, crop-local native `center_px: [x,y]` and artwork
+`map_point: [x,y]` in 0–100 percent. The CLI fits a similarity on `fit`,
+measures held-out native pixel errors on `check`, and rejects a held-out P95
+above one pixel. Without landmarks the CLI emits an outline candidate.
+The receipt distinguishes a measured error from an unmeasured candidate.
+
+Supply the resulting object as the source's `registration`. A source can
+override `registration`, `avatar_diameter_px`, `crop_margin`,
+`name_templates`, `hud_layout`, and `replay_wordmarks` by round using
+`round_layouts["13"]`. An explicit source HUD layout path is relative to
+the source config; name templates use the HUD reader's 1920×1080 canvas.
+The native frame size stored in a registration must match the video.
+
+The V2 live gate checks two broadcast REPLAY titles before reading life and
+killfeed evidence. Additional title styles can use tight source
+`replay_wordmarks` crops such as
+`[{"rect_fraction":[0.82,0.89,0.97,0.96],"text":"REPLAY"}]`.
+A source can also supply `clock_segments["13"]` in the existing alignment
+segment format. Use broadcast-derived time spans for video-only evaluation.
+With explicit segments, only half-open live intervals are eligible; pauses,
+replays, missing footage and uncovered gaps have no live positions.
+Untitled footage with the same overlay still needs an independent clock or
+declared replay interval. Clock refinement preserves video exclusions and
+retains the alignment uncertainty in snapshot comparisons.

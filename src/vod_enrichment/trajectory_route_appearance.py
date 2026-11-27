@@ -14,7 +14,7 @@ from .trajectory_reconstruction_review import _inverse
 
 def valid(frame):
     flags = frame.get('validity', {})
-    return (frame.get('view_valid') is True and not flags.get('cut')
+    return (frame.get('view_valid') is True and not flags.get('broadcast_replay') and not flags.get('cut')
             and flags.get('layout_valid') is not False
             and flags.get('registration_valid') is not False)
 
