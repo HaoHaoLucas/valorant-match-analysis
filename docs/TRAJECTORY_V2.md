@@ -181,8 +181,14 @@ override `registration`, `avatar_diameter_px`, `crop_margin`,
 the source config; name templates use the HUD reader's 1920×1080 canvas.
 The native frame size stored in a registration must match the video.
 
-The V2 live gate checks two broadcast REPLAY titles before reading life and
-killfeed evidence. Additional title styles can use tight source
+The V2 live gate checks broadcast REPLAY wordmarks before reading life and
+killfeed evidence. A short scan around the round can connect an opening
+broadcast graphic to a nearby gameplay wordmark, covering gameplay frames
+before the corner label fades in. It bridges short gaps bounded by replay
+cues. After a closing graphic, it checks native frames for the returning
+registered live view. Unsupported intervals remain ambiguous. Killfeed
+confirmation cannot carry a banner across a replay interval.
+Additional title styles can use tight source
 `replay_wordmarks` crops such as
 `[{"rect_fraction":[0.82,0.89,0.97,0.96],"text":"REPLAY"}]`.
 A source can also supply `clock_segments["13"]` in the existing alignment

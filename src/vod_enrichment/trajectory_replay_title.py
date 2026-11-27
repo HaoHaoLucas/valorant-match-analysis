@@ -4,6 +4,12 @@ import cv2
 import numpy as np
 
 
+def _right_replay_panel(b, g, r):
+    orange = (r > 135) & (r - g > 38) & (g - b > 24) & (r - b > 68)
+    return (orange[29:].mean() >= .65 and orange[29:, :45].mean() >= .65
+            and orange[1:10].mean() < .4)
+
+
 class ReplayTitle:
     def __init__(self, additional=()):
         self.recognizer = None
@@ -16,7 +22,7 @@ class ReplayTitle:
                 raise ValueError("Invalid replay wordmark crop or text")
             self.additional.append(((left, top, right, bottom), word))
 
-    def _read(self, crop, word="REPLAY"):
+    def _read(self, crop, word="REPLAY", minimum_score=.90):
         if self.recognizer is None:
             try:
                 from rapidocr_onnxruntime import RapidOCR
@@ -24,7 +30,8 @@ class ReplayTitle:
                 raise RuntimeError("Replay title recognition requires RapidOCR") from exc
             self.recognizer = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
         labels, _ = self.recognizer.text_rec([crop])
-        return any(token.strip().upper() == word and score >= .90 for token, score in labels or ())
+        return any(token.strip().upper() == word and score >= minimum_score
+                   for token, score in labels or ())
 
     def visible(self, image):
         height, width = image.shape[:2]
@@ -39,20 +46,27 @@ class ReplayTitle:
                 ink = (r > 168) & (g > 126) & (r-b > 55) & (g-b > 45) & (r-g < 92)
             else:
                 ink = (crop.min(axis=2) > 170) & (crop.max(axis=2)-crop.min(axis=2) < 50)
+            panel = bool(corner and _right_replay_panel(b, g, r) and .05 < ink.mean() < .50)
             cached = self.cache.get(corner)
             if cached is not None:
-                previous, answer = cached
-                if (previous ^ ink).sum() <= .09 * previous.sum():
+                previous, old_panel, old_crop, answer = cached
+                tolerance = .03 if panel else .09
+                same_ink = (previous ^ ink).sum() <= tolerance * previous.sum()
+                if panel == old_panel and same_ink:
                     if answer:
                         return True
-                    continue
+                    if not panel or np.array_equal(crop, old_crop):
+                        continue
             _, _, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8))
             # A textured panel can join a letter to its background. Require at
             # least four full-height glyphs on the same baseline before OCR.
             letters = [x for x, y, w, h, area in stats[1:]
                        if 3 <= y <= 15 and 25 <= y+h <= 38 and 6 <= w <= 32 and area >= 48]
-            answer = len(letters) >= 4 and max(letters)-min(letters) >= 65 and self._read(crop)
-            self.cache[corner] = ink, answer
+            glyphs = len(letters) >= 4 and max(letters)-min(letters) >= 65
+            # The broadcast panel can join letters to its gradient even after
+            # the word is fully visible. The exact OCR word remains required.
+            answer = bool((glyphs or panel) and self._read(crop))
+            self.cache[corner] = ink, panel, crop, answer
             if answer:
                 return True
         # Other packages can register a tight full-word crop, independently

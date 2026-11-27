@@ -1,0 +1,58 @@
+from src.vod_enrichment import trajectory_replay_intervals as replay
+
+
+def test_replay_requires_a_gameplay_title_and_does_not_bridge_a_live_return():
+    cue = replay.Cue
+    observed = [
+        cue(0, bumper=True),
+        cue(100, bumper=True),
+        cue(200, registered=True),
+        cue(300, registered=True),
+        cue(400, title=True),
+        cue(500, title=True),
+        cue(600),
+        cue(700, registered=True),
+        cue(800, registered=True),
+    ]
+    assert replay.bracket(observed) == [(400, 500, None)]
+    assert replay.bracket(observed[:4]) == []
+
+
+def test_replay_brackets_short_title_obstruction_and_handles_unconfirmed_tail():
+    cue = replay.Cue
+    observed = [
+        cue(0, bumper=True),
+        cue(100),
+        cue(200, title=True),
+        cue(300, registered=True),
+        cue(400, title=True),
+        cue(500, bumper=True),
+        cue(600),
+    ]
+    assert replay.bracket(observed) == [(0, 500, None)]
+    assert replay.bracket([cue(0, bumper=True), cue(500, title=True)]) == []
+    missing = [cue(t) for t in range(100, 3000, 100)]
+    assert replay.bracket([cue(0, bumper=True), *missing, cue(3000, title=True)]) == []
+
+
+def test_scan_refines_first_native_live_frame_and_can_confirm_past_window(monkeypatch):
+    class Title:
+        cache = {}
+
+        def visible(self, image):
+            return image == "title"
+
+        def _read(self, image):
+            raise AssertionError("Mocked bumper recognition should not call OCR")
+
+    def video(path, start, end, fps, *, decode_threads):
+        if fps is None:
+            source = [(515, "wipe"), (532, "live"), (549, "live")]
+        else:
+            source = [(100, "bumper"), (200, "plain"), (300, "title"), (400, "title"),
+                      (500, "bumper"), (600, "live"), (700, "live")]
+        return ((t, frame) for t, frame in source if start <= t < end)
+
+    monkeypatch.setattr(replay, "frames", video)
+    monkeypatch.setattr(replay, "_bumper_visible", lambda frame, read: frame == "bumper")
+    assert replay.scan("video", 200, 250, Title(), lambda frame: frame == "live") == [(100, 532)]
