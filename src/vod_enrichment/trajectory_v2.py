@@ -468,25 +468,34 @@ def assign(
                     exclusive([col, prev])
             exclusive(occupied)
             recent.append((col, seq[-1]))
+    row_count = rr[-1] + 1 if rr else 0
+    variable_count = len(candidates)
+    # HiGHS can spend hours merging implied cliques in dense conflict graphs.
+    # The explicit exclusivity rows already enforce those conflicts.
+    use_presolve = row_count < max(50_000, 64 * variable_count)
+    options = {"mip_rel_gap": 0.001}
+    if not use_presolve:
+        options["presolve"] = False
     if diagnostics is not None:
         diagnostics.update(
-            constraint_rows=rr[-1] + 1 if rr else 0,
+            constraint_rows=row_count,
             nonzeros=len(rr),
-            variables=len(candidates),
+            variables=variable_count,
+            milp_presolve=use_presolve,
         )
     constraints = None
-    if rr:
+    if row_count:
         matrix = coo_matrix(
-            (np.ones(len(rr)), (rr, cc)), shape=(rr[-1] + 1, len(candidates))
+            (np.ones(len(rr)), (rr, cc)), shape=(row_count, variable_count)
         ).tocsr()
         constraints = LinearConstraint(matrix, 0, 1)
     weights = np.array([v for _, _, v in candidates])
     result = milp(
         -weights,
-        integrality=np.ones(len(weights)),
+        integrality=np.ones(variable_count),
         bounds=Bounds(0, 1),
         constraints=constraints,
-        options={"mip_rel_gap": 0.001},
+        options=options,
     )
     if not result.success:
         raise RuntimeError(f"Round identity optimization failed: {result.message}")
