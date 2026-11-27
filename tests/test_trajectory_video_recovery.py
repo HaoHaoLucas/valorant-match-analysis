@@ -18,6 +18,10 @@ def test_flash_bridges_visible_positions_and_preserves_real_cuts():
         [12, 20],
     ]
     assert out[1]["players"][0]["identity_status"] == "ambiguous"
+    for kind in ("pause", "missing", "replay"):
+        raw["frames"][2]["validity"] = {"clock_span_kind": kind}
+        blocked = recover(raw, bridge_dropouts=True)["frames"]
+        assert [blocked[i]["players"][0]["position"] for i in (1, 2, 3)] == [[10, 20], None, [12, 20]]
     raw["frames"][2]["validity"] = {"cut": True}
     assert recover(raw, bridge_dropouts=True)["frames"][1]["players"][0][
         "position"
@@ -321,7 +325,7 @@ def test_sustained_explicit_hud_death_persists_through_unknown():
     assert p["life_state"] == "dead" and p["position"] is None
 
 
-@pytest.mark.parametrize("variant", ["return", "gray_only", "missing_gray", "stale", "replay", "map_dropout", "cut", "duplicate_banner"])
+@pytest.mark.parametrize("variant", ["return", "gray_only", "missing_gray", "stale", "replay", "pause", "missing", "map_dropout", "cut", "duplicate_banner"])
 def test_sage_return_reopens_only_after_fresh_named_card_transition(variant):
     from src.vod_enrichment.trajectory_video_recovery import sage_returns
 
@@ -334,6 +338,8 @@ def test_sage_return_reopens_only_after_fresh_named_card_transition(variant):
         readings = dict.fromkeys(readings, "living_bar")
     if variant != "gray_only":
         readings.update({t: "living_bar" for t in range(3600, 5400, 1000 if variant == "stale" else 200)})
+    if variant in ("pause", "missing"):
+        raw["frames"][35]["validity"] = dict(clock_span_kind=variant, registration_valid=False)
     if variant == "replay":
         raw["frames"][35].setdefault("validity", {})["broadcast_replay"] = True
     if variant in ("map_dropout", "cut", "duplicate_banner"):

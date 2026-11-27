@@ -1,7 +1,7 @@
 """Piecewise mappings explicitly exclude replays, missing video and pauses."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import isfinite
 
 
@@ -81,6 +81,41 @@ def inverse_map_time(segments: list[Segment], action_ms: float) -> tuple[float, 
         if segment.video_start_ms <= video_ms < segment.video_end_ms:
             matches.append((video_ms, segment.error_ms))
     return matches[0] if len(matches) == 1 else None
+
+
+def same_live_segment(segments: list[Segment], first_ms: float, second_ms: float) -> bool:
+    lo, hi = sorted((first_ms, second_ms))
+    return any(s.kind == "live" and s.video_start_ms <= lo and hi < s.video_end_ms
+               for s in segments)
+
+
+def nonlive_frame(frame):
+    flags = frame.get('validity', {})
+    return (flags.get('broadcast_replay', frame.get('broadcast_replay', False))
+            or flags.get('clock_span_kind', frame.get('clock_span_kind')) not in (None, 'live'))
+
+
+class AmbiguousClockShift(ValueError):
+    """A proposed offset would assign the same action time to multiple live spans."""
+
+
+def shift_live_clock(segments: list[Segment], shift_ms: float) -> list[Segment]:
+    """A HUD delay changes the action estimate, never the PTS of a live/cut boundary."""
+    if not isfinite(shift_ms):
+        raise ValueError("Clock shift must be finite")
+    if not shift_ms:
+        return segments
+    result = []
+    for s in segments:
+        if s.kind == "live":
+            rate = (s.action_end_ms - s.action_start_ms) / (s.video_end_ms - s.video_start_ms)
+            s = replace(s, action_start_ms=s.action_start_ms-rate*shift_ms,
+                        action_end_ms=s.action_end_ms-rate*shift_ms)
+        result.append(s)
+    live = [s for s in result if s.kind == "live"]
+    if any(a.action_end_ms > b.action_start_ms for a, b in zip(live, live[1:])):
+        raise AmbiguousClockShift("Clock shift makes live action ranges ambiguous")
+    return result
 
 
 def refinement_windows(times: list[float], start: float, end: float, pad: float = 250) -> list[tuple[float, float]]:

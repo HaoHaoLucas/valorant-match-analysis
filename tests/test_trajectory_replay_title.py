@@ -1,0 +1,26 @@
+import cv2
+import numpy as np
+import pytest
+
+from src.vod_enrichment.trajectory_replay_title import ReplayTitle
+
+
+@pytest.mark.parametrize("rect,color", [
+    ((.437, .010, .563, .066), (250, 250, 250)),
+    ((.815, .90, .98, .98), (38, 185, 229)),
+])
+def test_replay_word_must_be_read_and_expires_on_live_cut(monkeypatch, rect, color):
+    detector = ReplayTitle()
+    seen = []
+    canvas = np.zeros((1080, 1920, 3), np.uint8)
+    left, top, right, bottom = [round(k*n) for k, n in zip(rect, (1920, 1080, 1920, 1080))]
+    roi = canvas[top:bottom, left:right]
+    title = np.zeros((42, 160, 3), np.uint8)
+    cv2.putText(title, "REPLAY", (10, 32), cv2.FONT_HERSHEY_SIMPLEX, 1.1, color, 3)
+    roi[:] = cv2.resize(title, (roi.shape[1], roi.shape[0]))
+    monkeypatch.setattr(detector, "_read", lambda crop: seen.append(True) or True)
+    assert detector.visible(canvas) and detector.visible(canvas)
+    assert seen == [True]
+    assert not detector.visible(np.zeros_like(canvas))
+    monkeypatch.setattr(detector, "_read", lambda crop: False)
+    assert not detector.visible(canvas)

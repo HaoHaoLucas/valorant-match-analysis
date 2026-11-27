@@ -113,7 +113,7 @@ def select_candidates(configs, replays):
 def prepare(output, candidates=None):
     import cv2
     import numpy as np
-    from src.team_analysis.minimap import rib_to_plot
+    from src.team_analysis.minimap import rib_to_broadcast_plot
     output = Path(output)
     if output.exists():
         raise ValueError('Use a new review directory; existing drafts are immutable')
@@ -163,11 +163,15 @@ def prepare(output, candidates=None):
             files=files, verified=False, reviewer=None, reviewer_type=None,
             label_source=None, prediction_seen=None)
         if unit['task'] == 'agent':
-            plot = rib_to_plot(unit['sampling_pos']['x'], unit['sampling_pos']['y'], replay['bounds'], replay['map'])
+            plot = rib_to_broadcast_plot(unit['sampling_pos']['x'], unit['sampling_pos']['y'], replay['bounds'], replay['map'])
             vec = np.linalg.inv(np.asarray(cfg['minimap']['homography'])) @ np.array([*plot,1.])
             center = (vec[:2]/vec[2]).tolist()
             # Wide overview retained so a wrong weak projection can be corrected.
-            box = [0, 20, 460, 460]
+            x, y, w, h = cfg['minimap']['rect']
+            fh, fw = frame.shape[:2]
+            margin = round(.08 * max(w, h))
+            left, top = max(0, x-margin), max(0, y-margin)
+            box = [left, top, min(fw, x+w+margin)-left, min(fh, y+h+margin)-top]
             minimap = frame[box[1]:box[1]+box[3], box[0]:box[0]+box[2]]
             path = (folder/'minimap.png').as_posix()
             files[path] = save(path, minimap)

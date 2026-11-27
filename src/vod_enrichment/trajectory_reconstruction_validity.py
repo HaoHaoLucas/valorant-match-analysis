@@ -104,6 +104,7 @@ def scan_native_validity(media_path, *, round_uid, start_ms, end_ms, roi_px,
     a spatial accuracy measurement. No player detector, model,
     GPU, downloads, frame arrays on disk, or positive visibility claim is used.
     """
+    from . import smoke_layout
     import av
     import cv2
     import numpy as np
@@ -135,15 +136,15 @@ def scan_native_validity(media_path, *, round_uid, start_ms, end_ms, roi_px,
             delta = float(np.abs(small.astype(float)-previous).mean()/255) if fits and previous is not None else None
             layout_check = None
             if fits and layout_reference is not None:
-                from .smoke_layout import check
                 bgr = decoded.to_ndarray(format='bgr24')[y:y+height, x:x+width]
-                layout_check = check(bgr, layout_reference)
+                layout_check = smoke_layout.check(bgr, layout_reference)
             layout_valid = False if not fits or black else bool(layout_check['coordinate_transform_valid']) if layout_check is not None else None
             rows.append({'round_uid': round_uid, 'video_ms': pts, 'native_pts': decoded.pts,
                          'native_time_base': str(stream.time_base),
                          'layout_valid': layout_valid,
                          'registration_valid': bool(layout_check['coordinate_transform_valid']) if layout_check is not None else None,
-                         'cut': delta > cut_threshold if delta is not None else None,
+                         'cut': smoke_layout.is_cut(previous, small, threshold=cut_threshold,
+                             registered_pair=layout_valid and bool(rows and rows[-1]['layout_valid'])) if delta is not None else None,
                          'evidence_id': f'native-scan:{round_uid}:{decoded.pts}',
                          'diagnostics': {'roi_fits': fits, 'near_black': black, 'mean_change_fraction': delta,
                                          'cut_threshold': cut_threshold, 'black_threshold': black_threshold,

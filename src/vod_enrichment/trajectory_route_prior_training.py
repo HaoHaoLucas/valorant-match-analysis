@@ -10,7 +10,7 @@ import tempfile
 
 import numpy as np
 
-from src.team_analysis.minimap import rib_to_plot
+from src.team_analysis.minimap import rib_to_broadcast_plot
 from .replay import context, load_replay
 from .trajectory_reconstruction import sha
 from .trajectory_route_prior import DURATIONS, FRACTIONS
@@ -47,7 +47,7 @@ def _map_tracks(repo, map_id, replay):
         for p in context(map_id, rnd["roundNum"], repo)["positions"]:
             if p["action_ms"] < 0:
                 continue
-            x, y = rib_to_plot(p["x"], p["y"], replay["bounds"], replay["map"])
+            x, y = rib_to_broadcast_plot(p["x"], p["y"], replay["bounds"], replay["map"])
             if 0 <= x <= 100 and 0 <= y <= 100:
                 grouped[p["player_id"]].append(
                     (p["action_ms"], p["valid_until_ms"], x, y)
@@ -126,7 +126,8 @@ def build(repo, map_ids, output):
     if not any(len(v) for v in result.values()):
         raise ValueError("No origin/destination bin has support from three series")
     result["metadata"] = np.array(
-        json.dumps(dict(version=1, map_name=map_name, sources=sources))
+        json.dumps(dict(version=1, map_name=map_name, sources=sources,
+                        projection="broadcast-artwork-v2"))
     )
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:

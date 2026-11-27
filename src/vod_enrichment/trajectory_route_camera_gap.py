@@ -78,7 +78,7 @@ def _gaps(native):
         range(len(native)), key=lambda i: visual.valid(native[i])
     ):
         ids = list(group)
-        if present or ids[-1] + 1 == len(native):
+        if present or ids[-1] + 1 == len(native) or any(visual.nonlive_frame(native[i]) for i in ids):
             continue
         begin, end = ids[0], ids[-1] + 1
         duration = native[end]["video_ms"] - native[begin]["video_ms"]

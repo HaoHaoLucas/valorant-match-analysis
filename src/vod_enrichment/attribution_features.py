@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import cv2
 import numpy as np
-from src.team_analysis.minimap import rib_to_plot
+from src.team_analysis.minimap import rib_to_broadcast_plot
 from .rings import name_visible
 
 
@@ -22,7 +22,7 @@ def inverse_points(points, config):
 def player_pixels(ctx, at, config):
     # Existing RIB transform is used only for player-marker exclusion, never utility geometry.
     positions = [p for p in ctx['positions'] if p['action_ms'] <= at < p['valid_until_ms']]
-    points = [rib_to_plot(p['x'], p['y'], ctx['geometry']['bounds'], ctx['map_name']) for p in positions]
+    points = [rib_to_broadcast_plot(p['x'], p['y'], ctx['geometry']['bounds'], ctx['map_name']) for p in positions]
     if not points:
         return []
     xy = inverse_points(points, config)

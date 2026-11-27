@@ -34,6 +34,23 @@ def template(map_name, config, repo=REPO):
             'threshold':max(.25,float(config.get('template_score',.5))*.55)}
 
 
+def is_cut(previous, current, *, registered_pair, threshold=.25):
+    """Keep structural cuts; tolerate a coherent exposure change on a visible map."""
+    import numpy as np
+    delta = current.astype(np.float32) - previous.astype(np.float32)
+    if np.abs(delta).mean() <= 255 * threshold:
+        return False
+    if not registered_pair:
+        return True
+    # Clipping a white flash can erase the entire image. Suppress only if
+    # both frames still carry appreciable texture after downsampling.
+    if min(np.std(im, axis=(0, 1)).mean() for im in (previous, current)) < 12:
+        return True
+    offset = np.median(delta, axis=(0, 1))
+    expected = np.clip(previous.astype(np.float32) + offset, 0, 255)
+    return float(np.percentile(np.abs(current - expected), 90)) > 12
+
+
 def check(image, reference):
     import cv2
     import numpy as np

@@ -607,7 +607,7 @@ def test_killfeed_victim_badge_protects_ability_body_and_matches_hud_alias():
 
 
 def test_raw_replay_comparison_keeps_snapshots_after_a_reported_death(monkeypatch):
-    monkeypatch.setattr(benchmark, 'rib_to_plot', lambda x, y, *_: [x, y])
+    monkeypatch.setattr(benchmark, 'rib_to_broadcast_plot', lambda x, y, *_: [x, y])
     def sample(t, x):
         return dict(type='snapshot', actorId='p', pos=dict(x=x, y=5), t=t)
     replay = dict(map='test', bounds={}, rounds=[dict(roundNum=1, durationMs=6000, freezetimeEndT=1000,

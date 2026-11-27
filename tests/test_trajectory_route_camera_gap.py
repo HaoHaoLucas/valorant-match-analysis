@@ -10,6 +10,14 @@ from src.vod_enrichment import trajectory_route_camera_gap as gap
 from src.vod_enrichment.trajectory_route_export import measure, _viewer_frames
 
 
+@pytest.mark.parametrize("kind", ["pause", "missing", "replay"])
+def test_explicit_nonlive_samples_exclude_an_otherwise_fillable_camera_gap(kind):
+    frames = [dict(video_ms=100*i, view_valid=i in (0, 20)) for i in range(21)]
+    assert list(gap._gaps(frames)) == [(1, 20)]
+    frames[10]["validity"] = dict(clock_span_kind=kind)
+    assert list(gap._gaps(frames)) == []
+
+
 def test_round_clock_must_advance_through_the_entire_gap():
     samples = [(i * 1000, 2, c) for i, c in enumerate((2, 1, 0, 99, 98, 97, 96))]
     assert gap._live_clock(samples, 0, 6000)

@@ -13,6 +13,8 @@ class HeaderReader:
             text_detection_model_name='PP-OCRv5_mobile_det',text_recognition_model_name='en_PP-OCRv5_mobile_rec')
 
     def read(self,frame):
+        if frame.shape[:2] != (1080, 1920):
+            frame = cv2.resize(frame, (1920, 1080), interpolation=cv2.INTER_LINEAR)
         image=cv2.resize(frame[5:72,780:1150],None,fx=3,fy=3,interpolation=cv2.INTER_CUBIC)
         result=list(self.engine.predict(image))[0].json['res']
         text=' '.join(t for t,s in zip(result['rec_texts'],result['rec_scores']) if s>=.8).upper()

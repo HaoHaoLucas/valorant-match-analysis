@@ -177,7 +177,7 @@ def snapshot_cues(ctx: dict, action_ms: float, video_action_ms: float,
                   roster: list[dict], hud_row: dict | None = None) -> tuple[list[dict], list[dict]]:
     """Project per-player interpolated positions or strict nearby RIB snapshots."""
     from .attribution_features import inverse_points
-    from src.team_analysis.minimap import rib_to_plot
+    from src.team_analysis.minimap import rib_to_broadcast_plot
 
     roster_by_name: dict[str, list[dict]] = defaultdict(list)
     for row in roster:
@@ -231,7 +231,7 @@ def snapshot_cues(ctx: dict, action_ms: float, video_action_ms: float,
                 skipped.append({"player_id": pid, "reason": "video_rib_life_conflict"})
                 continue
 
-        plot = rib_to_plot(position["x"], position["y"], ctx["geometry"]["bounds"], ctx["map_name"])
+        plot = rib_to_broadcast_plot(position["x"], position["y"], ctx["geometry"]["bounds"], ctx["map_name"])
         full_x, full_y = inverse_points([plot], calibration)[0]
         px, py = float(full_x) - crop[0], float(full_y) - crop[1]
         if not (0 <= px < width and 0 <= py < height):

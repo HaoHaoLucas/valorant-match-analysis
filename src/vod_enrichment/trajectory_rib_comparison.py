@@ -16,8 +16,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .agent_names import agent_key
-from .alignment import inverse_map_time, segments_from
-from src.team_analysis.minimap import rib_to_plot
+from .alignment import AmbiguousClockShift, inverse_map_time, nonlive_frame, segments_from, same_live_segment, shift_live_clock
+from src.team_analysis.minimap import rib_to_broadcast_plot
 
 
 def digest(path):
@@ -78,7 +78,7 @@ def valid_position(frame, state):
     flags = {**frame, **frame.get('validity', {})}
     p = state.get('position')
     return (all(flags.get(k) is True for k in ('view_valid', 'layout_valid', 'registration_valid'))
-            and not flags.get('cut') and state.get('life_state') != 'dead'
+            and not flags.get('cut') and not nonlive_frame(frame) and state.get('life_state') != 'dead'
             and isinstance(p, (list, tuple)) and len(p) == 2
             and all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and 0 <= x <= 100 for x in p))
 
@@ -117,7 +117,7 @@ def replay_index(replay, rnd):
         pid = str(event['actorId'])
         if alive(pid, action):
             xy = event['pos']
-            snapshots[pid].append((action, list(rib_to_plot(xy['x'], xy['y'], replay['bounds'], replay['map']))))
+            snapshots[pid].append((action, list(rib_to_broadcast_plot(xy['x'], xy['y'], replay['bounds'], replay['map']))))
     for pid, rows in snapshots.items():
         if len({t for t, p in rows}) != len(rows):
             raise ValueError('Duplicate RIB player snapshot time: '+pid)
@@ -177,14 +177,16 @@ def compare(before, after, replay, rnd, alignment, shift_ms=0.):
     times = [f['video_ms'] for f in frames]
     if any(b <= a for a, b in zip(times, times[1:])):
         raise ValueError('Strictly ordered native timeline required')
-    spans = segments_from(alignment['segments'])
+    spans = shift_live_clock(segments_from(alignment['segments']), shift_ms)
     snapshots, alive = replay_index(replay, rnd)
     rows = []
     for uid, pid in bindings.items():
         for action, reference in snapshots.get(pid, []):
             mapped = inverse_map_time(spans, action)
-            target = mapped[0]+shift_ms if mapped else None
+            target = mapped[0] if mapped else None
             i = nearest_index(times, target) if target is not None else None
+            if i is not None and not same_live_segment(spans, times[i], target):
+                i = None
             row = dict(player_uid=uid, rib_player_id=pid, action_ms=action,
                        target_video_ms=target, video_ms=times[i] if i is not None else None,
                        alignment_error_ms=mapped[1] if mapped else None, rib_position=reference,
@@ -281,7 +283,7 @@ def write_comparison(args, stage):
     primary = compare(before, after, replay, rnd, alignment)
     primary.update(map_id=config['map_id'], round_num=args.round,
         action_duration_ms=rnd['durationMs']-rnd['freezetimeEndT'],
-        alignment_status=alignment.get('alignment_status'),
+        alignment_status=alignment.get('alignment_status'), projection='broadcast-artwork-v2',
         registration=config.get('minimap'), frame_count=len(before['frames']),
         native_video_range=[before['frames'][0]['video_ms'], before['frames'][-1]['video_ms']],
         scope='Fixed roster and existing coarse alignment; RIB snapshot disagreements, not validated frame accuracy',
@@ -289,8 +291,12 @@ def write_comparison(args, stage):
     (stage/'comparison.json').write_text(json.dumps(primary, indent=2), encoding='utf-8')
     sensitivity = []
     for shift in range(-1500, 1501, 250):
-        result = compare(before, after, replay, rnd, alignment, shift)
-        sensitivity.append(dict(shift_ms=shift, **result['summary']))
+        try:
+            result = compare(before, after, replay, rnd, alignment, shift)
+        except AmbiguousClockShift as exc:
+            sensitivity.append(dict(shift_ms=shift, status='unavailable', reason=str(exc)))
+        else:
+            sensitivity.append(dict(shift_ms=shift, **result['summary']))
     (stage/'time-sensitivity.json').write_text(json.dumps(sensitivity, indent=2), encoding='utf-8')
     for path, h in hashes.items():
         if digest(path) != h:
