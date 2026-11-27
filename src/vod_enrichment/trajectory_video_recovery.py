@@ -19,7 +19,7 @@ from .trajectory_upstream import read, run as detect
 from .trajectory_reconstruction import map_image, sha
 from .trajectory_mirror_candidates import mirror_candidates
 from .trajectory_route_export import write_viewer
-from .trajectory_route_appearance import valid
+from .trajectory_route_appearance import nonlive_frame, valid
 from .trajectory_route_surface import load
 from .trajectory_video_hud import RoundHUD
 from .trajectory_replay_title import ReplayTitle
@@ -123,7 +123,6 @@ def timeline(source, number, digest, hud=None, hud_options=None):
             index = bisect_right(starts, t) - 1
             clock_kind = (clock_spans[index].kind if index >= 0 and t < clock_spans[index].video_end_ms
                           else "missing")
-            visible &= clock_kind == "live"
         flags = dict(
             cut=cut,
             layout_valid=visible,
@@ -134,6 +133,7 @@ def timeline(source, number, digest, hud=None, hud_options=None):
         )
         if clock_kind is not None:
             flags["clock_span_kind"] = clock_kind
+            visible &= clock_kind == "live"
         states = {u: dict(life_state="unknown", life_segment_id=None) for u in uids}
         if hud is not None:
             f = frozen.pop(round(t, 3), None)
@@ -231,7 +231,7 @@ def constrain_life(bundle, evidence):
                 confirmed = False
             if segment:
                 life = segment
-            if state["life_state"] == "dead" and valid(frame) and not frame.get("validity", {}).get("broadcast_replay"):
+            if state["life_state"] == "dead" and valid(frame):
                 if start is None or t - last > 350:
                     start = t
                 last = t
@@ -267,13 +267,13 @@ def sage_returns(bundle, feed):
                 if not death <= t < stop:
                     continue
                 flags = frame.get("validity", {})
-                if not valid(frame) or flags.get("broadcast_replay"):
+                if not valid(frame):
                     # Skip a registration dropout. The next positive observation
                     # must still be within the normal 350 ms evidence gap.
-                    if (not flags.get("cut") and not flags.get("broadcast_replay")
+                    if (not flags.get("cut") and not nonlive_frame(frame)
                             and flags.get("registration_valid") is False):
                         continue
-                    if flags.get("broadcast_replay") or flags.get("cut"):
+                    if nonlive_frame(frame) or flags.get("cut"):
                         confirmed_gray = False
                     living.clear()
                     gray.clear()
@@ -308,7 +308,7 @@ def sage_returns(bundle, feed):
                 state = frame["players"][slot]
                 if state["player_uid"] != uid:
                     state = next(p for p in frame["players"] if p["player_uid"] == uid)
-                if not valid(frame) or frame.get("validity", {}).get("broadcast_replay"):
+                if not valid(frame):
                     last_witness = float("-inf")
                     continue
                 if t in samples:

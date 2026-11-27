@@ -16,7 +16,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .agent_names import agent_key
-from .alignment import inverse_map_time, segments_from, same_live_segment, shift_live_clock
+from .alignment import AmbiguousClockShift, inverse_map_time, nonlive_frame, segments_from, same_live_segment, shift_live_clock
 from src.team_analysis.minimap import rib_to_broadcast_plot
 
 
@@ -78,7 +78,7 @@ def valid_position(frame, state):
     flags = {**frame, **frame.get('validity', {})}
     p = state.get('position')
     return (all(flags.get(k) is True for k in ('view_valid', 'layout_valid', 'registration_valid'))
-            and not flags.get('cut') and not flags.get('broadcast_replay') and state.get('life_state') != 'dead'
+            and not flags.get('cut') and not nonlive_frame(frame) and state.get('life_state') != 'dead'
             and isinstance(p, (list, tuple)) and len(p) == 2
             and all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and 0 <= x <= 100 for x in p))
 
@@ -291,8 +291,12 @@ def write_comparison(args, stage):
     (stage/'comparison.json').write_text(json.dumps(primary, indent=2), encoding='utf-8')
     sensitivity = []
     for shift in range(-1500, 1501, 250):
-        result = compare(before, after, replay, rnd, alignment, shift)
-        sensitivity.append(dict(shift_ms=shift, **result['summary']))
+        try:
+            result = compare(before, after, replay, rnd, alignment, shift)
+        except AmbiguousClockShift as exc:
+            sensitivity.append(dict(shift_ms=shift, status='unavailable', reason=str(exc)))
+        else:
+            sensitivity.append(dict(shift_ms=shift, **result['summary']))
     (stage/'time-sensitivity.json').write_text(json.dumps(sensitivity, indent=2), encoding='utf-8')
     for path, h in hashes.items():
         if digest(path) != h:

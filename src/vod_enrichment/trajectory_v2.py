@@ -16,7 +16,7 @@ import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import coo_matrix
 
-from .trajectory_route_appearance import valid
+from .trajectory_route_appearance import nonlive_frame, valid
 
 
 SPEED = 0.018  # plot units per millisecond, as in trajectory_routes.SPEED
@@ -93,14 +93,13 @@ def prepare(raw, *, pure_scores=False):
             or len(f["players"]) != len(roster)
         ):
             raise ValueError("Expected one round with a complete native roster")
-        visible = valid(f) and not f.get("validity", {}).get("broadcast_replay")
+        visible = valid(f)
         contiguous = i > 0 and times[i] - times[i - 1] <= MAX_SAMPLE_GAP
         views.append(
             views[-1]
             if visible
             and contiguous
             and valid(frames[i - 1])
-            and not frames[i - 1].get("validity", {}).get("broadcast_replay")
             else i
         )
         for uid, p in players.items():
@@ -658,7 +657,7 @@ def visibility_bridges(raw, points, epochs, rows, times, surface):
                 rows[i][uid]["life_state"] == "dead"
                 or rows[i][uid].get("life_segment_id")
                 != rows[a][uid].get("life_segment_id")
-                or frames[i].get("validity", {}).get("broadcast_replay")
+                or nonlive_frame(frames[i])
                 or frames[i].get("validity", {}).get("cut")
                 or (i > a and times[i] - times[i - 1] > MAX_SAMPLE_GAP)
                 for i in range(a, b + 1)

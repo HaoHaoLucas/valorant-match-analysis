@@ -10,11 +10,11 @@ from pathlib import Path
 from statistics import fmean
 
 from .agent_names import agent_key
-from .alignment import inverse_map_time, map_time, segments_from, same_live_segment, shift_live_clock
+from .alignment import AmbiguousClockShift, inverse_map_time, map_time, segments_from, same_live_segment, shift_live_clock
 from .replay import context, load_replay
 from .store import atomic_json
 from .trajectory_reconstruction import read, sha
-from .trajectory_route_appearance import valid
+from .trajectory_route_appearance import nonlive_frame, valid
 from src.team_analysis.minimap import rib_to_broadcast_plot
 
 
@@ -151,7 +151,7 @@ def compare(before, after, ctx, segments, references, shift_ms=0., *, raw=None):
             row = dict(uid=uid, action_ms=t, in_clip=inside, video_ms=target,
                        alignment_error_ms=mapped[1] if mapped else None,
                        before=None, after=None, source=None, alternative_uid=None)
-            if i is not None:
+            if i is not None and not nonlive_frame(frames[i]):
                 estimate = cells[1][i][uid].get('camera_gap_estimate')
                 if estimate:
                     row['camera_prior'] = _distance(estimate['position'], xy)
@@ -239,7 +239,12 @@ def main(argv=None):
             shifts['hud_tick_candidate'] = clock['shift_ms']
     catalog, replay = load_replay(after['map_uid'], args.replay_repo)
     raw = raw_snapshots(replay, args.round)
-    result = {k: compare(before, after, ctx, spans, refs, v, raw=raw) for k, v in shifts.items()}
+    result = {}
+    for label, shift in shifts.items():
+        try:
+            result[label] = compare(before, after, ctx, spans, refs, shift, raw=raw)
+        except AmbiguousClockShift as exc:
+            result[label] = dict(status="unavailable", alignment_shift_ms=shift, reason=str(exc))
     result['freeze'] = dict(projection='broadcast-artwork-v2', routes_sha256=receipt['routes_sha256'], alignment_sha256=sha(args.alignment),
                             references_sha256=sha(args.references) if args.references else None,
                             native_clock_sha256=sha(args.native_clock) if args.native_clock else None,

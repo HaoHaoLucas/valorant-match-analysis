@@ -6,7 +6,7 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from .alignment import Segment, segments_from, shift_live_clock
+from .alignment import AmbiguousClockShift, Segment, segments_from, shift_live_clock
 from .store import digest
 
 VERSION = 'utility-clock-3'
@@ -34,13 +34,20 @@ def propose(config, rnd, root):
                         20.0)
         latency_uncertainty = max(1000.0, float(candidate.get('latency_uncertainty_ms', 1000.0)))
         source = 'native_clock_candidate'
+    rejected_shift = None
+    try:
+        adjusted = shift_live_clock(old, nominal_shift)
+    except AmbiguousClockShift as exc:
+        rejected_shift = {"shift_ms": nominal_shift, "reason": str(exc)}
+        nominal_shift, fit_error, latency_uncertainty = 0., None, 1500.
+        adjusted, source = old, 'coarse_index'
     total_error = max(1500.0, (fit_error or 0.0) + latency_uncertainty)
     new = [asdict(Segment(s.video_start_ms, s.video_end_ms, s.action_start_ms,
                          s.action_end_ms,
                          max(s.error_ms, total_error, (fit_error or s.clock_fit_error_ms or 0)+latency_uncertainty), s.kind,
                          clock_fit_error_ms=fit_error if fit_error is not None else s.clock_fit_error_ms,
                          latency_uncertainty_ms=latency_uncertainty,
-                         alignment_source=source)) for s in shift_live_clock(old, nominal_shift)]
+                         alignment_source=source)) for s in adjusted]
     # A human/independently verified calibration can override clock-only fits.
     # This is a separate sidecar so automatic config regeneration cannot erase it.
     verified = root/'alignment'/config['map_id']/f"r{rnd['round_num']:03d}.json"
@@ -73,6 +80,8 @@ def propose(config, rnd, root):
               'reason': 'Independent anchors checked' if accepted else
                         'Native clock fit is a nominal mapping only; RIB/broadcast latency remains within coarse uncertainty',
               'review_required': not accepted}
+    if rejected_shift:
+        record['rejected_clock_shift'] = rejected_shift
     record['alignment_version'] = digest(record)
     return record
 
@@ -89,7 +98,7 @@ def exclude_unreadable(record, samples, *, max_gap_ms=450):
     previous = None
     last_start = None
     for row in samples:
-        t, sid = row['video_ms'], row['source_segment']
+        t = row['video_ms']
         if previous is not None and t <= previous:
             raise ValueError('Clock samples must be ordered')
         previous = t
@@ -100,6 +109,7 @@ def exclude_unreadable(record, samples, *, max_gap_ms=450):
         if row.get('live') is not True:
             last_start = None
             continue
+        sid = row['source_segment']
         s = originals[sid]
         if s.kind != 'live' or not s.video_start_ms <= t < s.video_end_ms:
             raise ValueError('Live clock sample outside its live source segment')

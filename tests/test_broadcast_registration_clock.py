@@ -101,3 +101,27 @@ def test_native_timeline_respects_sparse_clock_spans_and_frame_dimensions(monkey
     assert [f["view_valid"] for f in out] == [True, True, False, False, True, False]
     assert [f["validity"]["broadcast_replay"] for f in out] == [False, False, True, False, False, False]
     assert out[3]["validity"]["clock_span_kind"] == "missing"
+
+
+def test_ambiguous_native_fit_falls_back_or_uses_reviewed_segments(tmp_path):
+    import json
+    from src.vod_enrichment.utility_clock import propose
+
+    cfg = {"map_id": "example", "video": {"asset_id": "clip"}}
+    spans = [vars(Segment(0, 1000, 0, 1000, 80)), vars(Segment(1000, 1200, 1000, 1000, 0, "pause")),
+             vars(Segment(1200, 2200, 1000, 1900, 80))]
+    rnd = {"round_num": 1, "anchor_video_ms": 500, "segments": spans}
+    (tmp_path / "sources").mkdir()
+    clock = {"status": "candidate", "edges": [{}, {}], "tick_fit_spread_ms": 3,
+             "anchor_video_ms": 250, "shift_ms": -250}
+    (tmp_path / "sources/example-native-clock.json").write_text(json.dumps({"1": clock}))
+    result = propose(cfg, rnd, tmp_path)
+    assert result["status"] == "coarse_index_only"
+    assert result["rejected_clock_shift"]["shift_ms"] == -250
+    assert result["segments"][0]["action_end_ms"] == 1000
+    checked = tmp_path / "alignment/example"
+    checked.mkdir(parents=True)
+    anchors = [{"kind": "native", "evidence": name, "error_ms": 10} for name in ("a", "b")]
+    (checked / "r001.json").write_text(json.dumps({"status": "reviewed", "source_asset_id": "clip",
+                                        "independent_anchors": anchors, "segments": spans}))
+    assert propose(cfg, rnd, tmp_path)["status"] == "independently_checked"

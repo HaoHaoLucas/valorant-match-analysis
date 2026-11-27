@@ -108,6 +108,12 @@ def test_cli_publishes_only_a_complete_matching_round(tmp_path, monkeypatch, mis
         bundle.update(map_uid='270-m1', asset_id='asset')
         for frame in bundle['frames']:
             frame['round_uid'] = 'video-my-video-test-r013'
+    if mismatch is None:
+        alignment['segments'] = [
+            dict(video_start_ms=a, video_end_ms=b, action_start_ms=c, action_end_ms=d,
+                 kind=kind, error_ms=1500)
+            for a, b, c, d, kind in [(0, 2000, 0, 2000, 'live'), (2000, 2200, 2000, 2000, 'pause'),
+                                     (2200, 5000, 2000, 4540, 'live')]]
     config = dict(map_id='270-m1', video=dict(asset_id='asset', video_id='my-video'),
                   rounds=[dict(alignment, round_num=13)])
     if mismatch == 'asset':
@@ -140,4 +146,6 @@ def test_cli_publishes_only_a_complete_matching_round(tmp_path, monkeypatch, mis
     else:
         main()
         receipt = json.loads((out/'receipt.json').read_bytes())
+        shifts = {v['shift_ms']: v for v in json.loads((out/'time-sensitivity.json').read_bytes())}
+        assert shifts[-250]['status'] == 'unavailable' and 'after' in shifts[0]
         assert set(receipt['outputs_sha256']) == {'comparison.json', 'input-freeze.json', 'time-sensitivity.json'}

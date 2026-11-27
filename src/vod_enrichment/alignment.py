@@ -89,6 +89,16 @@ def same_live_segment(segments: list[Segment], first_ms: float, second_ms: float
                for s in segments)
 
 
+def nonlive_frame(frame):
+    flags = frame.get('validity', {})
+    return (flags.get('broadcast_replay', frame.get('broadcast_replay', False))
+            or flags.get('clock_span_kind', frame.get('clock_span_kind')) not in (None, 'live'))
+
+
+class AmbiguousClockShift(ValueError):
+    """A proposed offset would assign the same action time to multiple live spans."""
+
+
 def shift_live_clock(segments: list[Segment], shift_ms: float) -> list[Segment]:
     """A HUD delay changes the action estimate, never the PTS of a live/cut boundary."""
     if not isfinite(shift_ms):
@@ -104,7 +114,7 @@ def shift_live_clock(segments: list[Segment], shift_ms: float) -> list[Segment]:
         result.append(s)
     live = [s for s in result if s.kind == "live"]
     if any(a.action_end_ms > b.action_start_ms for a, b in zip(live, live[1:])):
-        raise ValueError("Clock shift makes live action ranges ambiguous")
+        raise AmbiguousClockShift("Clock shift makes live action ranges ambiguous")
     return result
 
 
