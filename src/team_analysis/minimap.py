@@ -59,8 +59,14 @@ def rib_to_plot(
     )
 
 
+def broadcast_projection_version(map_name: str) -> str:
+    return "broadcast-artwork-v3" if map_name == "bind" else "broadcast-artwork-v2"
+
+
 def rib_to_broadcast_plot(x: float, y: float, bounds: dict, map_name: str) -> tuple[float, float]:
     """Project onto the registered broadcast artwork, in percent of its full image."""
+    if map_name == "bind":
+        return 100 * (0.000059 * y + 0.576941), 100 * (-0.000059 * x + 0.967566)
     if map_name == "summit":
         # Summit displayIcon world-to-texture metadata. The RIB web viewer has
         # its own axis remap and inset; neither applies to this broadcast image.

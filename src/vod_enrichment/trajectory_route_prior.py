@@ -8,6 +8,7 @@ import re
 
 import numpy as np
 
+from src.team_analysis.minimap import broadcast_projection_version
 from . import trajectory_route_motion_curve as motion
 from .trajectory_reconstruction import sha
 
@@ -42,8 +43,8 @@ class RoutePrior:
                 raise ValueError(
                     "Route prior must use the registered map and disjoint training series"
                 )
-            if map_name == "summit" and meta.get("projection") != "broadcast-artwork-v2":
-                raise ValueError("Rebuild the Summit route prior in broadcast artwork coordinates")
+            if map_name in ("bind", "summit") and meta.get("projection") != broadcast_projection_version(map_name):
+                raise ValueError(f"Rebuild the {map_name.title()} route prior in broadcast artwork coordinates")
             self.bins = {}
             for sec in DURATIONS:
                 v = model[f"seconds_{sec}"]

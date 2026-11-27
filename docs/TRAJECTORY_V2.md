@@ -153,6 +153,10 @@ have a separate axis remap and inset. Regenerate Summit video priors before
 using them with this projection. The map coefficients come from
 [Summit map metadata](https://valorant-api.com/v1/maps/756da597-416b-c0f2-f47b-afbdf28670bc).
 
+Bind uses the broadcast artwork coordinates `100 * (0.000059*y + 0.576941)` and
+`100 * (-0.000059*x + 0.967566)`. Rebuild Bind video priors generated with
+an older projection before using them. [Bind map metadata](https://valorant-api.com/v1/maps/2c9d57ec-4431-9c5e-2939-8f9ef6dd5cba).
+
 For a north-up broadcast, the outline calibration searches at the native
 resolution. For a shifted or rotated **fixed** minimap, capture a native
 frame and register it with paired structural landmarks.
