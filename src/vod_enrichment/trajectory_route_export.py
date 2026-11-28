@@ -24,6 +24,7 @@ from . import trajectory_route_continuity, trajectory_route_displacements, traje
 from .trajectory_reconstruction import map_image, read, sha
 from .media_digest import media_sha256
 from .store import atomic_json
+from .trajectory_alias_review import AliasReviewRequired, require_resolved
 
 
 def compact_json(path, value):
@@ -219,7 +220,12 @@ def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
         rows = []
         for i,rid in enumerate(round_ids,1):
             folder = f'round-{i:03d}'
-            receipt = build(rid,stage/folder)
+            try:
+                receipt = build(rid,stage/folder)
+            except AliasReviewRequired as exc:
+                # The round lives in temporary map staging. Keep its review evidence
+                # beside the requested map even when that staging tree is discarded.
+                raise AliasReviewRequired(output, exc.report) from None
             rows.append(dict(round_uid=rid,folder=folder,routes_sha256=receipt['routes_sha256']))
         atomic_json(stage/'rounds.json',rows)
         links = ''.join(f'<li><a href="{r["folder"]}/routes.html">{html.escape(r["round_uid"])}</a></li>' for r in rows)
@@ -290,6 +296,7 @@ def _run_round(bundle, source, output, baseline_sha, config_sha, media_sha, sele
     controls['recovered_matches'] = sum(bool(m.get('gallery_rechecked')) for row in evidence['frames']
                                          for m in row['matches'].values())
     life = trajectory_route_killfeed.scan(bundle, source)
+    require_resolved(life, bundle, output)
     portal_readings = {}
     automatic_events = trajectory_route_displacements.find(
         bundle, source, details, evidence, special_banners=life.get('special_banners', ()),

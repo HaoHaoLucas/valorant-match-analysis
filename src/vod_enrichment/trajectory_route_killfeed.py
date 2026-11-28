@@ -5,6 +5,7 @@ from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from functools import lru_cache, partial
 from importlib.util import find_spec
+import hashlib
 import json
 from pathlib import Path
 import unicodedata
@@ -18,19 +19,22 @@ def _normalized(value):
     return ''.join(c for c in unicodedata.normalize('NFKC', value).casefold() if c.isalnum())
 
 
-@lru_cache(maxsize=1)
-def _aliases():
-    path = Path(__file__).with_name('hud_sources.json')
-    entries = json.loads(path.read_text(encoding='utf-8'))['name_aliases']
+def _aliases(data=None):
+    if data is None:
+        data = Path(__file__).with_name('hud_sources.json').read_bytes()
+    entries = json.loads(data)['name_aliases']
     return {_normalized(alias): _normalized(spec['canonical']) for alias, spec in entries.items()}
 
 
-def _victim(text, roster):
+def _victim(text, roster, aliases=None):
     label = _normalized(text)
+    if aliases is None:
+        aliases = _aliases()
     candidates = []
     for p in roster:
         name = _normalized(p.get('name') or '')
-        names = {name} | {a for a, canonical in _aliases().items() if canonical == name}
+        canonical = aliases.get(name, name)
+        names = {canonical} | {a for a, target in aliases.items() if target == canonical}
         if any(n and label.endswith(n) and 2 <= len(label)-len(n) <= 6 for n in names):
             candidates.append(p['player_uid'])
     return candidates[0] if len(candidates) == 1 else None
@@ -195,18 +199,24 @@ def _split_replay_banners(events, readings):
     return live, replays
 
 
-def _read_frame(t, image, roster, recognizer, samples=None):
+def _read_frame(t, image, roster, recognizer, samples=None, badge_samples=None, aliases=None):
     crops = list(_banner_parts(image))
     if samples is not None:
         samples[t] = {row: _banner_signature(crop, face, sign)
                       for row, crop, sign, badge, face in crops if not badge}
+    if badge_samples is not None:
+        badges = {row: _banner_signature(crop, face, sign)
+                  for row, crop, sign, badge, face in crops if badge}
+        if badges:
+            badge_samples[t] = badges
     if not crops:
         return []
     labels, _ = recognizer.text_rec([crop for _, crop, _, _, _ in crops])
     readings = []
     for (row, _, sign, badge, _), (text, confidence) in zip(crops, labels):
-        uid = _victim(text, roster)
-        if uid and confidence >= .84:
+        uid = _victim(text, roster, aliases)
+        if (uid and confidence >= .84) or (
+                not uid and confidence >= .90 and not badge and 3 <= len(_normalized(text)) <= 32):
             readings.append(dict(player_uid=uid, video_ms=t, row=row, text=text,
                                  color='red' if sign > 0 else 'teal', victim_status_badge=badge,
                                  ocr_score=round(float(confidence), 4)))
@@ -218,18 +228,82 @@ def _read_frame(t, image, roster, recognizer, samples=None):
     return readings
 
 
+def _read_key(reading):
+    return (reading['player_uid'] or _normalized(reading['text']), reading['color'])
+
+
+def _unresolved_aliases(readings, samples, native, replay_barriers, bound_events=(), badge_samples=None):
+    """Require repeated OCR and continuity of the victim banner itself."""
+    barriers = sorted(set(replay_barriers) | {
+        f['video_ms'] for i, f in enumerate(native)
+        if not valid(f) or (i and f['video_ms'] - native[i - 1]['video_ms'] > 300)
+    })
+    first = native[0]['video_ms']
+    last = native[-1]['video_ms']
+    known = [r for e in bound_events for r in readings
+             if r['player_uid'] == e['player_uid'] and r['color'] == e['readings'][0]['color']
+             and e['video_ms'] <= r['video_ms'] <= e['last_seen_ms']]
+    known.extend(r for r in readings if r.get('replay_label_score') is not None)
+    badge_samples = badge_samples or {}
+    runs = defaultdict(list)
+
+    def same_banner(a, b, a_samples=samples):
+        return (abs(a['row'] - b['row']) <= 1
+                and bisect_right(barriers, a['video_ms']) == bisect_right(barriers, b['video_ms'])
+                and _same_banner(a_samples.get(a['video_ms'], {}).get(a['row']),
+                                 samples.get(b['video_ms'], {}).get(b['row'])))
+
+    for row in sorted(readings, key=lambda r: r['video_ms']):
+        t = row['video_ms']
+        if (row['player_uid'] or row['victim_status_badge'] or t - first <= 850
+                or row.get('replay_label_score') is not None):
+            continue
+        groups = runs[_read_key(row)]
+        run = next((g for g in reversed(groups)
+                    if 0 < t - g[-1]['video_ms'] <= 350 and same_banner(g[-1], row)), None)
+        if run is None:
+            groups.append([row])
+        else:
+            run.append(row)
+
+    unresolved = []
+    for (label, color), groups in runs.items():
+        for run in groups:
+            start, end = run[0]['video_ms'], run[-1]['video_ms']
+            if end - start < 120 or start > last:
+                continue
+            run_rows = {r['video_ms']: r['row'] for r in run}
+            if any(same_banner(k, r) for k in known for r in run
+                   if abs(k['video_ms'] - r['video_ms']) <= 850
+                   and run_rows.get(k['video_ms'], k['row']) == k['row']):
+                continue
+            if any(same_banner(dict(video_ms=t, row=row), r, badge_samples)
+                   for t, rows in badge_samples.items() if start - 350 <= t <= end + 350
+                   for row in rows for r in run
+                   if abs(t - r['video_ms']) <= 350 and run_rows.get(t, row) == row):
+                continue
+            unresolved.append(dict(text=run[0]['text'], normalized_text=label, color=color,
+                                   video_ms=start, last_seen_ms=end, readings=run))
+    return sorted(unresolved, key=lambda r: r['video_ms'])
+
+
 def _scan_readings(native, path, roster, recognizer, samples=None, read_frames=None,
-                   replay_intervals=()):
+                   replay_intervals=(), badge_samples=None, aliases=None):
     read_frames = read_frames or frames
     times = [f['video_ms'] for f in native]
     readings = []
+    read = partial(_read_frame, roster=roster, recognizer=recognizer, samples=samples)
+    if aliases is not None:
+        read = partial(read, aliases=aliases)
+    if badge_samples is not None:
+        read = partial(read, badge_samples=badge_samples)
     for t, image in read_frames(path, times[0], times[-1]+.001, fps=4):
         i = bisect_left(times, t)
         j = min((k for k in (i-1, i) if 0 <= k < len(times)), key=lambda k: abs(times[k]-t))
         if (abs(times[j]-t) > 50 or not valid(native[j])
                 or any(a <= t < b for a, b in replay_intervals)):
             continue
-        readings.extend(_read_frame(t, image, roster, recognizer, samples))
+        readings.extend(read(t, image))
     if valid(native[-1]):
         # A round can close on the first frame of its final elimination banner.
         # Post-window frames may confirm only names already visible on that frame.
@@ -240,15 +314,15 @@ def _scan_readings(native, path, roster, recognizer, samples=None, read_frames=N
                 break
             if any(a <= t and b > times[-1] for a, b in replay_intervals):
                 break
-            rows = _read_frame(t, image, roster, recognizer, samples)
+            rows = read(t, image)
             if not inside and any(r.get('replay_label_score') is not None for r in rows):
                 break
-            names = {(r['player_uid'], r['color']) for r in rows}
+            names = {_read_key(r) for r in rows}
             if inside:
                 visible = names
             else:
                 visible.intersection_update(names)
-            readings.extend(r for r in rows if (r['player_uid'], r['color']) in visible)
+            readings.extend(r for r in rows if _read_key(r) in visible)
     return readings
 
 
@@ -336,21 +410,26 @@ def scan(bundle, source, *, decode_threads=0):
     from .trajectory_reconstruction import sha
     native = bundle['frames']
     recognizer = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
-    samples = {}
+    samples, badge_samples = {}, {}
     path = Path(source['media_path'])
     read_frames = partial(frames, decode_threads=decode_threads) if decode_threads else frames
     replay_intervals = bundle.get('broadcast_replay_intervals_ms', ())
+    # Pin a single registry snapshot to this scan and reload it on a retry.
+    registry = Path(__file__).with_name('hud_sources.json').read_bytes()
     readings = _scan_readings(native, path, bundle['roster'], recognizer, samples, read_frames,
-                              replay_intervals)
+                              replay_intervals, badge_samples, _aliases(registry))
     module = Path(find_spec('rapidocr_onnxruntime').origin).parent
     replay_barriers = sorted({a for a, _ in replay_intervals}
                              | {f['video_ms'] for f in native
                                 if f.get('validity', {}).get('broadcast_replay')})
-    events = [e for e in _events(readings, replay_barriers)
+    named = [r for r in readings if r['player_uid']]
+    events = [e for e in _events(named, replay_barriers)
               if e['video_ms'] - native[0]['video_ms'] > 850]
-    events, replays = _split_replay_banners(events, readings)
-    _recover_onsets(events, samples, readings, native, path, read_frames)
-    return dict(status='scanned', alias_sha256=sha(Path(__file__).with_name('hud_sources.json')),
+    events, replays = _split_replay_banners(events, named)
+    unresolved = _unresolved_aliases(readings, samples, native, replay_barriers, events, badge_samples)
+    _recover_onsets(events, samples, named, native, path, read_frames)
+    return dict(status='alias_review_required' if unresolved else 'scanned',
+                unresolved_aliases=unresolved, alias_sha256=hashlib.sha256(registry).hexdigest(),
                 asset_id=bundle['asset_id'], round_uid=native[0]['round_uid'],
                 engine_version=version('rapidocr-onnxruntime'),
                 recognizer_sha256=sha(module/'models/ch_PP-OCRv4_rec_infer.onnx'), events=[e for e in events if not e['victim_status_badge']],

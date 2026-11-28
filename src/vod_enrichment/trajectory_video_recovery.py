@@ -14,6 +14,7 @@ from .trajectory_v2_continuity import reconcile
 from . import media, smoke_layout
 from . import trajectory_route_deaths as casualties
 from . import trajectory_route_killfeed as killfeed
+from .trajectory_alias_review import require_resolved
 from . import trajectory_route_displacements as displacement
 from .trajectory_upstream import read, run as detect
 from .trajectory_reconstruction import map_image, sha
@@ -503,8 +504,11 @@ def run(
 
     def scan_feed():
         if killfeed_decode_threads:
-            return killfeed.scan(bundle, source, decode_threads=killfeed_decode_threads)
-        return killfeed.scan(bundle, source)
+            scanned = killfeed.scan(bundle, source, decode_threads=killfeed_decode_threads)
+        else:
+            scanned = killfeed.scan(bundle, source)
+        require_resolved(scanned, bundle, output)
+        return scanned
 
     if pipeline == "legacy":
         deaths = movements = team_color_chain = False

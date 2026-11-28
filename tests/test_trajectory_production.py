@@ -199,6 +199,46 @@ def test_routes_selects_round_and_normalizes_hud(tmp_path, monkeypatch, map_uid,
         exporter.run(raw, config, tmp_path / "other", round_uid=f"video-other-split-r{number:03d}")
 
 
+@pytest.mark.parametrize("multiple", [False, True])
+def test_unresolved_victim_pauses_export_with_durable_evidence(tmp_path, monkeypatch, multiple):
+    from src.vod_enrichment.trajectory_alias_review import AliasReviewRequired
+
+    media = tmp_path / "video"
+    media.write_bytes(b"video")
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"sources": {"map": {
+        "map_id": "map", "media_path": str(media), "models": "models.json"}}}))
+    (tmp_path / "models.json").write_text("{}")
+    rids = ["map-r001", "map-r002"] if multiple else ["map-r002"]
+    roster = [dict(player_uid="p", team_uid="team", name="Player", agent="sage")]
+    raw = tmp_path / "raw.json"
+    raw.write_text(json.dumps(dict(map_uid="map", mode="video_only", roster=roster,
+                                   frames=[dict(round_uid=r, video_ms=i*100) for i, r in enumerate(rids)],
+                                   provenance=dict(media_sha256=digest.media_sha256(media)))))
+    monkeypatch.setattr(video, "timeline", lambda *args: dict(
+        frames=[dict(round_uid="map-r002")], roster=roster, hud_mapping=dict(round_uid="map-r002")))
+    feed = dict(status="alias_review_required", round_uid="map-r002", asset_id="asset",
+                alias_sha256="sha", unresolved_aliases=[dict(text="TEAM NewName", video_ms=3000)],
+                events=[])
+    monkeypatch.setattr(video.killfeed, "scan", lambda *a, **kw: feed)
+    original = video.run
+
+    def run(*args, **opts):
+        if args[3] == 1:
+            return {"routes_sha256": "first-round"}
+        return original(*args, **opts)
+
+    monkeypatch.setattr(video, "run", run)
+    out = tmp_path / "routes"
+    with pytest.raises(AliasReviewRequired, match="TEAM NewName"):
+        exporter.run(raw, config, out)
+    assert not out.exists()
+    report = json.loads((tmp_path / "routes.alias-review.json").read_bytes())
+    assert report["roster"] == roster
+    assert report["round_uid"] == "map-r002"
+    assert report["unresolved_aliases"] == feed["unresolved_aliases"]
+
+
 def clip(points, sources, dt=100):
     return {
         "asset_id": "test-asset",
