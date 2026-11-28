@@ -206,3 +206,27 @@ def test_interior_duplicate_proposals_are_grouped_only_at_one_anchor(monkeypatch
         event, = events
         assert event["video_ms"] == 99
         assert routes["frames"][2]["players"][0]["position"] is None
+
+@pytest.mark.parametrize(("other_start", "accepted"), [(99, False), (132, False), (165, True)])
+def test_gap_gate_switch_respects_an_existing_rival_on_nearby_native_frames(
+    monkeypatch, other_start, accepted,
+):
+    portal = BIND_PORTALS[1]
+    routes, raw, source, pixels = fixture("jett", portal)
+    raw["visual_relocations"] = [dict(
+        evidence_id="strong", player_uid="other", portal=portal[0], verified=True,
+        previous_video_ms=other_start, video_ms=165,
+    )]
+    monkeypatch.setattr(native, "_crops_at", lambda path, rect, times: ((t, pixels[t]) for t in times))
+    before = deepcopy(routes)
+    assert bool(native.resolve_teleport_gaps(routes, raw, source)) is accepted
+    if not accepted:
+        assert routes == before
+
+def test_a_rejected_gate_gap_does_not_reappear_on_a_second_solve(monkeypatch):
+    routes, raw, source, pixels = fixture("jett", BIND_PORTALS[1])
+    monkeypatch.setattr(native, "_crops_at", lambda path, rect, times: ((t, pixels[t]) for t in times))
+    assert native.collect_teleport_gaps(routes, raw, source, portals_only=True)
+    before = deepcopy(routes)
+    assert native.resolve_teleport_gaps(routes, raw, source, allowed_portal_ids=set()) == []
+    assert routes == before

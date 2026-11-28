@@ -136,12 +136,25 @@ class RouteRecoveryV2Test(unittest.TestCase):
         self.assertEqual([p["position"] for p in states],
                          [[10, 20], [10, 20], None, None, None, [15, 20], [15, 20]])
         self.assertTrue(states[5]["break_before"])
+        self.assertEqual(states[5]["boundary_reason"], "native_teleport_timing_unconfirmed")
         self.assertFalse(any(p.get("verified_displacement") for p in states))
         new = recover(raw)["frames"]
         self.assertEqual([f["players"][1] for f in before], [f["players"][1] for f in new])
         raw["possible_visual_relocations"][0]["round_uid"] = "different-round"
-        with self.assertRaisesRegex(ValueError, "relocation interval"):
+        with self.assertRaisesRegex(ValueError, "misaligned native relocation"):
             recover(raw)
+
+    def test_saved_verified_switch_with_two_witnesses_keeps_transit_empty(self):
+        raw = clip([[(10, {"a": 1})], [], [], [], [(16, {"a": 1})]])
+        raw["asset_id"] = "asset"
+        raw["visual_relocations"] = [dict(
+            kind="visual_relocation", verified=True, player_uid="a", evidence_id="pixels",
+            asset_id="asset", round_uid="r1", previous_video_ms=0, video_ms=300,
+        )]
+        states = [f["players"][0] for f in recover(raw, bridge_dropouts=True)["frames"]]
+        self.assertEqual([p["position"] for p in states], [[10, 20], None, None, [16, 20], [16, 20]])
+        self.assertTrue(states[3]["break_before"])
+        self.assertEqual(states[3]["verified_displacement"]["evidence_id"], "pixels")
 
     def test_no_straight_interpolation_through_unreachable_artwork(self):
         class Wall:

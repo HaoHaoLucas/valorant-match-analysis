@@ -1,13 +1,17 @@
 """Verify teleport boundaries between named portraits on the native broadcast grid."""
 
-from collections import Counter
 import math
 
 import cv2
 import numpy as np
 
 from .alignment import nonlive_frame
-from .trajectory_teleport import bind_portal, teleport_agent
+from .trajectory_teleport import (
+    bind_portal,
+    competing_portal_switches,
+    continuous_speed_limit,
+    teleport_agent,
+)
 from .trajectory_v2 import ANCHOR_WINDOW, SPEED
 from .trajectory_route_appearance import _crops_at, _patch, project, valid
 from .trajectory_reconstruction_review import _inverse
@@ -252,12 +256,14 @@ def _repair(states, times, match, event, tolerances):
         states[arrival]["boundary_reason"] = "native_teleport_timing_unconfirmed"
 
 
-def resolve_teleport_gaps(routes, raw, source):
-    """Remove estimates through a verified two-endpoint native portrait switch."""
+def collect_teleport_gaps(routes, raw, source, *, portals_only=False):
+    """Measure candidate switches before changing any route positions."""
     frames = routes["frames"]
     pending = []
     observations = {o["video_ms"]: o for o in raw.get("observations", [])}
     for member, slot, lo, hi, portal in candidates(routes, source):
+        if portals_only and not portal:
+            continue
         window = frames[lo:hi + 1]
         times = [f["video_ms"] for f in window]
         if any(not 0 < b - a <= MAX_SAMPLE_MS for a, b in zip(times, times[1:])):
@@ -297,7 +303,7 @@ def resolve_teleport_gaps(routes, raw, source):
         agent = teleport_agent(member.get("agent"))
         # A covered transit can leave a longer interval of unknown position.
         # If continuous travel can explain it, leave it to the stronger readers.
-        speed = 2.5 * SPEED if portal or agent == "waylay" else SPEED
+        speed = continuous_speed_limit(SPEED, agent, portal)
         if not 0 < elapsed <= MAX_OCCLUDED_SWITCH_MS:
             continue
         if math.dist(ends[0]["position"], ends[1]["position"]) <= 2 + speed * elapsed:
@@ -314,15 +320,44 @@ def resolve_teleport_gaps(routes, raw, source):
             event.update(kind="possible_visual_relocation", verified=False)
         pending.append((states, times, match, event))
 
-    portals = Counter((e["portal"], e["video_ms"]) for _, _, _, e in pending if "portal" in e)
-    for frame in frames:
+    return pending
+
+
+def existing_portal_evidence(routes, raw):
+    frames = routes["frames"]
+    existing = [
+        e for e in raw.get("visual_relocations", []) if e.get("verified") and e.get("portal")
+    ]
+    for i, frame in enumerate(frames):
         for p in frame["players"]:
-            portal = (p.get("verified_displacement") or {}).get("portal")
-            if portal:
-                portals[portal, frame["video_ms"]] += 1
+            move = p.get("verified_displacement") or {}
+            if move.get("portal"):
+                existing.append(
+                    dict(portal=move["portal"], player_uid=p["player_uid"],
+                         round_uid=frame["round_uid"], video_ms=frame["video_ms"],
+                         previous_video_ms=frames[max(i - 1, 0)]["video_ms"])
+                )
+    return existing
+
+
+def resolve_teleport_gaps(routes, raw, source, *, allowed_portal_ids=None):
+    """Remove estimates through a verified two-endpoint native portrait switch."""
+    pending = collect_teleport_gaps(routes, raw, source)
+    if allowed_portal_ids is not None:
+        pending = [
+            plan for plan in pending
+            if not plan[3].get("portal") or plan[3]["evidence_id"] in allowed_portal_ids
+        ]
+    if not pending:
+        return []
+    existing = existing_portal_evidence(routes, raw)
+    frames = routes["frames"]
+    conflicts = competing_portal_switches(
+        [row[3] for row in pending], existing, [frame["video_ms"] for frame in frames]
+    )
     found = []
     for states, times, match, event in pending:
-        if "portal" in event and portals[event["portal"], event["video_ms"]] != 1:
+        if event["evidence_id"] in conflicts:
             continue
         _repair(states, times, match, event, _anchor_tolerances(source, (states[0], states[-1])))
         found.append(event)

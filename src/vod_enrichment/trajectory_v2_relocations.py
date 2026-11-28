@@ -6,7 +6,12 @@ import math
 
 from .trajectory_route_appearance import valid
 from .trajectory_route_displacements import _casts, _native_change
-from .trajectory_teleport import bind_portal, teleport_agent
+from .trajectory_teleport import (
+    bind_portal,
+    competing_portal_switches,
+    continuous_speed_limit,
+    teleport_agent,
+)
 from .trajectory_v2 import SPEED
 
 
@@ -77,7 +82,7 @@ def _local_witnesses(old, new, observations, contested, diameter):
     return math.dist(centers[1], centers[2]) >= diameter
 
 
-def portrait_relocations(raw, source, existing):
+def portrait_relocations(raw, source, existing, *, defer_portals=False):
     frames = raw["frames"]
     if not raw.get("observations") or not source.get("registration", {}).get(
         "homography"
@@ -101,9 +106,10 @@ def portrait_relocations(raw, source, existing):
             agent = agents[uid]
             portal = bind_portal(source, a[1], b[1])
             capable = agent is not None or portal is not None
+            speed = continuous_speed_limit(SPEED, agent, portal)
             if (
                 not 0 < b[0] - a[0] <= 300
-                or distance <= 2 + SPEED * (b[0] - a[0])
+                or distance <= 2 + speed * (b[0] - a[0])
                 or (distance < 12 and not capable)
                 or any(
                     e["player_uid"] == uid and a[0] - 300 <= e["video_ms"] <= b[0] + 300
@@ -178,7 +184,7 @@ def portrait_relocations(raw, source, existing):
                 before = scores[split - 2 : split]
                 after = scores[split : split + 2]
                 if (
-                    distance <= 2 + SPEED * (times[i] - times[i - 1])
+                    distance <= 2 + speed * (times[i] - times[i - 1])
                     or any(x < .75 or y > .45 for x, y in before)
                     or any(y < .75 or x > .45 for x, y in after)
                 ):
@@ -206,4 +212,9 @@ def portrait_relocations(raw, source, existing):
                     native_evidence=pixels,
                 )
             )
-    return found
+    if defer_portals:
+        return found
+    conflicts = competing_portal_switches(
+        found, [e for e in existing if e.get("verified")], times
+    )
+    return [event for event in found if event["evidence_id"] not in conflicts]

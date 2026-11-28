@@ -27,7 +27,12 @@ from .trajectory_replay_title import ReplayTitle
 from .trajectory_v2 import add_assignment_options, recover
 from .trajectory_v2_evidence import death_observations, supplement
 from .trajectory_v2_life import guard_unknown_positions
-from .trajectory_v2_omen import resolve_teleport_gaps
+from .trajectory_teleport import select_portal_switches
+from .trajectory_v2_omen import (
+    collect_teleport_gaps,
+    existing_portal_evidence,
+    resolve_teleport_gaps,
+)
 from .trajectory_v2_relocations import portrait_relocations
 from .trajectory_v2_team_groups import apply_team_groups, repair_isolated_brackets
 
@@ -557,19 +562,47 @@ def run(
                     scoring=scoring,
                     speed_window=speed_window,
                 )
-        switches = portrait_relocations(raw, source, raw["visual_relocations"]) if movements else []
+        direct = (
+            portrait_relocations(raw, source, raw["visual_relocations"], defer_portals=True)
+            if movements else []
+        )
+        switches = [event for event in direct if not event.get("portal")]
+        deferred_portals = [event for event in direct if event.get("portal")]
         if switches:
             raw["visual_relocations"].extend(switches)
             routes = recover(raw, surface, bridge_dropouts=bridge_dropouts,
                              scoring=scoring, speed_window=speed_window)
-        group_points = apply_team_groups(raw, routes, source) if team_groups else 0
-        # Mirror candidates use the per-player availability set by the HUD guard.
-        withheld = guard_unknown_positions(routes) if deaths else 0
-        unbound_points = mirror_candidates(raw, routes) if team_color_chain else 0
-        portal_events = reconcile(routes, source, surface, movements=movements)
+
+        def finish_positions(routes):
+            group_points = apply_team_groups(raw, routes, source) if team_groups else 0
+            withheld = guard_unknown_positions(routes) if deaths else 0
+            unbound_points = mirror_candidates(raw, routes) if team_color_chain else 0
+            portals = reconcile(routes, source, surface, movements=movements)
+            bracket_points = repair_isolated_brackets(raw, routes, source) if team_groups else 0
+            return portals, group_points, withheld, unbound_points, bracket_points
+
+        portal_events, group_points, withheld, unbound_points, bracket_points = finish_positions(routes)
         raw["visual_relocations"].extend(portal_events)
-        bracket_points = repair_isolated_brackets(raw, routes, source) if team_groups else 0
-        gap_switches = resolve_teleport_gaps(routes, raw, source) if movements else []
+        allowed_portal_ids = None
+        if deferred_portals:
+            gaps = collect_teleport_gaps(routes, raw, source, portals_only=True)
+            accepted, allowed_portal_ids = select_portal_switches(
+                deferred_portals, [plan[3] for plan in gaps], existing_portal_evidence(routes, raw),
+                [frame["video_ms"] for frame in routes["frames"]],
+            )
+            if accepted:
+                # Only adjudicated direct readings can change solver epochs.
+                switches.extend(accepted)
+                raw["visual_relocations"].extend(accepted)
+                routes = recover(raw, surface, bridge_dropouts=bridge_dropouts,
+                                 scoring=scoring, speed_window=speed_window)
+                more_portals, group_points, withheld, unbound_points, bracket_points = finish_positions(routes)
+                portal_events.extend(more_portals)
+                raw["visual_relocations"].extend(more_portals)
+        gap_switches = (
+            resolve_teleport_gaps(routes, raw, source, allowed_portal_ids=allowed_portal_ids)
+            if movements else []
+        )
         confirmed = [e for e in gap_switches if e["verified"]]
         possible = [e for e in gap_switches if not e["verified"]]
         raw["visual_relocations"].extend(confirmed)
