@@ -201,6 +201,13 @@ to a named casualty. Crosses remain visible during that dead interval; a revival
 ends the display and permits a subsequent death for the same player. Position evidence
 for each death is limited to the frames from `search_from_ms` (the start of the clip
 or the first frame after the previous dead interval) through `dead_through_ms`.
+When a live opponent kill banner repeatedly shows a clear victim name that cannot
+be uniquely bound to the match roster, the export pauses before publishing routes.
+The sibling file `<output>.alias-review.json` records the round, roster, OCR text,
+native video timestamps and witnesses. Check the original banner and roster,
+resolve the confirmed alias in `hud_sources.json`, then rerun the same command.
+A successful export writes its usual receipt. The sidecar records the earlier failed scan.
+
 The killfeed scan also reads the final registered frame. A victim name already
 visible on it can be confirmed by the same banner immediately after the clip.
 The event timestamp stays inside the clip, and the export retains the actual

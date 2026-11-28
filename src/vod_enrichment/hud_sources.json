@@ -16,6 +16,22 @@
     "cryo": {
       "canonical": "Cryocells",
       "evidence": "HUD 270-m1-frame-003 shows Cryo; both linked match rosters list Cryocells. Viper on Split and Cypher on Haven agree with the HUD."
+    },
+    "keznitdeus": {
+      "canonical": "keznit",
+      "evidence": "The player uses KeznitdeuS on https://www.youtube.com/channel/UCMzPW8bTJFLcegoIqlE3fww. His VLR profile lists keznit and @keznitdeuS: https://www.vlr.gg/player/2462/keznit/."
+    },
+    "dgz": {
+      "canonical": "dgzin",
+      "evidence": "The dgzin profile lists dgz as an alternate ID: https://liquipedia.net/valorant/Dgzin."
+    },
+    "brk777": {
+      "canonical": "Brinks",
+      "evidence": "The 2Game broadcast killfeed shows 2G brk777 on Killjoy in 98-m2 round 7. The Pearl match roster lists Brinks on Killjoy: https://www.vlr.gg/681911/2game-esports-vs-la-masia-challengers-2026-brazil-gamers-club-stage-2-w4."
+    },
+    "brk": {
+      "canonical": "Brinks",
+      "evidence": "The 2Game broadcast side HUD shows brk in 98-m2 round 7, where the killfeed uses brk777."
     }
   }
 }
