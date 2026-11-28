@@ -206,6 +206,17 @@ def test_registered_positions_stay_separate_from_live_camera_estimates(monkeypat
     assert doc["frames"][15] == original["frames"][15]
 
 
+def test_viewer_breaks_a_camera_estimate_at_a_verified_visual_switch(monkeypatch):
+    doc, _, _, roster = run_gap(monkeypatch)
+    point = doc["frames"][3]["players"][0]
+    point["verified_displacement"] = {"kind": "visual_relocation", "evidence_id": "native:switch"}
+    cells = _viewer_frames(doc, roster)
+    assert not cells[2][0][5]
+    assert cells[3][0][5]
+    assert cells[3][0][9] == "visual_relocation"
+    assert not cells[4][0][5]
+
+
 @pytest.mark.parametrize("mode", ["death", "terminal", "other_round"])
 def test_uncertain_round_or_death_blocks_camera_estimates(monkeypatch, mode):
     doc, _, report, _ = run_gap(

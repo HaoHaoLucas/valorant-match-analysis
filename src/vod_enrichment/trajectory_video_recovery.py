@@ -27,7 +27,12 @@ from .trajectory_replay_title import ReplayTitle
 from .trajectory_v2 import add_assignment_options, recover
 from .trajectory_v2_evidence import death_observations, supplement
 from .trajectory_v2_life import guard_unknown_positions
-from .trajectory_v2_omen import resolve_omen_gaps
+from .trajectory_teleport import select_portal_switches
+from .trajectory_v2_omen import (
+    collect_teleport_gaps,
+    existing_portal_evidence,
+    resolve_teleport_gaps,
+)
 from .trajectory_v2_relocations import portrait_relocations
 from .trajectory_v2_team_groups import apply_team_groups, repair_isolated_brackets
 
@@ -381,6 +386,44 @@ def clove_returns(bundle, feed):
     return events
 
 
+
+def _portal_exit_points(routes, evidence_ids):
+    return {
+        (p["player_uid"], frame["video_ms"]): (p["position"], p["observation_ids"])
+        for frame in routes["frames"]
+        for p in frame["players"]
+        if p.get("method") == "v2_native_portal_exit"
+        and evidence_ids.intersection(p.get("observation_ids", ()))
+    }
+
+
+def _resolve_deferred_portals(raw, routes, position_stats, direct, source, solve, finish_positions):
+    """Publish optional direct readings only when they preserve the strong gate pass."""
+    strong = position_stats[0]
+    with_strong = dict(raw, visual_relocations=raw["visual_relocations"] + strong)
+    gaps = collect_teleport_gaps(routes, with_strong, source, portals_only=True)
+    accepted, gap_ids = select_portal_switches(
+        direct, [plan[3] for plan in gaps], existing_portal_evidence(routes, with_strong),
+        [frame["video_ms"] for frame in routes["frames"]],
+    )
+    if not accepted:
+        return routes, position_stats, [], gap_ids
+
+    # The strong reader must run again before its evidence is placed into the
+    # raw events. Solver-level displacement marks would suppress its exit trace.
+    tentative = dict(raw, visual_relocations=raw["visual_relocations"] + accepted)
+    solved = solve(tentative)
+    solved_stats = finish_positions(tentative, solved)
+    if strong:
+        regenerated = {e["evidence_id"]: e for e in solved_stats[0]}
+        strong_ids = {e["evidence_id"] for e in strong}
+        if (
+            any(regenerated.get(e["evidence_id"]) != e for e in strong)
+            or _portal_exit_points(routes, strong_ids) != _portal_exit_points(solved, strong_ids)
+        ):
+            return routes, position_stats, [], gap_ids
+    return solved, solved_stats, accepted, gap_ids
+
 def run(
     video,
     config,
@@ -557,20 +600,47 @@ def run(
                     scoring=scoring,
                     speed_window=speed_window,
                 )
-        switches = portrait_relocations(raw, source, raw["visual_relocations"]) if movements else []
+        direct = (
+            portrait_relocations(raw, source, raw["visual_relocations"], defer_portals=True)
+            if movements else []
+        )
+        switches = [event for event in direct if not event.get("portal")]
+        deferred_portals = [event for event in direct if event.get("portal")]
         if switches:
             raw["visual_relocations"].extend(switches)
             routes = recover(raw, surface, bridge_dropouts=bridge_dropouts,
                              scoring=scoring, speed_window=speed_window)
-        group_points = apply_team_groups(raw, routes, source) if team_groups else 0
-        # Mirror candidates use the per-player availability set by the HUD guard.
-        withheld = guard_unknown_positions(routes) if deaths else 0
-        unbound_points = mirror_candidates(raw, routes) if team_color_chain else 0
-        portal_events = reconcile(routes, source, surface, movements=movements)
+
+        def finish_positions(input_raw, routes):
+            group_points = apply_team_groups(input_raw, routes, source) if team_groups else 0
+            withheld = guard_unknown_positions(routes) if deaths else 0
+            unbound_points = mirror_candidates(input_raw, routes) if team_color_chain else 0
+            portals = reconcile(routes, source, surface, movements=movements)
+            bracket_points = repair_isolated_brackets(input_raw, routes, source) if team_groups else 0
+            return portals, group_points, withheld, unbound_points, bracket_points
+
+        position_stats = finish_positions(raw, routes)
+        allowed_portal_ids = None
+        if deferred_portals:
+            def solve(input_raw):
+                return recover(input_raw, surface, bridge_dropouts=bridge_dropouts,
+                               scoring=scoring, speed_window=speed_window)
+
+            routes, position_stats, accepted, allowed_portal_ids = _resolve_deferred_portals(
+                raw, routes, position_stats, deferred_portals, source, solve, finish_positions,
+            )
+            switches.extend(accepted)
+            raw["visual_relocations"].extend(accepted)
+        portal_events, group_points, withheld, unbound_points, bracket_points = position_stats
         raw["visual_relocations"].extend(portal_events)
-        bracket_points = repair_isolated_brackets(raw, routes, source) if team_groups else 0
-        omen_switches = resolve_omen_gaps(routes, raw, source) if movements else []
-        raw["visual_relocations"].extend(omen_switches)
+        gap_switches = (
+            resolve_teleport_gaps(routes, raw, source, allowed_portal_ids=allowed_portal_ids)
+            if movements else []
+        )
+        confirmed = [e for e in gap_switches if e["verified"]]
+        possible = [e for e in gap_switches if not e["verified"]]
+        raw["visual_relocations"].extend(confirmed)
+        raw["possible_visual_relocations"] = possible
         receipt = dict(
             pipeline="v2",
             broadcast_replay_frames=sum(f["validity"].get("broadcast_replay", False) for f in bundle["frames"]),
@@ -582,7 +652,9 @@ def run(
             unknown_positions_withheld=withheld,
             portrait_switches=len(switches),
             local_portrait_switches=sum(e["source"] == "local_native_portrait_switch" for e in switches),
-            omen_portrait_boundaries=len(omen_switches),
+            omen_portrait_boundaries=sum(e["source"] == "native_omen_portrait_boundary" for e in confirmed),
+            teleport_portrait_boundaries=len(confirmed),
+            possible_visual_relocations=len(possible),
             team_color_chain=team_color_chain,
             team_color_chain_version=1 if team_color_chain else None,
             unbound_track_points=unbound_points,
@@ -604,7 +676,7 @@ def run(
             killfeed_events=len(feed["events"]),
             death_locations=sum(e["position"] is not None for e in death_events),
             death_portrait_observations=anchors,
-            verified_relocations=len(events) + len(switches) + len(portal_events) + len(omen_switches),
+            verified_relocations=len(events) + len(switches) + len(portal_events) + len(confirmed),
             confirmed_life_returns=len(returns),
             lookback=lookback,
             overlap_arcs=overlap_arcs,

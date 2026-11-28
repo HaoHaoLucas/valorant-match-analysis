@@ -231,15 +231,18 @@ def test_omen_gap_uses_video_landing_and_respects_nonlive_boundaries(monkeypatch
 
     events = omen.resolve_omen_gaps(routes, raw, SOURCE)
 
-    if clock_kind != "live":
+    if clock_kind in {"pause", "missing", "replay"}:
         assert events == []
         assert routes == before
         return
-    assert len(events) == 1 and events[0]["video_ms"] == frames[9]["video_ms"]
-    assert frames[8]["players"][0] == before["frames"][8]["players"][0]
-    assert frames[10]["players"][0] == dict(before["frames"][10]["players"][0], break_before=True)
-    assert frames[9]["players"][0]["position"] == landing["position"]
-    assert frames[9]["players"][0]["verified_displacement"]["evidence_id"] == events[0]["evidence_id"]
+    arrival = 8 if clock_kind == "obscured_landing" else 9
+    occluded = 10 if clock_kind == "obscured_landing" else 8
+    assert len(events) == 1 and events[0]["video_ms"] == frames[arrival]["video_ms"]
+    assert frames[occluded]["players"][0]["position"] is None
+    assert frames[occluded]["players"][0]["position_source"] is None
+    assert frames[arrival]["players"][0]["position"] == landing["position"]
+    assert frames[arrival]["players"][0]["verified_displacement"]["evidence_id"] == events[0]["evidence_id"]
+    assert frames[11]["players"][0]["position"] == landing["position"]
     assert all(f["players"][1] == old["players"][1] for f, old in zip(frames, before["frames"]))
 
 

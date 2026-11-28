@@ -54,6 +54,28 @@ class Track:
     confidence: dict = field(default_factory=dict)
 
 
+def movement_boundaries(raw, times, lookup, roster):
+    """Yield the first native frame on each side of an interpolation barrier."""
+    rid = raw["frames"][0]["round_uid"]
+    for key, confirmed in (("visual_relocations", True), ("possible_visual_relocations", False)):
+        for event in raw.get(key, ()):
+            uid = event.get("player_uid")
+            end = lookup.get(event.get("video_ms"))
+            start = lookup.get(event.get("previous_video_ms"))
+            if (event.get("verified") is not confirmed or not event.get("evidence_id")
+                    or not raw.get("asset_id") or event.get("asset_id") != raw["asset_id"]
+                    or event.get("round_uid") != rid or uid not in roster or end is None):
+                raise ValueError("Unverified or misaligned native relocation")
+            if not confirmed and (event.get("kind") != "possible_visual_relocation"
+                                  or start is None or start >= end):
+                raise ValueError("Invalid native relocation interval")
+            # Older verified events may carry only the arrival. Where both
+            # witnesses exist, isolate the transit from either measured side.
+            if start is not None and start + 1 < end:
+                yield uid, times[start + 1]
+            yield uid, times[end]
+
+
 def prepare(raw, *, pure_scores=False):
     frames = raw["frames"]
     roster = [p["player_uid"] for p in raw["roster"]]
@@ -67,23 +89,14 @@ def prepare(raw, *, pure_scores=False):
     ):
         raise ValueError("Frame timestamps must increase strictly")
     rid = frames[0]["round_uid"]
+    lookup = dict(zip(times, range(len(times))))
     epochs = {uid: [] for uid in roster}
     views = []
     previous = {}
     rows = []
     events = defaultdict(set)
-    for event in raw.get("visual_relocations", ()):
-        if (
-            event.get("verified") is not True
-            or not event.get("evidence_id")
-            or event.get("round_uid") != rid
-            or not raw.get("asset_id")
-            or event.get("asset_id") != raw["asset_id"]
-            or event.get("player_uid") not in roster
-            or event.get("video_ms") not in times
-        ):
-            raise ValueError("Unverified or misaligned native relocation")
-        events[event["video_ms"]].add(event["player_uid"])
+    for uid, t in movement_boundaries(raw, times, lookup, roster):
+        events[t].add(uid)
     movement = defaultdict(int)
     for i, f in enumerate(frames):
         players = {p["player_uid"]: p for p in f["players"]}
@@ -124,7 +137,6 @@ def prepare(raw, *, pure_scores=False):
                 epoch,
             )
         rows.append(players)
-    lookup = dict(zip(times, range(len(times))))
     seen = set()
     anchors = defaultdict(list)
     batches = []
@@ -646,8 +658,8 @@ def visibility_bridges(raw, points, epochs, rows, times, surface):
     extra = {}
     frames = raw["frames"]
     moves = defaultdict(list)
-    for e in raw.get("visual_relocations", ()):
-        moves[e["player_uid"]].append(e["video_ms"])
+    for uid, t in movement_boundaries(raw, times, dict(zip(times, range(len(times)))), epochs):
+        moves[uid].append(t)
     for uid, measurements in points.items():
         ordered = sorted(measurements)
         for a, b in zip(ordered, ordered[1:]):
@@ -743,6 +755,7 @@ def recover(
         (event["player_uid"], event["video_ms"]): event
         for event in raw.get("visual_relocations", ())
     }
+    possible_arrivals = {(e["player_uid"], e["video_ms"]) for e in raw.get("possible_visual_relocations", ())}
     frames = []
     bridges = defaultdict(dict)
     for i, f in enumerate(raw["frames"]):
@@ -779,9 +792,12 @@ def recover(
                 event = movement_at[uid, times[i]]
                 state["verified_displacement"] = {
                     k: event[k]
-                    for k in ("evidence_id", "ability", "portal")
+                    for k in ("evidence_id", "ability", "portal", "kind")
                     if k in event
                 }
+            elif (uid, times[i]) in possible_arrivals:
+                state["boundary_reason"] = "native_teleport_timing_unconfirmed"
+                state["break_before"] = True
             players.append(state)
         frames.append(
             {

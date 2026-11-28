@@ -261,8 +261,8 @@ function draw(){
   }
   if(p[7]==='death_marker_bridge')parts.push('依据阵亡前轨迹与小地图死亡标记或头像消失位置估计');
   if(p[9]){
-   const names={'from-the-shadows':'Omen 大招','rendezvous':'Chamber 传送','B Long → A Lobby':'传送门 B 长廊 → A 大厅','A Short → B Short':'传送门 A 小道 → B 小道'};
-   parts.push((names[p[9]]||p[9])+' · 录像位移断点');
+   const names={'from-the-shadows':'Omen 大招','rendezvous':'Chamber 传送','run-it-back':'Phoenix 大招返回','visual_relocation':'头像换位','B Long → A Lobby':'传送门 B 长廊 → A 大厅','A Short → B Short':'传送门 A 小道 → B 小道'};
+   parts.push(p[9]==='possible_visual_relocation'?'疑似位移，过渡位置不可见':(names[p[9]]||p[9])+' · 录像位移断点');
   }
   detail=parts.join(' · ');
  }
