@@ -386,6 +386,44 @@ def clove_returns(bundle, feed):
     return events
 
 
+
+def _portal_exit_points(routes, evidence_ids):
+    return {
+        (p["player_uid"], frame["video_ms"]): (p["position"], p["observation_ids"])
+        for frame in routes["frames"]
+        for p in frame["players"]
+        if p.get("method") == "v2_native_portal_exit"
+        and evidence_ids.intersection(p.get("observation_ids", ()))
+    }
+
+
+def _resolve_deferred_portals(raw, routes, position_stats, direct, source, solve, finish_positions):
+    """Publish optional direct readings only when they preserve the strong gate pass."""
+    strong = position_stats[0]
+    with_strong = dict(raw, visual_relocations=raw["visual_relocations"] + strong)
+    gaps = collect_teleport_gaps(routes, with_strong, source, portals_only=True)
+    accepted, gap_ids = select_portal_switches(
+        direct, [plan[3] for plan in gaps], existing_portal_evidence(routes, with_strong),
+        [frame["video_ms"] for frame in routes["frames"]],
+    )
+    if not accepted:
+        return routes, position_stats, [], gap_ids
+
+    # The strong reader must run again before its evidence is placed into the
+    # raw events. Solver-level displacement marks would suppress its exit trace.
+    tentative = dict(raw, visual_relocations=raw["visual_relocations"] + accepted)
+    solved = solve(tentative)
+    solved_stats = finish_positions(tentative, solved)
+    if strong:
+        regenerated = {e["evidence_id"]: e for e in solved_stats[0]}
+        strong_ids = {e["evidence_id"] for e in strong}
+        if (
+            any(regenerated.get(e["evidence_id"]) != e for e in strong)
+            or _portal_exit_points(routes, strong_ids) != _portal_exit_points(solved, strong_ids)
+        ):
+            return routes, position_stats, [], gap_ids
+    return solved, solved_stats, accepted, gap_ids
+
 def run(
     video,
     config,
@@ -573,32 +611,28 @@ def run(
             routes = recover(raw, surface, bridge_dropouts=bridge_dropouts,
                              scoring=scoring, speed_window=speed_window)
 
-        def finish_positions(routes):
-            group_points = apply_team_groups(raw, routes, source) if team_groups else 0
+        def finish_positions(input_raw, routes):
+            group_points = apply_team_groups(input_raw, routes, source) if team_groups else 0
             withheld = guard_unknown_positions(routes) if deaths else 0
-            unbound_points = mirror_candidates(raw, routes) if team_color_chain else 0
+            unbound_points = mirror_candidates(input_raw, routes) if team_color_chain else 0
             portals = reconcile(routes, source, surface, movements=movements)
-            bracket_points = repair_isolated_brackets(raw, routes, source) if team_groups else 0
+            bracket_points = repair_isolated_brackets(input_raw, routes, source) if team_groups else 0
             return portals, group_points, withheld, unbound_points, bracket_points
 
-        portal_events, group_points, withheld, unbound_points, bracket_points = finish_positions(routes)
-        raw["visual_relocations"].extend(portal_events)
+        position_stats = finish_positions(raw, routes)
         allowed_portal_ids = None
         if deferred_portals:
-            gaps = collect_teleport_gaps(routes, raw, source, portals_only=True)
-            accepted, allowed_portal_ids = select_portal_switches(
-                deferred_portals, [plan[3] for plan in gaps], existing_portal_evidence(routes, raw),
-                [frame["video_ms"] for frame in routes["frames"]],
+            def solve(input_raw):
+                return recover(input_raw, surface, bridge_dropouts=bridge_dropouts,
+                               scoring=scoring, speed_window=speed_window)
+
+            routes, position_stats, accepted, allowed_portal_ids = _resolve_deferred_portals(
+                raw, routes, position_stats, deferred_portals, source, solve, finish_positions,
             )
-            if accepted:
-                # Only adjudicated direct readings can change solver epochs.
-                switches.extend(accepted)
-                raw["visual_relocations"].extend(accepted)
-                routes = recover(raw, surface, bridge_dropouts=bridge_dropouts,
-                                 scoring=scoring, speed_window=speed_window)
-                more_portals, group_points, withheld, unbound_points, bracket_points = finish_positions(routes)
-                portal_events.extend(more_portals)
-                raw["visual_relocations"].extend(more_portals)
+            switches.extend(accepted)
+            raw["visual_relocations"].extend(accepted)
+        portal_events, group_points, withheld, unbound_points, bracket_points = position_stats
+        raw["visual_relocations"].extend(portal_events)
         gap_switches = (
             resolve_teleport_gaps(routes, raw, source, allowed_portal_ids=allowed_portal_ids)
             if movements else []

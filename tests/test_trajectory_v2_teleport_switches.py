@@ -131,3 +131,57 @@ def test_existing_gate_reading_takes_priority_over_both_new_readers():
     existing = [strong]
     assert select_portal_switches([direct], [gap], existing, list(range(10, 191, 30))) == ([], set())
     assert existing == [strong]
+
+@pytest.mark.parametrize("strong_result", ["preserved", "missing_event", "missing_path", "changed_path"])
+def test_independent_direct_gate_cannot_erase_an_existing_native_exit(monkeypatch, strong_result):
+    from src.vod_enrichment import trajectory_video_recovery as production
+
+    gate = BIND_PORTALS[1][0]
+    strong = dict(evidence_id="strong", player_uid="b", portal=gate, verified=True,
+                  previous_video_ms=70, video_ms=100)
+    direct = dict(evidence_id="direct", player_uid="a", portal=gate, verified=True,
+                  previous_video_ms=160, video_ms=190)
+    original = dict(frames=[
+        dict(video_ms=t, players=[
+            dict(player_uid="a"),
+            dict(player_uid="b", **(
+                dict(method="v2_native_portal_exit", position=[50, 50], observation_ids=["strong"])
+                if t == 100 else {}
+            )),
+        ]) for t in (70, 100, 130, 160, 190)
+    ])
+    input_raw = {"visual_relocations": []}
+    original_stats = ([strong], 0, 0, 0, 0)
+    monkeypatch.setattr(production, "collect_teleport_gaps", lambda *a, **k: [])
+    monkeypatch.setattr(production, "existing_portal_evidence", lambda r, w: w["visual_relocations"])
+
+    def solve(tentative):
+        assert tentative["visual_relocations"] == [direct]
+        solved = deepcopy(original)
+        solved["frames"][-1]["players"][0].update(
+            break_before=True, verified_displacement={"evidence_id": "direct"}
+        )
+        return solved
+
+    def finish(tentative, solved):
+        assert tentative["visual_relocations"] == [direct]
+        state = solved["frames"][1]["players"][1]
+        if strong_result == "missing_path":
+            state.pop("method")
+        if strong_result == "changed_path":
+            state["position"] = [51, 51]
+        return ([] if strong_result == "missing_event" else [strong], 0, 0, 0, 0)
+
+    result, stats, accepted, gap_ids = production._resolve_deferred_portals(
+        input_raw, original, original_stats, [direct], {}, solve, finish,
+    )
+    assert input_raw["visual_relocations"] == []
+    assert stats[0] == [strong]
+    assert gap_ids == set()
+    assert result["frames"][1]["players"][1]["position"] == [50, 50]
+    if strong_result == "preserved":
+        assert accepted == [direct]
+        assert result["frames"][-1]["players"][0]["break_before"]
+    else:
+        assert accepted == []
+        assert result is original
