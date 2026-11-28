@@ -148,14 +148,19 @@ def resolve_omen_gaps(routes, raw, source):
             continue
         if states[arrival].get("position_source") != "prior_only":
             continue
+        # Keep the original candidate intact if we cannot follow its landing
+        # through the remaining held estimates. A partial repair can jump back.
+        if any(phase != 1 and state.get("position_source") == "prior_only"
+               for phase, state in zip(phases[arrival:-1], states[arrival:-1])):
+            continue
         eid = f"omen-portrait-switch:{uid}:{times[arrival]:.6f}"
-        for i in range(arrival, len(states) - 1):
+        for i in range(arrival, len(states)):
             p = states[i]
-            if phases[i] != 1 or p.get("position_source") != "prior_only":
-                break
+            if p.get("position_source") != "prior_only":
+                continue
             for key in ("identity_support_ids", "uncertainty", "position_candidates", "conditional_alive"):
                 p.pop(key, None)
-            p.update(observation_ids=[], break_before=i == arrival,
+            p.update(observation_ids=[], break_before=p.get("break_before", False) or i == arrival,
                      support_ids=ends[1]["observation_ids"],
                      identity_candidates=[uid],
                      identity_status="assigned",
@@ -164,6 +169,13 @@ def resolve_omen_gaps(routes, raw, source):
                      method="native_omen_portrait_boundary")
             if p["life_state"] == "unknown":
                 p["conditional_alive"] = True
+        for i in range(arrival + 1, len(states)):
+            before, after = states[i-1:i+1]
+            if not any(s.get("method") == "native_omen_portrait_boundary" for s in (before, after)):
+                continue
+            a, b = before.get("position"), after.get("position")
+            if a is None or b is None or math.dist(a, b) > 2 + SPEED * (times[i] - times[i - 1]):
+                after["break_before"] = True
         states[arrival].update(break_before=True, verified_displacement={"evidence_id": eid})
         found.append(dict(kind="visual_relocation", source="native_omen_portrait_boundary", verified=True,
                           evidence_id=eid, round_uid=window[0]["round_uid"], asset_id=raw["asset_id"],
