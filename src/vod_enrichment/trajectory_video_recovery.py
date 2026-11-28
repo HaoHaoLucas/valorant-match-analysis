@@ -27,7 +27,7 @@ from .trajectory_replay_title import ReplayTitle
 from .trajectory_v2 import add_assignment_options, recover
 from .trajectory_v2_evidence import death_observations, supplement
 from .trajectory_v2_life import guard_unknown_positions
-from .trajectory_v2_omen import reconcile_early_omen_jumps, resolve_omen_gaps
+from .trajectory_v2_omen import resolve_omen_gaps
 from .trajectory_v2_relocations import portrait_relocations
 from .trajectory_v2_team_groups import apply_team_groups, repair_isolated_brackets
 
@@ -571,8 +571,6 @@ def run(
         bracket_points = repair_isolated_brackets(raw, routes, source) if team_groups else 0
         omen_switches = resolve_omen_gaps(routes, raw, source) if movements else []
         raw["visual_relocations"].extend(omen_switches)
-        omen_edges = reconcile_early_omen_jumps(routes, raw, source) if movements else []
-        raw["visual_relocations"].extend(omen_edges)
         receipt = dict(
             pipeline="v2",
             broadcast_replay_frames=sum(f["validity"].get("broadcast_replay", False) for f in bundle["frames"]),
@@ -585,7 +583,6 @@ def run(
             portrait_switches=len(switches),
             local_portrait_switches=sum(e["source"] == "local_native_portrait_switch" for e in switches),
             omen_portrait_boundaries=len(omen_switches),
-            omen_portrait_edges=len(omen_edges),
             team_color_chain=team_color_chain,
             team_color_chain_version=1 if team_color_chain else None,
             unbound_track_points=unbound_points,
@@ -607,7 +604,7 @@ def run(
             killfeed_events=len(feed["events"]),
             death_locations=sum(e["position"] is not None for e in death_events),
             death_portrait_observations=anchors,
-            verified_relocations=len(events) + len(switches) + len(portal_events) + len(omen_switches) + len(omen_edges),
+            verified_relocations=len(events) + len(switches) + len(portal_events) + len(omen_switches),
             confirmed_life_returns=len(returns),
             lookback=lookback,
             overlap_arcs=overlap_arcs,

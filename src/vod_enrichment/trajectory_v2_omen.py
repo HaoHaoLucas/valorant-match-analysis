@@ -12,7 +12,7 @@ from .trajectory_reconstruction_review import _inverse
 
 
 def candidates(routes):
-    """Only inferred interiors between two direct named measurements can change."""
+    """Find inferred interiors between two direct named Omen measurements."""
     frames = routes["frames"]
     if not frames:
         return
@@ -116,6 +116,7 @@ def _native_phases(source, window, ends):
 
 
 def resolve_omen_gaps(routes, raw, source):
+    """Replace a held prior only once the broadcast shows the landing."""
     frames = routes["frames"]
     found = []
     observations = {o["video_ms"]: o for o in raw.get("observations", [])}
@@ -130,6 +131,8 @@ def resolve_omen_gaps(routes, raw, source):
             continue
         states = [f["players"][slot] for f in window]
         ends = [states[0], states[-1]]
+        if not any(p.get("position_source") == "prior_only" for p in states[1:-1]):
+            continue
         if not all(_uncontested(observations.get(t, {}), uid, member["team_uid"], p)
                    for t, p in zip((times[0], times[-1]), ends)):
             continue
@@ -143,21 +146,23 @@ def resolve_omen_gaps(routes, raw, source):
         # template with the other. Only a physically discontinuous switch is a TP.
         if math.dist(ends[0]["position"], ends[1]["position"]) <= 2 + SPEED * (times[arrival] - times[departure]):
             continue
+        if states[arrival].get("position_source") != "prior_only":
+            continue
         eid = f"omen-portrait-switch:{uid}:{times[arrival]:.6f}"
-        for i in range(1, len(states) - 1):
-            if not valid(window[i]):
-                continue
-            p, phase = states[i], phases[i]
+        for i in range(arrival, len(states) - 1):
+            p = states[i]
+            if phases[i] != 1 or p.get("position_source") != "prior_only":
+                break
             for key in ("identity_support_ids", "uncertainty", "position_candidates", "conditional_alive"):
                 p.pop(key, None)
-            p.update(observation_ids=[], break_before=phase is None or phases[i - 1] != phase,
-                     support_ids=[] if phase is None else ends[phase]["observation_ids"],
-                     identity_candidates=[] if phase is None else [uid],
-                     identity_status="unassigned" if phase is None else "assigned",
-                     position=None if phase is None else list(ends[phase]["position"]),
-                     position_source=None if phase is None else "tracked",
+            p.update(observation_ids=[], break_before=i == arrival,
+                     support_ids=ends[1]["observation_ids"],
+                     identity_candidates=[uid],
+                     identity_status="assigned",
+                     position=list(ends[1]["position"]),
+                     position_source="tracked",
                      method="native_omen_portrait_boundary")
-            if phase is not None and p["life_state"] == "unknown":
+            if p["life_state"] == "unknown":
                 p["conditional_alive"] = True
         states[arrival].update(break_before=True, verified_displacement={"evidence_id": eid})
         found.append(dict(kind="visual_relocation", source="native_omen_portrait_boundary", verified=True,
@@ -165,108 +170,3 @@ def resolve_omen_gaps(routes, raw, source):
                           player_uid=uid, video_ms=times[arrival], previous_video_ms=times[departure],
                           observation_ids=ends[0]["observation_ids"] + ends[1]["observation_ids"]))
     return found
-
-
-def _single_face(observation, member):
-    uid = member["player_uid"]
-    detections = [d for d in observation["detections"] if d.get("visual_identity_scores", {}).get(uid, 0) >= .45]
-    if len(detections) != 1:
-        return None
-    face = detections[0]
-    if (face.get("detector_score", 0) < .8 or not observation.get("view_valid") or observation.get("cut")
-            or not _uncontested(observation, uid, member["team_uid"], {"observation_ids": [face["detection_id"]]})
-            or face["visual_identity_scores"][uid] < .95):
-        return None
-    return face
-
-
-def early_jump_candidates(routes):
-    """An ambiguous assignment switches away from a held location, before a named landing."""
-    frames = routes["frames"]
-    if not frames:
-        return
-    for member in routes["roster"]:
-        if (member.get("agent") or "").casefold() != "omen":
-            continue
-        slot = next(i for i, p in enumerate(frames[0]["players"]) if p["player_uid"] == member["player_uid"])
-        for i in range(2, len(frames) - 2):
-            previous, jump, landing = (frames[k]["players"][slot] for k in (i - 1, i, i + 1))
-            if (previous.get("method") == "v2_last_or_next_location" and previous["identity_status"] == "ambiguous"
-                    and jump["identity_status"] == "ambiguous" and jump.get("position_source") == "tracked"
-                    and landing.get("position_source") == "interpolated" and not jump.get("verified_displacement")
-                    and previous["position"] and jump["position"] and landing["position"]
-                    and math.dist(previous["position"], jump["position"]) >= 12
-                    and math.dist(jump["position"], landing["position"]) <= 1.5):
-                yield member, slot, i
-
-
-def reconcile_early_omen_jumps(routes, raw, source):
-    """Correct a one-frame premature jump only when the old face is still measured on that frame."""
-    frames = routes["frames"]
-    observations = {o["video_ms"]: o for o in raw.get("observations", [])}
-    events = []
-    for member, slot, i in early_jump_candidates(routes):
-        uid = member["player_uid"]
-        t = frames[i]["video_ms"]
-        if t not in observations:
-            continue
-        lo = i - 1
-        while lo >= 0 and frames[lo]["video_ms"] not in observations and t - frames[lo]["video_ms"] <= 150:
-            lo -= 1
-        after = []
-        for j in range(i + 1, len(frames)):
-            if frames[j]["video_ms"] - t > 300:
-                break
-            if frames[j]["video_ms"] in observations:
-                after.append(j)
-                if len(after) == 2:
-                    break
-        if lo < 0 or t - frames[lo]["video_ms"] > 150 or len(after) != 2:
-            continue
-        hi = after[-1]
-        window = frames[lo:hi + 1]
-        times = [f["video_ms"] for f in window]
-        states = [f["players"][slot] for f in window]
-        if (not all(valid(f) for f in window)
-                or len({f["round_uid"] for f in window}) != 1
-                or any(p["life_state"] == "dead" or p.get("verified_displacement") for p in states)
-                or len({p.get("life_segment_id") for p in states}) != 1
-                or any(not 0 < b - a <= 85 for a, b in zip(times, times[1:]))
-                or any(e["player_uid"] == uid and times[0] <= e["video_ms"] <= times[-1]
-                       for e in raw.get("visual_relocations", []))):
-            continue
-        indices = [lo, i, *after]
-        faces = [_single_face(observations[frames[j]["video_ms"]], member) for j in indices]
-        if not all(faces):
-            continue
-        old, new = faces[1], faces[2]
-        left, right = (f["center_plot"] for f in (old, new))
-        anchor = frames[after[0]]["players"][slot]
-        if (anchor.get("position_source") != "observed" or anchor["identity_status"] != "assigned"
-                or new["detection_id"] not in anchor["observation_ids"]
-                or max(math.dist(faces[0]["center_plot"], left), math.dist(faces[3]["center_plot"], right),
-                       math.dist(frames[i - 1]["players"][slot]["position"], left),
-                       math.dist(frames[i]["players"][slot]["position"], right)) > 1.5):
-            continue
-        measured = _native_phases(source, window, [{"position": left}, {"position": right}])
-        if measured is None:
-            continue
-        phases, departure, arrival = measured
-        if (lo + departure != i or lo + arrival != i + 1 or phases != [0] * (departure + 1) + [1] * (hi - i)):
-            continue
-        eid = f"omen-portrait-edge:{uid}:{times[arrival]:.6f}"
-        for j, face in ((i, old), (i + 1, new)):
-            state = frames[j]["players"][slot]
-            for key in ("uncertainty", "position_candidates", "identity_support_ids"):
-                state.pop(key, None)
-            state.update(position=list(face["center_plot"]), position_source="tracked", identity_status="assigned",
-                         method="native_omen_portrait_edge", support_ids=[face["detection_id"]], observation_ids=[],
-                         identity_candidates=[uid], break_before=j == i + 1)
-            if state["life_state"] == "unknown":
-                state["conditional_alive"] = True
-        frames[i + 1]["players"][slot]["verified_displacement"] = {"evidence_id": eid}
-        events.append(dict(kind="visual_relocation", source="native_omen_portrait_edge", verified=True,
-                           evidence_id=eid, round_uid=window[0]["round_uid"], asset_id=raw["asset_id"],
-                           player_uid=uid, video_ms=times[arrival], previous_video_ms=t,
-                           observation_ids=[face["detection_id"] for face in faces]))
-    return events

@@ -222,6 +222,7 @@ def test_omen_gap_uses_video_landing_and_respects_nonlive_boundaries(monkeypatch
             position=origin["position"], method="v2_last_or_next_location",
             position_source="prior_only", identity_status="ambiguous",
         )
+    frames[10]["players"][0].update(method="v2_bracket", position_source="interpolated")
     frames[9]["validity"] = {"clock_span_kind": clock_kind}
     before = deepcopy(routes)
     monkeypatch.setattr(omen, "_native_phases", lambda *args: ([0, None, 1, 1, 1], 0, 2))
@@ -233,7 +234,8 @@ def test_omen_gap_uses_video_landing_and_respects_nonlive_boundaries(monkeypatch
         assert routes == before
         return
     assert len(events) == 1 and events[0]["video_ms"] == frames[9]["video_ms"]
-    assert frames[8]["players"][0]["position"] is None
+    assert frames[8]["players"][0] == before["frames"][8]["players"][0]
+    assert frames[10]["players"][0] == before["frames"][10]["players"][0]
     assert frames[9]["players"][0]["position"] == landing["position"]
     assert frames[9]["players"][0]["verified_displacement"]["evidence_id"] == events[0]["evidence_id"]
     assert all(f["players"][1] == old["players"][1] for f, old in zip(frames, before["frames"]))
