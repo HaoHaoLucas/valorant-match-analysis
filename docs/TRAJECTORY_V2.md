@@ -153,6 +153,10 @@ have a separate axis remap and inset. Regenerate Summit video priors before
 using them with this projection. The map coefficients come from
 [Summit map metadata](https://valorant-api.com/v1/maps/756da597-416b-c0f2-f47b-afbdf28670bc).
 
+Bind uses the broadcast artwork coordinates `100 * (0.000059*y + 0.576941)` and
+`100 * (-0.000059*x + 0.967566)`. Rebuild Bind video priors generated with
+an older projection before using them. [Bind map metadata](https://valorant-api.com/v1/maps/2c9d57ec-4431-9c5e-2939-8f9ef6dd5cba).
+
 For a north-up broadcast, the outline calibration searches at the native
 resolution. For a shifted or rotated **fixed** minimap, capture a native
 frame and register it with paired structural landmarks.
@@ -177,8 +181,15 @@ override `registration`, `avatar_diameter_px`, `crop_margin`,
 the source config; name templates use the HUD reader's 1920×1080 canvas.
 The native frame size stored in a registration must match the video.
 
-The V2 live gate checks two broadcast REPLAY titles before reading life and
-killfeed evidence. Additional title styles can use tight source
+The V2 live gate checks broadcast REPLAY wordmarks before reading life and
+killfeed evidence. A short scan around the round can connect an opening
+broadcast graphic to a nearby gameplay wordmark, covering gameplay frames
+before the corner label fades in. It bridges short gaps bounded by replay
+cues. After a closing graphic, it checks native frames for the returning
+registered live view. Unsupported intervals remain ambiguous. Killfeed
+confirmation cannot carry a banner across a replay interval.
+The built-in lower-right checks recognize both orange and teal replay panels.
+Additional title styles can use tight source
 `replay_wordmarks` crops such as
 `[{"rect_fraction":[0.82,0.89,0.97,0.96],"text":"REPLAY"}]`.
 A source can also supply `clock_segments["13"]` in the existing alignment

@@ -17,7 +17,7 @@ from pathlib import Path
 
 from .agent_names import agent_key
 from .alignment import AmbiguousClockShift, inverse_map_time, nonlive_frame, segments_from, same_live_segment, shift_live_clock
-from src.team_analysis.minimap import rib_to_broadcast_plot
+from src.team_analysis.minimap import broadcast_projection_version, rib_to_broadcast_plot
 
 
 def digest(path):
@@ -283,7 +283,7 @@ def write_comparison(args, stage):
     primary = compare(before, after, replay, rnd, alignment)
     primary.update(map_id=config['map_id'], round_num=args.round,
         action_duration_ms=rnd['durationMs']-rnd['freezetimeEndT'],
-        alignment_status=alignment.get('alignment_status'), projection='broadcast-artwork-v2',
+        alignment_status=alignment.get('alignment_status'), projection=broadcast_projection_version(replay['map']),
         registration=config.get('minimap'), frame_count=len(before['frames']),
         native_video_range=[before['frames'][0]['video_ms'], before['frames'][-1]['video_ms']],
         scope='Fixed roster and existing coarse alignment; RIB snapshot disagreements, not validated frame accuracy',

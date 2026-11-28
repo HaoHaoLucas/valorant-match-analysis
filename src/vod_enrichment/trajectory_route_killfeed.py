@@ -142,7 +142,7 @@ def _unique_row(rows, last_row, anchors, rivals, other_rows=()):
 
 
 
-def _events(readings):
+def _events(readings, replay_barriers=()):
     # Two independent OCR readings of a persisted name. Scrolling can change row.
     events = []
     by_uid = defaultdict(list)
@@ -151,7 +151,9 @@ def _events(readings):
     for uid, rows in by_uid.items():
         run = []
         for item in rows + [None]:
-            if run and (item is None or item['video_ms'] - run[-1]['video_ms'] > 850):
+            if run and (item is None or item['video_ms'] - run[-1]['video_ms'] > 850
+                        or bisect_right(replay_barriers, item['video_ms'])
+                        != bisect_right(replay_barriers, run[-1]['video_ms'])):
                 if len(run) >= 2 and run[-1]['video_ms'] - run[0]['video_ms'] >= 120:
                     special = next((r for r in run if r.get('victim_status_badge')), None)
                     confirmation = next(r for r in run if r['video_ms'] - run[0]['video_ms'] >= 120)
@@ -216,14 +218,16 @@ def _read_frame(t, image, roster, recognizer, samples=None):
     return readings
 
 
-def _scan_readings(native, path, roster, recognizer, samples=None, read_frames=None):
+def _scan_readings(native, path, roster, recognizer, samples=None, read_frames=None,
+                   replay_intervals=()):
     read_frames = read_frames or frames
     times = [f['video_ms'] for f in native]
     readings = []
     for t, image in read_frames(path, times[0], times[-1]+.001, fps=4):
         i = bisect_left(times, t)
         j = min((k for k in (i-1, i) if 0 <= k < len(times)), key=lambda k: abs(times[k]-t))
-        if abs(times[j]-t) > 50 or not valid(native[j]):
+        if (abs(times[j]-t) > 50 or not valid(native[j])
+                or any(a <= t < b for a, b in replay_intervals)):
             continue
         readings.extend(_read_frame(t, image, roster, recognizer, samples))
     if valid(native[-1]):
@@ -234,7 +238,11 @@ def _scan_readings(native, path, roster, recognizer, samples=None, read_frames=N
             inside = abs(t-times[-1]) <= .001
             if not inside and not visible:
                 break
+            if any(a <= t and b > times[-1] for a, b in replay_intervals):
+                break
             rows = _read_frame(t, image, roster, recognizer, samples)
+            if not inside and any(r.get('replay_label_score') is not None for r in rows):
+                break
             names = {(r['player_uid'], r['color']) for r in rows}
             if inside:
                 visible = names
@@ -331,9 +339,15 @@ def scan(bundle, source, *, decode_threads=0):
     samples = {}
     path = Path(source['media_path'])
     read_frames = partial(frames, decode_threads=decode_threads) if decode_threads else frames
-    readings = _scan_readings(native, path, bundle['roster'], recognizer, samples, read_frames)
+    replay_intervals = bundle.get('broadcast_replay_intervals_ms', ())
+    readings = _scan_readings(native, path, bundle['roster'], recognizer, samples, read_frames,
+                              replay_intervals)
     module = Path(find_spec('rapidocr_onnxruntime').origin).parent
-    events = [e for e in _events(readings) if e['video_ms'] - native[0]['video_ms'] > 850]
+    replay_barriers = sorted({a for a, _ in replay_intervals}
+                             | {f['video_ms'] for f in native
+                                if f.get('validity', {}).get('broadcast_replay')})
+    events = [e for e in _events(readings, replay_barriers)
+              if e['video_ms'] - native[0]['video_ms'] > 850]
     events, replays = _split_replay_banners(events, readings)
     _recover_onsets(events, samples, readings, native, path, read_frames)
     return dict(status='scanned', alias_sha256=sha(Path(__file__).with_name('hud_sources.json')),

@@ -15,7 +15,7 @@ from .replay import context, load_replay
 from .store import atomic_json
 from .trajectory_reconstruction import read, sha
 from .trajectory_route_appearance import nonlive_frame, valid
-from src.team_analysis.minimap import rib_to_broadcast_plot
+from src.team_analysis.minimap import broadcast_projection_version, rib_to_broadcast_plot
 
 
 def metrics(distances):
@@ -245,7 +245,7 @@ def main(argv=None):
             result[label] = compare(before, after, ctx, spans, refs, shift, raw=raw)
         except AmbiguousClockShift as exc:
             result[label] = dict(status="unavailable", alignment_shift_ms=shift, reason=str(exc))
-    result['freeze'] = dict(projection='broadcast-artwork-v2', routes_sha256=receipt['routes_sha256'], alignment_sha256=sha(args.alignment),
+    result['freeze'] = dict(projection=broadcast_projection_version(replay['map']), routes_sha256=receipt['routes_sha256'], alignment_sha256=sha(args.alignment),
                             references_sha256=sha(args.references) if args.references else None,
                             native_clock_sha256=sha(args.native_clock) if args.native_clock else None,
                             replay_sha256=sha(args.replay_repo/'exports'/'vct_2026'/catalog['rel_path']),

@@ -10,7 +10,7 @@ import tempfile
 
 import numpy as np
 
-from src.team_analysis.minimap import rib_to_broadcast_plot
+from src.team_analysis.minimap import broadcast_projection_version, rib_to_broadcast_plot
 from .replay import context, load_replay
 from .trajectory_reconstruction import sha
 from .trajectory_route_prior import DURATIONS, FRACTIONS
@@ -127,7 +127,7 @@ def build(repo, map_ids, output):
         raise ValueError("No origin/destination bin has support from three series")
     result["metadata"] = np.array(
         json.dumps(dict(version=1, map_name=map_name, sources=sources,
-                        projection="broadcast-artwork-v2"))
+                        projection=broadcast_projection_version(map_name)))
     )
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:

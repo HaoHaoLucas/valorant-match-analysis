@@ -22,10 +22,12 @@ from .trajectory_route_export import write_viewer
 from .trajectory_route_appearance import nonlive_frame, valid
 from .trajectory_route_surface import load
 from .trajectory_video_hud import RoundHUD
+from .trajectory_replay_intervals import scan as scan_replay
 from .trajectory_replay_title import ReplayTitle
 from .trajectory_v2 import add_assignment_options, recover
 from .trajectory_v2_evidence import death_observations, supplement
 from .trajectory_v2_life import guard_unknown_positions
+from .trajectory_v2_omen import resolve_omen_gaps
 from .trajectory_v2_relocations import portrait_relocations
 from .trajectory_v2_team_groups import apply_team_groups, repair_isolated_brackets
 
@@ -107,14 +109,25 @@ def timeline(source, number, digest, hud=None, hud_options=None):
     clock_spans = segments_from(clock_rows) if clock_rows is not None else None
     starts = [s.video_start_ms for s in clock_spans or ()]
     title = ReplayTitle(source.get("replay_wordmarks", ())) if (hud_options or {}).get("read_replay_title") else None
-    for t, full in media.frames(video, start, end + 0.001, fps=None):
-        if result and t <= result[-1]["video_ms"]:
-            raise ValueError("Non-monotonic native video")
+    size = source["registration"].get("native_size")
+
+    def registered_view(full):
         roi = full[y : y + h, x : x + w]
-        size = source["registration"].get("native_size")
         fits = (x >= 0 and y >= 0 and roi.shape[:2] == (h, w)
                 and (size is None or list(full.shape[:2][::-1]) == size))
         visible = fits and bool(smoke_layout.check(roi, reference)["coordinate_transform_valid"])
+        return roi, fits, visible
+
+    observed_replays = (scan_replay(video, start, end, title, lambda image: registered_view(image)[2])
+                        if title is not None else [])
+    excluded_replays = [*replay, *observed_replays]
+    excluded_replays.extend(
+        (s.video_start_ms, s.video_end_ms) for s in clock_spans or () if s.kind == "replay"
+    )
+    for t, full in media.frames(video, start, end + 0.001, fps=None):
+        if result and t <= result[-1]["video_ms"]:
+            raise ValueError("Non-monotonic native video")
+        roi, fits, visible = registered_view(full)
         tiny = cv2.resize(roi, (32, 32), interpolation=cv2.INTER_AREA) if fits else None
         cut = prev is not None and tiny is not None and smoke_layout.is_cut(
             prev, tiny, registered_pair=visible and prev_visible)
@@ -127,7 +140,7 @@ def timeline(source, number, digest, hud=None, hud_options=None):
             cut=cut,
             layout_valid=visible,
             registration_valid=visible,
-            broadcast_replay=any(a <= t < b for a, b in replay)
+            broadcast_replay=any(a <= t < b for a, b in excluded_replays)
             or not any(a - 0.001 <= t <= b + 0.001 for a, b in live)
             or clock_kind == "replay" or (title is not None and title.visible(full)),
         )
@@ -202,6 +215,7 @@ def timeline(source, number, digest, hud=None, hud_options=None):
         coordinate_space="plot_percent",
         roster=roster,
         frames=result,
+        broadcast_replay_intervals_ms=sorted(excluded_replays),
         route_hud=hud.get("route_hud", []) if hud else reader.slots,
         return_cards=reader.return_cards if (hud_options or {}).get("observe_returns") else {},
         hud_mapping=reader.mapping(),
@@ -555,6 +569,8 @@ def run(
         portal_events = reconcile(routes, source, surface, movements=movements)
         raw["visual_relocations"].extend(portal_events)
         bracket_points = repair_isolated_brackets(raw, routes, source) if team_groups else 0
+        omen_switches = resolve_omen_gaps(routes, raw, source) if movements else []
+        raw["visual_relocations"].extend(omen_switches)
         receipt = dict(
             pipeline="v2",
             broadcast_replay_frames=sum(f["validity"].get("broadcast_replay", False) for f in bundle["frames"]),
@@ -565,6 +581,8 @@ def run(
             reacquired_portals=len(portal_events),
             unknown_positions_withheld=withheld,
             portrait_switches=len(switches),
+            local_portrait_switches=sum(e["source"] == "local_native_portrait_switch" for e in switches),
+            omen_portrait_boundaries=len(omen_switches),
             team_color_chain=team_color_chain,
             team_color_chain_version=1 if team_color_chain else None,
             unbound_track_points=unbound_points,
@@ -586,7 +604,7 @@ def run(
             killfeed_events=len(feed["events"]),
             death_locations=sum(e["position"] is not None for e in death_events),
             death_portrait_observations=anchors,
-            verified_relocations=len(events) + len(switches) + len(portal_events),
+            verified_relocations=len(events) + len(switches) + len(portal_events) + len(omen_switches),
             confirmed_life_returns=len(returns),
             lookback=lookback,
             overlap_arcs=overlap_arcs,

@@ -9,6 +9,11 @@ from src.vod_enrichment.smoke_layout import is_cut
 from src.vod_enrichment.utility_clock import exclude_unreadable
 
 
+def test_bind_video_projection_uses_full_artwork():
+    bounds = {"min": {"x": 0, "y": -10000}, "max": {"x": 16000, "y": 8000}}
+    assert rib_to_broadcast_plot(10000, -5000, bounds, "bind") == pytest.approx((28.1941, 37.7566))
+
+
 def test_summit_video_projection_uses_full_artwork():
     bounds = {"min": {"x": -300, "y": -800}, "max": {"x": 13450, "y": 13250}}
     # Map metadata's Mid Bottom and A Site world landmarks.

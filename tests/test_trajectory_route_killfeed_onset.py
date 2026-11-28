@@ -36,6 +36,31 @@ def example():
     return native, samples, event("p", 3000), crop, face
 
 
+def test_named_banner_cannot_confirm_across_a_replay():
+    readings = event("p", 1200)["readings"]
+    assert len(feed._events(readings)) == 1
+    assert feed._events(readings, replay_barriers=(1300,)) == []
+
+
+def test_post_window_replay_cannot_confirm_the_final_live_banner(monkeypatch):
+    native = [dict(video_ms=t, view_valid=True) for t in (1000, 1250)]
+    readings = event("p", 1250)["readings"]
+    decode = {4: [1000, 1250], 8: [1250, 1375, 1500]}
+    observed = []
+
+    def read(t, image, roster, recognizer, samples):
+        observed.append(t)
+        return [dict(readings[0], video_ms=t)] if t >= 1250 else []
+
+    monkeypatch.setattr(feed, "_read_frame", read)
+    result = feed._scan_readings(
+        native, "video", [], None, replay_intervals=((1300, 1350),),
+        read_frames=lambda path, start, end, fps: ((t, t) for t in decode[fps]),
+    )
+    assert max(observed) == 1250
+    assert feed._events(result) == []
+
+
 def test_backtrack_follows_scrolling_banner_and_retains_actual_ocr(monkeypatch):
     native, samples, e, crop, face = example()
     raw = deepcopy(e["readings"])
