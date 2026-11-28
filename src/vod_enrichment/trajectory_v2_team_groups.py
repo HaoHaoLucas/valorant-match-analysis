@@ -6,7 +6,7 @@ import math
 
 from .trajectory_route_appearance import valid
 from .trajectory_visual_trials import transform
-from .trajectory_v2 import MAX_SAMPLE_GAP, SPEED
+from .trajectory_v2 import MAX_SAMPLE_GAP, SPEED, minimap_players
 from .trajectory_v2_team_path import bracket_team_paths
 
 
@@ -204,7 +204,10 @@ def apply_team_groups(raw, routes, source):
     teams, ticks, diameter = _team_ticks(raw, routes, source)
 
     changes = {}
+    scope = minimap_players(raw)
     for uid, team in teams.items():
+        if scope is not None and uid not in scope:
+            continue
         segment = []
         previous_time = known_life = None
 

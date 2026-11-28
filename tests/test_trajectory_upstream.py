@@ -55,14 +55,17 @@ def test_clear_single_frame_survives_abstaining_pool_but_dead_slot_cannot_return
     assert named == {'clear': 'p'}
 
 
-def test_round_entry_replaces_old_positions_and_keeps_life_and_cuts(tmp_path, monkeypatch):
-    roster = [dict(player_uid='p', team_uid='team', agent='kay/o')]
+@pytest.mark.parametrize(('roster_agent', 'model_label'),
+                         [('kay/o', 'kayo'), ('Hush', 'hush'), ('遐思', 'hush')])
+def test_round_entry_replaces_old_positions_and_keeps_life_and_cuts(tmp_path, monkeypatch, roster_agent, model_label):
+    roster = [dict(player_uid='p', team_uid='team', agent=roster_agent)]
     video = tmp_path / 'video'
     video.write_bytes(b'test')
     frames = [dict(round_uid='r', video_ms=i * 67., view_valid=i != 2, validity={'cut': i == 2},
                    players=[dict(player_uid='p', position=[99, 99], life_segment_id='life1',
                                  life_state='dead' if i >= 5 else 'unknown', observation_ids=['old'])])
               for i in range(7)]
+    frames[5]['players'][0]['life_observed_at_ms'] = frames[5]['video_ms']
     bundle = dict(map_uid='m', roster=roster, frames=frames, observations=['old'],
                   provenance=dict(media_sha256=upstream.file_sha256(video)))
     source = dict(roster=roster, media_path=str(video), crop_margin=1.1, measurement_id='test',
@@ -93,13 +96,15 @@ def test_round_entry_replaces_old_positions_and_keeps_life_and_cuts(tmp_path, mo
             frame['players'].append(dict(player_uid=uid, life_segment_id='l', life_state='unknown'))
     files[0].write_text(json.dumps(bundle))
     files[1].write_text(json.dumps(dict(sources={'m': source})))
-    monkeypatch.setattr(upstream, 'CompactIdentity', lambda *_: SimpleNamespace(
-        predict_batch=lambda batch: [dict(identity_probabilities={'kayo': .99}) for _ in batch]))
+    portrait = SimpleNamespace(classes=(model_label, 'non_player'), metadata={'missing_target_agents': []},
+        predict_batch=lambda batch: [dict(identity_probabilities={model_label: .99}) for _ in batch])
+    monkeypatch.setattr(upstream, 'CompactIdentity', lambda *_: portrait)
     monkeypatch.setattr(upstream, 'TeamColor', lambda *args: SimpleNamespace(
         predict_batch=lambda batch: [dict(color='red', probabilities={'red': .99, 'teal': .01}) for _ in batch]))
     output = tmp_path / 'result'
     upstream.run(*files, output)
     raw = json.loads((output / 'raw.json').read_bytes())
+    assert raw['frames'][5]['players'][0]['life_observed_at_ms'] == frames[5]['video_ms']
     assert len(raw['frames']) == 7
     assert [f['players'][0]['position'] for f in raw['frames']] == [
         [20., 20.], [20., 20.], None, [20., 20.], [20., 20.], None, None]
@@ -118,6 +123,12 @@ def test_round_entry_replaces_old_positions_and_keeps_life_and_cuts(tmp_path, mo
     assert all('old' not in p.get('observation_ids', []) for f in raw['frames'] for p in f['players'])
     with pytest.raises(FileExistsError):
         upstream.run(*files, output)
+    if model_label == 'hush':
+        for classes, missing in [(('jett', 'non_player'), []), (('hush', 'non_player'), ['hush'])]:
+            portrait.classes, portrait.metadata['missing_target_agents'] = classes, missing
+            with pytest.raises(ValueError, match='no trained Hush class'):
+                upstream.run(*files, tmp_path / 'unsupported')
+            assert not (tmp_path / 'unsupported').exists()
 
 
 def test_pooled_objective_is_additive_and_confidence_is_absolute():

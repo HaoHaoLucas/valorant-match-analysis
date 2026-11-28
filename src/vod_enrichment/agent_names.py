@@ -2,7 +2,11 @@
 
 
 def agent_key(name):
-    """Match the KAY/O display name to its model label; preserve other values."""
-    if isinstance(name, str) and name.casefold() in ('kay/o', 'kayo'):
-        return 'kayo'
+    """Match roster display names to their corresponding model labels."""
+    if isinstance(name, str):
+        lower = name.casefold()
+        if lower in ('kay/o', 'kayo'):
+            return 'kayo'
+        if lower == 'hush' or name == '遐思':
+            return 'hush'
     return name

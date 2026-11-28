@@ -1,4 +1,4 @@
-"""Auditable 29-agent identity candidates. Public boxes never certify circles.
+"""Auditable agent identity candidates. Public boxes never certify circles.
 
 Run ``python -m src.vod_enrichment.agent_identity_data audit-public --raw ... --out ...``.
 Outputs are exclusive-create snapshots; source downloads and reference labels stay intact.
@@ -19,11 +19,13 @@ from .agent_names import agent_key
 
 
 VERSION = 'agent-identity-data-1'
+# Fixed class order for the original 29-agent training and evaluation contract.
 MODEL_AGENTS = ('astra', 'breach', 'brimstone', 'chamber', 'clove', 'cypher',
                 'deadlock', 'fade', 'gekko', 'harbor', 'iso', 'jett', 'kayo',
                 'killjoy', 'neon', 'omen', 'phoenix', 'raze', 'reyna', 'sage',
                 'skye', 'sova', 'tejo', 'viper', 'vyse', 'waylay', 'yoru', 'veto', 'miks')
 AGENTS29 = MODEL_AGENTS
+LABEL_AGENTS = (*MODEL_AGENTS, 'hush')
 SPLITS = ('train', 'validation', 'independent_test', 'development')
 EDITABLE = {'sample_id', 'protected_sha256', 'decision', 'agent', 'readability', 'is_player', 'reason', 'domain', 'orientation', 'alignment_confirmation'}
 
@@ -47,7 +49,7 @@ def canonical_class(name):
     label = agent_key(label.lower())
     if label == 'brimstione':
         label = 'brimstone'
-    if side not in ('Ally', 'Enemy') or label not in MODEL_AGENTS:
+    if side not in ('Ally', 'Enemy') or label not in LABEL_AGENTS:
         raise ValueError(f'unsupported public class: {name}')
     return label
 
@@ -66,7 +68,7 @@ def source_family(filename):
 
 def readiness(rows):
     result = {}
-    for agent in MODEL_AGENTS:
+    for agent in LABEL_AGENTS:
         valid = [r for r in rows if r.get('agent') == agent and r.get('identity_eligible') is True
                  and r.get('review_state') in ('human_verified', 'external_reviewed')
                  and r.get('readability') == 'readable' and r.get('is_player') is True]
@@ -120,13 +122,13 @@ def audit_manifest(manifest, formal=False):
         if (str(row.get('series_id')) == '272' or
                 (str(row.get('series_id')) == '270' and row.get('round_num') == 13)) and split in ('train', 'validation'):
             errors.append(f'{sid}: protected historical series cannot train or tune')
-        if row.get('agent') is not None and row['agent'] not in (*MODEL_AGENTS, 'non_player'):
+        if row.get('agent') is not None and row['agent'] not in (*LABEL_AGENTS, 'non_player'):
             errors.append(f'{sid}: unsupported agent')
         if row.get('readability') not in ('unknown', 'readable', 'unreadable'):
             errors.append(f'{sid}: invalid readability')
         if row.get('identity_eligible'):
             if (row.get('review_state') not in ('human_verified', 'external_reviewed') or not row.get('reviewer')
-                    or not ((row.get('readability') == 'readable' and row.get('is_player') is True and row.get('agent') in MODEL_AGENTS)
+                    or not ((row.get('readability') == 'readable' and row.get('is_player') is True and row.get('agent') in LABEL_AGENTS)
                             or (row.get('is_player') is False and row.get('agent') == 'non_player'))):
                 errors.append(f'{sid}: identity eligibility lacks reviewed readable player label')
         if row.get('agent') == 'non_player' and row.get('is_player') is not False:
@@ -136,7 +138,7 @@ def audit_manifest(manifest, formal=False):
         if split == 'independent_test' and (row.get('previously_used') is not False or row.get('prediction_seen') is not False):
             errors.append(f'{sid}: independent test must be unused and prediction blind')
     matrix = readiness(rows)
-    missing = [a for a, m in matrix.items() if any(m['formal_missing'].values())]
+    missing = [a for a in MODEL_AGENTS if any(matrix[a]['formal_missing'].values())]
     if formal and missing:
         errors.append('formal 29-agent quotas unmet: ' + ', '.join(missing))
     return dict(version=VERSION, status='failed' if errors else 'passed', errors=errors,
@@ -232,7 +234,7 @@ def audit_public(raw, out):
                   exact_decoded_duplicate_groups=sum(len(v)>1 for v in pixels.values()),
                   class_matrix={a:dict(candidate_boxes=counts[a],reviewed=0,identity_eligible=0,geometry_eligible=0,
                                        first_pass_missing=100,formal_train_missing=300,real_train_missing=100,
-                                       validation_missing=60,test_missing=100) for a in MODEL_AGENTS},
+                                       validation_missing=60,test_missing=100) for a in LABEL_AGENTS},
                   structural_audit=audit_manifest(manifest),training_started=False)
     write_json(out/'manifest.json',manifest)
     write_json(out/'audit.json',report)
@@ -272,8 +274,8 @@ def create_review(manifest, out, limit=30):
         reps=[r['sample_id'] for r in selected if r['source_id']==source and r['candidate_agent']==agent]
         group_records.append(dict(source_id=source,candidate_agent=agent,representative_ids=reps,member_count=len(members),group_sha256=group_sha256(members),approval_allowed=not source.endswith(':unknown-source')))
     payload=json.dumps(selected,ensure_ascii=False).replace('</','<\\/')
-    options=''.join(f'<option>{a}</option>' for a in MODEL_AGENTS)
-    page='''<!doctype html><meta charset="utf-8"><title>29-agent candidate review</title>
+    options=''.join(f'<option>{a}</option>' for a in LABEL_AGENTS)
+    page='''<!doctype html><meta charset="utf-8"><title>Agent candidate review</title>
 <style>body{font:16px system-ui;margin:24px;background:#eef1f5}article{background:white;padding:20px;margin:20px 0}img.context{max-width:70vw;max-height:500px}img.crop{image-rendering:pixelated}select,input{margin:8px;padding:8px}header{position:sticky;top:0;background:#fff;padding:10px}</style>
 <header>身份候选人工审阅：红框为公开原框；中心不是已验证圆心。候选已展示，prediction_seen=true。未操作项保持pending。<br>
 审核人 <input id="reviewer"><button onclick="save()">导出已明确选择项</button><span id="count"></span><button onclick="turn(-1)">上一批40</button><button onclick="turn(1)">下一批40</button><span id="pager"></span></header><main id="main"></main>
@@ -301,7 +303,7 @@ def refresh_review_ui(review_dir, out):
     packet=json.loads((review_dir/'packet.json').read_text(encoding='utf-8'))
     relative=os.path.relpath(review_dir/'media',out).replace('\\','/')
     data=json.dumps(packet,ensure_ascii=False).replace('</','<\\/')
-    page=r"""<!doctype html><meta charset="utf-8"><title>29-agent候选审阅</title>
+    page=r"""<!doctype html><meta charset="utf-8"><title>特工候选审阅</title>
 <style>body{font:16px system-ui;margin:20px;background:#eef1f5}header{position:sticky;top:0;background:white;padding:12px;z-index:2}article,details{background:white;margin:16px 0;padding:16px}input,select,button{padding:8px;margin:5px}.context{max-width:70vw;max-height:480px}.crop{image-rendering:pixelated}details>div{max-height:400px;overflow:auto}</style>
 <header>公开候选身份审阅；原框不是圆心真值。未选择项保持pending；候选已展示。<br>审核人<input id="reviewer"><button id="prev">上一批40</button><button id="next">下一批40</button><button id="export">导出已审项</button><span id="pager"></span><br><small>自动草稿保存在当前浏览器。组抽审不把未观察方向改成normal；未知来源只支持逐条确认。</small></header>
 <details><summary>展开当前批次涉及的组审核（默认收起）</summary><div id="groups"></div></details><main id="main"></main>
@@ -309,7 +311,7 @@ def refresh_review_ui(review_dir, out):
 function render(){main.innerHTML='';groups.innerHTML='';const slice=rows.slice(page*40,(page+1)*40);pager.textContent=` ${page+1}/${Math.ceil(rows.length/40)}批；${rows.length}代表；草稿自动保存`;for(const r of slice){const d=state.samples[r.sample_id]||{decision:'',agent:r.candidate_agent,readability:'unknown',is_player:'',reason:'',domain:'unknown',orientation:'unknown'};const a=document.createElement('article');a.innerHTML=`<b>${esc(r.candidate_agent)}</b> | ${esc(r.source_id)} | 原类${esc(r.original_class_name)} #${r.original_class_id}<br>sample ${r.sample_id}<br><img loading="lazy" class="context" src="${media}/${r.sample_id}-context.jpg"> <img loading="lazy" class="crop" src="${media}/${r.sample_id}-crop.png"><br>决定<select data-k="decision">${opts(['','confirm','reject'],d.decision)}</select>身份<select data-k="agent">${opts(AGENTS,d.agent)}</select>可读性<select data-k="readability">${opts(['unknown','readable','unreadable'],d.readability)}</select>玩家<select data-k="is_player">${opts(['','true','false'],String(d.is_player))}</select><br>领域<select data-k="domain">${opts(['unknown','player_minimap','broadcast_minimap','hud','other'],d.domain)}</select>方向<select data-k="orientation">${opts(['unknown','normal','hflip','vflip','rotated'],d.orientation)}</select>理由<input data-k="reason" value="${esc(d.reason)}">`;for(const input of a.querySelectorAll('[data-k]'))input.onchange=()=>{d[input.dataset.k]=input.value;state.samples[r.sample_id]=d;persist()};main.append(a);}
 for(const [i,g] of packet.groups.entries()){if(!slice.some(r=>r.source_id===g.source_id&&r.candidate_agent===g.candidate_agent))continue;const d=state.groups[i]||{decision:'',semantic_error:''};const a=document.createElement('article');a.innerHTML=`${esc(g.source_id)} / ${g.candidate_agent}：${g.representative_ids.length}代表，${g.member_count}候选<select data-k="decision">${opts(g.approval_allowed?['','approve','quarantine']:['','quarantine'],d.decision)}</select>语义错误<select data-k="semantic_error">${opts(['','false','true'],d.semantic_error)}</select>`;for(const input of a.querySelectorAll('select'))input.onchange=()=>{d[input.dataset.k]=input.value;state.groups[i]=d;persist()};groups.append(a);}}
 prev.onclick=()=>{page=Math.max(0,page-1);render();window.scrollTo(0,0)};next.onclick=()=>{page=Math.min(Math.ceil(rows.length/40)-1,page+1);render();window.scrollTo(0,0)};document.getElementById('export').onclick=()=>{if(!reviewer.value.trim())return alert('填写审核人');const samples=[];for(const r of rows){const d=state.samples[r.sample_id];if(!d?.decision)continue;samples.push({sample_id:r.sample_id,protected_sha256:r.protected_sha256,...d,is_player:d.is_player===''?null:d.is_player==='true'});}const groups=[];for(const [i,g] of packet.groups.entries()){const d=state.groups[i];if(!d?.decision)continue;if(!d.semantic_error)return alert('组审核需要语义错误评估');if(!g.representative_ids.every(id=>state.samples[id]?.decision))return alert('组内所有代表须逐条明确审阅');groups.push({source_id:g.source_id,candidate_agent:g.candidate_agent,group_sha256:g.group_sha256,reviewed_representative_ids:g.representative_ids,decision:d.decision,semantic_error:d.semantic_error==='true'});}const b=new Blob([JSON.stringify({version:'agent-identity-review-1',reviewer:reviewer.value.trim(),prediction_seen:true,samples,groups},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='agent-identity-review.json';a.click();};render();</script>"""
-    page=page.replace('PACKET',data).replace('MEDIA',relative).replace('AGENTS',json.dumps(MODEL_AGENTS))
+    page=page.replace('PACKET',data).replace('MEDIA',relative).replace('AGENTS',json.dumps(LABEL_AGENTS))
     (out/'index.html').write_text(page,encoding='utf-8')
 
 
@@ -431,7 +433,7 @@ def _write_alignment_page(packet, path):
 function render(){main.innerHTML='';pager.textContent=` ${page+1}/${Math.max(1,Math.ceil(rows.length/20))}批，共${rows.length}代表`;for(const r of rows.slice(page*20,(page+1)*20)){const p=r.alignment||{},box=r.bbox_xyxy;const d=state.samples[r.sample_id]||{decision:'',agent:r.candidate_agent,readability:'unknown',is_player:'',domain:'unknown',orientation:'unknown',reason:'',center_x:p.center_xy?.[0]??((box[0]+box[2])/2),center_y:p.center_xy?.[1]??((box[1]+box[3])/2),diameter:p.diameter_px??Math.min(box[2]-box[0],box[3]-box[1]),alignment_confirmed:false};state.samples[r.sample_id]=d;const a=document.createElement('article');a.dataset.sample=r.sample_id;a.innerHTML=`<b>${esc(r.candidate_agent)}</b> | ${esc(r.source_id)} | ${r.sample_id}<p class="status">机器候选通过启发规则=${p.accepted===true}（不代表已校准可训练）；机器拒绝原因=${esc(JSON.stringify(p.rejection_reasons||[]))}；geometry_verified=false</p><canvas class="context" width="${r.source_size[0]}" height="${r.source_size[1]}"></canvas><p>原crop（保持比例） <img class="raw" src="media/${r.sample_id}-raw.png"> 共享规范crop（候选） ${p.aligned_pixel_sha256?`<img class="aligned" src="media/${r.sample_id}-aligned.png">`:'机器失败，待人工校正'} 浏览器修改预览（仅候选；导入后由共享render生成准确crop和hash） <canvas class="preview aligned" width="128" height="128"></canvas></p><p>坐标空间：downloaded_image_pixels (${r.source_size[0]}×${r.source_size[1]})<br>圆心X<input data-k="center_x" type="number" step="0.1" value="${d.center_x}"> Y<input data-k="center_y" type="number" step="0.1" value="${d.center_y}">直径<input data-k="diameter" type="number" min="0.1" step="0.1" value="${d.diameter}"><label><input class="align-confirm" type="checkbox" ${d.alignment_confirmed?'checked':''}>逐项确认当前像素圆心/直径</label></p>身份决定<select data-k="decision">${opts(['','confirm','reject'],d.decision)}</select>身份<select data-k="agent">${opts(AGENTS,d.agent)}</select>可读性<select data-k="readability">${opts(['unknown','readable','unreadable'],d.readability)}</select>玩家<select data-k="is_player">${opts(['','true','false'],String(d.is_player))}</select><br>领域<select data-k="domain">${opts(['unknown','player_minimap','broadcast_minimap','hud','other'],d.domain)}</select>方向<select data-k="orientation">${opts(['unknown','normal','hflip','vflip','rotated'],d.orientation)}</select>理由<input data-k="reason" value="${esc(d.reason)}">`;
 const image=new Image(),canvas=a.querySelector('.context'),preview=a.querySelector('.preview');const ctx=canvas.getContext('2d'),pc=preview.getContext('2d');function draw(){if(!image.complete||!image.naturalWidth)return;ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0);ctx.strokeStyle='red';ctx.lineWidth=2;ctx.strokeRect(box[0],box[1],box[2]-box[0],box[3]-box[1]);if(p.center_xy&&p.ellipse_axes_px){ctx.strokeStyle='gold';ctx.beginPath();ctx.ellipse(p.center_xy[0],p.center_xy[1],p.ellipse_axes_px[0]/2,p.ellipse_axes_px[1]/2,0,0,Math.PI*2);ctx.stroke()}const x=Number(d.center_x),y=Number(d.center_y),diameter=Number(d.diameter);if(!Number.isFinite(diameter)||diameter<=0)return;ctx.strokeStyle='cyan';ctx.beginPath();ctx.arc(x,y,diameter/2,0,Math.PI*2);ctx.stroke();ctx.fillStyle='cyan';ctx.fillRect(x-2,y-2,4,4);const span=diameter*1.3;pc.fillStyle='rgb(127,127,127)';pc.fillRect(0,0,128,128);pc.drawImage(image,x-span/2,y-span/2,span,span,0,0,128,128)}image.onload=draw;image.src=`media/${r.image_sha256}-source.png`;canvas.onclick=e=>{const rect=canvas.getBoundingClientRect();d.center_x=Number(((e.clientX-rect.left)*canvas.width/rect.width).toFixed(2));d.center_y=Number(((e.clientY-rect.top)*canvas.height/rect.height).toFixed(2));d.alignment_confirmed=false;a.querySelector('.align-confirm').checked=false;for(const k of ['center_x','center_y'])a.querySelector(`[data-k="${k}"]`).value=d[k];persist();draw()};for(const input of a.querySelectorAll('[data-k]'))input.onchange=()=>{const k=input.dataset.k;d[k]=input.type==='number'?Number(input.value):input.value;if(['center_x','center_y','diameter'].includes(k)){d.alignment_confirmed=false;a.querySelector('.align-confirm').checked=false}persist();draw()};a.querySelector('.align-confirm').onchange=e=>{d.alignment_confirmed=e.target.checked;persist()};main.append(a);}}
 prev.onclick=()=>{page=Math.max(0,page-1);render()};next.onclick=()=>{page=Math.min(Math.max(0,Math.ceil(rows.length/20)-1),page+1);render()};document.getElementById('export').onclick=()=>{if(!reviewer.value.trim())return alert('填写审核人');const samples=[];for(const r of rows){const d=state.samples[r.sample_id];if(!d||(!d.decision&&!d.alignment_confirmed))continue;const item={sample_id:r.sample_id,protected_sha256:r.protected_sha256,decision:d.decision||'alignment_only',agent:d.agent,readability:d.readability,is_player:d.is_player===''?null:d.is_player==='true',domain:d.domain,orientation:d.orientation,reason:d.reason};if(d.alignment_confirmed){const x=Number(d.center_x),y=Number(d.center_y),diameter=Number(d.diameter),radius=diameter/2;if(![x,y,diameter].every(Number.isFinite)||diameter<=0||x-radius<0||y-radius<0||x+radius>r.source_size[0]||y+radius>r.source_size[1])return alert('圆心或半径越过图片边界：'+r.sample_id);item.alignment_confirmation={center_xy:[x,y],diameter_px:diameter,source_coordinate_space:'downloaded_image_pixels',method:'manual_pixel_circle'}}samples.push(item)}const b=new Blob([JSON.stringify({version:'agent-identity-review-1',reviewer:reviewer.value.trim(),prediction_seen:true,samples},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='agent-alignment-review.json';a.click()};render();</script>'''
-    page=page.replace('PACKET',payload).replace('AGENTS',json.dumps(MODEL_AGENTS)).replace('TOTALALIGNMENT', f"机器启发候选 {sum(r.get('alignment',{}).get('accepted') is True for r in packet['samples'])}/{len(packet['samples'])}；仅候选，不代表可训练。人工未确认不得记为verified。")
+    page=page.replace('PACKET',payload).replace('AGENTS',json.dumps(LABEL_AGENTS)).replace('TOTALALIGNMENT', f"机器启发候选 {sum(r.get('alignment',{}).get('accepted') is True for r in packet['samples'])}/{len(packet['samples'])}；仅候选，不代表可训练。人工未确认不得记为verified。")
     Path(path).write_text(page,encoding='utf-8')
 
 
@@ -470,7 +472,7 @@ def import_review(manifest, review, packet=None):
             raise ValueError('explicit decision and readability required')
         if decision=='confirm' and (type(item.get('is_player')) is not bool or item['readability']=='unknown'):
             raise ValueError('confirmation requires explicit player and readability')
-        if decision=='confirm' and item.get('is_player') and item['readability']=='readable' and item.get('agent') not in MODEL_AGENTS:
+        if decision=='confirm' and item.get('is_player') and item['readability']=='readable' and item.get('agent') not in LABEL_AGENTS:
             raise ValueError('readable player requires canonical agent')
         if decision=='reject' and not str(item.get('reason','')).strip():
             raise ValueError('rejection reason required')

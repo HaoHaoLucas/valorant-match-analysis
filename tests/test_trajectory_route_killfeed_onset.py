@@ -159,3 +159,57 @@ def test_serial_killfeed_decode_preserves_native_times_and_pixels(tmp_path):
     for (a, first), (b, second) in zip(auto, serial, strict=True):
         assert a == b
         np.testing.assert_array_equal(first, second)
+
+
+
+@pytest.mark.parametrize("rect", [(1470, 90, 450, 240), (1120, 160, 450, 240)])
+def test_scan_and_native_onset_read_the_configured_live_strip(rect, monkeypatch):
+    x, y, _, _ = rect
+    frame = np.zeros((1080, 1920, 3), np.uint8)
+    frame[y+11:y+36, x+145:x+250, 1] = 140
+    frame[y+11:y+36, x+250:x+360, 2] = 140
+    frame[y+17:y+26, x+280:x+316:3] = 210
+    frame[y+16:y+22, x+386:x+410] = 150
+    geometry = dict(strip_rect=rect)
+    assert [row for row, *_ in feed._banner_parts(frame, **geometry)] == [0]
+    if rect != feed._DEFAULT_STRIP:
+        assert list(feed._banner_parts(frame)) == []
+
+    class Recognizer:
+        def text_rec(self, crops):
+            return [("ABC unknown", .99)] * len(crops), None
+
+    monkeypatch.setattr(feed, "_replay_label", lambda image, recognizer: None)
+    native = [dict(video_ms=t, view_valid=True) for t in range(0, 1520, 20)]
+
+    def decode(path, start, end, fps):
+        if fps == 4:
+            return [(1000, frame), (1250, frame)]
+        if fps is None:
+            return [(980, frame)]
+        return []
+
+    samples = {}
+    readings = feed._scan_readings(native, "video", [], Recognizer(), samples, decode, **geometry)
+    assert feed._unresolved_aliases(readings, samples, native, ())[0]["text"] == "ABC unknown"
+    sig = samples[1000][0]
+    assert feed._native_onset("video", 960, 1000, 0, (sig, sig), (), decode, **geometry) == (980, 0)
+
+
+def test_invalid_killfeed_rect_and_explicit_disable_fail_closed():
+    with pytest.raises(ValueError, match="must fit"):
+        feed.scan({}, {"killfeed_layout": {"rect": [1600, 90, 450, 240]}})
+    assert feed.scan({}, {"killfeed_layout": None}) == {
+        "status": "layout_disabled", "events": [], "killfeed_layout": None,
+    }
+
+
+
+def test_vertical_overlay_shift_can_hide_the_sixth_row_from_stock_reader():
+    frame = np.zeros((1080, 1920, 3), np.uint8)
+    rect = (1470, 129, 450, 240)
+    y = 129 + round(23 + 5 * 39.1)
+    frame[y-12:y+13, 1615:1720, 1] = 140
+    frame[y-12:y+13, 1720:1830, 2] = 140
+    assert list(feed._banner_parts(frame)) == []
+    assert [row for row, *_ in feed._banner_parts(frame, rect)] == [5]

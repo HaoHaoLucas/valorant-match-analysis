@@ -7,6 +7,21 @@ and visible team groups. Killfeed decoding uses one thread. Overlap arcs,
 dropout bridging and the experimental yellow dual-model path are disabled.
 Use the pinned center, portrait and team-color checkpoints in the broadcast manifest.
 
+For a Hush roster, the compact portrait checkpoint must include a supervised
+`hush` output. Historical checkpoints can detect a player center and still
+assign a Hush portrait to a different agent with high confidence. The native
+observation stage checks the class order and missing training targets before
+assigning players. New compact training bundles can include Hush while
+existing checkpoints retain their original label indices.
+
+Calibrate the minimap and HUD against live frames from the specific
+broadcast. Check the killfeed on several occupied rows and inspect the
+minimap through spectator switches. Some streams cover the feed with a
+webcam or show only the observed team's positions. Keep those visibility
+limits with the sample when evaluating identity or movement. Flow propels
+Hush toward an anchor; Displacement can pull other players. A Hush roster
+or a visible cast alone supplies neither a destination nor a teleport boundary.
+
 ```sh
 python -m src.vod_enrichment.trajectory_video_recovery --video match.mp4 --config match.json --map-id MAP_ID --round 1 --models models.json --output output/round-1 --device cuda
 python -m src.vod_enrichment.trajectory_reconstruction routes --reconstruction round/raw.json --config match.json --models models.json --output output/map --device cuda
@@ -190,10 +205,28 @@ The receipt distinguishes a measured error from an unmeasured candidate.
 
 Supply the resulting object as the source's `registration`. A source can
 override `registration`, `avatar_diameter_px`, `crop_margin`,
-`name_templates`, `hud_layout`, and `replay_wordmarks` by round using
+`name_templates`, `hud_layout`, `killfeed_layout`, and `replay_wordmarks` by round using
 `round_layouts["13"]`. An explicit source HUD layout path is relative to
 the source config; name templates use the HUD reader's 1920×1080 canvas.
 The native frame size stored in a registration must match the video.
+
+For a team-perspective minimap, set V2 `minimap_team_uid` to the visible
+team's roster UID on the source or in a round layout override. This limits
+published positions, death locations, and relocation evidence to that team.
+HUD and killfeed life evidence still applies to both rosters. The scope
+does not determine which HUD color identifies the team. Choose intervals
+with one consistent perspective. A round override of `null` enables the
+unrestricted minimap for that round.
+
+For a relocated or resized killfeed with the same banner styling and row
+geometry, set `killfeed_layout: {"rect": [x, y, width, height]}` in
+1920×1080 reference pixels. The stock strip is `[1470, 90, 450, 240]`.
+The strip includes all six row positions and is scaled to the reader's
+canonical dimensions. Use `killfeed_layout: null` when the broadcast
+has an unsupported banner design. The scan reports `layout_disabled`,
+and the default round and map exports continue with HUD life evidence only
+for deaths in that round. An explicit `--deaths` requires a successfully
+scanned feed. Other OCR failures still stop the default export.
 
 The V2 live gate checks broadcast REPLAY wordmarks before reading life and
 killfeed evidence. A short scan around the round can connect an opening

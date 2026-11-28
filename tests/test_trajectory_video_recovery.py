@@ -261,14 +261,17 @@ def test_requested_deaths_reports_unavailable_ocr_before_publication(
 
 
 @pytest.mark.parametrize(
-    "status,expected", [("resolved", "a"), ("conflicting_named_hud", None)]
+    "status,scope,expected,count",
+    [("resolved", None, "a", 1), ("conflicting_named_hud", None, None, 1),
+     ("resolved", "a", "a", 1), ("resolved", "b", None, 0), ("conflicting_named_hud", "a", None, 0)],
 )
-def test_arc_mapping_uses_timestamp_scoped_round_report(monkeypatch, status, expected):
+def test_arc_mapping_uses_timestamp_scoped_round_report(monkeypatch, status, scope, expected, count):
     from src.vod_enrichment import trajectory_v2_evidence as evidence
 
     raw = clip([[]])
     for p in raw["roster"]:
         p["team_uid"] = p["player_uid"]
+    raw["minimap_team_uid"] = scope
     routes = recover(raw)
     player = routes["frames"][0]["players"][0]
     player.update(position=[10, 20], uncertainty={"radius_percent": 4})
@@ -308,9 +311,15 @@ def test_arc_mapping_uses_timestamp_scoped_round_report(monkeypatch, status, exp
         evidence.supplement(
             raw, routes, source, None, overlap_arcs=True, mapping=mapping
         )["arcs_added"]
-        == 1
+        == count
     )
+    if not count:
+        assert len(obs["detections"]) == 1
+        return
     det = obs["detections"][-1]
+    if scope:
+        from src.vod_enrichment.trajectory_v2 import minimap_detection_filter, minimap_players
+        assert minimap_detection_filter(raw, minimap_players(raw))(det)
     assert det["identity_scores"] == {}
     assert det["native_arc_evidence"].get("team_uid") == expected
 
@@ -388,3 +397,83 @@ def test_compact_hp_recognizes_low_chroma_portrait_with_digits_and_a_thin_bar():
     assert named_return_card(frame, tpl, "left") is None
     frame[40:64, 28:76] = 70
     assert named_return_card(frame, tpl, "left") == "gray_portrait"
+
+
+
+def test_one_team_minimap_keeps_life_and_rejects_unoriented_mirror_and_opponent():
+    raw = clip([
+        [(10, {"a": 1, "b": 1})],
+        [(11, {"a": 1, "b": 1})],
+        [(12, {"a": 1, "b": 1})],
+        [(13, {"a": 1, "b": 1})],
+    ])
+    for player, team in zip(raw["roster"], ("friendly", "opponent"), strict=True):
+        player.update(team_uid=team, agent="Hush" if team == "friendly" else "遐思")
+    raw["minimap_team_uid"] = "friendly"
+    raw["observations"][1]["detections"][0]["visual_team_uid"] = "opponent"
+    raw["observations"][2]["detections"][0]["visual_team_uid"] = "friendly"
+    raw["observations"][3]["detections"][0]["visual_team_uid"] = "friendly"
+    raw["frames"][3]["players"][1].update(life_state="dead", life_source="hud", life_observed_at_ms=300)
+    raw["asset_id"] = "vod"
+    raw["visual_relocations"] = [dict(
+        verified=True, kind="life_return", player_uid="b", evidence_id="return-b",
+        asset_id="vod", round_uid="r1", video_ms=200,
+    )]
+    routes = recover(raw)
+    assert routes["minimap_team_uid"] == "friendly"
+    assert all(f["players"][0]["position_source"] != "observed" for f in routes["frames"][:2])
+    assert routes["frames"][2]["players"][0]["position"] == [12, 20]
+    assert all(f["players"][1]["position"] is None for f in routes["frames"])
+    assert routes["frames"][3]["players"][1]["life_state"] == "dead"
+    assert routes["frames"][3]["players"][1]["life_source"] == "hud"
+    assert routes["frames"][3]["players"][1]["life_observed_at_ms"] == 300
+    assert routes["frames"][2]["players"][1]["verified_life_return"] == "return-b"
+    assert "verified_displacement" not in routes["frames"][2]["players"][1]
+    raw["minimap_team_uid"] = "missing"
+    with pytest.raises(ValueError, match="round roster"):
+        recover(raw)
+
+
+
+def test_scoped_raw_state_withholds_opponent_and_rejected_observation():
+    from src.vod_enrichment.trajectory_v2 import withhold_outside_minimap
+
+    players = [
+        dict(player_uid="a", position=[3, 4], observation_ids=["wrong"], life_state="alive"),
+        dict(player_uid="b", position=[20, 30], position_candidates=[dict(position=[20, 30])],
+             life_state="unknown", life_observed_at_ms=1250),
+        dict(player_uid="c", position=[1, 4], observation_ids=["right"], life_state="alive"),
+    ]
+    withhold_outside_minimap([{"players": players}], {"a", "c"}, {"wrong"})
+    assert [p["position"] for p in players] == [None, None, [1, 4]]
+    assert players[1]["life_observed_at_ms"] == 1250
+    assert "position_candidates" not in players[1]
+
+
+def test_scoped_casualty_has_life_timestamp_without_location(monkeypatch):
+    from src.vod_enrichment import trajectory_route_deaths as deaths
+
+    routes = {"roster": [dict(player_uid="a", team_uid="visible"),
+                         dict(player_uid="b", team_uid="hidden")],
+              "minimap_team_uid": "visible"}
+    casualty = dict(player_uid="b", video_ms=500, position=None, location_source="unknown",
+                    marker=None, last_seen=dict(position=[1, 2]))
+    monkeypatch.setattr(deaths, "_episodes", lambda *_: [casualty])
+    assert deaths.measure(routes, {}, {}) == [dict(
+        player_uid="b", video_ms=500, position=None, location_source="unknown",
+        marker=None, last_seen=None, position_basis="unknown",
+    )]
+
+
+
+def test_uncolored_spot_requires_independent_friendly_portrait_in_scoped_minimap():
+    raw = clip([[(10, {"a": 1})], [(40, {"a": 0.22})], [(12, {"a": 1})]])
+    raw["roster"][0].update(team_uid="visible", agent="omen")
+    raw["roster"][1].update(team_uid="hidden", agent="sage")
+    raw["minimap_team_uid"] = "visible"
+    frames = recover(raw)["frames"]
+    assert frames[0]["players"][0]["position"] == [10, 20]
+    assert frames[2]["players"][0]["position"] == [12, 20]
+    center = frames[1]["players"][0]
+    assert center["position"] != [40, 20]
+    assert center["position_source"] != "observed"

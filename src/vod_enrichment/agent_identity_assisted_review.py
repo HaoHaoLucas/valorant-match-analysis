@@ -17,7 +17,7 @@ import shutil
 import tempfile
 
 from PIL import Image
-from .agent_identity_data import MODEL_AGENTS
+from .agent_identity_data import LABEL_AGENTS
 
 
 SCHEMA = "agent-identity-assisted-review-1"
@@ -145,7 +145,7 @@ def prepare_import(packet, review_path, expected_hash=None, readability_statemen
         require(s.get("agent") is None or
                 (isinstance(s["agent"], str) and s["agent"].strip() == s["agent"] and bool(s["agent"])),
                 "Agent must be a nonempty name or null")
-        require(s.get("agent") is None or s["agent"] in MODEL_AGENTS, "Unsupported agent")
+        require(s.get("agent") is None or s["agent"] in LABEL_AGENTS, "Unsupported agent")
         require(s["is_player"] or (s.get("agent") is None and s.get("agent_readable") is not True),
                 "Non-player row contradicts identity/readability label")
         require(isinstance(s.get("notes", ""), str), "Notes must be text")
@@ -217,7 +217,7 @@ def render_page(manifest):
             r[key] = "data:image/png;base64," + base64.b64encode(Path(row[key]).read_bytes()).decode("ascii")
         r["source_frame_path"] = Path(row["source_frame_path"]).as_uri()
         rows.append(r)
-    data = {"packet_id": manifest["packet_id"], "agents": list(MODEL_AGENTS),
+    data = {"packet_id": manifest["packet_id"], "agents": list(LABEL_AGENTS),
             "import_state_sha256": hashlib.sha256(json.dumps(
                 manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False
             ).encode("utf-8")).hexdigest(),

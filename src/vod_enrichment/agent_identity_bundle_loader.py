@@ -103,11 +103,12 @@ class AgentIdentityBundleDataset(Dataset):
         self.classes = tuple(self.manifest['experimental_classes'])
         if (not self.classes or len(set(self.classes)) != len(self.classes)
                 or self.classes[-1] != 'non_player'
-                or {'miks', 'hush'} & set(self.classes)):
+                or 'miks' in self.classes):
             raise ValueError('Invalid experimental class metadata')
         targets = self.manifest['target_agents']
-        if len(targets) != 28 or len(set(targets)) != 28 or {'miks', 'hush', 'non_player'} & set(targets):
-            raise ValueError('Expected 28 distinct target agents without Miks/Hush')
+        if (len(targets) != 28 + ('hush' in targets) or len(set(targets)) != len(targets)
+                or {'miks', 'non_player'} & set(targets)):
+            raise ValueError('Expected 28 legacy target agents with optional Hush')
         if not set(self.classes[:-1]) <= set(targets):
             raise ValueError('Experimental class outside target agents')
         if self.manifest.get('preprocessing_contract') != PREPROCESSING_CONTRACT:
@@ -174,7 +175,10 @@ class AgentIdentityBundleDataset(Dataset):
                 raise ValueError('Development record moved to training')
             if row['trust'] == 'human' and row.get('origin_split') in ('development', 'validation', 'independent_test', 'test') and row['split'] == 'train':
                 raise ValueError('Held-out origin moved to training')
-            if row.get('agent') not in (None, 'unknown', 'non_player', *self.manifest['target_agents']):
+            # Keep observed Hush labels in pools that do not supply identity training.
+            agent = row.get('agent')
+            inactive_hush = agent == 'hush' and row['pool'] not in ('strong_train', 'weak_train')
+            if agent not in (None, 'unknown', 'non_player', *self.manifest['target_agents']) and not inactive_hush:
                 if row['pool'] != 'excluded' or row.get('identity_mask'):
                     raise ValueError('Unsupported agent label')
             if row['split'] is not None:

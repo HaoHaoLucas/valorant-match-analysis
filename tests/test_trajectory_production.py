@@ -92,7 +92,7 @@ def test_broadcast_cli_default_and_overrides(monkeypatch):
         scoring="weighted_sum",
         speed_window=2000,
         lookback=True,
-        deaths=True,
+        deaths=None,
         movements=True,
         team_groups=True,
         team_color_chain=True,
@@ -111,6 +111,71 @@ def test_broadcast_cli_default_and_overrides(monkeypatch):
     )
     video.main()
     assert not calls[-1]["lookback"] and calls[-1]["killfeed_decode_threads"] == 3
+
+
+@pytest.mark.parametrize("layout,override,deaths,expected", [
+    ({}, {}, None, True),
+    ({"killfeed_layout": None}, {}, None, False),
+    ({}, {"killfeed_layout": None}, None, False),
+    ({"killfeed_layout": None}, {"killfeed_layout": {"rect": [1470, 90, 450, 240]}}, None, True),
+    ({"killfeed_layout": None}, {}, True, True),
+])
+def test_default_deaths_follow_effective_round_layout(monkeypatch, tmp_path, layout, override, deaths, expected):
+    source = {"map_id": "map", **layout, "round_layouts": {"2": override}}
+    monkeypatch.setattr(video, "read", lambda _: {"sources": {"map": source}})
+    monkeypatch.setattr(video, "media_sha256", lambda *_: "sha")
+
+    class TimelineCalled(Exception):
+        pass
+
+    def timeline(source, number, digest, hud, options):
+        assert options["observe_returns"] is expected
+        raise TimelineCalled
+
+    monkeypatch.setattr(video, "timeline", timeline)
+    with pytest.raises(TimelineCalled):
+        video.run("video", "config", "map", 2, "models", tmp_path / "round", deaths=deaths)
+
+
+def test_map_export_preserves_both_teams_hud_on_disabled_killfeed(tmp_path, monkeypatch):
+    from test_trajectory_v2 import clip as raw_clip
+
+    raw = raw_clip([[]])
+    rid = "map-r001"
+    raw.update(map_uid="map", asset_id="clip", mode="video_only", route_hud=[],
+               hud_mapping={"round_uid": rid, "intervals": []})
+    raw["frames"][0].update(round_uid=rid, validity={})
+    raw["observations"][0]["round_uid"] = rid
+    for roster, player, life in zip(raw["roster"], raw["frames"][0]["players"], ["alive", "dead"]):
+        roster.update(team_uid=roster["player_uid"], agent="hush", name=roster["player_uid"])
+        player.update(life_state=life, life_source="hud", life_segment_id=None,
+                      life_observed_at_ms=0, position=None, position_source=None, observation_ids=[], identity_status="unassigned")
+
+    media = tmp_path / "video"
+    media.write_bytes(b"video")
+    (tmp_path / "models.json").write_text("{}")
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"sources": {"map": dict(
+        map_id="map", media_path=str(media), models="models.json", avatar_diameter_px=10,
+        minimap_team_uid="a", roster=raw["roster"], round_layouts={"1": {"killfeed_layout": None}},
+        registration=dict(rect=[0, 0, 100, 100], homography=np.eye(3).tolist()),
+    )}}))
+    input_path = tmp_path / "input.json"
+    input_path.write_text(json.dumps(raw))
+    monkeypatch.setattr(video, "timeline", lambda *args: raw)
+
+    def fake_detector(timeline, source, mapping, models, output, **kwargs):
+        output.mkdir()
+        (output / "raw.json").write_bytes(timeline.read_bytes())
+
+    monkeypatch.setattr(video, "detect", fake_detector)
+    output = tmp_path / "routes"
+    receipt = exporter.run(input_path, config, output)
+    assert receipt["killfeed_status"] == "layout_disabled"
+    assert not receipt["death_constraints"] and receipt["hud_only_death_constraints"]
+    players = json.loads((output / "routes.json").read_bytes())["frames"][0]["players"]
+    assert [(p["life_state"], p["life_observed_at_ms"]) for p in players] == [("alive", 0), ("dead", 0)]
+    assert players[1]["position"] is None
 
 
 def test_route_export_dispatches_multi_round_and_legacy_video(tmp_path, monkeypatch):
@@ -164,6 +229,24 @@ def test_route_export_dispatches_multi_round_and_legacy_video(tmp_path, monkeypa
     )
 
 
+@pytest.mark.parametrize("source_team", [None, "visible"])
+def test_legacy_scope_uses_selected_round_layout(tmp_path, monkeypatch, source_team):
+    clip = tmp_path / "video"
+    clip.write_bytes(b"video")
+    source = dict(map_id="map", media_path=str(clip), minimap_team_uid=source_team,
+                  round_layouts={"1": {"minimap_team_uid": None}, "2": {"minimap_team_uid": "visible"}})
+    config = tmp_path / "source.json"
+    config.write_text(json.dumps({"sources": {"map": source}}))
+    bundle = tmp_path / "raw.json"
+    bundle.write_text(json.dumps(dict(map_uid="map", frames=[
+        {"round_uid": "r1", "video_ms": 0}, {"round_uid": "r2", "video_ms": 100}
+    ])))
+    monkeypatch.setattr(exporter, "_run_round", lambda *args: "exported")
+    assert exporter.run(bundle, config, tmp_path / "first", round_uid="r1", pipeline="legacy") == "exported"
+    with pytest.raises(ValueError, match="minimap_team_uid requires V2"):
+        exporter.run(bundle, config, tmp_path / "second", round_uid="r2", pipeline="legacy")
+
+
 @pytest.mark.parametrize("map_uid, number, stored, requested", [
     ("215-m2", 3, "215-m2:r3", "215-m2-r003"),
     ("215-m2", 3, "215-m2-r003", "215-m2:r3"),
@@ -207,7 +290,10 @@ def test_unresolved_victim_pauses_export_with_durable_evidence(tmp_path, monkeyp
     media.write_bytes(b"video")
     config = tmp_path / "config.json"
     config.write_text(json.dumps({"sources": {"map": {
-        "map_id": "map", "media_path": str(media), "models": "models.json"}}}))
+        "map_id": "map", "media_path": str(media), "models": "models.json",
+        "killfeed_layout": None,
+        "round_layouts": {"2": {"killfeed_layout": {"rect": [1470, 129, 450, 240]}}},
+    }}}))
     (tmp_path / "models.json").write_text("{}")
     rids = ["map-r001", "map-r002"] if multiple else ["map-r002"]
     roster = [dict(player_uid="p", team_uid="team", name="Player", agent="sage")]
@@ -220,7 +306,11 @@ def test_unresolved_victim_pauses_export_with_durable_evidence(tmp_path, monkeyp
     feed = dict(status="alias_review_required", round_uid="map-r002", asset_id="asset",
                 alias_sha256="sha", unresolved_aliases=[dict(text="TEAM NewName", video_ms=3000)],
                 events=[])
-    monkeypatch.setattr(video.killfeed, "scan", lambda *a, **kw: feed)
+    def scan(bundle, source, **kwargs):
+        assert source["killfeed_layout"] == {"rect": [1470, 129, 450, 240]}
+        return feed
+
+    monkeypatch.setattr(video.killfeed, "scan", scan)
     original = video.run
 
     def run(*args, **opts):

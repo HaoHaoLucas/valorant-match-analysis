@@ -25,7 +25,9 @@ from .trajectory_route_surface import load
 from .trajectory_video_hud import RoundHUD
 from .trajectory_replay_intervals import scan as scan_replay
 from .trajectory_replay_title import ReplayTitle
-from .trajectory_v2 import add_assignment_options, recover
+from .trajectory_v2 import (
+    add_assignment_options, minimap_detection_filter, minimap_players, recover, withhold_outside_minimap,
+)
 from .trajectory_v2_evidence import death_observations, supplement
 from .trajectory_v2_life import guard_unknown_positions
 from .trajectory_teleport import select_portal_switches
@@ -439,7 +441,7 @@ def run(
     media_digests=None,
     lookback=True,
     overlap_arcs=False,
-    deaths=True,
+    deaths=None,
     movements=True,
     bridge_dropouts=False,
     team_groups=True,
@@ -454,11 +456,17 @@ def run(
         raise FileExistsError(output)
     source = read(config)["sources"][map_id].copy()
     override = source.get("round_layouts", {}).get(str(number), {})
-    allowed = {"registration", "name_templates", "avatar_diameter_px", "crop_margin", "hud_layout", "replay_wordmarks"}
+    allowed = {"registration", "name_templates", "avatar_diameter_px", "crop_margin",
+               "hud_layout", "killfeed_layout", "minimap_team_uid", "replay_wordmarks"}
     if set(override) - allowed:
         raise ValueError("Unknown round layout field")
     source.update(override)
+    hud_only_deaths = pipeline == "v2" and deaths is None and source.get("killfeed_layout", {}) is None
+    if deaths is None:
+        deaths = source.get("killfeed_layout", {}) is not None
     video = Path(video).resolve()
+    if pipeline == "legacy" and source.get("minimap_team_uid") is not None:
+        raise ValueError("minimap_team_uid requires V2")
     if pipeline == "legacy" and hud:
         from .trajectory_route_export import run as export
         if Path(source["media_path"]).resolve() != video:
@@ -491,6 +499,9 @@ def run(
         hud_bundle,
         hud_options,
     )
+    if source.get("minimap_team_uid") is not None:
+        bundle["minimap_team_uid"] = source["minimap_team_uid"]
+    scope = minimap_players(bundle)
     rid = bundle["frames"][0]["round_uid"]
     colors = (
         read(mapping)
@@ -529,9 +540,10 @@ def run(
         returns.extend(e for e in sage_returns(bundle, feed)
                        if not any(r["player_uid"] == e["player_uid"] and r["killfeed_ms"] == e["killfeed_ms"]
                                   for r in returns))
-        constrain_life(bundle, feed)
     else:
         bundle.pop("return_cards", None)
+    if deaths or hud_only_deaths:
+        constrain_life(bundle, feed)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         root = Path(temp)
@@ -559,6 +571,19 @@ def run(
             return export(stage / "raw.json", root / "source.json", output, pipeline="legacy",
                           media_digests=media_digests)
         raw = read(stage / "raw.json")
+        if scope is not None:
+            raw["minimap_team_uid"] = source["minimap_team_uid"]
+            rejected_ids = set()
+            admits = minimap_detection_filter(raw, scope)
+            for observation in raw["observations"]:
+                kept = []
+                for d in observation["detections"]:
+                    if admits(d):
+                        kept.append(d)
+                    else:
+                        rejected_ids.add(d["detection_id"])
+                observation["detections"] = kept
+            withhold_outside_minimap(raw["frames"], scope, rejected_ids)
         if team_color_chain:
             colors = raw["hud_mapping"]
         events = (
@@ -571,6 +596,8 @@ def run(
             if movements
             else []
         )
+        if scope is not None:
+            events = [e for e in events if e["player_uid"] in scope]
         raw["visual_relocations"] = events + returns
         surface = load(source, raw["frames"])
         death_events = casualties.measure(raw, source, feed, surface) if deaths else []
@@ -608,6 +635,8 @@ def run(
             portrait_relocations(raw, source, raw["visual_relocations"], defer_portals=True)
             if movements else []
         )
+        if scope is not None:
+            direct = [e for e in direct if e["player_uid"] in scope]
         switches = [event for event in direct if not event.get("portal")]
         deferred_portals = [event for event in direct if event.get("portal")]
         if switches:
@@ -617,10 +646,14 @@ def run(
 
         def finish_positions(input_raw, routes):
             group_points = apply_team_groups(input_raw, routes, source) if team_groups else 0
-            withheld = guard_unknown_positions(routes) if deaths else 0
-            unbound_points = mirror_candidates(input_raw, routes) if team_color_chain else 0
+            withheld = guard_unknown_positions(routes) if deaths or hud_only_deaths else 0
+            unbound_points = mirror_candidates(input_raw, routes) if team_color_chain and scope is None else 0
+            withhold_outside_minimap(routes["frames"], scope)
             portals = reconcile(routes, source, surface, movements=movements)
+            if scope is not None:
+                portals = [e for e in portals if e["player_uid"] in scope]
             bracket_points = repair_isolated_brackets(input_raw, routes, source) if team_groups else 0
+            withhold_outside_minimap(routes["frames"], scope)
             return portals, group_points, withheld, unbound_points, bracket_points
 
         position_stats = finish_positions(raw, routes)
@@ -641,12 +674,16 @@ def run(
             resolve_teleport_gaps(routes, raw, source, allowed_portal_ids=allowed_portal_ids)
             if movements else []
         )
+        if scope is not None:
+            gap_switches = [e for e in gap_switches if e["player_uid"] in scope]
+            withhold_outside_minimap(routes["frames"], scope)
         confirmed = [e for e in gap_switches if e["verified"]]
         possible = [e for e in gap_switches if not e["verified"]]
         raw["visual_relocations"].extend(confirmed)
         raw["possible_visual_relocations"] = possible
         receipt = dict(
             pipeline="v2",
+            minimap_team_uid=raw.get("minimap_team_uid"),
             broadcast_replay_frames=sum(f["validity"].get("broadcast_replay", False) for f in bundle["frames"]),
             registration={key: source["registration"].get(key)
                           for key in ("overview_sha256", "method", "status", "landmark_p95_px")},
@@ -674,6 +711,7 @@ def run(
             native_frames=len(routes["frames"]),
             visible_frames=sum(f["view_valid"] for f in raw["frames"]),
             death_constraints=deaths,
+            hud_only_death_constraints=hud_only_deaths,
             movements=movements,
             killfeed_status=feed["status"],
             killfeed_decode_threads=killfeed_decode_threads,
@@ -712,9 +750,11 @@ def main():
     parser.add_argument("--round", dest="number", type=int, required=True)
     for k in ("mapping", "hud"):
         parser.add_argument("--" + k, type=Path)
-    for k in ("lookback", "overlap-arcs", "deaths", "movements", "bridge-dropouts", "team-groups"):
+    parser.add_argument("--deaths", action=argparse.BooleanOptionalAction, default=None,
+                        help="Require killfeed death evidence (default follows the round layout)")
+    for k in ("lookback", "overlap-arcs", "movements", "bridge-dropouts", "team-groups"):
         parser.add_argument("--" + k, action=argparse.BooleanOptionalAction,
-                            default=k in ("lookback","deaths","movements","team-groups"))
+                            default=k in ("lookback","movements","team-groups"))
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--killfeed-decode-threads", type=int, default=1,
                         help="FFmpeg threads per killfeed decoder (0: automatic, 1: serial)")

@@ -16,6 +16,7 @@ import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import coo_matrix
 
+from .agent_names import agent_key
 from .trajectory_route_appearance import nonlive_frame, valid
 
 
@@ -76,9 +77,66 @@ def movement_boundaries(raw, times, lookup, roster):
             yield uid, times[end]
 
 
+def minimap_players(raw):
+    """Return eligible position identities, or None for an unrestricted minimap."""
+    team = raw.get("minimap_team_uid")
+    if team is None:
+        return None
+    eligible = {p["player_uid"] for p in raw["roster"] if p.get("team_uid") == team}
+    if not isinstance(team, str) or not team or not eligible:
+        raise ValueError("minimap_team_uid must name a team in the round roster")
+    return eligible
+
+
+def withhold_outside_minimap(frames, eligible, rejected_ids=()):
+    if eligible is None:
+        return
+    life_fields = {"player_uid", "life_state", "life_segment_id", "life_source",
+                   "life_before_feed", "life_observed_at_ms", "killfeed_video_ms", "verified_life_return"}
+    for frame in frames:
+        for player in frame["players"]:
+            if (player["player_uid"] not in eligible
+                    or any(did in rejected_ids for did in player.get("observation_ids", ()))):
+                life = {key: player[key] for key in life_fields if key in player}
+                player.clear()
+                player.update(life, position=None, position_source=None,
+                              identity_status="unassigned", observation_ids=[])
+
+
+def minimap_detection_filter(raw, scope):
+    if scope is None:
+        return None
+    team = raw["minimap_team_uid"]
+    agent_teams = defaultdict(set)
+    for player in raw["roster"]:
+        agent_teams[agent_key(player.get("agent"))].add(player.get("team_uid"))
+    unique = {p["player_uid"] for p in raw["roster"]
+              if p.get("agent") and len(agent_teams[agent_key(p["agent"])]) == 1}
+
+    def admits(det):
+        if "native_arc_evidence" in det:
+            return det["native_arc_evidence"].get("team_uid") == team
+        visual_team = det.get("visual_team_uid")
+        if visual_team is not None:
+            return visual_team == team
+        if det.get("mirror_candidate"):
+            return False
+        scores = det.get("visual_identity_scores", det.get("identity_scores", {}))
+        ranked = sorted(scores, key=scores.get, reverse=True)
+        if not ranked:
+            return False
+        uid = ranked[0]
+        runner = scores[ranked[1]] if len(ranked) > 1 else 0
+        return uid in scope and uid in unique and scores[uid] >= .8 and scores[uid] - runner >= .25
+
+    return admits
+
+
 def prepare(raw, *, pure_scores=False):
     frames = raw["frames"]
     roster = [p["player_uid"] for p in raw["roster"]]
+    scope = minimap_players(raw)
+    admits = minimap_detection_filter(raw, scope)
     if not frames or not roster or len(set(roster)) != len(roster):
         raise ValueError("Expected a round and distinct roster members")
     if raw.get("coordinate_space") != "plot_percent":
@@ -130,7 +188,7 @@ def prepare(raw, *, pure_scores=False):
                 and segment != known_segment
             ):
                 epoch = i
-            epochs[uid].append(epoch if visible and not dead else None)
+            epochs[uid].append(epoch if visible and not dead and (scope is None or uid in scope) else None)
             previous[uid] = (
                 boundary,
                 segment if segment is not None else known_segment,
@@ -188,6 +246,8 @@ def prepare(raw, *, pure_scores=False):
                     or len(members) == 1
                 ):
                     raise ValueError("Invalid named evidence")
+                if admits is not None and not admits(det):
+                    continue
                 owners = direct.get(did, set())
                 if "identity_scores" not in det and len(owners) == 1:
                     scores[next(iter(owners))] = 1.0
@@ -751,9 +811,14 @@ def recover(
         if bridge_dropouts
         else {}
     )
+    scope = minimap_players(raw)
     movement_at = {
         (event["player_uid"], event["video_ms"]): event
         for event in raw.get("visual_relocations", ())
+    }
+    life_returns = {
+        key: event["evidence_id"] for key, event in movement_at.items()
+        if event.get("kind") == "life_return"
     }
     possible_arrivals = {(e["player_uid"], e["video_ms"]) for e in raw.get("possible_visual_relocations", ())}
     frames = []
@@ -783,11 +848,16 @@ def recover(
                         > 1.0 + SPEED * (times[i] - times[i - 1])
                     )
                 )
-            for field_name in ("life_source", "killfeed_video_ms"):
+            for field_name in ("life_source", "life_observed_at_ms", "killfeed_video_ms"):
                 if field_name in p:
                     state[field_name] = p[field_name]
             if p["life_state"] == "unknown" and state["position"] is not None:
                 state["conditional_alive"] = True
+            if scope is not None and uid not in scope:
+                if (uid, times[i]) in life_returns:
+                    state["verified_life_return"] = life_returns[uid, times[i]]
+                players.append(state)
+                continue
             if (uid, times[i]) in movement_at:
                 event = movement_at[uid, times[i]]
                 state["verified_displacement"] = {
@@ -818,7 +888,7 @@ def recover(
     return {
         **{
             k: raw[k]
-            for k in ("asset_id", "map_uid", "mode", "coordinate_space", "roster")
+            for k in ("asset_id", "map_uid", "mode", "coordinate_space", "roster", "minimap_team_uid")
             if k in raw
         },
         "schema_version": "trajectory-routes-v2",
