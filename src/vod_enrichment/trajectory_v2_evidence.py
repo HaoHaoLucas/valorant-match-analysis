@@ -16,7 +16,10 @@ def unsupported_times(routes, observations):
     }
     targets = defaultdict(set)
     frames = routes["frames"]
+    visible_team = routes.get("minimap_team_uid")
     for k, member in enumerate(routes["roster"]):
+        if visible_team is not None and member.get("team_uid") != visible_team:
+            continue
         run = []
 
         def finish():
@@ -164,7 +167,10 @@ def supplement(
             resolved = (
                 len(teams) == 2 and None not in teams and set(mapped.values()) == teams
             )
+            visible_team = raw.get("minimap_team_uid")
             for h in sorted(findings, key=lambda hit: -hit["score"]):
+                if visible_team is not None and (not resolved or mapped[h["color"]] != visible_team):
+                    continue
                 xy = h["center_px"]
                 position = transform(xy, source["registration"])
                 if (

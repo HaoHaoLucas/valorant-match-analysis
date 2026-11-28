@@ -48,7 +48,7 @@ def native_timeline(bundle, source, mapping):
             raise ValueError('Incomplete or duplicate native roster')
         # Use only native timestamps, validity and life. Old coordinates and their
         # backing observation IDs must never leak into either experiment arm.
-        frame['players'] = [{**{k: p[k] for k in ('player_uid', 'life_state', 'life_segment_id', 'life_source', 'life_before_feed', 'killfeed_video_ms') if k in p},
+        frame['players'] = [{**{k: p[k] for k in ('player_uid', 'life_state', 'life_segment_id', 'life_source', 'life_before_feed', 'life_observed_at_ms', 'killfeed_video_ms') if k in p},
                              'position': None, 'position_source': None, 'identity_status': 'unassigned'}
                             for p in players]
         state = (valid(frame), tuple((p['player_uid'], p['life_segment_id'], p['life_state'] == 'dead')

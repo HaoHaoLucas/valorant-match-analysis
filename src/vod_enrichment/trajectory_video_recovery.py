@@ -441,7 +441,7 @@ def run(
     media_digests=None,
     lookback=True,
     overlap_arcs=False,
-    deaths=True,
+    deaths=None,
     movements=True,
     bridge_dropouts=False,
     team_groups=True,
@@ -461,6 +461,9 @@ def run(
     if set(override) - allowed:
         raise ValueError("Unknown round layout field")
     source.update(override)
+    hud_only_deaths = pipeline == "v2" and deaths is None and source.get("killfeed_layout", {}) is None
+    if deaths is None:
+        deaths = source.get("killfeed_layout", {}) is not None
     video = Path(video).resolve()
     if pipeline == "legacy" and source.get("minimap_team_uid") is not None:
         raise ValueError("minimap_team_uid requires V2")
@@ -537,9 +540,10 @@ def run(
         returns.extend(e for e in sage_returns(bundle, feed)
                        if not any(r["player_uid"] == e["player_uid"] and r["killfeed_ms"] == e["killfeed_ms"]
                                   for r in returns))
-        constrain_life(bundle, feed)
     else:
         bundle.pop("return_cards", None)
+    if deaths or hud_only_deaths:
+        constrain_life(bundle, feed)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         root = Path(temp)
@@ -642,7 +646,7 @@ def run(
 
         def finish_positions(input_raw, routes):
             group_points = apply_team_groups(input_raw, routes, source) if team_groups else 0
-            withheld = guard_unknown_positions(routes) if deaths else 0
+            withheld = guard_unknown_positions(routes) if deaths or hud_only_deaths else 0
             unbound_points = mirror_candidates(input_raw, routes) if team_color_chain and scope is None else 0
             withhold_outside_minimap(routes["frames"], scope)
             portals = reconcile(routes, source, surface, movements=movements)
@@ -707,6 +711,7 @@ def run(
             native_frames=len(routes["frames"]),
             visible_frames=sum(f["view_valid"] for f in raw["frames"]),
             death_constraints=deaths,
+            hud_only_death_constraints=hud_only_deaths,
             movements=movements,
             killfeed_status=feed["status"],
             killfeed_decode_threads=killfeed_decode_threads,
@@ -745,9 +750,11 @@ def main():
     parser.add_argument("--round", dest="number", type=int, required=True)
     for k in ("mapping", "hud"):
         parser.add_argument("--" + k, type=Path)
-    for k in ("lookback", "overlap-arcs", "deaths", "movements", "bridge-dropouts", "team-groups"):
+    parser.add_argument("--deaths", action=argparse.BooleanOptionalAction, default=None,
+                        help="Require killfeed death evidence (default follows the round layout)")
+    for k in ("lookback", "overlap-arcs", "movements", "bridge-dropouts", "team-groups"):
         parser.add_argument("--" + k, action=argparse.BooleanOptionalAction,
-                            default=k in ("lookback","deaths","movements","team-groups"))
+                            default=k in ("lookback","movements","team-groups"))
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--killfeed-decode-threads", type=int, default=1,
                         help="FFmpeg threads per killfeed decoder (0: automatic, 1: serial)")

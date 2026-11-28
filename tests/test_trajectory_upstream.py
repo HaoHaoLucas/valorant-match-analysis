@@ -65,6 +65,7 @@ def test_round_entry_replaces_old_positions_and_keeps_life_and_cuts(tmp_path, mo
                    players=[dict(player_uid='p', position=[99, 99], life_segment_id='life1',
                                  life_state='dead' if i >= 5 else 'unknown', observation_ids=['old'])])
               for i in range(7)]
+    frames[5]['players'][0]['life_observed_at_ms'] = frames[5]['video_ms']
     bundle = dict(map_uid='m', roster=roster, frames=frames, observations=['old'],
                   provenance=dict(media_sha256=upstream.file_sha256(video)))
     source = dict(roster=roster, media_path=str(video), crop_margin=1.1, measurement_id='test',
@@ -103,6 +104,7 @@ def test_round_entry_replaces_old_positions_and_keeps_life_and_cuts(tmp_path, mo
     output = tmp_path / 'result'
     upstream.run(*files, output)
     raw = json.loads((output / 'raw.json').read_bytes())
+    assert raw['frames'][5]['players'][0]['life_observed_at_ms'] == frames[5]['video_ms']
     assert len(raw['frames']) == 7
     assert [f['players'][0]['position'] for f in raw['frames']] == [
         [20., 20.], [20., 20.], None, [20., 20.], [20., 20.], None, None]

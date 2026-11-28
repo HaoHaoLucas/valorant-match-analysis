@@ -163,12 +163,7 @@ def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
     source = read(config)['sources'][bundle['map_uid']]
     if pipeline not in ('v2', 'legacy'):
         raise ValueError('Unknown route pipeline')
-    if pipeline == 'legacy' and (
-        bundle.get('minimap_team_uid') is not None
-        or source.get('minimap_team_uid') is not None
-        or any(layout.get('minimap_team_uid') is not None
-               for layout in source.get('round_layouts', {}).values())
-    ):
+    if pipeline == 'legacy' and bundle.get('minimap_team_uid') is not None:
         raise ValueError('minimap_team_uid requires V2')
     if pipeline == 'v2':
         if any((cached, observation_path, transitions_path, portrait_rounds, route_prior,
@@ -213,6 +208,13 @@ def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
                                                      and f.get('round_uid', rid) in (rid, canonical)]})
                 return recover_video(source['media_path'], config, bundle['map_uid'], number,
                                      models, target, hud=hud, device=device, media_digests=media_digests)
+        minimap_team = source.get('minimap_team_uid')
+        layouts = source.get('round_layouts', {})
+        if any('minimap_team_uid' in layout for layout in layouts.values()):
+            number = _native_round_number(bundle['map_uid'], rid, stored=True)
+            minimap_team = layouts.get(str(number), {}).get('minimap_team_uid', minimap_team)
+        if minimap_team is not None:
+            raise ValueError('minimap_team_uid requires V2')
         return _run_round(selected, source, target, baseline_sha, config_sha, media_sha,
                           len(round_ids) > 1, cached, cache_sha256, observation_path, transitions_path, portrait_rounds, prior, camera_models, native_positions is not False, center_recheck_models, overlap_arcs is not False)
 

@@ -261,14 +261,17 @@ def test_requested_deaths_reports_unavailable_ocr_before_publication(
 
 
 @pytest.mark.parametrize(
-    "status,expected", [("resolved", "a"), ("conflicting_named_hud", None)]
+    "status,scope,expected,count",
+    [("resolved", None, "a", 1), ("conflicting_named_hud", None, None, 1),
+     ("resolved", "a", "a", 1), ("resolved", "b", None, 0), ("conflicting_named_hud", "a", None, 0)],
 )
-def test_arc_mapping_uses_timestamp_scoped_round_report(monkeypatch, status, expected):
+def test_arc_mapping_uses_timestamp_scoped_round_report(monkeypatch, status, scope, expected, count):
     from src.vod_enrichment import trajectory_v2_evidence as evidence
 
     raw = clip([[]])
     for p in raw["roster"]:
         p["team_uid"] = p["player_uid"]
+    raw["minimap_team_uid"] = scope
     routes = recover(raw)
     player = routes["frames"][0]["players"][0]
     player.update(position=[10, 20], uncertainty={"radius_percent": 4})
@@ -308,9 +311,15 @@ def test_arc_mapping_uses_timestamp_scoped_round_report(monkeypatch, status, exp
         evidence.supplement(
             raw, routes, source, None, overlap_arcs=True, mapping=mapping
         )["arcs_added"]
-        == 1
+        == count
     )
+    if not count:
+        assert len(obs["detections"]) == 1
+        return
     det = obs["detections"][-1]
+    if scope:
+        from src.vod_enrichment.trajectory_v2 import minimap_detection_filter, minimap_players
+        assert minimap_detection_filter(raw, minimap_players(raw))(det)
     assert det["identity_scores"] == {}
     assert det["native_arc_evidence"].get("team_uid") == expected
 

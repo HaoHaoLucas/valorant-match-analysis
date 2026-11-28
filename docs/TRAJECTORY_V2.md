@@ -224,7 +224,9 @@ geometry, set `killfeed_layout: {"rect": [x, y, width, height]}` in
 The strip includes all six row positions and is scaled to the reader's
 canonical dimensions. Use `killfeed_layout: null` when the broadcast
 has an unsupported banner design. The scan reports `layout_disabled`,
-and the death recovery option requires a successfully scanned feed.
+and the default round and map exports continue with HUD life evidence only
+for deaths in that round. An explicit `--deaths` requires a successfully
+scanned feed. Other OCR failures still stop the default export.
 
 The V2 live gate checks broadcast REPLAY wordmarks before reading life and
 killfeed evidence. A short scan around the round can connect an opening

@@ -114,6 +114,8 @@ def minimap_detection_filter(raw, scope):
               if p.get("agent") and len(agent_teams[agent_key(p["agent"])]) == 1}
 
     def admits(det):
+        if "native_arc_evidence" in det:
+            return det["native_arc_evidence"].get("team_uid") == team
         visual_team = det.get("visual_team_uid")
         if visual_team is not None:
             return visual_team == team
