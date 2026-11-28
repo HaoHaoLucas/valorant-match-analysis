@@ -188,6 +188,7 @@ before the corner label fades in. It bridges short gaps bounded by replay
 cues. After a closing graphic, it checks native frames for the returning
 registered live view. Unsupported intervals remain ambiguous. Killfeed
 confirmation cannot carry a banner across a replay interval.
+The built-in lower-right checks recognize both orange and teal replay panels.
 Additional title styles can use tight source
 `replay_wordmarks` crops such as
 `[{"rect_fraction":[0.82,0.89,0.97,0.96],"text":"REPLAY"}]`.

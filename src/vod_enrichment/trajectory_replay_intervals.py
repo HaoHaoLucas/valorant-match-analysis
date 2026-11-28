@@ -10,6 +10,7 @@ from .media import frames
 
 
 MAX_CUE_GAP_MS = 2500
+OPENING_FADE_MS = 500
 SAMPLE_FPS = 10
 
 
@@ -66,14 +67,17 @@ def bracket(cues):
     hits = []
     pending_live = None
     previous = None
+    title_seen = False
 
     def finish(live=None):
-        if len(hits) >= 2 and any(cue.title for cue in hits):
+        nonlocal title_seen
+        if len(hits) >= 2 and title_seen:
             first, last = hits[0], hits[-1]
             # A bumper can appear without a replay. Require a nearby gameplay
             # wordmark to bracket its entrance or the corresponding exit wipe.
             spans.append((first.video_ms, last.video_ms, live if last.bumper else None))
         hits.clear()
+        title_seen = False
 
     for cue in cues:
         if hits and (cue.video_ms - hits[-1].video_ms > MAX_CUE_GAP_MS
@@ -84,7 +88,12 @@ def bracket(cues):
         if cue.title or cue.bumper:
             hits.append(cue)
             pending_live = None
+            title_seen |= cue.title
         elif cue.registered and hits:
+            # A north-up replay can already register before its corner label
+            # appears. Give the opening graphic a short chance to be confirmed.
+            if not title_seen and cue.video_ms - hits[-1].video_ms <= OPENING_FADE_MS:
+                continue
             if pending_live is None:
                 pending_live = cue.video_ms
             elif cue.video_ms - pending_live >= 100:
@@ -107,7 +116,8 @@ def scan(path: Path, start, end, title, registered):
         bumper = not named and _bumper_visible(image, title._read)
         if named or bumper:
             recent = t
-        usable = not (named or bumper) and t - recent <= MAX_CUE_GAP_MS and registered(image)
+        usable = (not (named or bumper) and t - recent <= MAX_CUE_GAP_MS
+                  and not title.teal_panel(image) and registered(image))
         cues.append(Cue(t, named, bumper, usable))
 
     intervals = []
@@ -117,7 +127,7 @@ def scan(path: Path, start, end, title, registered):
             # Resolve only the terminal wipe. A return clears the exclusion on
             # the first native frame with the live map registration restored.
             for t, image in frames(path, stop, live + .001, fps=None, decode_threads=2):
-                if registered(image) and not title.visible(image):
+                if registered(image) and not title.teal_panel(image) and not title.visible(image):
                     stop = t
                     break
         intervals.append((first, stop))

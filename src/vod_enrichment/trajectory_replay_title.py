@@ -33,6 +33,41 @@ class ReplayTitle:
         return any(token.strip().upper() == word and score >= minimum_score
                    for token, score in labels or ())
 
+    @staticmethod
+    def teal_panel(image):
+        height, width = image.shape[:2]
+        band = image[round(.969 * height)::4, round(.846 * width)::4]
+        blue, green, red = band.astype(np.int16).transpose(2, 0, 1)
+        return bool(band.size and ((green > red + 14) & (blue > red + 20)).mean() >= .90)
+
+    def _teal_wordmark(self, image):
+        height, width = image.shape[:2]
+        region = image[round(.90 * height):, round(.82 * width):]
+        crop = cv2.resize(region, (172, 54), interpolation=cv2.INTER_AREA)
+        blue, green, red = crop.astype(np.int16).transpose(2, 0, 1)
+        ink = (green > 142) & (red > 142) & (blue > 85) & (green - blue > 12) & (red - blue > 12)
+        _, _, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8))
+        boxes = [(x, y, w, h) for x, y, w, h, area in stats[1:]
+                 if 2 <= w <= 20 and 7 <= h <= 19 and area >= 18]
+        for _, top, _, _ in boxes:
+            line = [box for box in boxes if abs(box[1] - top) <= 4]
+            if not 5 <= len(line) <= 7:
+                continue
+            left = min(x for x, y, w, h in line)
+            right = max(x + w for x, y, w, h in line)
+            if not 50 <= right - left <= 106:
+                continue
+            bottom = max(y + h for x, y, w, h in line)
+            word = crop[max(0, min(y for _, y, _, _ in line) - 2):bottom + 2,
+                        max(0, left - 2):right + 2]
+            cached = self.cache.get("teal")
+            if cached is not None and np.array_equal(word, cached[0]):
+                return cached[1]
+            answer = self._read(word)
+            self.cache["teal"] = word, answer
+            return answer
+        return False
+
     def visible(self, image):
         height, width = image.shape[:2]
         for corner, (x1, y1, x2, y2) in enumerate((
@@ -84,4 +119,4 @@ class ReplayTitle:
                 self.cache[index] = crop, answer
             if answer:
                 return True
-        return False
+        return self.teal_panel(image) and self._teal_wordmark(image)
