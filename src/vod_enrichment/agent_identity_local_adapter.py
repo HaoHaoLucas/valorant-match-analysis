@@ -14,11 +14,11 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from .agent_identity_data import MODEL_AGENTS
+from .agent_identity_data import LABEL_AGENTS
 from .agent_identity_square import digest, pixel_hash
 
 
-AGENTS = set(MODEL_AGENTS) - {'miks', 'hush'}
+AGENTS = set(LABEL_AGENTS) - {'miks'}
 VERSION = 'agent-identity-local-native-1'
 
 

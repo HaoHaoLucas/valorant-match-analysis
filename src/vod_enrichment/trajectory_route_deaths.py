@@ -805,7 +805,18 @@ def _survivor(routes, event, times, teams):
 
 def measure(routes, source, life, surface=None):
     """Read casualty evidence without changing player positions."""
-    events = _episodes(routes, life)
+    from .trajectory_v2 import minimap_players
+
+    episodes = _episodes(routes, life)
+    scope = minimap_players(routes)
+    events = []
+    for event in episodes:
+        if scope is None or event["player_uid"] in scope:
+            events.append(event)
+        else:
+            event.update(last_seen=None, position_basis="unknown")
+    if not events:
+        return episodes
     frames = routes["frames"]
     times = [f["video_ms"] for f in frames]
     reg = source.get("registration") or {}
@@ -883,7 +894,7 @@ def measure(routes, source, life, surface=None):
                 100.0,
                 1.5 + SPEED * abs(event["last_seen"]["video_ms"] - event["video_ms"]),
             )
-    return events
+    return episodes
 
 
 def apply(routes, source, life, surface=None):

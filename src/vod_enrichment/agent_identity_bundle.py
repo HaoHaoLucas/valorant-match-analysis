@@ -14,11 +14,11 @@ import shutil
 
 from PIL import Image
 
-from .agent_identity_data import MODEL_AGENTS
+from .agent_identity_data import LABEL_AGENTS
 from .agent_identity_bundle_loader import PREPROCESSING_CONTRACT, compact_square_rgb128_v1, pixel_sha256
 
 VERSION = 'agent-identity-unified-bundle-1'
-TARGET_AGENTS = tuple(a for a in MODEL_AGENTS if a != 'miks')
+TARGET_AGENTS = tuple(a for a in LABEL_AGENTS if a != 'miks')
 POOLS = ('strong_train', 'weak_train', 'development', 'readability', 'negative', 'review', 'excluded')
 
 
@@ -241,6 +241,8 @@ def run(public, local, out, cleaning_ledger=None, full_audit=None):
             print(f'Packaged {index}/{len(rows)} records', flush=True)
     deduplicate(rows)
     available = [a for a in TARGET_AGENTS if any(r['agent'] == a and r['pool'] in ('strong_train', 'weak_train') for r in rows)]
+    # Keep the historical target contract unless the bundle has Hush supervision.
+    targets = [a for a in TARGET_AGENTS if a != 'hush' or a in available]
     experimental = available + ['non_player']
     for row in rows:
         row['split'] = 'development' if row['pool'] == 'development' else 'train' if row['training_eligible'] else None
@@ -260,9 +262,9 @@ def run(public, local, out, cleaning_ledger=None, full_audit=None):
                   unique_standard_images=len({r['crop_path'] for r in rows if r.get('crop_path')}),
                   classes={agent: {pool: sum(r['agent'] == agent and r['pool'] == pool for r in rows) for pool in POOLS} for agent in TARGET_AGENTS},
                   independent_quota_groups={pool: len({r['quota_group_id'] for r in rows if r['pool'] == pool}) for pool in POOLS})
-    labels = dict(target_agents=list(TARGET_AGENTS), excluded_agents=['miks', 'hush'], classes=list(TARGET_AGENTS)+['non_player'],
+    labels = dict(target_agents=targets, excluded_agents=['miks'], classes=targets+['non_player'],
                   experimental_classes=experimental, available_agents=available,
-                  missing_agents=[a for a in TARGET_AGENTS if a not in available])
+                  missing_agents=[a for a in targets if a not in available])
     manifest = dict(schema_version=VERSION, version=VERSION, **labels, preprocessing_contract=PREPROCESSING_CONTRACT,
                     records='records.jsonl', source_manifests=source_hashes, counts=counts, samples=rows,
                     readiness=dict(experimental_data_only=True, formal_acceptance=False, independent_test_available=False,
@@ -298,7 +300,7 @@ def write_report(manifest, out):
               'Identical native/standardized pixels with conflicting labels are excluded on both sides; harmless aliases prefer human/development records.',
               'Public raw train/valid/test labels are provenance only and never establish an independent test.', '',
               f"HUD records retained separately in the source ledger: {sum(r['source'] == 'local' and 'hud_life_separate_task' in r['allocation_reasons'] for r in manifest['samples'])}. Their original references remain preserved; HUD pixels are not copied into identity tensor inputs.", '',
-              'Target agents: 28 (Miks and Hush excluded). Missing experimental identity classes: '+', '.join(manifest['missing_agents'])+'.',
+              f"Target agents: {len(manifest['target_agents'])}. Missing experimental identity classes: "+', '.join(manifest['missing_agents'])+'.',
               'Formal acceptance still requires human identity/geometry coverage and independent evaluation. A missing class has no experimental learned head.',
               'Use AgentIdentityBundleDataset for verified RGB tensors. Public weak training requires explicit allow_weak=True.', '']
     (Path(out)/'report.md').write_text('\n'.join(lines), encoding='utf-8')

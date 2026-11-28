@@ -13,7 +13,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from .agent_identity_data import MODEL_AGENTS, canonical_class, write_json
+from .agent_identity_data import LABEL_AGENTS, canonical_class, write_json
 
 POLICY = 'public-identity-clean-1'
 
@@ -79,7 +79,7 @@ def clean_manifest(manifest):
                 label = canonical_class(r['original_class_name'])
             except (ValueError, KeyError):
                 label = None
-            if label not in MODEL_AGENTS or label != r.get('candidate_agent'):
+            if label not in LABEL_AGENTS or label != r.get('candidate_agent'):
                 mark(r, 'quarantined', 'class_mapping_mismatch')
                 continue
             crop = image.crop(box)
@@ -219,7 +219,7 @@ def run(manifest_path, out, visual_review=None):
     result['parent_manifest_sha256'] = hashlib.sha256(original).hexdigest()
     counts = Counter(r['cleaning']['status'] for r in result['samples'])
     reasons = Counter(reason for r in result['samples'] for reason in r['cleaning']['reasons'])
-    matrix = {agent: dict(Counter(r['cleaning']['status'] for r in result['samples'] if r['candidate_agent'] == agent)) for agent in MODEL_AGENTS}
+    matrix = {agent: dict(Counter(r['cleaning']['status'] for r in result['samples'] if r['candidate_agent'] == agent)) for agent in LABEL_AGENTS}
     report = dict(policy=POLICY, total=len(result['samples']), statuses=dict(counts), reasons=dict(reasons),
                   classes=matrix, selected_parent_groups=len(selected), human_labels_created=0,
                   training_started=False, source_manifest_unchanged=hashlib.sha256(source.read_bytes()).hexdigest() == result['parent_manifest_sha256'])

@@ -163,6 +163,13 @@ def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
     source = read(config)['sources'][bundle['map_uid']]
     if pipeline not in ('v2', 'legacy'):
         raise ValueError('Unknown route pipeline')
+    if pipeline == 'legacy' and (
+        bundle.get('minimap_team_uid') is not None
+        or source.get('minimap_team_uid') is not None
+        or any(layout.get('minimap_team_uid') is not None
+               for layout in source.get('round_layouts', {}).values())
+    ):
+        raise ValueError('minimap_team_uid requires V2')
     if pipeline == 'v2':
         if any((cached, observation_path, transitions_path, portrait_rounds, route_prior,
                 camera_models, native_positions is not None, center_recheck_models, overlap_arcs)):

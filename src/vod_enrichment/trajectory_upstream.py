@@ -215,8 +215,14 @@ def run(timeline_path, config_path, mapping_path, models_path, output, *, direct
     native = native_timeline(bundle, source, mapping)
     model_dir = Path(models_path).parent
     detector_spec = models['detector']
-    detector = _load_detector(dict(detector_spec, weights=model_dir / detector_spec['weights']))
     portrait = CompactIdentity(model_dir / models['checkpoint'], models['checkpoint_sha256'], device)
+    if any(agent_key(p.get('agent')) == 'hush' for p in source['roster']):
+        if 'hush' not in portrait.classes or 'hush' in portrait.metadata.get('missing_target_agents', ()):
+            raise ValueError(
+                'The round roster includes Hush, but the pinned portrait checkpoint has no trained Hush class. '
+                'Supply a Hush-trained compact checkpoint and its SHA-256 in the model manifest.'
+            )
+    detector = _load_detector(dict(detector_spec, weights=model_dir / detector_spec['weights']))
     color = TeamColor(model_dir / models['team_color_checkpoint'], models['team_color_checkpoint_sha256'], device)
     rect = source['registration']['rect']
     observations, evidence, bindings = [], {}, {}

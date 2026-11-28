@@ -15,6 +15,26 @@ from .media import frames
 from .trajectory_route_appearance import valid
 
 
+# Coordinates refer to a 1920 x 1080 reference frame; the canonical strip is
+# resampled so that all recognition stages use the same banner geometry.
+_DEFAULT_STRIP = (1470, 90, 450, 240)
+
+
+def _strip_rect(layout):
+    if layout is None:
+        return None
+    if not isinstance(layout, dict) or set(layout) != {'rect'}:
+        raise ValueError("killfeed_layout must be null or an object with a rect")
+    rect = layout['rect']
+    if (not isinstance(rect, (list, tuple)) or len(rect) != 4
+            or any(type(n) is not int for n in rect)):
+        raise ValueError("killfeed_layout.rect must contain four integer coordinates")
+    x, y, width, height = rect
+    if min(x, y) < 0 or min(width, height) < 1 or x + width > 1920 or y + height > 1080:
+        raise ValueError("killfeed_layout.rect must fit the 1920 x 1080 reference frame")
+    return tuple(rect)
+
+
 def _normalized(value):
     return ''.join(c for c in unicodedata.normalize('NFKC', value).casefold() if c.isalnum())
 
@@ -69,14 +89,18 @@ def _ability_badge(strip, y, boundary):
     return False
 
 
-def _banner_parts(image):
+def _banner_parts(image, strip_rect=_DEFAULT_STRIP):
     # The observer client uses an anchored six-row feed at 16:9.
     import cv2
     import numpy as np
     h, w = image.shape[:2]
     if abs(w / h - 16 / 9) > .025:
         return
-    strip = image[round(h * 90/1080):round(h * 330/1080), round(w * 1470/1920):]
+    x, y, width, height = strip_rect
+    strip = image[round(h * y/1080):round(h * (y + height)/1080),
+                  round(w * x/1920):round(w * (x + width)/1920)]
+    if not strip.size:
+        return
     if strip.shape[:2] != (240, 450):
         strip = cv2.resize(strip, (450, 240))
     for row in range(6):
@@ -199,8 +223,8 @@ def _split_replay_banners(events, readings):
     return live, replays
 
 
-def _read_frame(t, image, roster, recognizer, samples=None, badge_samples=None, aliases=None):
-    crops = list(_banner_parts(image))
+def _read_frame(t, image, roster, recognizer, samples=None, badge_samples=None, aliases=None, **geometry):
+    crops = list(_banner_parts(image, **geometry))
     if samples is not None:
         samples[t] = {row: _banner_signature(crop, face, sign)
                       for row, crop, sign, badge, face in crops if not badge}
@@ -288,11 +312,11 @@ def _unresolved_aliases(readings, samples, native, replay_barriers, bound_events
 
 
 def _scan_readings(native, path, roster, recognizer, samples=None, read_frames=None,
-                   replay_intervals=(), badge_samples=None, aliases=None):
+                   replay_intervals=(), badge_samples=None, aliases=None, **geometry):
     read_frames = read_frames or frames
     times = [f['video_ms'] for f in native]
     readings = []
-    read = partial(_read_frame, roster=roster, recognizer=recognizer, samples=samples)
+    read = partial(_read_frame, roster=roster, recognizer=recognizer, samples=samples, **geometry)
     if aliases is not None:
         read = partial(read, aliases=aliases)
     if badge_samples is not None:
@@ -326,14 +350,14 @@ def _scan_readings(native, path, roster, recognizer, samples=None, read_frames=N
     return readings
 
 
-def _native_onset(path, left, last, last_row, anchors, rivals, read_frames=None):
+def _native_onset(path, left, last, last_row, anchors, rivals, read_frames=None, **geometry):
     read_frames = read_frames or frames
     # Decode the fraction of a second between the earliest sparse match and
     # the preceding sample. Keep timestamps on the native presentation clock.
     fine = []
     for t, image in read_frames(path, left, last, fps=None):
         rows = {row: _banner_signature(crop, face, sign)
-                for row, crop, sign, badge, face in _banner_parts(image) if not badge}
+                for row, crop, sign, badge, face in _banner_parts(image, **geometry) if not badge}
         fine.append((t, rows))
     for t, rows in reversed(fine):
         row = _unique_row(rows, last_row, anchors, rivals)
@@ -343,7 +367,7 @@ def _native_onset(path, left, last, last_row, anchors, rivals, read_frames=None)
     return last, last_row
 
 
-def _recover_onsets(events, samples, readings, native, path, read_frames=None):
+def _recover_onsets(events, samples, readings, native, path, read_frames=None, **geometry):
     """Date a confirmed victim banner by following its image back to first appearance."""
     if not events:
         return
@@ -395,7 +419,7 @@ def _recover_onsets(events, samples, readings, native, path, read_frames=None):
             continue
         j = bisect_left(times, last)
         left = max(floor, last - 300, times[j - 1] + .002 if j else floor)
-        last, last_row = _native_onset(path, left, last, last_row, anchors, rivals, read_frames)
+        last, last_row = _native_onset(path, left, last, last_row, anchors, rivals, read_frames, **geometry)
         event['banner_onset'] = dict(video_ms=last, row=last_row, first_named_ms=start,
                                      matched_samples=list(reversed(support)))
         event['video_ms'] = last
@@ -403,8 +427,13 @@ def _recover_onsets(events, samples, readings, native, path, read_frames=None):
 
 
 def scan(bundle, source, *, decode_threads=0):
+    rect = _strip_rect(source.get('killfeed_layout', {'rect': _DEFAULT_STRIP}))
+    if rect is None:
+        return dict(status='layout_disabled', events=[], killfeed_layout=None)
+    layout = {'rect': list(rect)}
     if find_spec('rapidocr_onnxruntime') is None:
-        return dict(status='ocr_unavailable', events=[])
+        return dict(status='ocr_unavailable', events=[], killfeed_layout=layout)
+    geometry = {'strip_rect': rect} if rect != _DEFAULT_STRIP else {}
     from rapidocr_onnxruntime import RapidOCR
     from importlib.metadata import version
     from .trajectory_reconstruction import sha
@@ -417,7 +446,7 @@ def scan(bundle, source, *, decode_threads=0):
     # Pin a single registry snapshot to this scan and reload it on a retry.
     registry = Path(__file__).with_name('hud_sources.json').read_bytes()
     readings = _scan_readings(native, path, bundle['roster'], recognizer, samples, read_frames,
-                              replay_intervals, badge_samples, _aliases(registry))
+                              replay_intervals, badge_samples, _aliases(registry), **geometry)
     module = Path(find_spec('rapidocr_onnxruntime').origin).parent
     replay_barriers = sorted({a for a, _ in replay_intervals}
                              | {f['video_ms'] for f in native
@@ -427,9 +456,9 @@ def scan(bundle, source, *, decode_threads=0):
               if e['video_ms'] - native[0]['video_ms'] > 850]
     events, replays = _split_replay_banners(events, named)
     unresolved = _unresolved_aliases(readings, samples, native, replay_barriers, events, badge_samples)
-    _recover_onsets(events, samples, named, native, path, read_frames)
+    _recover_onsets(events, samples, named, native, path, read_frames, **geometry)
     return dict(status='alias_review_required' if unresolved else 'scanned',
-                unresolved_aliases=unresolved, alias_sha256=hashlib.sha256(registry).hexdigest(),
+                killfeed_layout=layout, unresolved_aliases=unresolved, alias_sha256=hashlib.sha256(registry).hexdigest(),
                 asset_id=bundle['asset_id'], round_uid=native[0]['round_uid'],
                 engine_version=version('rapidocr-onnxruntime'),
                 recognizer_sha256=sha(module/'models/ch_PP-OCRv4_rec_infer.onnx'), events=[e for e in events if not e['victim_status_badge']],

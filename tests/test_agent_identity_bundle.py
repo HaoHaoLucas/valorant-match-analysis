@@ -42,7 +42,61 @@ def test_cross_source_dedup_prefers_human_and_is_portable(tmp_path):
     assert not Path(human['crop_path']).is_absolute()
     with Image.open(tmp_path/'out'/human['native_crop_path']) as native:
         assert native.size == (7, 7)
-    assert 'veto' in m['missing_agents'] and 'miks' not in m['target_agents']
+    assert 'veto' in m['missing_agents']
+    assert 'hush' not in m['target_agents'] and 'miks' not in m['target_agents']
+    assert len(m['target_agents']) == 28
+
+
+def test_hush_is_trainable_with_human_supervision(tmp_path):
+    import numpy as np
+    import torch
+
+    from src.vod_enrichment.agent_identity_bundle_loader import PREPROCESSING_CONTRACT
+    from src.vod_enrichment.agent_identity_bundle_train import (
+        BundleIdentityModel, FORMAT, NORMALIZATION, train,
+    )
+    from src.vod_enrichment.agent_identity_data import canonical_class
+    from src.vod_enrichment.agent_identity_local_adapter import targets
+    from src.vod_enrichment.trajectory_compact_identity import CompactIdentity
+
+    _, human = fixtures(tmp_path)
+    assert canonical_class('Enemy_Hush') == 'hush'
+    human.update(targets(dict(agent='hush', is_player=True, agent_readable=True)))
+    manifest = make_bundle(tmp_path, [], [human])
+    manifest_path = tmp_path/'out/manifest.json'
+    dataset = AgentIdentityBundleDataset(manifest_path)
+    assert dataset.classes == ('hush', 'non_player')
+    assert dataset[0]['identity_target'] == dataset.classes.index('hush')
+    assert manifest['target_agents'][-1] == 'hush'
+    assert 'hush' not in manifest['missing_agents']
+
+    old = BundleIdentityModel(['sova', 'non_player'])
+    metadata = dict(format=FORMAT, class_order=list(old.classes), normalization=NORMALIZATION,
+                    preprocessing_contract=PREPROCESSING_CONTRACT, missing_target_agents=[])
+    parent = tmp_path/'parent.pt'
+    torch.save(dict(metadata=metadata, model_state=old.state_dict()), parent)
+    old_runtime = CompactIdentity(parent, bundle.digest(parent))
+    assert old_runtime.classes == ('sova', 'non_player')
+
+    trained = train(manifest_path, tmp_path/'training', epochs=1, batch_size=2,
+                    device='cpu', warm_start=parent, mild_augmentation=False)
+    runtime = CompactIdentity(trained, bundle.digest(trained))
+    assert runtime.classes == dataset.classes
+    assert runtime.metadata['warm_start']['new_classes'] == ['hush']
+    assert runtime.metadata['warm_start']['copied_classes'] == ['non_player']
+    assert 'hush' not in runtime.metadata['missing_target_agents']
+    assert list(runtime.scores(np.zeros((7, 7, 3), dtype=np.uint8))) == list(dataset.classes)
+
+
+def test_hush_development_label_does_not_require_new_training_class(tmp_path):
+    _, human = fixtures(tmp_path)
+    human.update(agent='hush', split='development')
+    manifest = make_bundle(tmp_path, [], [human])
+    dev = AgentIdentityBundleDataset(tmp_path/'out/manifest.json', split='development')
+    assert 'hush' not in manifest['target_agents']
+    assert dev.rows[0]['agent'] == 'hush'
+    assert not dev.rows[0]['identity_mask']
+    assert dev.rows[0]['readability_mask']
 
 
 def test_conflicting_pixels_never_majority_vote(tmp_path):

@@ -207,7 +207,10 @@ def test_unresolved_victim_pauses_export_with_durable_evidence(tmp_path, monkeyp
     media.write_bytes(b"video")
     config = tmp_path / "config.json"
     config.write_text(json.dumps({"sources": {"map": {
-        "map_id": "map", "media_path": str(media), "models": "models.json"}}}))
+        "map_id": "map", "media_path": str(media), "models": "models.json",
+        "killfeed_layout": None,
+        "round_layouts": {"2": {"killfeed_layout": {"rect": [1470, 129, 450, 240]}}},
+    }}}))
     (tmp_path / "models.json").write_text("{}")
     rids = ["map-r001", "map-r002"] if multiple else ["map-r002"]
     roster = [dict(player_uid="p", team_uid="team", name="Player", agent="sage")]
@@ -220,7 +223,11 @@ def test_unresolved_victim_pauses_export_with_durable_evidence(tmp_path, monkeyp
     feed = dict(status="alias_review_required", round_uid="map-r002", asset_id="asset",
                 alias_sha256="sha", unresolved_aliases=[dict(text="TEAM NewName", video_ms=3000)],
                 events=[])
-    monkeypatch.setattr(video.killfeed, "scan", lambda *a, **kw: feed)
+    def scan(bundle, source, **kwargs):
+        assert source["killfeed_layout"] == {"rect": [1470, 129, 450, 240]}
+        return feed
+
+    monkeypatch.setattr(video.killfeed, "scan", scan)
     original = video.run
 
     def run(*args, **opts):
