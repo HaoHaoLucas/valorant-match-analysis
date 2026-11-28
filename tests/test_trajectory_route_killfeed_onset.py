@@ -54,7 +54,7 @@ def test_post_window_replay_cannot_confirm_the_final_live_banner(monkeypatch):
 
     monkeypatch.setattr(feed, "_read_frame", read)
     result = feed._scan_readings(
-        native, "video", [], None, replay_intervals=((1300, 1600),),
+        native, "video", [], None, replay_intervals=((1300, 1350),),
         read_frames=lambda path, start, end, fps: ((t, t) for t in decode[fps]),
     )
     assert max(observed) == 1250

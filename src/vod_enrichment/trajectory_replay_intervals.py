@@ -127,7 +127,8 @@ def scan(path: Path, start, end, title, registered):
             # Resolve only the terminal wipe. A return clears the exclusion on
             # the first native frame with the live map registration restored.
             for t, image in frames(path, stop, live + .001, fps=None, decode_threads=2):
-                if registered(image) and not title.teal_panel(image) and not title.visible(image):
+                if (t > last and registered(image) and not title.teal_panel(image)
+                        and not title.visible(image) and not _bumper_visible(image, title._read)):
                     stop = t
                     break
         intervals.append((first, stop))

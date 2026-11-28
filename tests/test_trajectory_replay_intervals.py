@@ -66,14 +66,14 @@ def test_scan_refines_first_native_live_frame_and_can_confirm_past_window(monkey
 
     def video(path, start, end, fps, *, decode_threads):
         if fps is None:
-            source = [(515, "wipe"), (532, "live"), (549, "live")]
+            source = [(500, "bumper"), (515, "bumper"), (532, "live"), (549, "live")]
         else:
             source = [(100, "bumper"), (200, "plain"), (300, "plain"),
                       (400, "title"), (450, "title"),
                       (500, "bumper"), (600, "live"), (700, "live")]
-        return ((t, frame) for t, frame in source if start <= t < end)
+        return ((t, frame) for t, frame in source if start - .001 <= t < end)
 
     monkeypatch.setattr(replay, "frames", video)
     monkeypatch.setattr(replay, "_bumper_visible", lambda frame, read: frame == "bumper")
     assert replay.scan("video", 200, 250, Title(),
-                       lambda frame: frame in ("plain", "live")) == [(100, 532)]
+                       lambda frame: frame in ("bumper", "plain", "live")) == [(100, 532)]

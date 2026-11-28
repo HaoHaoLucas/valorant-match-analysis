@@ -238,7 +238,7 @@ def _scan_readings(native, path, roster, recognizer, samples=None, read_frames=N
             inside = abs(t-times[-1]) <= .001
             if not inside and not visible:
                 break
-            if any(a <= t < b for a, b in replay_intervals):
+            if any(a <= t and b > times[-1] for a, b in replay_intervals):
                 break
             rows = _read_frame(t, image, roster, recognizer, samples)
             if not inside and any(r.get('replay_label_score') is not None for r in rows):
