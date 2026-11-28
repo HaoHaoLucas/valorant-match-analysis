@@ -20,6 +20,26 @@ class Cue:
     title: bool = False
     bumper: bool = False
     registered: bool = False
+    opening_ribbon: bool = False
+
+
+def _orange_opening_ribbon(image):
+    height, width = image.shape[:2]
+
+    def orange(rect, size):
+        left, top, right, bottom = rect
+        crop = image[round(top*height/180):round(bottom*height/180),
+                     round(left*width/320):round(right*width/320)]
+        if not crop.size:
+            return None
+        blue, green, red = cv2.resize(crop, size, interpolation=cv2.INTER_AREA).astype(np.int16).transpose(2, 0, 1)
+        return (red > 150) & (red - green > 25) & (green - blue > 12)
+
+    top = orange((20, 0, 53, 7), (33, 7))
+    if top is not None and top.mean() >= .10 and top.mean(axis=1).max() >= .75:
+        return True
+    bottom = orange((288, 174, 317, 180), (29, 6))
+    return bool(bottom is not None and bottom.mean() >= .50 and bottom.mean(axis=1).max() >= .80)
 
 
 def _white_bumper(crop, read_word):
@@ -92,7 +112,8 @@ def bracket(cues):
         elif cue.registered and hits:
             # A north-up replay can already register before its corner label
             # appears. Give the opening graphic a short chance to be confirmed.
-            if not title_seen and cue.video_ms - hits[-1].video_ms <= OPENING_FADE_MS:
+            if not title_seen and (cue.opening_ribbon or cue.video_ms - hits[-1].video_ms <= OPENING_FADE_MS):
+                pending_live = None
                 continue
             if pending_live is None:
                 pending_live = cue.video_ms
@@ -118,7 +139,7 @@ def scan(path: Path, start, end, title, registered):
             recent = t
         usable = (not (named or bumper) and t - recent <= MAX_CUE_GAP_MS
                   and not title.teal_panel(image) and registered(image))
-        cues.append(Cue(t, named, bumper, usable))
+        cues.append(Cue(t, named, bumper, usable, usable and _orange_opening_ribbon(image)))
 
     intervals = []
     for first, last, live in bracket(cues):

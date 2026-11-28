@@ -51,6 +51,19 @@ def test_registered_replay_opening_can_wait_for_its_wordmark():
     assert replay.bracket(observed) == [(0, 500, None)]
 
 
+def test_opening_ribbon_keeps_a_registered_intro_pending_until_the_wordmark():
+    cue = replay.Cue
+    observed = [
+        cue(0, bumper=True),
+        *(cue(t, registered=True, opening_ribbon=True) for t in range(100, 800, 100)),
+        cue(800, registered=True),
+        cue(900, title=True),
+        cue(1000, title=True),
+    ]
+    assert replay.bracket(observed) == [(0, 1000, None)]
+    assert replay.bracket(observed[:-2]) == []
+
+
 def test_scan_refines_first_native_live_frame_and_can_confirm_past_window(monkeypatch):
     class Title:
         cache = {}
@@ -75,5 +88,6 @@ def test_scan_refines_first_native_live_frame_and_can_confirm_past_window(monkey
 
     monkeypatch.setattr(replay, "frames", video)
     monkeypatch.setattr(replay, "_bumper_visible", lambda frame, read: frame == "bumper")
+    monkeypatch.setattr(replay, "_orange_opening_ribbon", lambda frame: False)
     assert replay.scan("video", 200, 250, Title(),
                        lambda frame: frame in ("bumper", "plain", "live")) == [(100, 532)]
