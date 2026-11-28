@@ -92,6 +92,12 @@ def _viewer_frames(bundle, roster):
                 gap = not old or old[3] != prior['interval_start_ms']
             elif old and old[3] is not None:
                 gap = True
+            movement = p.get('verified_displacement') or {}
+            uncertain_transition = p.get('boundary_reason') == 'native_teleport_timing_unconfirmed'
+            gap |= bool(movement) or uncertain_transition
+            label = movement.get('ability') or movement.get('portal') or movement.get('kind')
+            if uncertain_transition:
+                label = 'possible_visual_relocation'
             last[uid] = (f['video_ms'], f['round_uid'], p.get('life_segment_id'), prior['interval_start_ms'] if prior else None)
             cells.append([round(v, 3) for v in xy] if xy is not None else [None, None])
             display = prior or p
@@ -100,8 +106,7 @@ def _viewer_frames(bundle, roster):
                               bool(gap or (not prior and not recovered_cut and not appearance.valid(f))), prior['radius_percent'] if prior else (p.get('uncertainty') or {}).get('radius_percent'),
                               display.get('method', 'input_reconstruction'),
                               [roster.index(u) for u in (display.get('identity_candidates', p.get('identity_candidates')) or []) if u in roster],
-                              (p.get('verified_displacement') or {}).get('ability') or
-                              (p.get('verified_displacement') or {}).get('portal')])
+                              label if label != 'life_return' else None])
             if display.get('motion_model'):
                 cells[-1].append(display['motion_model'])
         result.append(cells)

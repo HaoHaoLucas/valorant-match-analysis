@@ -122,6 +122,27 @@ class RouteRecoveryV2Test(unittest.TestCase):
             self.assertAlmostEqual(state["position"][0], 10 + 0.7 * i)
         self.assertEqual(states[2]["position_source"], "interpolated")
 
+    def test_saved_uncertain_transition_keeps_only_its_players_unseen_interval_empty(self):
+        raw = clip([[(10, {"a": 1}), (50, {"b": 1})], [], [], [], [], [],
+                    [(15, {"a": 1}), (53, {"b": 1})]])
+        before = recover(raw)["frames"]
+        raw["asset_id"] = "asset"
+        raw["possible_visual_relocations"] = [dict(
+            kind="possible_visual_relocation", verified=False, player_uid="a",
+            evidence_id="native-window", asset_id="asset", round_uid="r1",
+            previous_video_ms=100, video_ms=500,
+        )]
+        states = [f["players"][0] for f in recover(raw, bridge_dropouts=True)["frames"]]
+        self.assertEqual([p["position"] for p in states],
+                         [[10, 20], [10, 20], None, None, None, [15, 20], [15, 20]])
+        self.assertTrue(states[5]["break_before"])
+        self.assertFalse(any(p.get("verified_displacement") for p in states))
+        new = recover(raw)["frames"]
+        self.assertEqual([f["players"][1] for f in before], [f["players"][1] for f in new])
+        raw["possible_visual_relocations"][0]["round_uid"] = "different-round"
+        with self.assertRaisesRegex(ValueError, "relocation interval"):
+            recover(raw)
+
     def test_no_straight_interpolation_through_unreachable_artwork(self):
         class Wall:
             def distance_at(self, point):

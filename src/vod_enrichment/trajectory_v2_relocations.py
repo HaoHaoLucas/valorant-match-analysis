@@ -6,6 +6,7 @@ import math
 
 from .trajectory_route_appearance import valid
 from .trajectory_route_displacements import _casts, _native_change
+from .trajectory_teleport import bind_portal, teleport_agent
 from .trajectory_v2 import SPEED
 
 
@@ -28,17 +29,17 @@ def _runs(raw):
                 contested[u].append(observation["video_ms"])
                 continue
             d = ds[0]
+            if d.get("shared_uids") or any(
+                score >= 0.45 for rival, score in d["visual_identity_scores"].items()
+                if rival != u
+            ):
+                contested[u].append(observation["video_ms"])
+                continue
             if (
                 teams.get(u) is None
-                or d.get("shared_uids")
                 or d.get("visual_team_uid") != teams[u]
                 or d["visual_identity_scores"][u] < 0.95
                 or d.get("detector_score", 0) < 0.8
-                or any(
-                    v >= 0.45
-                    for rival, v in d["visual_identity_scores"].items()
-                    if rival != u
-                )
             ):
                 continue
             runs = nodes[u]
@@ -54,7 +55,7 @@ def _runs(raw):
 
 
 def _local_witnesses(old, new, observations, contested, diameter):
-    """Require two exclusive Omen portraits at each site around the switch."""
+    """Require two exclusive portraits at each site around the switch."""
     if min(len(old), len(new)) < 2:
         return False
     pre, a = old[-2:]
@@ -73,7 +74,7 @@ def _local_witnesses(old, new, observations, contested, diameter):
         if any(d is not face and math.dist(center, d["center_px"]) <= 1.5 * diameter for d in boxes):
             return False
         centers.append(center)
-    return math.dist(centers[1], centers[2]) >= 2 * diameter
+    return math.dist(centers[1], centers[2]) >= diameter
 
 
 def portrait_relocations(raw, source, existing):
@@ -86,7 +87,9 @@ def portrait_relocations(raw, source, existing):
     found = []
     observations = {o["video_ms"]: o for o in raw["observations"]}
     nodes, contested = _runs(raw)
-    omen = {p["player_uid"] for p in raw["roster"] if p.get("agent") == "omen"}
+    agents = {
+        p["player_uid"]: teleport_agent(p.get("agent")) for p in raw["roster"]
+    }
     windows = defaultdict(list)
     for uid, ticks, _, _ in _casts(raw.get("route_hud") or [], raw["roster"]):
         windows[uid].append((ticks[1], ticks[2] + 4200))
@@ -95,9 +98,13 @@ def portrait_relocations(raw, source, existing):
             a, b = old[-1], new[0]
             hint = next((w for w in windows[uid] if w[0] <= a[0] and b[0] <= w[1]), None)
             distance = math.dist(a[1], b[1])
+            agent = agents[uid]
+            portal = bind_portal(source, a[1], b[1])
+            capable = agent is not None or portal is not None
             if (
                 not 0 < b[0] - a[0] <= 300
-                or distance < (6 if hint else 12)
+                or distance <= 2 + SPEED * (b[0] - a[0])
+                or (distance < 12 and not capable)
                 or any(
                     e["player_uid"] == uid and a[0] - 300 <= e["video_ms"] <= b[0] + 300
                     for e in existing
@@ -113,7 +120,10 @@ def portrait_relocations(raw, source, existing):
             else:
                 local = True
             if local:
-                if uid not in omen or not (hint or sustained):
+                # A Yoru clone can compete beyond the four immediate switch frames.
+                if not capable or (agent == "yoru" and any(
+                    a[0] - 500 <= t <= b[0] + 500 for t in contested[uid]
+                )):
                     continue
                 if not _local_witnesses(old, new, observations, contested[uid], source["avatar_diameter_px"]):
                     continue
@@ -134,6 +144,7 @@ def portrait_relocations(raw, source, existing):
             ]
             if (
                 any(not valid(f) for f in bracket)
+                or len({f["round_uid"] for f in bracket}) != 1
                 or any(
                     y["video_ms"] - x["video_ms"] > 150
                     for x, y in zip(bracket, bracket[1:])
@@ -179,6 +190,11 @@ def portrait_relocations(raw, source, existing):
                     kind="visual_relocation",
                     source="local_native_portrait_switch" if local else "sustained_native_portrait_switch",
                     **({"hud_window_ms": list(hint)} if hint and local else {}),
+                    **(
+                        {"portal": portal[0],
+                         "overview_sha256": source["registration"]["overview_sha256"]}
+                        if portal else {}
+                    ),
                     verified=True,
                     asset_id=raw["asset_id"],
                     round_uid=frames[i]["round_uid"],

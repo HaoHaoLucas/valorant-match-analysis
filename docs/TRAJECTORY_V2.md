@@ -122,6 +122,20 @@ Use `--no-lookback`, `--no-deaths`, `--no-movements`, `--no-team-groups` or `--n
 - `--lookback` searches original pixels for named portraits within visible gaps longer than one second. `--overlap-arcs` searches around nearby icons in such windows and contributes anonymous centers. These observations enter a second V2 solve.
 - `--bridge-dropouts` allows short bracketed gaps in minimap visibility to support interpolation on visible frames. Explicit cuts, replays, deaths and verified relocations remain boundaries.
 
+The default video pass also checks inferred paths for Omen, Chamber, Yoru,
+Waylay and Phoenix, and for any player at the paired mouths of a registered
+Bind teleporter. It compares the original minimap portraits at both ends and
+looks for a matching portrait in transit. A verified switch sets
+`break_before` at the first visible landing. The route can follow the visible
+origin and destination independently and leave intervening frames unlocated.
+Competing portraits, visible movement through the gap and cuts limit which
+paths can be corrected. A visual switch alone carries no ability name.
+
+When a brief occlusion separates the last origin and first destination
+witnesses, the evidence may support withholding a path while the exact switch
+time remains unknown. These intervals are recorded separately in
+`raw.json` under `possible_visual_relocations`. The receipt counts them
+separately from verified relocations. The viewer breaks the trail on arrival.
 
 ### Prior reacquisition and Bind
 

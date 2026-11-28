@@ -27,7 +27,7 @@ from .trajectory_replay_title import ReplayTitle
 from .trajectory_v2 import add_assignment_options, recover
 from .trajectory_v2_evidence import death_observations, supplement
 from .trajectory_v2_life import guard_unknown_positions
-from .trajectory_v2_omen import resolve_omen_gaps
+from .trajectory_v2_omen import resolve_teleport_gaps
 from .trajectory_v2_relocations import portrait_relocations
 from .trajectory_v2_team_groups import apply_team_groups, repair_isolated_brackets
 
@@ -569,8 +569,11 @@ def run(
         portal_events = reconcile(routes, source, surface, movements=movements)
         raw["visual_relocations"].extend(portal_events)
         bracket_points = repair_isolated_brackets(raw, routes, source) if team_groups else 0
-        omen_switches = resolve_omen_gaps(routes, raw, source) if movements else []
-        raw["visual_relocations"].extend(omen_switches)
+        gap_switches = resolve_teleport_gaps(routes, raw, source) if movements else []
+        confirmed = [e for e in gap_switches if e["verified"]]
+        possible = [e for e in gap_switches if not e["verified"]]
+        raw["visual_relocations"].extend(confirmed)
+        raw["possible_visual_relocations"] = possible
         receipt = dict(
             pipeline="v2",
             broadcast_replay_frames=sum(f["validity"].get("broadcast_replay", False) for f in bundle["frames"]),
@@ -582,7 +585,9 @@ def run(
             unknown_positions_withheld=withheld,
             portrait_switches=len(switches),
             local_portrait_switches=sum(e["source"] == "local_native_portrait_switch" for e in switches),
-            omen_portrait_boundaries=len(omen_switches),
+            omen_portrait_boundaries=sum(e["source"] == "native_omen_portrait_boundary" for e in confirmed),
+            teleport_portrait_boundaries=len(confirmed),
+            possible_visual_relocations=len(possible),
             team_color_chain=team_color_chain,
             team_color_chain_version=1 if team_color_chain else None,
             unbound_track_points=unbound_points,
@@ -604,7 +609,7 @@ def run(
             killfeed_events=len(feed["events"]),
             death_locations=sum(e["position"] is not None for e in death_events),
             death_portrait_observations=anchors,
-            verified_relocations=len(events) + len(switches) + len(portal_events) + len(omen_switches),
+            verified_relocations=len(events) + len(switches) + len(portal_events) + len(confirmed),
             confirmed_life_returns=len(returns),
             lookback=lookback,
             overlap_arcs=overlap_arcs,

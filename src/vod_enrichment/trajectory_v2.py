@@ -67,6 +67,7 @@ def prepare(raw, *, pure_scores=False):
     ):
         raise ValueError("Frame timestamps must increase strictly")
     rid = frames[0]["round_uid"]
+    lookup = dict(zip(times, range(len(times))))
     epochs = {uid: [] for uid in roster}
     views = []
     previous = {}
@@ -80,10 +81,23 @@ def prepare(raw, *, pure_scores=False):
             or not raw.get("asset_id")
             or event.get("asset_id") != raw["asset_id"]
             or event.get("player_uid") not in roster
-            or event.get("video_ms") not in times
+            or event.get("video_ms") not in lookup
         ):
             raise ValueError("Unverified or misaligned native relocation")
         events[event["video_ms"]].add(event["player_uid"])
+    # An obscured transition has two witnessed sides and no known transit path.
+    # Keep the interval independent when a saved raw bundle is solved again.
+    for event in raw.get("possible_visual_relocations", ()):
+        uid = event.get("player_uid")
+        start = lookup.get(event.get("previous_video_ms"))
+        end = lookup.get(event.get("video_ms"))
+        if (event.get("kind") != "possible_visual_relocation" or event.get("verified") is not False
+                or not event.get("evidence_id") or not raw.get("asset_id")
+                or event.get("asset_id") != raw["asset_id"] or event.get("round_uid") != rid
+                or uid not in roster or start is None or end is None or start >= end):
+            raise ValueError("Invalid native relocation interval")
+        events[times[start + 1]].add(uid)
+        events[times[end]].add(uid)
     movement = defaultdict(int)
     for i, f in enumerate(frames):
         players = {p["player_uid"]: p for p in f["players"]}
@@ -124,7 +138,6 @@ def prepare(raw, *, pure_scores=False):
                 epoch,
             )
         rows.append(players)
-    lookup = dict(zip(times, range(len(times))))
     seen = set()
     anchors = defaultdict(list)
     batches = []
@@ -648,6 +661,9 @@ def visibility_bridges(raw, points, epochs, rows, times, surface):
     moves = defaultdict(list)
     for e in raw.get("visual_relocations", ()):
         moves[e["player_uid"]].append(e["video_ms"])
+    for e in raw.get("possible_visual_relocations", ()):
+        start = bisect_left(times, e["previous_video_ms"])
+        moves[e["player_uid"]].extend((times[start + 1], e["video_ms"]))
     for uid, measurements in points.items():
         ordered = sorted(measurements)
         for a, b in zip(ordered, ordered[1:]):
@@ -779,7 +795,7 @@ def recover(
                 event = movement_at[uid, times[i]]
                 state["verified_displacement"] = {
                     k: event[k]
-                    for k in ("evidence_id", "ability", "portal")
+                    for k in ("evidence_id", "ability", "portal", "kind")
                     if k in event
                 }
             players.append(state)
