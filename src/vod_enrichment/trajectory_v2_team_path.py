@@ -72,7 +72,8 @@ def bracket_team_paths(frames, ticks, uid, team, slot, diameter, changes, bracke
             t, _, _, boxes, _ = ticks[i]
             if valid(frames[i]) and boxes[team]:
                 nodes.append(i)
-                layers.append((t, [(d["center_plot"], [d["detection_id"]], owners) for d, owners in boxes[team]]))
+                layers.append((t, [(d["center_plot"], [d["detection_id"]], owners) for d, owners in boxes[team]
+                                   if "pov_uids" not in d or uid in d["pov_uids"]]))
         nodes.append(b)
         layers.append((tb, [(last["position"], last["observation_ids"], {uid})]))
         # A camera cut can keep the live minimap. Require two other identified

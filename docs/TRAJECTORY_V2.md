@@ -218,6 +218,28 @@ does not determine which HUD color identifies the team. Choose intervals
 with one consistent perspective. A round override of `null` enables the
 unrestricted minimap for that round.
 
+For broadcasts with a white directional selection wedge, configure
+`observer_hud.name_rect` around the single-line spectated player name, in
+1920×1080 reference pixels. V2 reads the name on adjacent valid native frames.
+A unique roster match and one measured white wedge at a detected portrait
+bind that player on the current observation, including mirrored agents. The
+white rim can receive the opposite team from a color classifier. The named
+selection takes precedence there and excludes another center claiming the same
+player on that observation. A missing name reader, an unreadable name, or an
+ambiguous wedge leaves the usual portrait and team evidence in effect. A
+readable name by itself cannot establish the player's minimap center.
+
+For a two-color top scoreboard, `observer_hud.team_bars` accepts `red` and
+`teal` portrait strip rectangles and a `portrait_height` in reference pixels.
+Measure all three on the source. The model manifest supplies
+`team_bar_templates` keyed by agent, each with a `path` and `sha256` for a
+cropped portrait. Paths resolve relative to that manifest. The reader verifies
+the bar tint and needs strong, non-mirrored roster portraits on both sides
+across two native samples at least 450 ms apart in the same valid interval.
+It records their timestamps and roster identities in the color mapping.
+Either cue may be configured independently. A round layout may replace
+`observer_hud` or set it to `null` when the presentation changes.
+
 For a relocated or resized killfeed with the same banner styling and row
 geometry, set `killfeed_layout: {"rect": [x, y, width, height]}` in
 1920×1080 reference pixels. The stock strip is `[1470, 90, 450, 240]`.

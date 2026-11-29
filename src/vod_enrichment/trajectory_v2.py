@@ -132,6 +132,19 @@ def minimap_detection_filter(raw, scope):
     return admits
 
 
+def pov_eligibility(observation, roster):
+    """Restrict measured centers only when nameplate and unique selection agree."""
+    uid = observation.get("pov_nameplate", {}).get("player_uid")
+    if uid not in roster:
+        return {}
+    markers = [d for d in observation["detections"] if d.get("named_pov_evidence", {}).get("player_uid") == uid]
+    if len(markers) != 1:
+        return {}
+    others = frozenset(roster) - {uid}
+    return {d["detection_id"]: frozenset({uid}) if d is markers[0] else others
+            for d in observation["detections"]}
+
+
 def prepare(raw, *, pure_scores=False):
     frames = raw["frames"]
     roster = [p["player_uid"] for p in raw["roster"]]
@@ -215,6 +228,7 @@ def prepare(raw, *, pure_scores=False):
                 for did in p.get("observation_ids", []):
                     direct.setdefault(did, set()).add(uid)
         samples = []
+        pov = pov_eligibility(o, roster)
         if (
             any(epochs[u][i] is not None for u in roster)
             and o.get("view_valid")
@@ -264,10 +278,16 @@ def prepare(raw, *, pure_scores=False):
                             "Arc team conflicts with round roster or shared members"
                         )
                     scores = {u: v for u, v in scores.items() if u in eligible}
+                if did in pov:
+                    eligible = pov[did] if eligible is None else pov[did] & eligible
+                    if any(u not in eligible for u in members):
+                        continue
+                    scores = {u: v for u, v in scores.items() if u in eligible}
                 method = next(
                     (
                         name
                         for name in (
+                            "named_pov_evidence",
                             "casualty_evidence",
                             "native_portrait_evidence",
                             "native_arc_evidence",

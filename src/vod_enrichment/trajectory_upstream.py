@@ -89,11 +89,19 @@ def observe(batch, detector, portrait, color, source, mapping, device, policy, d
         teams = mapped_detail(obs, {}, mapping).get('team_bindings', {})
         team_colors = {item['team_uid']: label for label, item in teams.items()}
         living = {p['player_uid'] for p in frame['players'] if p['life_state'] != 'dead'}
+        name = frame.get('pov_nameplate') if (source.get('observer_hud') or {}).get('name_rect') else None
+        selected = None
+        if name and name['player_uid'] in living:
+            obs['pov_nameplate'] = name
+            from .trajectory_selected_marker import selected_marker
+            selected = selected_marker(roi, [point for point, _ in boxes], source['avatar_diameter_px'])
         for index, (center, score) in enumerate(boxes):
             xy = center.tolist()
             did = f"{obs['round_uid']}:{obs['video_ms']:.6f}:{index}"
             det = dict(detection_id=did, center_px=xy, center_plot=transform(xy, source['registration']),
                        detector_score=score)
+            if index == selected:
+                det['named_pov_evidence'] = dict(name, video_ms=obs['video_ms'])
             obs['detections'].append(det)
             crop, geo = native_square_crop(roi, xy,
                 avatar_diameter_px=source['avatar_diameter_px'], margin=source['crop_margin'],
@@ -131,7 +139,7 @@ def observe(batch, detector, portrait, color, source, mapping, device, policy, d
             if (label in teams and geo['geometry_eligible']
                     and col['probabilities'].get(label, 0.) >= 0.90):
                 det['visual_team_uid'] = teams[label]['team_uid']
-            if collect_colors and not teams:
+            if collect_colors and not teams and 'named_pov_evidence' not in det:
                 det['_color_input'] = dict(portrait=probabilities, colors=col['probabilities'], label=label,
                     eligible=geo['geometry_eligible'], isolated=weight >= det['detector_score'] - 1e-6,
                     readability=pred.get('readability_probability'))
@@ -143,6 +151,39 @@ def observe(batch, detector, portrait, color, source, mapping, device, policy, d
     for did, uid in named.items():
         evidence[did]['direct_uid'] = uid
     return evidence, named if direct else {}
+
+
+def apply_pov_bindings(observations, roster, evidence, bindings):
+    teams = {p['player_uid']: p['team_uid'] for p in roster}
+    for obs in observations:
+        selected = [d for d in obs['detections'] if 'named_pov_evidence' in d]
+        name = obs.get('pov_nameplate')
+        if not name or len(selected) != 1:
+            continue
+        marker = selected[0]
+        uid = name['player_uid']
+        for det in obs['detections']:
+            did = det['detection_id']
+            row = evidence[did]
+            if det is marker:
+                # White denotes the spectated player. Its ring color is not a team measurement.
+                det.pop('mirror_candidate', None)
+                det['visual_team_uid'] = teams[uid]
+                det['identity_scores'] = det['visual_identity_scores'] = {uid: 1.}
+                bindings[did] = row['direct_uid'] = uid
+                row['scores'] = {uid: 2.}
+            else:
+                if uid in det.get('mirror_candidate', {}).get('uids', ()):
+                    # A mirror hint is unbound. Removing one impossible owner
+                    # does not independently identify the opposite player.
+                    det.pop('mirror_candidate')
+                det['identity_scores'].pop(uid, None)
+                det['visual_identity_scores'].pop(uid, None)
+                row['scores'].pop(uid, None)
+                if bindings.get(did) == uid:
+                    bindings.pop(did)
+                if row.get('direct_uid') == uid:
+                    row.pop('direct_uid')
 
 
 def rebind_colors(observations, native, roster, mapping, policy, bindings, evidence=None):
@@ -250,6 +291,8 @@ def run(timeline_path, config_path, mapping_path, models_path, output, *, direct
         rebind_colors(observations, native, source['roster'], mapping, models.get('identity_policy'),
                       bindings, evidence if not direct and not evidence_only else None)
         bundle['hud_mapping'] = mapping
+    if (source.get('observer_hud') or {}).get('name_rect'):
+        apply_pov_bindings(observations, source['roster'], evidence, bindings)
     solver = None
     if not direct and not evidence_only:
         bindings, solver = assign_round(observations, evidence, source['avatar_diameter_px'], bundle.get('visual_relocations', ()))

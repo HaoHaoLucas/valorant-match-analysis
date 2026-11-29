@@ -6,7 +6,7 @@ import math
 
 from .trajectory_route_appearance import valid
 from .trajectory_visual_trials import transform
-from .trajectory_v2 import MAX_SAMPLE_GAP, SPEED, minimap_players
+from .trajectory_v2 import MAX_SAMPLE_GAP, SPEED, minimap_players, pov_eligibility
 from .trajectory_v2_team_path import bracket_team_paths
 
 
@@ -21,12 +21,15 @@ def _evidence(frame, observation, teams):
             for did in p["observation_ids"]:
                 owners[did].add(uid)
     boxes = defaultdict(list)
+    eligible = pov_eligibility(observation, teams)
     for det in observation["detections"]:
         team = det.get("visual_team_uid")
         if team is None:
             continue
         claimed = owners[det["detection_id"]]
         if all(teams[u] == team for u in claimed):
+            if det["detection_id"] in eligible:
+                det = dict(det, pov_uids=eligible[det["detection_id"]])
             boxes[team].append((det, claimed))
     missing = defaultdict(set)
     for uid, p in players.items():
@@ -54,6 +57,8 @@ def _follow(uid, team, sequence, anchor, step, diameter, result):
             break
         candidates = []
         for det, claimed in by_team[team]:
+            if "pov_uids" in det and uid not in det["pov_uids"]:
+                continue
             d = math.dist(xy, det["center_plot"])
             if d > min(1.5 * diameter, diameter * 0.60 + SPEED * abs(now - t)):
                 continue
