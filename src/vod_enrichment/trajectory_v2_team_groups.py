@@ -249,6 +249,7 @@ def apply_team_groups(raw, routes, source):
                 valid(f)
                 and not f.get("validity", {}).get("broadcast_replay")
                 and p["life_state"] != "dead"
+                and not p.get("identity_conflict")
             )
             if (
                 not visible

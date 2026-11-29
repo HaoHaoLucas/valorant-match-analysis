@@ -174,7 +174,8 @@ def test_subframe_join_is_interpolated_between_an_anchor_and_the_first_team_box(
     assert set(estimate["support_ids"]) == {"a-0", "b-1"}
 
 
-def test_long_bracket_uses_visible_team_path_and_cannot_cross_replay():
+@pytest.mark.parametrize("barrier", ["replay", "identity_conflict"])
+def test_long_bracket_uses_visible_team_path_and_respects_boundaries(barrier):
     raw, routes, src = example()
     for ob, f in zip(raw["observations"], routes["frames"]):
         ob["video_ms"] *= 2
@@ -185,9 +186,18 @@ def test_long_bracket_uses_visible_team_path_and_cannot_cross_replay():
     assert mid["method"] == "v2_bracketed_team_path"
     assert mid["position"] == [14, 15]
     assert mid["identity_status"] == "ambiguous"
-    routes2["frames"][4]["validity"]["broadcast_replay"] = True
+    middle = routes2["frames"][4]
+    if barrier == "replay":
+        middle["validity"]["broadcast_replay"] = True
+    else:
+        middle["players"][0].update(identity_conflict=True, position=None, position_source=None)
+        routes2["frames"][8]["players"][0]["break_before"] = True
+        raw2["observations"].pop(4)
     apply_team_groups(raw2, routes2, src)
     assert all(p.get("method") != "v2_bracketed_team_path" for f in routes2["frames"] for p in f["players"])
+    if barrier == "identity_conflict":
+        assert middle["players"][0]["position"] is None
+        assert routes2["frames"][8]["players"][0]["break_before"]
 
 
 @pytest.mark.parametrize("variant", ["isolated", "named", "supported", "reachable", "replay"])

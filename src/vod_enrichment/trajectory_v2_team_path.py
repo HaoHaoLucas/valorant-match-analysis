@@ -54,6 +54,8 @@ def bracket_team_paths(frames, ticks, uid, team, slot, diameter, changes, bracke
             continue
         gap = frames[a:b+1]
         states = [f["players"][slot] for f in gap]
+        if any(p.get("identity_conflict") for p in states):
+            continue
         if suspect is None and not any(p["position_source"] == "prior_only" for p in states):
             continue
         if not any(p["identity_status"] == "assigned" for p in (states[0], states[-1])):

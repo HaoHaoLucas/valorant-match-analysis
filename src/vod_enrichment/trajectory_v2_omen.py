@@ -39,6 +39,7 @@ def candidates(routes, source):
                 left = None
             if (nonlive_frame(frame) or flags.get("cut") or flags.get("broadcast_replay")
                     or p.get("verified_displacement") or p["life_state"] == "dead"
+                    or p.get("identity_conflict")
                     or p.get("method") == "awaiting_visual_return"):
                 left = None
                 continue
@@ -290,6 +291,7 @@ def collect_teleport_gaps(routes, raw, source, *, portals_only=False):
                     and not frame.get("validity", {}).get("broadcast_replay")
                     and p.get("life_segment_id") == ends[-1].get("life_segment_id")
                     and p["life_state"] != "dead" and not p.get("verified_displacement")
+                    and not p.get("identity_conflict")
                     and 0 < frame["video_ms"] - times[-1] <= MAX_SAMPLE_MS
                     and _uncontested(observations.get(frame["video_ms"], {}), uid, team, ends)):
                 follow = frame

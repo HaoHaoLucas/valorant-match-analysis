@@ -41,6 +41,7 @@ def mirror_candidates(raw, routes):
                         and all(
                             p["life_state"] != "dead"
                             and not p.get("verified_displacement")
+                            and not p.get("identity_conflict")
                             for p in f["players"]
                             if p["player_uid"] in h["uids"]
                         )
@@ -57,6 +58,7 @@ def mirror_candidates(raw, routes):
                     for p in f["players"]
                     if p["player_uid"] in h["uids"]
                     and p["life_state"] != "dead"
+                    and not p.get("identity_conflict")
                     and p.get("method") != "awaiting_visual_return"
                 ]
                 if not candidates:
