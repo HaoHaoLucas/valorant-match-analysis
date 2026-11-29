@@ -7,6 +7,13 @@ and visible team groups. Killfeed decoding uses one thread. Overlap arcs,
 dropout bridging and the experimental yellow dual-model path are disabled.
 Use the pinned center, portrait and team-color checkpoints in the broadcast manifest.
 
+For a calibrated team-only broadcast, a model manifest can also specify
+`allied_portrait` with `agent`, `checkpoint` and `checkpoint_sha256`. The
+native detector stage loads this portrait checkpoint when the team's visible
+roster includes that agent. Full-observer layouts and other lineups use the
+manifest's base portrait checkpoint. Paths are relative to the manifest.
+The raw output records the selected checkpoint hash in `provenance.agent_sha256`.
+
 For a Hush roster, the compact portrait checkpoint must include a supervised
 `hush` output. Historical checkpoints can detect a player center and still
 assign a Hush portrait to a different agent with high confidence. The native
@@ -27,7 +34,7 @@ python -m src.vod_enrichment.trajectory_video_recovery --video match.mp4 --confi
 python -m src.vod_enrichment.trajectory_reconstruction routes --reconstruction round/raw.json --config match.json --models models.json --output output/map --device cuda
 ```
 
-The second command can also read the model manifest path from the per-map
+Both V2 commands can also read the model manifest path from the per-map
 `sources[map_id].models` entry, relative to the configuration file. A
 multi-round export writes a map index. The native round UID `215-m2-r003` and
 the HUD adapter UID `215-m2:r3` both select round 3 of map `215-m2` with

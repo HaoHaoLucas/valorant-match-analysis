@@ -26,6 +26,24 @@ def read(path):
     return json.loads(Path(path).read_bytes())
 
 
+def portrait_checkpoint(models, source):
+    """Select the portrait model for the visible roster on an allied broadcast."""
+    profile = models.get('allied_portrait')
+    team = source.get('minimap_team_uid')
+    if profile is not None:
+        if not isinstance(profile, dict) or set(profile) != {'agent', 'checkpoint', 'checkpoint_sha256'}:
+            raise ValueError('An allied portrait profile requires agent, checkpoint and checkpoint_sha256')
+        agent = profile['agent']
+        if not isinstance(agent, str) or not agent.strip():
+            raise ValueError('An allied portrait profile requires a nonempty agent name')
+        agent = agent_key(agent.strip().casefold())
+        if team is not None and any(p.get('team_uid') == team
+                                    and agent_key((p.get('agent') or '').casefold()) == agent
+                                    for p in source['roster']):
+            return profile
+    return models
+
+
 def native_timeline(bundle, source, mapping):
     frames = bundle['frames']
     rid = mapping['round_uid']
@@ -256,7 +274,13 @@ def run(timeline_path, config_path, mapping_path, models_path, output, *, direct
     native = native_timeline(bundle, source, mapping)
     model_dir = Path(models_path).parent
     detector_spec = models['detector']
-    portrait = CompactIdentity(model_dir / models['checkpoint'], models['checkpoint_sha256'], device)
+    profile = portrait_checkpoint(models, source)
+    portrait_sha = profile['checkpoint_sha256']
+    portrait = CompactIdentity(model_dir / profile['checkpoint'], portrait_sha, device)
+    if profile is not models:
+        target = agent_key(profile['agent'].strip().casefold())
+        if target not in portrait.classes or target in portrait.metadata.get('missing_target_agents', ()):
+            raise ValueError(f'The allied portrait checkpoint has no trained {target} class')
     if any(agent_key(p.get('agent')) == 'hush' for p in source['roster']):
         if 'hush' not in portrait.classes or 'hush' in portrait.metadata.get('missing_target_agents', ()):
             raise ValueError(
@@ -315,7 +339,7 @@ def run(timeline_path, config_path, mapping_path, models_path, output, *, direct
                                          'matched_replay_positions_used') if k in prior}
     provenance['timeline_producer'] = prior
     bundle['provenance'] = provenance
-    provenance.update(center_sha256=detector_spec['model_sha256'], agent_sha256=models['checkpoint_sha256'],
+    provenance.update(center_sha256=detector_spec['model_sha256'], agent_sha256=portrait_sha,
                       color_sha256=models['team_color_checkpoint_sha256'])
     provenance['upstream'] = dict(method='single_frame' if direct else ('visual_evidence' if evidence_only else 'roster_pooled_milp'),
         fps=fps, solver=solver, timeline_sha256=file_sha256(timeline_path),

@@ -8,6 +8,17 @@ from src.vod_enrichment import trajectory_upstream as upstream
 from src.vod_enrichment.trajectory_upstream_assignment import assign_round, player_scores
 
 
+@pytest.mark.parametrize('team,expected', [(None, 'base'), ('opponents', 'base'), ('allies', 'adapted')])
+def test_allied_portrait_only_for_agent_on_visible_team(team, expected):
+    roster = [dict(team_uid='allies', agent='Waylay'), dict(team_uid='opponents', agent='hush')]
+    source = dict(minimap_team_uid=team, roster=roster)
+    models = dict(checkpoint='base.pt', checkpoint_sha256='base')
+    assert upstream.portrait_checkpoint(models, source) is models
+    models['allied_portrait'] = dict(agent='waylay', checkpoint='adapted.pt', checkpoint_sha256='adapted')
+    selected = upstream.portrait_checkpoint(models, source)
+    assert (selected['checkpoint'], selected['checkpoint_sha256']) == (expected + '.pt', expected)
+
+
 def test_team_roster_pooling_keeps_background_and_unmapped_mirrors_out():
     roster = [dict(player_uid='a', team_uid='left', agent='kay/o'),
               dict(player_uid='b', team_uid='right', agent='kayo')]

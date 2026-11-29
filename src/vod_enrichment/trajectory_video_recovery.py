@@ -490,6 +490,8 @@ def run(
                       pipeline="legacy", media_digests=media_digests)
     if pipeline not in ("v2", "legacy"):
         raise ValueError("Unknown route pipeline")
+    if pipeline == "v2" and models is None and source.get("models"):
+        models = Path(config).parent / source["models"]
     if not models:
         raise ValueError("Native detection requires a broadcast model manifest (--models)")
     digest = media_sha256(video, media_digests)
