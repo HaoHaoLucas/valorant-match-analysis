@@ -226,8 +226,8 @@ bind that player on the current observation, including mirrored agents. The
 white rim can receive the opposite team from a color classifier. The named
 selection takes precedence there and excludes another center claiming the same
 player on that observation. A missing name reader, an unreadable name, or an
-ambiguous wedge supplies no selection evidence. With a confirmed name and no
-unique wedge, competing measured centers cannot take that player's identity.
+ambiguous wedge leaves the usual portrait and team evidence in effect. A
+readable name by itself cannot establish the player's minimap center.
 
 For a two-color top scoreboard, `observer_hud.team_bars` accepts `red` and
 `teal` portrait strip rectangles and a `portrait_height` in reference pixels.

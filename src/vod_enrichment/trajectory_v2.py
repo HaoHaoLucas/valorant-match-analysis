@@ -132,6 +132,19 @@ def minimap_detection_filter(raw, scope):
     return admits
 
 
+def pov_eligibility(observation, roster):
+    """Restrict measured centers only when nameplate and unique selection agree."""
+    uid = observation.get("pov_nameplate", {}).get("player_uid")
+    if uid not in roster:
+        return {}
+    markers = [d for d in observation["detections"] if d.get("named_pov_evidence", {}).get("player_uid") == uid]
+    if len(markers) != 1:
+        return {}
+    others = frozenset(roster) - {uid}
+    return {d["detection_id"]: frozenset({uid}) if d is markers[0] else others
+            for d in observation["detections"]}
+
+
 def prepare(raw, *, pure_scores=False):
     frames = raw["frames"]
     roster = [p["player_uid"] for p in raw["roster"]]
@@ -215,10 +228,7 @@ def prepare(raw, *, pure_scores=False):
                 for did in p.get("observation_ids", []):
                     direct.setdefault(did, set()).add(uid)
         samples = []
-        pov_uid = o.get("pov_nameplate", {}).get("player_uid")
-        selected_ids = [d["detection_id"] for d in o["detections"]
-                        if pov_uid and d.get("named_pov_evidence", {}).get("player_uid") == pov_uid]
-        selected_id = selected_ids[0] if len(selected_ids) == 1 else None
+        pov = pov_eligibility(o, roster)
         if (
             any(epochs[u][i] is not None for u in roster)
             and o.get("view_valid")
@@ -268,9 +278,10 @@ def prepare(raw, *, pure_scores=False):
                             "Arc team conflicts with round roster or shared members"
                         )
                     scores = {u: v for u, v in scores.items() if u in eligible}
-                if pov_uid is not None:
-                    allowed = {pov_uid} if selected_id == did else set(roster) - {pov_uid}
-                    eligible = frozenset(allowed if eligible is None else allowed & eligible)
+                if did in pov:
+                    eligible = pov[did] if eligible is None else pov[did] & eligible
+                    if any(u not in eligible for u in members):
+                        continue
                     scores = {u: v for u, v in scores.items() if u in eligible}
                 method = next(
                     (

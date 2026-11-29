@@ -139,7 +139,7 @@ def observe(batch, detector, portrait, color, source, mapping, device, policy, d
             if (label in teams and geo['geometry_eligible']
                     and col['probabilities'].get(label, 0.) >= 0.90):
                 det['visual_team_uid'] = teams[label]['team_uid']
-            if collect_colors and not teams:
+            if collect_colors and not teams and 'named_pov_evidence' not in det:
                 det['_color_input'] = dict(portrait=probabilities, colors=col['probabilities'], label=label,
                     eligible=geo['geometry_eligible'], isolated=weight >= det['detector_score'] - 1e-6,
                     readability=pred.get('readability_probability'))
@@ -158,9 +158,9 @@ def apply_pov_bindings(observations, roster, evidence, bindings):
     for obs in observations:
         selected = [d for d in obs['detections'] if 'named_pov_evidence' in d]
         name = obs.get('pov_nameplate')
-        if not name:
+        if not name or len(selected) != 1:
             continue
-        marker = selected[0] if len(selected) == 1 else None
+        marker = selected[0]
         uid = name['player_uid']
         for det in obs['detections']:
             did = det['detection_id']
@@ -173,6 +173,10 @@ def apply_pov_bindings(observations, roster, evidence, bindings):
                 bindings[did] = row['direct_uid'] = uid
                 row['scores'] = {uid: 2.}
             else:
+                if uid in det.get('mirror_candidate', {}).get('uids', ()):
+                    # A mirror hint is unbound. Removing one impossible owner
+                    # does not independently identify the opposite player.
+                    det.pop('mirror_candidate')
                 det['identity_scores'].pop(uid, None)
                 det['visual_identity_scores'].pop(uid, None)
                 row['scores'].pop(uid, None)

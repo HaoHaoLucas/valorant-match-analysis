@@ -32,9 +32,7 @@ def _crop(frame, rect):
 def _names(roster):
     aliases = _aliases()
     names = defaultdict(set)
-    teams = defaultdict(set)
     for member in roster:
-        teams[_normalized(member["team_uid"])].add(member["player_uid"])
         name = _normalized(member.get("name") or "")
         canonical = aliases.get(name, name)
         for label in {name, canonical} | {a for a, target in aliases.items() if target == canonical}:
@@ -42,7 +40,7 @@ def _names(roster):
                 uid = member["player_uid"]
                 names[label].add(uid)
                 names[_normalized(member["team_uid"]) + label].add(uid)
-    return names, teams
+    return names
 
 
 def read_pov_name(crop, ocr, names):
@@ -54,18 +52,8 @@ def read_pov_name(crop, ocr, names):
     text, score = rows[0]
     if not np.isfinite(score) or score < .90:
         return None
-    words = text.strip().split()
-    if not words:
-        return None
-    # A complete nickname, optionally preceded by a separate club tag. Accept
-    # joined spellings only when the club prefix itself is known from the roster.
-    spellings, teams = names
-    candidates = set(spellings.get(_normalized(text), ()))
-    if len(words) == 2:
-        candidates.update(spellings.get(_normalized(words[-1]), ()))
-        known_team = teams.get(_normalized(words[0]))
-        if known_team:
-            candidates &= known_team
+    # Complete nickname, alone or with its known roster team prefix.
+    candidates = names.get(_normalized(text), set())
     return next(iter(candidates)) if len(candidates) == 1 else None
 
 
