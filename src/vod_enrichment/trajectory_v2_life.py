@@ -75,6 +75,7 @@ def guard_unknown_positions(routes):
                 for field in (
                     "support_ids",
                     "identity_support_ids",
+                    "native_neighbor_ids",
                     "identity_candidates",
                     "position_candidates",
                     "uncertainty",

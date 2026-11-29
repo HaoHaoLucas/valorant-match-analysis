@@ -17,6 +17,7 @@ from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import coo_matrix
 
 from .agent_names import agent_key
+from .trajectory_v2_allied_tracks import extend_allied_tracks
 from .trajectory_v2_identity_conflicts import apply_identity_conflicts
 from .trajectory_route_appearance import nonlive_frame, valid
 
@@ -647,14 +648,13 @@ def measured_points(tracks, candidates, chosen):
     return points
 
 
-def dense_state(i, times, bridge_cache, indices, points, epoch, surface):
+def _unknown_position():
+    return dict(position=None, position_source=None, identity_status="unassigned", observation_ids=[])
+
+
+def dense_state(i, times, bridge_cache, indices, points, epoch, surface, *, max_prior_ms=None):
     if epoch is None or not indices:
-        return dict(
-            position=None,
-            position_source=None,
-            identity_status="unassigned",
-            observation_ids=[],
-        )
+        return _unknown_position()
     if i in points:
         return dict(points[i])
     j = bisect_left(indices, i)
@@ -666,6 +666,10 @@ def dense_state(i, times, bridge_cache, indices, points, epoch, surface):
     radius = min(142.0, 1.0 + abs(times[i] - times[near]) * SPEED)
     if a is not None and b is not None:
         left, right = points[a], points[b]
+        for endpoint, other in ((left, right), (right, left)):
+            if ("native_neighbor_ids" in endpoint
+                    and not set(endpoint["native_neighbor_ids"]).intersection(other["observation_ids"])):
+                return _unknown_position()
         dt = times[b] - times[a]
         distance = math.dist(left["position"], right["position"])
         if distance <= 2.0 + dt * SPEED:
@@ -721,6 +725,9 @@ def dense_state(i, times, bridge_cache, indices, points, epoch, surface):
         # An unexplained relocation has unknown timing. Finish the previous
         # segment and mark the new observation as a discontinuity in the writer.
         near = a
+    if ("native_neighbor_ids" in points[near]
+            or max_prior_ms is not None and abs(times[i] - times[near]) > max_prior_ms):
+        return _unknown_position()
     return dict(
         position=points[near]["position"],
         position_source="prior_only",
@@ -825,6 +832,7 @@ def recover(
         tracks, candidates, epochs, speed_window=speed_window, diagnostics=diagnostics
     )
     points = measured_points(tracks, candidates, chosen)
+    extend_allied_tracks(raw, batches, epochs, points, SPEED, speed_window)
     indexed = defaultdict(list)
     for uid in roster:
         for i in sorted(points[uid]):
@@ -852,7 +860,8 @@ def recover(
             epoch = epochs[uid][i]
             key = uid, epoch
             state = cross_view.get((uid, i)) or dense_state(
-                i, times, bridges[key], indexed[key], points[uid], epoch, surface
+                i, times, bridges[key], indexed[key], points[uid], epoch, surface,
+                max_prior_ms=MAX_SAMPLE_GAP if scope is not None else None,
             )
             if i in blocked.get(uid, ()):
                 state["identity_conflict"] = True
