@@ -170,6 +170,25 @@ def test_unbound_mirror_positions_remain_separate_and_interpolate_only_inside_a_
     )
 
 
+def test_unbound_mirror_track_cannot_bridge_identity_conflict():
+    frames, observations, _ = fixture()
+    frame = frames[0]
+    uid = frame["players"][0]["player_uid"]
+    frames = [dict(deepcopy(frame), video_ms=t) for t in (0, 33, 67)]
+    frames[1]["players"][0].update(identity_conflict=True)
+    raw = {"observations": [
+        dict(video_ms=t, detections=[
+            dict(detection_id=f"mirror-{t}", center_plot=[10, 10],
+                 mirror_candidate=dict(color="teal", agent="omen", uids=[uid])),
+        ]) for t in (0, 67)
+    ]}
+    assert mirror_candidates(raw, {"frames": frames}) == 2
+    assert "position_candidates" not in frames[1]["players"][0]
+    assert [frames[i]["unbound_tracks"][0]["track_id"] for i in (0, 2)] == [
+        "mirror-0", "mirror-67",
+    ]
+
+
 def test_disagreeing_portrait_witnesses_block_lower_priority_mapping():
     frames, observations, report = fixture()
     for ob in observations:

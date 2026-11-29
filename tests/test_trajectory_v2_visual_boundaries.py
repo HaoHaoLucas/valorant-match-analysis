@@ -205,7 +205,7 @@ def test_omen_switch_can_use_exclusive_local_frames_before_later_competition(
         assert events == []
 
 
-@pytest.mark.parametrize("clock_kind", ["live", "pause", "missing", "replay", "obscured_landing"])
+@pytest.mark.parametrize("clock_kind", ["live", "pause", "missing", "replay", "identity_conflict", "obscured_landing"])
 def test_omen_gap_uses_video_landing_and_respects_nonlive_boundaries(monkeypatch, clock_kind):
     raw = switch_clip()
     raw["roster"][0]["agent"] = "omen"
@@ -226,12 +226,18 @@ def test_omen_gap_uses_video_landing_and_respects_nonlive_boundaries(monkeypatch
     if clock_kind == "obscured_landing":
         frames[10]["players"][0].update(position_source="prior_only", method="v2_last_or_next_location")
     frames[9]["validity"] = {"clock_span_kind": "live" if clock_kind == "obscured_landing" else clock_kind}
+    if clock_kind == "identity_conflict":
+        frames[9]["validity"] = {"clock_span_kind": "live"}
+        frames[9]["players"][0].update(
+            identity_conflict=True, position=None, position_source=None,
+        )
+        landing["break_before"] = True
     before = deepcopy(routes)
     monkeypatch.setattr(omen, "_native_phases", lambda *args: (([0, 1, 1, None, 1], 0, 1) if clock_kind == "obscured_landing" else ([0, None, 1, 1, 1], 0, 2)))
 
     events = omen.resolve_omen_gaps(routes, raw, SOURCE)
 
-    if clock_kind in {"pause", "missing", "replay"}:
+    if clock_kind in {"pause", "missing", "replay", "identity_conflict"}:
         assert events == []
         assert routes == before
         return

@@ -124,6 +124,7 @@ def _assigned_flank(frames, states, anchor, direction):
             or frames[j].get("validity", {}).get("broadcast_replay")
             or p.get("life_segment_id") != root.get("life_segment_id")
             or p.get("verified_displacement")
+            or p.get("identity_conflict")
         ):
             break
         if (
@@ -179,7 +180,9 @@ def reconcile(routes, source, surface, *, movements=True):
                     for x, y in zip(window, window[1:])
                 )
                 or any(
-                    p["life_state"] == "dead" or p.get("verified_displacement")
+                    p["life_state"] == "dead"
+                    or p.get("verified_displacement")
+                    or p.get("identity_conflict")
                     for p in states[a : b + 1]
                 )
                 or len(

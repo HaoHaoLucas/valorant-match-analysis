@@ -218,6 +218,14 @@ does not determine which HUD color identifies the team. Choose intervals
 with one consistent perspective. A round override of `null` enables the
 unrestricted minimap for that round.
 
+On a team-perspective minimap, two distant native portraits can both score
+highly for the same teammate. V2 marks the disputed player's visible frames
+with `identity_conflict: true`, leaves the position empty, and preserves the
+HUD life state. A confirmed named selection can restore the position at once.
+Otherwise recovery requires two successive, spatially consistent portrait
+observations with a clear lead over distant rivals. The resumed trajectory
+starts a new segment. Replay and missing observations cannot fill that gap.
+
 For broadcasts with a white directional selection wedge, configure
 `observer_hud.name_rect` around the single-line spectated player name, in
 1920×1080 reference pixels. V2 reads the name on adjacent valid native frames.

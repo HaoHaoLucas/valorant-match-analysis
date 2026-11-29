@@ -306,6 +306,7 @@ def run(timeline_path, config_path, mapping_path, models_path, output, *, direct
                 player.update(position=det['center_plot'], position_source='observed',
                               identity_status='assigned', observation_ids=[did],
                               conditional_alive=player['life_state'] == 'unknown')
+    bundle['avatar_diameter_px'] = source['avatar_diameter_px']
     bundle['observations'] = observations
     # Preserve the original producer under its own name, not as the producer of
     # the replacement observations.

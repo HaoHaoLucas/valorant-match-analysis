@@ -652,7 +652,9 @@ def run(
                     speed_window=speed_window,
                 )
         direct = (
-            portrait_relocations(raw, source, raw["visual_relocations"], defer_portals=True)
+            portrait_relocations(
+                raw, source, raw["visual_relocations"], defer_portals=True, routes=routes
+            )
             if movements else []
         )
         if scope is not None:

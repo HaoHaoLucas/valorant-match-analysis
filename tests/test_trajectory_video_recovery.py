@@ -62,6 +62,15 @@ def test_revisit_uses_only_visible_long_windows():
     assert not unsupported_times(recover(raw), raw["observations"])
 
 
+def test_revisit_excludes_conflicted_player_without_hiding_other_slots():
+    raw = clip([[] for _ in range(21)])
+    routes = recover(raw)
+    routes["frames"][10]["players"][0].update(identity_conflict=True)
+    targets = unsupported_times(routes, raw["observations"])
+    assert targets[1000] == {"b"}
+    assert all("a" not in uids for uids in targets.values())
+
+
 def test_death_persists_after_banner_until_sustained_fresh_living_hud():
     raw = clip([[] for _ in range(32)])
     raw["asset_id"] = "vod"

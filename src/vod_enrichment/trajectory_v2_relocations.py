@@ -82,12 +82,13 @@ def _local_witnesses(old, new, observations, contested, diameter):
     return math.dist(centers[1], centers[2]) >= diameter
 
 
-def portrait_relocations(raw, source, existing, *, defer_portals=False):
+def portrait_relocations(raw, source, existing, *, defer_portals=False, routes=None):
     frames = raw["frames"]
     if not raw.get("observations") or not source.get("registration", {}).get(
         "homography"
     ):
         return []
+    route_frames = routes["frames"] if routes is not None else frames
     times = [f["video_ms"] for f in frames]
     found = []
     observations = {o["video_ms"]: o for o in raw["observations"]}
@@ -146,7 +147,8 @@ def portrait_relocations(raw, source, existing, *, defer_portals=False):
             validation_start = min(pre_i, bisect_left(times, hint[0])) if hint and local and not sustained else pre_i
             bracket = frames[validation_start : post_i + 1]
             states = [
-                next(p for p in f["players"] if p["player_uid"] == uid) for f in bracket
+                next(p for p in f["players"] if p["player_uid"] == uid)
+                for f in route_frames[validation_start : post_i + 1]
             ]
             if (
                 any(not valid(f) for f in bracket)
@@ -155,7 +157,7 @@ def portrait_relocations(raw, source, existing, *, defer_portals=False):
                     y["video_ms"] - x["video_ms"] > 150
                     for x, y in zip(bracket, bracket[1:])
                 )
-                or any(p["life_state"] == "dead" for p in states)
+                or any(p["life_state"] == "dead" or p.get("identity_conflict") for p in states)
                 or len(
                     {p["life_segment_id"] for p in states if p.get("life_segment_id")}
                 )

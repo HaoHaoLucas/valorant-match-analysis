@@ -185,3 +185,13 @@ def test_independent_direct_gate_cannot_erase_an_existing_native_exit(monkeypatc
     else:
         assert accepted == []
         assert result is original
+
+
+def test_native_switch_cannot_reuse_conflicted_pose_as_witness(monkeypatch):
+    raw = relocation_clip("omen", [10, 20], [17, 20])
+    source = dict(SOURCE, avatar_diameter_px=6)
+    monkeypatch.setattr(movement, "_native_change", pixels)
+    assert movement.portrait_relocations(raw, source, [])
+    routes = {"frames": deepcopy(raw["frames"])}
+    routes["frames"][9]["players"][0].update(identity_conflict=True, position=None)
+    assert movement.portrait_relocations(raw, source, [], routes=routes) == []

@@ -52,6 +52,7 @@ def unsupported_times(routes, observations):
                 appearance.valid(f)
                 and not f.get("validity", {}).get("broadcast_replay")
                 and p["life_state"] != "dead"
+                and not p.get("identity_conflict")
                 and p["position_source"] not in ("tracked", "observed", "group_shared")
             ):
                 run.append(t)

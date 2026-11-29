@@ -17,6 +17,7 @@ from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import coo_matrix
 
 from .agent_names import agent_key
+from .trajectory_v2_identity_conflicts import apply_identity_conflicts
 from .trajectory_route_appearance import nonlive_frame, valid
 
 
@@ -733,7 +734,7 @@ def dense_state(i, times, bridge_cache, indices, points, epoch, surface):
     )
 
 
-def visibility_bridges(raw, points, epochs, rows, times, surface):
+def visibility_bridges(raw, points, epochs, rows, times, surface, blocked):
     """Only interpolate empty visible islands between two independent named roots."""
     extra = {}
     frames = raw["frames"]
@@ -755,7 +756,8 @@ def visibility_bridges(raw, points, epochs, rows, times, surface):
             ):
                 continue
             if any(
-                rows[i][uid]["life_state"] == "dead"
+                i in blocked.get(uid, ())
+                or rows[i][uid]["life_state"] == "dead"
                 or rows[i][uid].get("life_segment_id")
                 != rows[a][uid].get("life_segment_id")
                 or nonlive_frame(frames[i])
@@ -803,6 +805,7 @@ def recover(
     roster, times, rows, epochs, views, batches, anchors = prepare(
         raw, pure_scores=scoring != "legacy"
     )
+    blocked = apply_identity_conflicts(raw, batches, epochs, anchors, MAX_SAMPLE_GAP, SPEED)
     bracketed_groups(batches, epochs, anchors, roster)
     tracks = build_tracks(batches, views, epochs)
     if scoring in ("legacy", "legacy_quality"):
@@ -827,7 +830,7 @@ def recover(
         for i in sorted(points[uid]):
             indexed[uid, epochs[uid][i]].append(i)
     cross_view = (
-        visibility_bridges(raw, points, epochs, rows, times, surface)
+        visibility_bridges(raw, points, epochs, rows, times, surface, blocked)
         if bridge_dropouts
         else {}
     )
@@ -851,6 +854,8 @@ def recover(
             state = cross_view.get((uid, i)) or dense_state(
                 i, times, bridges[key], indexed[key], points[uid], epoch, surface
             )
+            if i in blocked.get(uid, ()):
+                state["identity_conflict"] = True
             p = rows[i][uid]
             state.update(
                 player_uid=uid,
@@ -961,6 +966,8 @@ def main():
         from .trajectory_route_surface import load
 
         source = json.loads(args.config.read_bytes())["sources"][raw["map_uid"]]
+        if "avatar_diameter_px" in source:
+            raw.setdefault("avatar_diameter_px", source["avatar_diameter_px"])
         surface = load(source, raw["frames"])
     routes = recover(raw, surface, scoring=args.scoring, speed_window=args.speed_window)
     args.output.parent.mkdir(parents=True, exist_ok=True)
