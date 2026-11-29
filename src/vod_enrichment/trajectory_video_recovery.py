@@ -708,7 +708,7 @@ def run(
         possible = [e for e in gap_switches if not e["verified"]]
         raw["visual_relocations"].extend(confirmed)
         raw["possible_visual_relocations"] = possible
-        unsupported_brackets = withhold_unsupported_brackets(routes, source)
+        unsupported_brackets = withhold_unsupported_brackets(routes, source, raw)
         receipt = dict(
             pipeline="v2",
             minimap_team_uid=raw.get("minimap_team_uid"),
