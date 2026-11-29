@@ -224,7 +224,9 @@ def apply_team_groups(raw, routes, source):
             ]
             if roots:
                 for a, b in zip([-1, *roots], [*roots, len(segment)]):
-                    if b - a < 2:
+                    if b - a < 2 or any(
+                        segment[j][2][uid].get("native_neighbor_ids") for j in (a, b) if 0 <= j < len(segment)
+                    ):
                         continue
                     if (
                         a >= 0

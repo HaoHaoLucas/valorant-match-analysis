@@ -165,6 +165,8 @@ def reconcile(routes, source, surface, *, movements=True):
             while a > 0 and states[a]["position_source"] == "prior_only":
                 a -= 1
             left = states[a]
+            if "native_neighbor_ids" in left or "native_neighbor_ids" in right:
+                continue
             if left["position_source"] not in MEASURED or any(
                 p["position"] != left["position"] for p in states[a + 1 : b]
             ):

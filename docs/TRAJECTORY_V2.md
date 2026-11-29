@@ -226,6 +226,15 @@ Otherwise recovery requires two successive, spatially consistent portrait
 observations with a clear lead over distant rivals. The resumed trajectory
 starts a new segment. Replay and missing observations cannot fill that gap.
 
+Before the first or after the last measured position in an allied player's
+segment, V2 can follow consecutive native detections anchored by two adjacent,
+independently assigned portrait observations. Each link needs a unique center
+match in both directions. A fork, missing detection, conflicting owner or life
+boundary stops the extension. The output records each center and both anchor
+IDs as a tracked position with ambiguous identity. A one-sided last or next
+location expires after 350 ms. The inferred identity cannot anchor another
+extension.
+
 For broadcasts with a white directional selection wedge, configure
 `observer_hud.name_rect` around the single-line spectated player name, in
 1920×1080 reference pixels. V2 reads the name on adjacent valid native frames.

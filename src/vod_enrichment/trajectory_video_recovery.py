@@ -602,6 +602,10 @@ def run(
                         kept.append(d)
                     else:
                         rejected_ids.add(d["detection_id"])
+                        # An unbound native box can make a motion link ambiguous.
+                        observation.setdefault("excluded_native_centers", []).append({
+                            "detection_id": d["detection_id"], "center_px": d.get("center_px")
+                        })
                 observation["detections"] = kept
             withhold_outside_minimap(raw["frames"], scope, rejected_ids)
         if team_color_chain:
