@@ -107,6 +107,11 @@ def timeline(source, number, digest, hud=None, hud_options=None):
     x, y, w, h = source["registration"]["rect"]
     if min(x, y) < 0 or min(w, h) <= 0:
         raise ValueError("Invalid native minimap crop")
+    observer = None
+    bar_votes = []
+    if source.get("observer_hud") is not None:
+        from .trajectory_observer_hud import ObserverHUD, confirm_names, resolve_team_bars
+        observer = ObserverHUD(source["observer_hud"], roster, (hud_options or {}).get("team_bar_templates"))
     result = []
     prev = None
     prev_visible = False
@@ -209,6 +214,11 @@ def timeline(source, number, digest, hud=None, hud_options=None):
                 ],
             )
         )
+        if observer and result[-1]["view_valid"]:
+            uid, votes = observer.read(full, t)
+            if uid:
+                result[-1]["_pov_name"] = uid
+            bar_votes.extend(votes)
     if (
         frozen
         or not result
@@ -216,6 +226,10 @@ def timeline(source, number, digest, hud=None, hud_options=None):
         or end - result[-1]["video_ms"] > 350
     ):
         raise ValueError("Video does not cover the configured round or HUD endpoints")
+    mapping = reader.mapping()
+    if observer:
+        confirm_names(result)
+        resolve_team_bars(mapping, bar_votes, roster)
     return dict(
         asset_id=digest[:24],
         map_uid=mid,
@@ -226,7 +240,7 @@ def timeline(source, number, digest, hud=None, hud_options=None):
         broadcast_replay_intervals_ms=sorted(excluded_replays),
         route_hud=hud.get("route_hud", []) if hud else reader.slots,
         return_cards=reader.return_cards if (hud_options or {}).get("observe_returns") else {},
-        hud_mapping=reader.mapping(),
+        hud_mapping=mapping,
         provenance=dict(
             media_sha256=digest,
             matched_replay_positions_used=False,
@@ -457,7 +471,7 @@ def run(
     source = read(config)["sources"][map_id].copy()
     override = source.get("round_layouts", {}).get(str(number), {})
     allowed = {"registration", "name_templates", "avatar_diameter_px", "crop_margin",
-               "hud_layout", "killfeed_layout", "minimap_team_uid", "replay_wordmarks"}
+               "hud_layout", "killfeed_layout", "minimap_team_uid", "replay_wordmarks", "observer_hud"}
     if set(override) - allowed:
         raise ValueError("Unknown round layout field")
     source.update(override)
@@ -481,7 +495,13 @@ def run(
     if source.get("media_sha256", digest) != digest or source["map_id"] != map_id:
         raise ValueError("Video/config mismatch")
     source["media_path"] = str(video)
-    hud_options = dict(read(models).get("hud_options", {}))
+    model_manifest = read(models)
+    hud_options = dict(model_manifest.get("hud_options", {}))
+    if source.get("observer_hud") and "team_bars" in source["observer_hud"]:
+        hud_options["team_bar_templates"] = {
+            key: {**entry, "path": (Path(models).parent / entry["path"]).resolve()}
+            for key, entry in model_manifest.get("team_bar_templates", {}).items()
+        }
     for field in ("layout", "dependency"):
         if field in hud_options:
             hud_options[field] = str(
@@ -716,6 +736,7 @@ def run(
             killfeed_status=feed["status"],
             killfeed_decode_threads=killfeed_decode_threads,
             killfeed_events=len(feed["events"]),
+            named_pov_observations=sum("named_pov_evidence" in d for o in raw["observations"] for d in o["detections"]),
             death_locations=sum(e["position"] is not None for e in death_events),
             death_portrait_observations=anchors,
             verified_relocations=len(events) + len(switches) + len(portal_events) + len(confirmed),

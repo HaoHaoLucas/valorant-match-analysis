@@ -215,6 +215,10 @@ def prepare(raw, *, pure_scores=False):
                 for did in p.get("observation_ids", []):
                     direct.setdefault(did, set()).add(uid)
         samples = []
+        pov_uid = o.get("pov_nameplate", {}).get("player_uid")
+        selected_ids = [d["detection_id"] for d in o["detections"]
+                        if pov_uid and d.get("named_pov_evidence", {}).get("player_uid") == pov_uid]
+        selected_id = selected_ids[0] if len(selected_ids) == 1 else None
         if (
             any(epochs[u][i] is not None for u in roster)
             and o.get("view_valid")
@@ -264,10 +268,15 @@ def prepare(raw, *, pure_scores=False):
                             "Arc team conflicts with round roster or shared members"
                         )
                     scores = {u: v for u, v in scores.items() if u in eligible}
+                if pov_uid is not None:
+                    allowed = {pov_uid} if selected_id == did else set(roster) - {pov_uid}
+                    eligible = frozenset(allowed if eligible is None else allowed & eligible)
+                    scores = {u: v for u, v in scores.items() if u in eligible}
                 method = next(
                     (
                         name
                         for name in (
+                            "named_pov_evidence",
                             "casualty_evidence",
                             "native_portrait_evidence",
                             "native_arc_evidence",
