@@ -29,6 +29,7 @@ from .trajectory_v2 import (
     add_assignment_options, minimap_detection_filter, minimap_players, recover, withhold_outside_minimap,
 )
 from .trajectory_v2_evidence import death_observations, supplement
+from .trajectory_v2_bracket_portraits import withhold_unsupported_brackets
 from .trajectory_v2_life import guard_unknown_positions
 from .trajectory_teleport import select_portal_switches
 from .trajectory_v2_omen import (
@@ -707,6 +708,7 @@ def run(
         possible = [e for e in gap_switches if not e["verified"]]
         raw["visual_relocations"].extend(confirmed)
         raw["possible_visual_relocations"] = possible
+        unsupported_brackets = withhold_unsupported_brackets(routes, source)
         receipt = dict(
             pipeline="v2",
             minimap_team_uid=raw.get("minimap_team_uid"),
@@ -728,6 +730,7 @@ def run(
             team_groups=team_groups,
             visible_team_group_points=group_points,
             repaired_bracket_points=bracket_points,
+            unsupported_bracket_points_withheld=unsupported_brackets,
             round_uid=rid,
             media_sha256=digest,
             models_sha256=sha(models),
