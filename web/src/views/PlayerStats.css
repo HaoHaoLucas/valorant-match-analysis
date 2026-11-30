@@ -16,8 +16,11 @@
 .ps-identity-sample{color:var(--text-1);font-size:12px;margin:12px 0 18px;line-height:1.7}
 
 /* Filter controls share the same primitives as team and replay research. */
-.ps-filter-fields label,.ps-directory-tools>label:not(.ps-search){gap:6px;font-weight:600;color:var(--text-2)}
+.ps-page-header h2.ps-title{margin:6px 0 6px;font-size:var(--fs-title);font-weight:650;letter-spacing:-0.015em;color:var(--ink)}
+.ps-filter-fields .ps-date-field{min-width:0;display:flex;flex-direction:column;gap:6px}
+.ps-filter-fields .ps-date-field>span{font-size:var(--fs-label);font-weight:600;color:var(--ink-3)}
+.ps-filter-fields label,.ps-directory-tools>label:not(.ps-search){gap:6px;font-weight:600;color:var(--ink-3)}
 .ps-filter-fields [data-slot=select-trigger],.ps-directory-tools [data-slot=select-trigger],.ps-filter-fields [data-slot=input]{font-weight:400}
-.ps-search{border-radius:var(--r-sm);background:var(--bg-1);transition:border-color .15s,box-shadow .15s}
-.ps-search input{font-size:14px}.ps-search:focus-within{outline:none;border-color:var(--brand-line);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 14%,transparent)}
-.ps-search input:focus-visible{outline:none}.ps-search>svg{color:var(--text-2)}
+.ps-search{border-radius:var(--r-sm);background:var(--surface);transition:border-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease)}
+.ps-search input{font-size:var(--fs-body)}.ps-search:focus-within{outline:none;border-color:var(--line-strong);box-shadow:0 0 0 2px color-mix(in srgb,var(--ink) 12%,transparent)}
+.ps-search input:focus-visible{outline:none}.ps-search>svg{color:var(--ink-3)}

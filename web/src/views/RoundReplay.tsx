@@ -13,9 +13,12 @@ import {
   FolderOpen,
   Layers,
   ListFilter,
+  Minus,
   Pause,
   Play,
+  Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   SkipBack,
   SkipForward,
@@ -33,10 +36,8 @@ import {
   type EventRow,
   type MapDetail,
   type ModelInfo,
-  type ReplayAbilitySnapshot,
   type ReplayEvent,
   type ReplayPlayer,
-  type ReplayStateTuple,
   type RoundCurve,
   type RoundReplayPayload,
   type SeriesDetail,
@@ -54,6 +55,7 @@ import {
   abilityName,
   agentInitials,
   agentName,
+  agentTint,
   eventTypeLabel,
   formatClock,
   formatCredits,
@@ -64,14 +66,25 @@ import {
   winTypeLabel,
 } from "../lib/display";
 import { getEnrichment, ultAt, type EnrichmentPayload, type UltObservation } from "../lib/enrichment";
-import { ribHeadingToPlotAngle, ribToUnit } from "../lib/projection";
+import { ribToUnit } from "../lib/projection";
+import {
+  abilitiesAt,
+  clampViewport,
+  computeMapFrame,
+  DEFAULT_VIEWPORT,
+  findHitPlayer,
+  hasDiscreteEventBetween,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  stateAt,
+  zoomViewportAt,
+} from "../lib/replayFrame";
 import {
   drawStudioMap,
   getStudioBasemap,
   type StudioMapHit,
-  type StudioMapMark,
-  type StudioMapPlayer,
   type StudioMapSite,
+  type StudioMapViewport,
 } from "../lib/studioMap";
 import {
   buildClipRef,
@@ -109,81 +122,6 @@ const VLR_TIER_SET = new Set(VLR_TIER_ORDER);
 
 function eventTier(ev: EventRow): string {
   return ev.tier || "T3";
-}
-
-function posAt(
-  pts: [number, number, number, number | null, number | null][],
-  ms: number,
-): { x: number; y: number; vx: number | null; vy: number | null } | null {
-  if (!pts.length) return null;
-  if (ms <= pts[0][0]) return { x: pts[0][1], y: pts[0][2], vx: pts[0][3], vy: pts[0][4] };
-  const last = pts[pts.length - 1];
-  if (ms >= last[0]) return { x: last[1], y: last[2], vx: last[3], vy: last[4] };
-  let lo = 0;
-  let hi = pts.length - 1;
-  while (lo < hi - 1) {
-    const mid = (lo + hi) >> 1;
-    if (pts[mid][0] <= ms) lo = mid;
-    else hi = mid;
-  }
-  const a = pts[lo];
-  const b = pts[hi];
-  const gap = b[0] - a[0];
-  if (gap <= 0 || gap > 2600) return { x: a[1], y: a[2], vx: a[3], vy: a[4] };
-  const f = (ms - a[0]) / gap;
-  return {
-    x: a[1] + (b[1] - a[1]) * f,
-    y: a[2] + (b[2] - a[2]) * f,
-    vx: a[3] != null && b[3] != null ? a[3] + (b[3] - a[3]) * f : (a[3] ?? b[3]),
-    vy: a[4] != null && b[4] != null ? a[4] + (b[4] - a[4]) * f : (a[4] ?? b[4]),
-  };
-}
-
-function stateAt(
-  rows: ReplayStateTuple[],
-  ms: number,
-): {
-  alive: boolean;
-  hp: number | null;
-  armor: number | null;
-  weapon: string | null;
-  money: number | null;
-  loadout: number | null;
-} {
-  if (!rows.length) {
-    return { alive: true, hp: 100, armor: null, weapon: null, money: null, loadout: null };
-  }
-  let lo = 0;
-  let hi = rows.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (rows[mid][0] <= ms) lo = mid + 1;
-    else hi = mid;
-  }
-  const r = rows[Math.max(0, lo - 1)];
-  const alive = r[1] === 1;
-  const rawHp = r[2];
-  const hp = rawHp == null ? null : alive ? Math.max(0, rawHp) : 0;
-  return {
-    alive,
-    hp,
-    armor: r[3] ?? null,
-    weapon: r[4] ?? null,
-    money: r[5] ?? null,
-    loadout: r[6] ?? null,
-  };
-}
-
-function abilitiesAt(rows: ReplayAbilitySnapshot[] | undefined, ms: number): [string, number][] {
-  if (!rows || !rows.length || ms < rows[0][0]) return [];
-  let lo = 0;
-  let hi = rows.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (rows[mid][0] <= ms) lo = mid + 1;
-    else hi = mid;
-  }
-  return rows[Math.max(0, lo - 1)][1] || [];
 }
 
 function buildAliveSeries(replay: RoundReplayPayload | null): AliveSnapshot[] {
@@ -235,13 +173,13 @@ function formatEventText(ev: ReplayEvent, players: Record<string, ReplayPlayer>)
   const actor = players[ev.actor_id]?.name || ev.actor_id || "未知";
   const target = players[ev.target_id]?.name || ev.target_id || "";
   if (ev.type === "kill") {
-    const wp = ev.weapon ? ` (${ev.weapon})` : "";
+    const wp = ev.weapon ? ` (${weaponName(ev.weapon)})` : "";
     return `${actor} → ${target || "对手"}${wp}`;
   }
   if (ev.type === "plant") return `${actor} 安放爆能器`;
   if (ev.type === "defuse") return `${actor} 拆除爆能器`;
   if (ev.type === "explode") return "爆能器引爆";
-  if (ev.type === "ability") return `${actor} 施放 ${ev.ability || "技能"}`;
+  if (ev.type === "ability") return `${actor} 施放 ${ev.ability ? abilityName(ev.ability) : "技能"}`;
   return `${actor} ${eventTypeLabel(ev.type)}`;
 }
 
@@ -317,7 +255,12 @@ export function RoundReplay({
     (boot.event_t != null && Number.isFinite(Number(boot.event_t)) ? Math.max(0, Math.round(Number(boot.event_t) * 1000)) : 0);
   const [ms, setMs] = useState<number>(initialMsFromProps);
   const msRef = useRef(ms);
-  msRef.current = ms;
+  const drawMapAtRef = useRef<(tMs: number) => void>(() => {});
+  const syncMs = useCallback((next: number) => {
+    msRef.current = next;
+    setMs(next);
+    drawMapAtRef.current(next);
+  }, []);
   const pendingSeekMsRef = useRef<number | null>(initialMsFromProps > 0 ? initialMsFromProps : null);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
@@ -328,6 +271,19 @@ export function RoundReplay({
   const [showLabels, setShowLabels] = useState(true);
   const [showCasts, setShowCasts] = useState(false);
   const [basemapTick, setBasemapTick] = useState(0);
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const viewportRef = useRef<StudioMapViewport>(DEFAULT_VIEWPORT);
+  const hoveredPlayerRef = useRef<string | null>(null);
+  const dragStateRef = useRef<{
+    active: boolean;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originPanX: number;
+    originPanY: number;
+    moved: boolean;
+  }>({ active: false, pointerId: -1, startX: 0, startY: 0, originPanX: 0, originPanY: 0, moved: false });
+  const suppressClickRef = useRef(false);
 
   // Stage mode: pure 3-col map | broadcast VOD | local video split
   const [viewMode, setViewMode] = useState<ViewMode>("map");
@@ -391,7 +347,7 @@ export function RoundReplay({
     if (clip) {
       const targetMs = filmSession.ms ?? clip.startMs;
       pendingSeekMsRef.current = targetMs;
-      setMs(targetMs);
+      syncMs(targetMs);
       setMapId(clip.mapId);
       setRoundNum(clip.roundNum);
       setVodMountSec(broadcastVideoSec(clip.mapId, clip.roundNum, targetMs));
@@ -405,7 +361,7 @@ export function RoundReplay({
     setPlaying(false);
     const targetMs = deepLink.ms ?? 0;
     pendingSeekMsRef.current = targetMs;
-    setMs(targetMs);
+    syncMs(targetMs);
     setMapId(deepLink.mapId);
     setRoundNum(deepLink.roundNum);
     setVodMountSec(broadcastVideoSec(deepLink.mapId, deepLink.roundNum, targetMs));
@@ -570,7 +526,7 @@ export function RoundReplay({
             ? Math.max(0, Math.min(payload.duration_ms, pendingSeekMsRef.current))
             : 0;
         pendingSeekMsRef.current = null;
-        setMs(target);
+        syncMs(target);
         if (viewMode === "vod") {
           setVodMountSec(broadcastVideoSec(mapId, roundNum, target));
           setVodFrameKey(k => k + 1);
@@ -720,27 +676,53 @@ export function RoundReplay({
     [effectiveQueue, queueIndex, clipMode, effectiveSnapshot, replay?.map_name, mapDetail?.map_name, mapId, roundNum],
   );
 
-  // Playback loop
+  const saveResumeRef = useRef(saveResume);
+  saveResumeRef.current = saveResume;
+
+  // Reset zoom/pan when switching map or round
+  useEffect(() => {
+    viewportRef.current = DEFAULT_VIEWPORT;
+    hoveredPlayerRef.current = null;
+    setZoomLevel(1);
+  }, [mapId, roundNum]);
+
+  // Playback loop: draw canvas at 60fps directly from msRef, throttle React UI state to ~10Hz
   useEffect(() => {
     if (!playing) return;
     let raf = 0;
-    let last = performance.now();
+    let lastFrame = performance.now();
+    let lastUiSync = lastFrame;
+    let lastUiMs = msRef.current;
     const stopAt = clipMode && activeClip ? Math.min(durationMs, activeClip.endMs) : durationMs;
+    const events = replay?.events || [];
+
     const tick = (now: number) => {
-      const dt = (now - last) * speed;
-      last = now;
+      const dt = Math.min(120, now - lastFrame) * speed;
+      lastFrame = now;
       const next = Math.min(stopAt, msRef.current + dt);
-      setMs(next);
+      msRef.current = next;
+      drawMapAtRef.current(next);
+
+      const crossedDiscrete = hasDiscreteEventBetween(events, lastUiMs, next);
       if (next >= stopAt) {
+        setMs(next);
         setPlaying(false);
-        saveResume(next);
+        saveResumeRef.current(next);
         return;
+      }
+      if (crossedDiscrete || now - lastUiSync >= 100) {
+        lastUiSync = now;
+        lastUiMs = next;
+        setMs(next);
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [playing, speed, clipMode, activeClip, durationMs, saveResume]);
+    return () => {
+      cancelAnimationFrame(raf);
+      setMs(msRef.current);
+    };
+  }, [playing, speed, clipMode, activeClip, durationMs, replay]);
 
   // Sync local video element if aligned
   useEffect(() => {
@@ -797,23 +779,20 @@ export function RoundReplay({
     ult: UltObservation | null;
   };
 
-  // Compute current roster state at ms
-  const { atkPlayers, defPlayers, mapPlayers, atkAlive, defAlive, atkLoadout, defLoadout } = useMemo(() => {
+  // Compute current roster state at ~10Hz React clock `ms`
+  const { atkPlayers, defPlayers, atkAlive, defAlive, atkLoadout, defLoadout } = useMemo(() => {
     if (!replay) {
       return {
         atkPlayers: [] as RosterPlayerState[],
         defPlayers: [] as RosterPlayerState[],
-        mapPlayers: [] as StudioMapPlayer[],
         atkAlive: 0,
         defAlive: 0,
         atkLoadout: 0,
         defLoadout: 0,
       };
     }
-    const bounds = replay.geometry.bounds;
     const atkList: RosterPlayerState[] = [];
     const defList: RosterPlayerState[] = [];
-    const mPlayers: StudioMapPlayer[] = [];
     let aAlive = 0;
     let dAlive = 0;
     let aLoad = 0;
@@ -853,99 +832,103 @@ export function RoundReplay({
       };
       if (isAtk) atkList.push(row);
       else defList.push(row);
-
-      const pos = posAt(track?.p || [], ms);
-      if (pos) {
-        const [ux, uy] = ribToUnit(pos.x, pos.y, bounds, replay.map_name);
-        const heading =
-          pos.vx != null && pos.vy != null
-            ? ribHeadingToPlotAngle(pos.vx, pos.vy, bounds, replay.map_name)
-            : null;
-        let trail: [number, number][] | undefined;
-        if (showTrails && track?.p.length) {
-          const fromMs = ms - 5000;
-          trail = [];
-          for (const sample of track.p) {
-            if (sample[0] >= fromMs && sample[0] <= ms) {
-              trail.push(ribToUnit(sample[1], sample[2], bounds, replay.map_name));
-            }
-          }
-          trail.push([ux, uy]);
-        }
-        mPlayers.push({
-          id: p.id,
-          name: p.name,
-          team: p.team,
-          x: ux,
-          y: uy,
-          alive: st.alive,
-          heading,
-          trail,
-        });
-      }
     }
     return {
       atkPlayers: atkList,
       defPlayers: defList,
-      mapPlayers: mPlayers,
       atkAlive: aAlive,
       defAlive: dAlive,
       atkLoadout: aLoad,
       defLoadout: dLoad,
     };
-  }, [replay, ms, showTrails, enrichment]);
+  }, [replay, ms, enrichment]);
 
-  // Active marks on map around ms
-  const mapMarks = useMemo<StudioMapMark[]>(() => {
-    if (!replay) return [];
-    const bounds = replay.geometry.bounds;
-    const out: StudioMapMark[] = [];
-    for (const ev of replay.events) {
-      if (ev.type === "ability" && !showCasts) continue;
-      const dt = ms - ev.action_ms;
-      const show =
-        ev.type === "plant" || ev.type === "defuse" || ev.type === "explode"
-          ? dt >= 0 && dt <= 60000
-          : dt >= -250 && dt <= 2200;
-      if (!show) continue;
-      const raw = ev.target_pos || ev.pos;
-      if (!raw) continue;
-      const [ux, uy] = ribToUnit(raw[0], raw[1], bounds, replay.map_name);
-      out.push({ x: ux, y: uy, kind: ev.type });
-    }
-    return out;
-  }, [replay, ms, showCasts]);
+  // Direct canvas draw for any timestamp `tMs` (called at 60fps in rAF and on UI option changes)
+  const drawMapAt = useCallback(
+    (tMs: number) => {
+      const canvas = mapCanvasRef.current;
+      if (!canvas || !replay) return;
+      const img = getStudioBasemap(replay.map_name, () => setBasemapTick(t => t + 1));
+      const { players, marks } = computeMapFrame(replay, tMs, { showTrails, showCasts });
+      mapHitsRef.current = drawStudioMap(canvas, {
+        variant: "replay",
+        image: img,
+        sites,
+        players,
+        atk: replay.attacker,
+        selected: selectedPlayerId,
+        hovered: hoveredPlayerRef.current,
+        labels: showLabels ? "all" : "selected",
+        trails: showTrails,
+        facing: showFacing,
+        marks,
+        viewport: viewportRef.current,
+      });
+    },
+    [replay, sites, selectedPlayerId, showLabels, showTrails, showFacing, showCasts],
+  );
 
-  // Draw 2D tactical map canvas
-  const redrawMap = useCallback(() => {
-    const canvas = mapCanvasRef.current;
-    if (!canvas || !replay) return;
-    const img = getStudioBasemap(replay.map_name, () => setBasemapTick(t => t + 1));
-    mapHitsRef.current = drawStudioMap(canvas, {
-      variant: "replay",
-      image: img,
-      sites,
-      players: mapPlayers,
-      atk: replay.attacker,
-      selected: selectedPlayerId,
-      labels: showLabels ? "all" : "selected",
-      trails: showTrails,
-      facing: showFacing,
-      marks: mapMarks,
-    });
-  }, [replay, sites, mapPlayers, selectedPlayerId, showLabels, showTrails, showFacing, mapMarks]);
+  drawMapAtRef.current = drawMapAt;
 
+  // Redraw when static options, selection, basemap, layout, or zoom change (playback & seeks draw directly)
   useEffect(() => {
-    redrawMap();
-  }, [redrawMap, basemapTick, viewMode, smallPane]);
+    drawMapAt(msRef.current);
+  }, [drawMapAt, basemapTick, viewMode, smallPane, zoomLevel, referenceOnly]);
 
+  // Mount ResizeObserver ONCE per canvas mount (never reconnect on playback ticks)
+  const hasReplayCanvas = !referenceOnly && !(error && !replay) && !(loadingReplay && !replay);
   useEffect(() => {
     const canvas = mapCanvasRef.current;
     if (!canvas || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => redrawMap());
+    const ro = new ResizeObserver(() => {
+      viewportRef.current = clampViewport(viewportRef.current, canvas.clientWidth, canvas.clientHeight);
+      drawMapAtRef.current(msRef.current);
+    });
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [redrawMap, viewMode]);
+  }, [viewMode, hasReplayCanvas]);
+
+  // Non-passive wheel listener for cursor-anchored smooth map zoom
+  useEffect(() => {
+    const canvas = mapCanvasRef.current;
+    if (!canvas) return;
+    const onWheel = (ev: WheelEvent) => {
+      ev.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const cx = ev.clientX - rect.left;
+      const cy = ev.clientY - rect.top;
+      const factor = ev.deltaY < 0 ? 1.18 : 1 / 1.18;
+      const next = zoomViewportAt(
+        viewportRef.current,
+        viewportRef.current.zoom * factor,
+        cx,
+        cy,
+        rect.width,
+        rect.height,
+      );
+      viewportRef.current = next;
+      setZoomLevel(Number(next.zoom.toFixed(2)));
+      drawMapAtRef.current(msRef.current);
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", onWheel);
+  }, [viewMode, hasReplayCanvas]);
+
+  const stepZoom = useCallback((delta: number) => {
+    const canvas = mapCanvasRef.current;
+    const w = canvas?.clientWidth || 500;
+    const h = canvas?.clientHeight || 500;
+    const next = zoomViewportAt(viewportRef.current, viewportRef.current.zoom + delta, w / 2, h / 2, w, h);
+    viewportRef.current = next;
+    setZoomLevel(Number(next.zoom.toFixed(2)));
+    drawMapAtRef.current(msRef.current);
+  }, []);
+
+  const resetZoom = useCallback(() => {
+    viewportRef.current = DEFAULT_VIEWPORT;
+    setZoomLevel(1);
+    drawMapAtRef.current(msRef.current);
+  }, []);
 
   // Navigation & queue actions
   const selectRound = useCallback(
@@ -953,7 +936,7 @@ export function RoundReplay({
       setPlaying(false);
       setClipMode(false);
       pendingSeekMsRef.current = seekMs;
-      setMs(seekMs);
+      syncMs(seekMs);
       setRoundNum(nextRound);
       if (viewMode === "vod" && mapId) {
         setVodMountSec(broadcastVideoSec(mapId, nextRound, seekMs));
@@ -971,7 +954,7 @@ export function RoundReplay({
       setPlaying(false);
       setQueueIndex(nextIdx);
       pendingSeekMsRef.current = clip.startMs;
-      setMs(clip.startMs);
+      syncMs(clip.startMs);
       setMapId(clip.mapId);
       setRoundNum(clip.roundNum);
       if (viewMode === "vod") {
@@ -988,10 +971,10 @@ export function RoundReplay({
       setPlaying(false);
       if (dir > 0) {
         const next = keyEvents.find(e => e.action_ms > msRef.current + 120);
-        if (next) setMs(next.action_ms);
+        if (next) syncMs(next.action_ms);
       } else {
         const prev = [...keyEvents].reverse().find(e => e.action_ms < msRef.current - 120);
-        if (prev) setMs(prev.action_ms);
+        if (prev) syncMs(prev.action_ms);
       }
     },
     [keyEvents],
@@ -1050,7 +1033,7 @@ export function RoundReplay({
         ev.preventDefault();
         setPlaying(false);
         const step = (ev.shiftKey ? 5000 : 1000) * (ev.key === "ArrowRight" ? 1 : -1);
-        setMs(cur => Math.max(0, Math.min(durationMs, cur + step)));
+        syncMs(Math.max(0, Math.min(durationMs, msRef.current + step)));
       } else if (ev.key === "v" || ev.key === "V") {
         setViewMode(m => (m === "split" ? "map" : "split"));
       } else if (ev.key === "m" || ev.key === "M") {
@@ -1351,7 +1334,11 @@ export function RoundReplay({
                     onClick={() => setSelectedPlayerId(cur => (cur === p.id ? null : p.id))}
                   >
                     <div className="ts-roster-main">
-                      <span className="ts-agent-badge atk" title={agentName(p.agent)}>
+                      <span
+                        className="ts-agent-badge tinted atk"
+                        title={agentName(p.agent)}
+                        style={{ background: agentTint(p.agent) }}
+                      >
                         {agentInitials(p.agent)}
                       </span>
                       <b>{p.name}</b>
@@ -1403,7 +1390,11 @@ export function RoundReplay({
                     onClick={() => setSelectedPlayerId(cur => (cur === p.id ? null : p.id))}
                   >
                     <div className="ts-roster-main">
-                      <span className="ts-agent-badge def" title={agentName(p.agent)}>
+                      <span
+                        className="ts-agent-badge tinted def"
+                        title={agentName(p.agent)}
+                        style={{ background: agentTint(p.agent) }}
+                      >
                         {agentInitials(p.agent)}
                       </span>
                       <b>{p.name}</b>
@@ -1552,26 +1543,137 @@ export function RoundReplay({
                 <p className="ts-mono">正在加载二维回放轨迹…</p>
               </div>
             ) : (
-              <canvas
-                ref={mapCanvasRef}
-                className="ts-map-canvas"
-                aria-label="二维战术回放地图，点击选手圆点可高亮该选手轨迹与朝向"
-                onClick={e => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const cx = e.clientX - rect.left;
-                  const cy = e.clientY - rect.top;
-                  let best: StudioMapHit | null = null;
-                  let bestDist = Infinity;
-                  for (const hit of mapHitsRef.current) {
-                    const d = Math.hypot(cx - hit.x, cy - hit.y);
-                    if (d <= hit.r && d < bestDist) {
-                      best = hit;
-                      bestDist = d;
+              <>
+                <canvas
+                  ref={mapCanvasRef}
+                  className="ts-map-canvas"
+                  style={{ cursor: zoomLevel > 1 ? "grab" : undefined }}
+                  aria-label="二维战术回放地图，支持滚轮缩放、拖拽平移，点击选手标记可高亮该选手轨迹与朝向"
+                  onPointerDown={e => {
+                    suppressClickRef.current = false;
+                    if (e.button !== 0 || viewportRef.current.zoom <= 1.001) return;
+                    const canvas = e.currentTarget;
+                    canvas.setPointerCapture(e.pointerId);
+                    dragStateRef.current = {
+                      active: true,
+                      pointerId: e.pointerId,
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      originPanX: viewportRef.current.panX,
+                      originPanY: viewportRef.current.panY,
+                      moved: false,
+                    };
+                    canvas.style.cursor = "grabbing";
+                  }}
+                  onPointerMove={e => {
+                    const canvas = e.currentTarget;
+                    const drag = dragStateRef.current;
+                    if (drag.active && drag.pointerId === e.pointerId) {
+                      const dx = e.clientX - drag.startX;
+                      const dy = e.clientY - drag.startY;
+                      if (!drag.moved && Math.hypot(dx, dy) > 4) {
+                        drag.moved = true;
+                        suppressClickRef.current = true;
+                      }
+                      if (drag.moved) {
+                        viewportRef.current = clampViewport(
+                          {
+                            zoom: viewportRef.current.zoom,
+                            panX: drag.originPanX + dx,
+                            panY: drag.originPanY + dy,
+                          },
+                          canvas.clientWidth,
+                          canvas.clientHeight,
+                        );
+                        drawMapAtRef.current(msRef.current);
+                      }
+                      return;
                     }
-                  }
-                  setSelectedPlayerId(cur => (best ? (cur === best.id ? null : best.id) : null));
-                }}
-              />
+                    const rect = canvas.getBoundingClientRect();
+                    const hit = findHitPlayer(mapHitsRef.current, e.clientX - rect.left, e.clientY - rect.top);
+                    const nextHover = hit?.id ?? null;
+                    canvas.style.cursor = nextHover ? "pointer" : viewportRef.current.zoom > 1.001 ? "grab" : "default";
+                    if (nextHover !== hoveredPlayerRef.current) {
+                      hoveredPlayerRef.current = nextHover;
+                      drawMapAtRef.current(msRef.current);
+                    }
+                  }}
+                  onPointerUp={e => {
+                    const drag = dragStateRef.current;
+                    if (drag.active && drag.pointerId === e.pointerId) {
+                      drag.active = false;
+                      try {
+                        e.currentTarget.releasePointerCapture(e.pointerId);
+                      } catch {
+                        /* ignore if already released */
+                      }
+                      e.currentTarget.style.cursor = viewportRef.current.zoom > 1.001 ? "grab" : "default";
+                    }
+                  }}
+                  onPointerCancel={e => {
+                    const drag = dragStateRef.current;
+                    if (drag.active && drag.pointerId === e.pointerId) {
+                      drag.active = false;
+                      suppressClickRef.current = false;
+                      try {
+                        e.currentTarget.releasePointerCapture(e.pointerId);
+                      } catch {
+                        /* ignore if already released */
+                      }
+                      e.currentTarget.style.cursor = viewportRef.current.zoom > 1.001 ? "grab" : "default";
+                    }
+                  }}
+                  onPointerLeave={() => {
+                    if (hoveredPlayerRef.current !== null) {
+                      hoveredPlayerRef.current = null;
+                      drawMapAtRef.current(msRef.current);
+                    }
+                  }}
+                  onDoubleClick={() => resetZoom()}
+                  onClick={e => {
+                    if (suppressClickRef.current) {
+                      suppressClickRef.current = false;
+                      return;
+                    }
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const best = findHitPlayer(mapHitsRef.current, e.clientX - rect.left, e.clientY - rect.top);
+                    setSelectedPlayerId(cur => (best ? (cur === best.id ? null : best.id) : null));
+                  }}
+                />
+                <div className="ts-map-zoom" role="group" aria-label="地图缩放控制">
+                  <button
+                    type="button"
+                    aria-label="缩小地图"
+                    title="缩小地图"
+                    disabled={zoomLevel <= MIN_ZOOM}
+                    onClick={() => stepZoom(-0.4)}
+                  >
+                    <Minus size={13} />
+                  </button>
+                  <span className="ts-mono" title="滚轮缩放 · 放大后可拖拽平移 · 双击重置">
+                    {zoomLevel.toFixed(1)}×
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="放大地图"
+                    title="放大地图"
+                    disabled={zoomLevel >= MAX_ZOOM}
+                    onClick={() => stepZoom(0.4)}
+                  >
+                    <Plus size={13} />
+                  </button>
+                  {zoomLevel > 1.01 && (
+                    <button
+                      type="button"
+                      aria-label="重置缩放"
+                      title="重置缩放（双击地图）"
+                      onClick={resetZoom}
+                    >
+                      <RotateCcw size={12} />
+                    </button>
+                  )}
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -1595,7 +1697,7 @@ export function RoundReplay({
                     aria-current={idx === activeEventIdx ? "time" : undefined}
                     onClick={() => {
                       setPlaying(false);
-                      setMs(ev.action_ms);
+                      syncMs(ev.action_ms);
                       saveResume(ev.action_ms);
                     }}
                   >
@@ -1886,7 +1988,10 @@ export function RoundReplay({
               type="button"
               className="ts-btn"
               onClick={() => {
-                if (!playing && ms >= durationMs - 50) setMs(clipMode && activeClip ? activeClip.startMs : 0);
+                const stopAt = clipMode && activeClip ? Math.min(durationMs, activeClip.endMs) : durationMs;
+                if (!playing && msRef.current >= stopAt - 50) {
+                  syncMs(clipMode && activeClip ? activeClip.startMs : 0);
+                }
                 setPlaying(p => !p);
               }}
             >
@@ -2002,7 +2107,7 @@ export function RoundReplay({
           showCasts={showCasts}
           aliveSeries={aliveSeries}
           onPauseForScrub={() => setPlaying(false)}
-          onSeek={nextMs => setMs(nextMs)}
+          onSeek={nextMs => syncMs(nextMs)}
           onSeekCommit={() => saveResume(msRef.current)}
         />
       </footer>
@@ -2179,7 +2284,7 @@ export function RoundReplay({
                     className="ts-round-row"
                     style={{ paddingInline: 8 }}
                     onClick={() => {
-                      setMs(ev.action_ms);
+                      syncMs(ev.action_ms);
                       setDeltaModalOpen(false);
                     }}
                   >
@@ -2291,7 +2396,13 @@ export function RoundReplay({
                   }}
                 >
                   <div className="ts-roster-main">
-                    <span className="ts-agent-badge atk">{agentInitials(p.agent)}</span>
+                    <span
+                      className="ts-agent-badge tinted atk"
+                      title={agentName(p.agent)}
+                      style={{ background: agentTint(p.agent) }}
+                    >
+                      {agentInitials(p.agent)}
+                    </span>
                     <b>{p.name}</b>
                     <small>
                       {p.alive
@@ -2327,7 +2438,13 @@ export function RoundReplay({
                   }}
                 >
                   <div className="ts-roster-main">
-                    <span className="ts-agent-badge def">{agentInitials(p.agent)}</span>
+                    <span
+                      className="ts-agent-badge tinted def"
+                      title={agentName(p.agent)}
+                      style={{ background: agentTint(p.agent) }}
+                    >
+                      {agentInitials(p.agent)}
+                    </span>
                     <b>{p.name}</b>
                     <small>
                       {p.alive
@@ -2378,7 +2495,7 @@ export function RoundReplay({
                 error={enrichmentError}
                 loading={enrichmentLoading}
                 time={ms / 1000}
-                onTime={sec => setMs(Math.max(0, Math.round(sec * 1000)))}
+                onTime={sec => syncMs(Math.max(0, Math.round(sec * 1000)))}
                 onData={setEnrichment}
                 onRetry={() => setEnrichmentRefresh(n => n + 1)}
                 onOmenSelect={id => setOmenSelection({ map: mapId, round: String(roundNum), id })}

@@ -125,7 +125,47 @@ export function eventTypeLabel(type: string): string {
 export function agentInitials(agent: string | null | undefined): string {
   const clean = (agent || "").trim();
   if (!clean) return "?";
+  const key = clean.toLowerCase();
+  if (key === "kayo" || key === "kay/o") return "K";
+  const cn = agents[key];
+  if (cn) return cn.slice(0, 1);
   return clean.slice(0, 2).toUpperCase();
+}
+
+const AGENT_TINTS: Record<string, string> = {
+  astra: "#7c5cbf",
+  breach: "#b46b3a",
+  brimstone: "#b55d3c",
+  chamber: "#b3904c",
+  clove: "#a5649d",
+  cypher: "#6e8599",
+  deadlock: "#6b7e96",
+  fade: "#5c6c8c",
+  gekko: "#7ba64e",
+  harbor: "#3c8c9c",
+  iso: "#7e6bc4",
+  jett: "#5d99b8",
+  kayo: "#5b7da6",
+  "kay/o": "#5b7da6",
+  killjoy: "#bfa03f",
+  neon: "#3e82cc",
+  omen: "#5d68a6",
+  phoenix: "#c4713b",
+  raze: "#c47a3b",
+  reyna: "#9e54a8",
+  sage: "#4ba693",
+  skye: "#5b9e6d",
+  sova: "#4b7db8",
+  tejo: "#b5854b",
+  viper: "#3d9663",
+  vyse: "#7b6ea8",
+  waylay: "#4f9cb5",
+  yoru: "#4c6bc4",
+};
+
+export function agentTint(agent: string | null | undefined): string {
+  const key = (agent || "").trim().toLowerCase();
+  return AGENT_TINTS[key] || "#384152";
 }
 
 const WEAPONS: Record<string, string> = {

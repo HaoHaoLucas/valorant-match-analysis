@@ -1,0 +1,175 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import ts from "typescript";
+
+async function loadTsModule(relPath, replacements = {}) {
+  let source = await readFile(new URL(relPath, import.meta.url), "utf8");
+  for (const [from, to] of Object.entries(replacements)) {
+    source = source.replaceAll(from, to);
+  }
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
+  });
+  return `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`;
+}
+
+const projectionUrl = await loadTsModule("../src/lib/projection.ts");
+const replayFrameUrl = await loadTsModule("../src/lib/replayFrame.ts", {
+  '"./projection"': JSON.stringify(projectionUrl),
+});
+const displayUrl = await loadTsModule("../src/lib/display.ts");
+const vlrApiStub = `data:text/javascript;base64,${Buffer.from("export const vlrApi = {};").toString("base64")}`;
+const apiUrl = await loadTsModule("../src/api.ts", {
+  '"./vlrApi"': JSON.stringify(vlrApiStub),
+});
+
+const { ribToUnit } = await import(projectionUrl);
+const {
+  posAt,
+  stateAt,
+  abilitiesAt,
+  computeMapFrame,
+  hasDiscreteEventBetween,
+  clampViewport,
+  zoomViewportAt,
+  findHitPlayer,
+  DEFAULT_VIEWPORT,
+} = await import(replayFrameUrl);
+
+const { agentInitials, agentTint } = await import(displayUrl);
+const { ApiError, isBackendStartingError } = await import(apiUrl);
+
+const sampleReplay = {
+  map_id: "360-m1",
+  map_name: "haven",
+  map_number: 1,
+  series_id: 360,
+  event_name: "VCT",
+  match_name: "WOL vs TEC",
+  start_date: "2026-07-09",
+  teams: ["WOL", "TEC"],
+  round_num: 1,
+  attacker: "A",
+  winner: "A",
+  win_type: "opponentEliminated",
+  score_before: [0, 0],
+  freeze_ms: 28500,
+  duration_ms: 45000,
+  terminal_action_ms: 45000,
+  geometry: {
+    map_name: "haven",
+    bounds: { min: { x: 0, y: 0 }, max: { x: 1000, y: 1000 } },
+    sites: [],
+  },
+  players: {
+    p1: { id: "p1", name: "Spring", team: "A", agent: "jett" },
+    p2: { id: "p2", name: "Rb", team: "B", agent: "omen" },
+  },
+  tracks: {
+    p1: {
+      p: [
+        [0, 100, 100, 1, 0],
+        [1000, 200, 100, 1, 0],
+        [2000, 300, 100, 1, 0],
+      ],
+      s: [[0, 1, 100, 50, "vandal", 800, 3900]],
+    },
+    p2: {
+      p: [[0, 800, 800, -1, 0]],
+      s: [
+        [0, 1, 100, 50, "phantom", 400, 3900],
+        [1500, 0, 0, 0, null, 400, 0],
+      ],
+    },
+  },
+  events: [
+    { t_ms: 29500, action_ms: 1000, type: "ability", actor_id: "p1", target_id: "", weapon: null, ability: "tailwind", pos: [200, 100], target_pos: null },
+    { t_ms: 30000, action_ms: 1500, type: "kill", actor_id: "p1", target_id: "p2", weapon: "vandal", ability: null, pos: [250, 100], target_pos: [800, 800] },
+  ],
+};
+
+test("computeMapFrame interpolates positions, carries agent id, and filters cast marks", () => {
+  const frame = computeMapFrame(sampleReplay, 1500, { showTrails: true, showCasts: false });
+  assert.equal(frame.players.length, 2);
+  const p1 = frame.players.find(p => p.id === "p1");
+  const p2 = frame.players.find(p => p.id === "p2");
+  assert.equal(p1.agent, "jett");
+  assert.equal(p1.alive, true);
+  const [expX, expY] = ribToUnit(250, 100, sampleReplay.geometry.bounds, "haven");
+  assert.ok(Math.abs(p1.x - expX) < 1e-6);
+  assert.ok(Math.abs(p1.y - expY) < 1e-6);
+  assert.ok(p1.trail.length >= 3);
+  assert.equal(p2.agent, "omen");
+  assert.equal(p2.alive, false);
+
+  assert.equal(frame.marks.length, 1);
+  assert.equal(frame.marks[0].kind, "kill");
+
+  const withCasts = computeMapFrame(sampleReplay, 1500, { showTrails: false, showCasts: true });
+  assert.equal(withCasts.marks.length, 2);
+  assert.equal(withCasts.players[0].trail, undefined);
+});
+
+test("hasDiscreteEventBetween flags kills/plants immediately while ignoring ability casts", () => {
+  assert.equal(hasDiscreteEventBetween(sampleReplay.events, 900, 1100), false);
+  assert.equal(hasDiscreteEventBetween(sampleReplay.events, 1400, 1500), true);
+  assert.equal(hasDiscreteEventBetween(sampleReplay.events, 1500, 1600), false);
+});
+
+test("zoomViewportAt keeps cursor point anchored and resets cleanly at 1x", () => {
+  const zoomed = zoomViewportAt(DEFAULT_VIEWPORT, 2, 300, 200, 600, 500);
+  assert.equal(zoomed.zoom, 2);
+  // Cursor at horizontal center (300 of 600) keeps panX == 0
+  assert.equal(Math.round(zoomed.panX), 0);
+  // Cursor above vertical center (200 of 500 -> dy = -50) shifts panY = +50
+  assert.equal(Math.round(zoomed.panY), 50);
+
+  const reset = zoomViewportAt(zoomed, 0.8, 300, 200, 600, 500);
+  assert.deepEqual(reset, { zoom: 1, panX: 0, panY: 0 });
+
+  const clamped = clampViewport({ zoom: 2, panX: 9999, panY: -9999 }, 600, 500);
+  assert.ok(clamped.panX < 500);
+  assert.ok(clamped.panY > -500);
+});
+
+test("findHitPlayer returns closest hit within hit radius", () => {
+  const hits = [
+    { id: "a", x: 100, y: 100, r: 16 },
+    { id: "b", x: 110, y: 100, r: 16 },
+  ];
+  assert.equal(findHitPlayer(hits, 108, 100)?.id, "b");
+  assert.equal(findHitPlayer(hits, 200, 200), null);
+});
+
+test("agentInitials maps agents to unified Chinese 1-char badges and K for KAY/O", () => {
+  assert.equal(agentInitials("jett"), "捷");
+  assert.equal(agentInitials("omen"), "幽");
+  assert.equal(agentInitials("kayo"), "K");
+  assert.equal(agentInitials("KAY/O"), "K");
+  assert.ok(agentTint("viper").startsWith("#"));
+});
+
+test("posAt skips interpolation across >2600ms gaps, stateAt clamps dead HP to 0, abilitiesAt returns empty before first snapshot", () => {
+  const gapped = [
+    [0, 100, 100, 1, 0],
+    [4000, 900, 900, 1, 0],
+  ];
+  assert.deepEqual(posAt(gapped, 2000), { x: 100, y: 100, vx: 1, vy: 0 });
+
+  const deadState = stateAt([[1000, 0, 50, 0, null, 0, 0]], 1500);
+  assert.equal(deadState.alive, false);
+  assert.equal(deadState.hp, 0);
+
+  const ab = [[2000, [["dark-cover", 2]]]];
+  assert.deepEqual(abilitiesAt(ab, 1500), []);
+  assert.deepEqual(abilitiesAt(ab, 2000), [["dark-cover", 2]]);
+});
+
+test("isBackendStartingError identifies 5xx and network errors but not 4xx client errors", () => {
+  assert.equal(isBackendStartingError(new ApiError("Internal Server Error", 500)), true);
+  assert.equal(isBackendStartingError(new ApiError("Bad Gateway", 502)), true);
+  assert.equal(isBackendStartingError(new TypeError("Failed to fetch")), true);
+  assert.equal(isBackendStartingError(new ApiError("Not Found", 404)), false);
+  assert.equal(isBackendStartingError(new ApiError("Bad Request", 400)), false);
+});

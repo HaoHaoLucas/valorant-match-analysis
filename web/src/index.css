@@ -4,10 +4,12 @@
 @import "tw-animate-css";
 
 :root {
-  --fs-micro: 11.5px;
+  --fs-micro: 12px;
   --fs-label: 12px;
   --fs-body: 13.5px;
-  --fs-title: 16px;
+  --fs-sub: 15px;
+  --fs-title: 18px;
+  --fs-hero: 26px;
   --control-height: 32px;
   --r-xs: 2px;
   --r-sm: 4px;

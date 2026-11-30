@@ -1,6 +1,7 @@
 import type { AnalysisRound, StanceLineup, StanceRound, StanceRow, StancesPayload } from "../api";
 
-export const PLAYER_COLORS = ["#60a5fa", "#fb923c", "#34d399", "#fb7185", "#c4b5fd"];
+// Distinct categorical palette that avoids colliding with ATK (#E05A52) and DEF (#34B3A0)
+export const PLAYER_COLORS = ["#5b8ff9", "#e5b45b", "#a78bfa", "#38bdf8", "#ec7ea7"];
 export const playerColor = (slot: number) => PLAYER_COLORS[Math.max(0, slot) % PLAYER_COLORS.length];
 
 export function stanceToAnalysis(rec: StanceRound, mapName: string): AnalysisRound {

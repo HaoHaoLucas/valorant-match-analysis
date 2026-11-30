@@ -5,6 +5,7 @@ import { computeFormationClusters, type ClusterGroup } from "../lib/clusters";
 import {
   agentInitials,
   agentName,
+  agentTint,
   formatClock,
   formatRoundNum,
   mapName as displayMapName,
@@ -496,7 +497,10 @@ export function ClusterExplorer({
                 <div className="ts-group">
                   {activeCluster.points.map(pt => (
                     <span key={pt.playerId} className="ts-cluster-player-chip">
-                      <span className={`ts-agent-badge ${activeCluster.side}`} style={{ width: 20, height: 20 }}>
+                      <span
+                        className={`ts-agent-badge tinted ${activeCluster.side}`}
+                        style={{ width: 20, height: 20, background: agentTint(pt.agent) }}
+                      >
                         {agentInitials(pt.agent)}
                       </span>
                       <span>

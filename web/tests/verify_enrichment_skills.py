@@ -63,7 +63,7 @@ def run(base: str, channel: str | None = None) -> dict:
 import RefreshRuntime from '/@react-refresh';RefreshRuntime.injectIntoGlobalHook(window);window.$RefreshReg$=()=>{};window.$RefreshSig$=()=>type=>type;window.__vite_plugin_react_preamble_installed__=true;
 const React=(await import('/node_modules/.vite/deps/react.js')).default;
 const {createRoot}=(await import('/node_modules/.vite/deps/react-dom_client.js')).default;
-await import('/src/index.css');await import('/src/fieldwork.css');await import('/src/views/EnrichmentPanel.css');
+await import('/src/index.css');await import('/src/studio.css');await import('/src/views/EnrichmentPanel.css');
 const {ThemeProvider,useTheme}=await import('/src/lib/theme.tsx');const {EnrichmentSkills}=await import('/src/views/EnrichmentSkills.tsx');
 const data=await (await fetch('/__skills_fixture_data')).json();
 function App(){const [time,setTime]=React.useState(.5);const theme=useTheme();window.qaSetTime=setTime;window.qaTheme=theme.setPreference;return React.createElement('main',{className:'ve-panel',style:{margin:'12px'}},React.createElement('output',{'aria-label':'shared cursor'},time),React.createElement(EnrichmentSkills,{data,time,onTime:setTime}));}
