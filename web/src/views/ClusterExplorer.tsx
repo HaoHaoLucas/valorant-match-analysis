@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, ListVideo, Play, RotateCcw } from "lucide-react";
 import { api, type AnalysisQuery, type StanceRound, type StancesPayload } from "../api";
+import { AgentAvatar } from "../components/AgentAvatar";
 import { computeFormationClusters, type ClusterGroup } from "../lib/clusters";
 import {
-  agentInitials,
   agentName,
-  agentTint,
   formatClock,
   formatRoundNum,
   mapName as displayMapName,
@@ -184,6 +183,7 @@ export function ClusterExplorer({
       id: pt.playerId,
       name: pt.name,
       team: teamKey,
+      agent: pt.agent,
       x: pt.x,
       y: pt.y,
       alive: true,
@@ -213,6 +213,7 @@ export function ClusterExplorer({
         facing: false,
         density,
         marks: [],
+        onAssetReady: () => setBasemapTick(t => t + 1),
       });
     };
 
@@ -497,12 +498,7 @@ export function ClusterExplorer({
                 <div className="ts-group">
                   {activeCluster.points.map(pt => (
                     <span key={pt.playerId} className="ts-cluster-player-chip">
-                      <span
-                        className={`ts-agent-badge tinted ${activeCluster.side}`}
-                        style={{ width: 20, height: 20, background: agentTint(pt.agent) }}
-                      >
-                        {agentInitials(pt.agent)}
-                      </span>
+                      <AgentAvatar agent={pt.agent} side={activeCluster.side} size={20} />
                       <span>
                         {pt.name}
                         <small className="ts-tiny" style={{ marginLeft: 4 }}>

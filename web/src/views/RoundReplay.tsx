@@ -43,9 +43,11 @@ import {
   type SeriesDetail,
   type SeriesRow,
 } from "../api";
+import { AgentAvatar } from "../components/AgentAvatar";
 import { FilmProbabilityBand, type AliveSnapshot } from "../components/FilmProbabilityBand";
 import { RoundRibbon, type RoundRibbonItem } from "../components/RoundRibbon";
 import { SaveNoteModal } from "../components/StudioDialogs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import {
   broadcastVideoSec,
   formatBroadcastTime,
@@ -53,9 +55,6 @@ import {
 } from "../lib/broadcast";
 import {
   abilityName,
-  agentInitials,
-  agentName,
-  agentTint,
   eventTypeLabel,
   formatClock,
   formatCredits,
@@ -863,6 +862,7 @@ export function RoundReplay({
         facing: showFacing,
         marks,
         viewport: viewportRef.current,
+        onAssetReady: () => setBasemapTick(t => t + 1),
       });
     },
     [replay, sites, selectedPlayerId, showLabels, showTrails, showFacing, showCasts],
@@ -1334,13 +1334,7 @@ export function RoundReplay({
                     onClick={() => setSelectedPlayerId(cur => (cur === p.id ? null : p.id))}
                   >
                     <div className="ts-roster-main">
-                      <span
-                        className="ts-agent-badge tinted atk"
-                        title={agentName(p.agent)}
-                        style={{ background: agentTint(p.agent) }}
-                      >
-                        {agentInitials(p.agent)}
-                      </span>
+                      <AgentAvatar agent={p.agent} side="atk" />
                       <b>{p.name}</b>
                       <span className="ts-roster-meta">
                         <small>
@@ -1390,13 +1384,7 @@ export function RoundReplay({
                     onClick={() => setSelectedPlayerId(cur => (cur === p.id ? null : p.id))}
                   >
                     <div className="ts-roster-main">
-                      <span
-                        className="ts-agent-badge tinted def"
-                        title={agentName(p.agent)}
-                        style={{ background: agentTint(p.agent) }}
-                      >
-                        {agentInitials(p.agent)}
-                      </span>
+                      <AgentAvatar agent={p.agent} side="def" />
                       <b>{p.name}</b>
                       <span className="ts-roster-meta">
                         <small>
@@ -2022,20 +2010,17 @@ export function RoundReplay({
           </div>
 
           <div className="ts-group">
-            <label className="ts-sr" htmlFor="ts-speed-sel">
-              播放倍速
-            </label>
-            <select
-              id="ts-speed-sel"
-              aria-label="播放倍速"
-              value={String(speed)}
-              onChange={e => setSpeed(Number(e.target.value))}
-            >
-              <option value="0.5">0.5×</option>
-              <option value="1">1×</option>
-              <option value="1.5">1.5×</option>
-              <option value="2">2×</option>
-            </select>
+            <Select value={String(speed)} onValueChange={v => setSpeed(Number(v))}>
+              <SelectTrigger id="ts-speed-sel" aria-label="播放倍速" className="ts-transport-select">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="0.5">0.5×</SelectItem>
+                <SelectItem value="1">1×</SelectItem>
+                <SelectItem value="1.5">1.5×</SelectItem>
+                <SelectItem value="2">2×</SelectItem>
+              </SelectContent>
+            </Select>
 
             {activeClip && activeClip.endMs > activeClip.startMs && (
               <button
@@ -2058,20 +2043,24 @@ export function RoundReplay({
             </button>
 
             {models.length > 0 && (
-              <select
-                aria-label="胜率模型"
+              <Select
                 value={modelId}
-                onChange={e => {
+                onValueChange={v => {
                   setUserPickedModel(true);
-                  setModelId(e.target.value);
+                  setModelId(v);
                 }}
               >
-                {models.map(m => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger aria-label="胜率模型" className="ts-transport-select wide">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {models.map(m => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
 
             <button
@@ -2396,13 +2385,7 @@ export function RoundReplay({
                   }}
                 >
                   <div className="ts-roster-main">
-                    <span
-                      className="ts-agent-badge tinted atk"
-                      title={agentName(p.agent)}
-                      style={{ background: agentTint(p.agent) }}
-                    >
-                      {agentInitials(p.agent)}
-                    </span>
+                    <AgentAvatar agent={p.agent} side="atk" />
                     <b>{p.name}</b>
                     <small>
                       {p.alive
@@ -2438,13 +2421,7 @@ export function RoundReplay({
                   }}
                 >
                   <div className="ts-roster-main">
-                    <span
-                      className="ts-agent-badge tinted def"
-                      title={agentName(p.agent)}
-                      style={{ background: agentTint(p.agent) }}
-                    >
-                      {agentInitials(p.agent)}
-                    </span>
+                    <AgentAvatar agent={p.agent} side="def" />
                     <b>{p.name}</b>
                     <small>
                       {p.alive

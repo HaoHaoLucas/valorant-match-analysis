@@ -37,7 +37,7 @@ const {
   DEFAULT_VIEWPORT,
 } = await import(replayFrameUrl);
 
-const { agentInitials, agentTint } = await import(displayUrl);
+const { agentInitials, agentKey, agentPortraitUrl, agentTint } = await import(displayUrl);
 const { ApiError, isBackendStartingError } = await import(apiUrl);
 
 const sampleReplay = {
@@ -142,11 +142,15 @@ test("findHitPlayer returns closest hit within hit radius", () => {
   assert.equal(findHitPlayer(hits, 200, 200), null);
 });
 
-test("agentInitials maps agents to unified Chinese 1-char badges and K for KAY/O", () => {
+test("agentInitials and agentPortraitUrl normalize agent keys cleanly", () => {
   assert.equal(agentInitials("jett"), "捷");
   assert.equal(agentInitials("omen"), "幽");
   assert.equal(agentInitials("kayo"), "K");
   assert.equal(agentInitials("KAY/O"), "K");
+  assert.equal(agentKey("KAY/O"), "kayo");
+  assert.equal(agentPortraitUrl("KAY/O"), "/agents/kayo.png");
+  assert.equal(agentPortraitUrl("Jett"), "/agents/jett.png");
+  assert.equal(agentPortraitUrl(""), null);
   assert.ok(agentTint("viper").startsWith("#"));
 });
 

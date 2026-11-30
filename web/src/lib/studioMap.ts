@@ -5,7 +5,7 @@
  * colorblind-safe team shapes with agent emblems, fading trails, and radial label spreading.
  */
 
-import { agentInitials, agentTint } from "./display";
+import { agentInitials, agentKey, agentPortraitUrl, agentTint } from "./display";
 
 export type StudioMapSite = {
   label: string;
@@ -58,6 +58,7 @@ export type StudioMapOptions = {
   density?: [number, number][];
   marks?: StudioMapMark[];
   viewport?: StudioMapViewport;
+  onAssetReady?: () => void;
 };
 
 const COLORS = {
@@ -193,6 +194,45 @@ export function getStudioBasemap(mapName: string, onReady?: () => void): HTMLCan
     entry!.listeners.clear();
   };
   img.src = `/minimaps/${key}.png`;
+  return null;
+}
+
+type PortraitEntry = {
+  img: HTMLImageElement;
+  loaded: boolean;
+  failed: boolean;
+  listeners: Set<() => void>;
+};
+
+const portraitCache = new Map<string, PortraitEntry>();
+
+/** Load and cache a 96x96 agent portrait from /agents/<agent>.png. */
+export function getAgentPortrait(
+  agent: string | null | undefined,
+  onReady?: () => void,
+): HTMLImageElement | null {
+  const key = agentKey(agent);
+  const url = agentPortraitUrl(agent);
+  if (!key || !url) return null;
+  let entry = portraitCache.get(key);
+  if (entry) {
+    if (entry.loaded) return entry.img;
+    if (!entry.failed && onReady) entry.listeners.add(onReady);
+    return null;
+  }
+  const img = new Image();
+  entry = { img, loaded: false, failed: false, listeners: new Set(onReady ? [onReady] : []) };
+  portraitCache.set(key, entry);
+  img.onload = () => {
+    entry!.loaded = true;
+    for (const cb of entry!.listeners) cb();
+    entry!.listeners.clear();
+  };
+  img.onerror = () => {
+    entry!.failed = true;
+    entry!.listeners.clear();
+  };
+  img.src = url;
   return null;
 }
 
@@ -745,7 +785,7 @@ export function drawStudioMap(canvas: HTMLCanvasElement | null, options: StudioM
   const labels: LabelItem[] = [];
   const useRichBadge = !isCover && baseSide >= 240;
   const rBase = useRichBadge
-    ? 9.2 * scale * zoomMarkerBoost
+    ? 11.2 * scale * zoomMarkerBoost
     : (isCover && baseSide < 240 ? 4.6 : 6.0) * scale;
 
   for (const p of players) {
@@ -841,44 +881,61 @@ export function drawStudioMap(canvas: HTMLCanvasElement | null, options: StudioM
 
       // Colorblind-safe team shape: Attacker = rounded square, Defender = circle
       if (useRichBadge && p.agent) {
+        const portrait = getAgentPortrait(p.agent, options.onAssetReady);
+        const sq = rBase * 0.96;
         ctx.save();
-        const innerTint = agentTint(p.agent);
         if (isAtk) {
-          const sq = rBase * 0.96;
-          drawRoundedRectPath(ctx, cx - sq, cy - sq, sq * 2, sq * 2, 3.5);
-          ctx.fillStyle = innerTint;
-          ctx.fill();
-          ctx.lineWidth = 2.4;
-          ctx.strokeStyle = color;
-          ctx.stroke();
+          drawRoundedRectPath(ctx, cx - sq, cy - sq, sq * 2, sq * 2, 4);
         } else {
           ctx.beginPath();
           ctx.arc(cx, cy, rBase, 0, Math.PI * 2);
-          ctx.fillStyle = innerTint;
-          ctx.fill();
-          ctx.lineWidth = 2.4;
-          ctx.strokeStyle = color;
-          ctx.stroke();
         }
-        // Subtle dark outer halo for separation in crowded stacks
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = "rgba(10, 12, 16, 0.7)";
+        ctx.fillStyle = portrait ? "#181c24" : agentTint(p.agent);
+        ctx.fill();
+
+        if (portrait && portrait.complete && portrait.naturalWidth > 0) {
+          ctx.save();
+          if (isAtk) {
+            drawRoundedRectPath(ctx, cx - sq, cy - sq, sq * 2, sq * 2, 4);
+          } else {
+            ctx.beginPath();
+            ctx.arc(cx, cy, rBase, 0, Math.PI * 2);
+          }
+          ctx.clip();
+          const drawR = isAtk ? sq : rBase;
+          ctx.drawImage(portrait, cx - drawR, cy - drawR, drawR * 2, drawR * 2);
+          ctx.restore();
+        } else {
+          const badgeText = agentInitials(p.agent);
+          ctx.font = `700 ${Math.round(rBase * 0.95)}px "Inter Variable", Inter, "PingFang SC", "Microsoft YaHei UI", sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText(badgeText, cx, cy + 0.5);
+        }
+
+        // Crisp team border + subtle dark outer halo for separation in crowded stacks
         if (isAtk) {
-          const sq = rBase * 0.96 + 1.4;
           drawRoundedRectPath(ctx, cx - sq, cy - sq, sq * 2, sq * 2, 4);
+        } else {
+          ctx.beginPath();
+          ctx.arc(cx, cy, rBase, 0, Math.PI * 2);
+        }
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+
+        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = "rgba(10, 12, 16, 0.78)";
+        if (isAtk) {
+          const outer = sq + 1.5;
+          drawRoundedRectPath(ctx, cx - outer, cy - outer, outer * 2, outer * 2, 4.5);
           ctx.stroke();
         } else {
           ctx.beginPath();
-          ctx.arc(cx, cy, rBase + 1.4, 0, Math.PI * 2);
+          ctx.arc(cx, cy, rBase + 1.5, 0, Math.PI * 2);
           ctx.stroke();
         }
-        // Agent short badge centered inside the marker
-        const badgeText = agentInitials(p.agent);
-        ctx.font = `700 ${Math.round(rBase * 1.06)}px "Inter Variable", Inter, "PingFang SC", "Microsoft YaHei UI", sans-serif`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillStyle = "#ffffff";
-        ctx.fillText(badgeText, cx, cy + 0.5);
         ctx.restore();
       } else {
         ctx.fillStyle = color;
