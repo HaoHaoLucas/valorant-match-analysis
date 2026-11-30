@@ -49,22 +49,22 @@ export type StudioMapOptions = {
 };
 
 const COLORS = {
-  bg: "#08090B",
-  frame: "#0C0E12",
+  bg: "#121519",
+  frame: "#161a20",
   grid: "rgba(255, 255, 255, 0.04)",
-  border: "rgba(255, 255, 255, 0.09)",
-  corner: "rgba(242, 239, 233, 0.28)",
-  atk: "#E88264",
-  def: "#4FC4B6",
-  selected: "#F2EFE9",
-  amber: "#E5B45B",
-  kill: "#F0786C",
-  ability: "#B696F2",
+  border: "rgba(255, 255, 255, 0.1)",
+  corner: "rgba(241, 243, 245, 0.24)",
+  atk: "#E05A52",
+  def: "#34B3A0",
+  selected: "#F1F3F5",
+  amber: "#F1F3F5",
+  kill: "#E05A52",
+  ability: "#A78BFA",
   spike: "#E5B45B",
-  defuse: "#4FC4B6",
-  text: "#F2EFE9",
-  textMuted: "#89909B",
-  halo: "#08090B",
+  defuse: "#34B3A0",
+  text: "#F1F3F5",
+  textMuted: "#9CA3AF",
+  halo: "#121519",
 };
 
 const HEAT_STOPS: [number, number, number, number, number][] = [

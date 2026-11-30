@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { ListVideo, Table2, X } from "lucide-react";
+import { SegmentedControl } from "./ui/segmented";
 import { formatClock, formatRoundNum, mapName } from "../lib/display";
 import { clipRefId, type FilmClipRef } from "../lib/studioStore";
 
@@ -43,12 +44,11 @@ export type EvidenceDrawerProps = {
 export function EvidenceDrawer({
   open,
   title,
-  desc,
   scopeLabel,
   hitCount,
   denCount,
-  hitLabel = "命中",
-  otherLabel = "其他",
+  hitLabel = "胜",
+  otherLabel = "负",
   single = false,
   rows,
   loading = false,
@@ -65,7 +65,6 @@ export function EvidenceDrawer({
   onClose,
 }: EvidenceDrawerProps) {
   const bodyRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -109,12 +108,16 @@ export function EvidenceDrawer({
         aria-labelledby="ts-evidence-title"
       >
         <div className="ts-dialog-head">
-          <h2 id="ts-evidence-title">{title}</h2>
+          <div className="ts-group" style={{ gap: 10 }}>
+            <h2 id="ts-evidence-title">{title}</h2>
+            <span className="ts-mono ts-tiny">
+              {pct} ({hitCount}/{denCount})
+            </span>
+          </div>
           <button
-            ref={closeRef}
             type="button"
             className="ts-iconbtn"
-            aria-label="关闭来源回合抽屉"
+            aria-label="关闭"
             onClick={onClose}
           >
             <X />
@@ -122,83 +125,59 @@ export function EvidenceDrawer({
         </div>
 
         <div
+          style={{
+            padding: "8px 20px",
+            borderBottom: "1px solid var(--line)",
+            background: "var(--surface)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            flexWrap: "wrap",
+          }}
+        >
+          {!single ? (
+            <SegmentedControl
+              ariaLabel="回合分组"
+              value={group}
+              options={[
+                { value: "hit", label: `${hitLabel} ${hitCount}` },
+                { value: "other", label: `${otherLabel} ${otherCount}` },
+                { value: "all", label: `全部 ${denCount}` },
+              ]}
+              onValueChange={onGroupChange}
+            />
+          ) : (
+            <span className="ts-mono ts-tiny">{scopeLabel}</span>
+          )}
+          {picks.length > 0 && onClearPicks && (
+            <button type="button" className="ts-text-btn" onClick={onClearPicks}>
+              清空 ({picks.length})
+            </button>
+          )}
+        </div>
+
+        <div
           className="ts-dialog-body"
           ref={bodyRef}
           onScroll={e => onScrollTopChange?.(e.currentTarget.scrollTop)}
         >
-          <div className="ts-frozen">
-            <strong>{pct}</strong>
-            <span className="ts-mono">
-              {hitCount} / {denCount} 回合
-            </span>
-            <p>{scopeLabel}</p>
-          </div>
-          {desc && <p className="ts-tiny">{desc}</p>}
-
           {!single && (
-            <div className="ts-filters" role="tablist" aria-label="来源回合分组">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={group === "hit"}
-                className={group === "hit" ? "active" : ""}
-                onClick={() => onGroupChange("hit")}
-              >
-                {hitLabel} {hitCount}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={group === "other"}
-                className={group === "other" ? "active" : ""}
-                onClick={() => onGroupChange("other")}
-              >
-                {otherLabel} {otherCount}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={group === "all"}
-                className={group === "all" ? "active" : ""}
-                onClick={() => onGroupChange("all")}
-              >
-                全部 {denCount}
-              </button>
-            </div>
-          )}
-
-          {picks.length > 0 && (
-            <div
-              className="ts-scope-strip"
-              style={{
-                padding: "7px 10px",
-                marginBottom: 8,
-                border: "1px solid var(--amber-line)",
-                borderRadius: "var(--r-xs)",
-              }}
-            >
-              <span className="ts-tiny" style={{ color: "var(--amber)" }}>
-                已跨组勾选 {picks.length} 段（
-                {picks.map(c => formatRoundNum(c.roundNum)).join("、")}）
-              </span>
-              {onClearPicks && (
-                <button type="button" className="ts-text-btn" onClick={onClearPicks}>
-                  清空
-                </button>
-              )}
+            <div className="ts-mono ts-tiny" style={{ marginBottom: 8 }}>
+              {scopeLabel}
             </div>
           )}
 
           {error ? (
-            <div className="ts-alert" style={{ margin: "12px 0" }} role="alert">
+            <div className="ts-alert" role="alert">
               {error}
             </div>
           ) : loading ? (
             <p className="ts-empty" role="status">
-              正在查找来源回合…
+              加载中…
             </p>
           ) : visibleRows.length === 0 ? (
-            <p className="ts-empty">本组没有符合条件的回合。</p>
+            <p className="ts-empty">暂无回合</p>
           ) : (
             <div>
               {visibleRows.map(row => {
@@ -220,7 +199,7 @@ export function EvidenceDrawer({
                       </span>
                     </span>
                     <span className={`ts-result ${row.won ? "win" : "loss"}`}>
-                      {row.won ? "赢局" : "丢局"}
+                      {row.won ? "胜" : "负"}
                     </span>
                   </label>
                 );
@@ -231,11 +210,11 @@ export function EvidenceDrawer({
 
         <div className="ts-dialog-foot">
           <div className="ts-group">
-            <span className="ts-tiny ts-mono">已选 {picks.length} 段</span>
+            <span className="ts-tiny ts-mono">已选 {picks.length}</span>
             {onOpenSamples && (
               <button type="button" className="ts-text-btn" onClick={onOpenSamples}>
                 <Table2 />
-                完整样本表
+                样本表
               </button>
             )}
           </div>
@@ -246,9 +225,7 @@ export function EvidenceDrawer({
             onClick={() => onLaunchQueue(launchClips)}
           >
             <ListVideo />
-            {picks.length > 0
-              ? `带 ${picks.length} 段进回放`
-              : `播放当前 ${visibleRows.length} 段`}
+            {picks.length > 0 ? `进入回放 (${picks.length})` : `回放全部 (${visibleRows.length})`}
           </button>
         </div>
       </div>

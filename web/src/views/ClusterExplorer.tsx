@@ -409,19 +409,15 @@ export function ClusterExplorer({
                 合格样本{" "}
                 <b>
                   {clusterResult.eligible} / {clusterResult.total}
-                </b>{" "}
-                局
-                {clusterResult.excluded > 0
-                  ? `（已排除 ${clusterResult.excluded} 局：非五人存活或无 2s 内新鲜位置）`
-                  : ""}
+                </b>
+                {clusterResult.excluded > 0 ? ` · 排除 ${clusterResult.excluded}` : ""}
               </span>
               {payload.lineups.length > 1 && activeLineup && (
                 <span className="ts-chip">
-                  同阵容 {activeLineup.n_maps} 图 · {activeLineup.n_rounds} 局
+                  {activeLineup.n_maps} 图 · {activeLineup.n_rounds} 局
                 </span>
               )}
             </div>
-            <span className="ts-tiny">攻守分别分组 · 选手身份对齐欧氏距离 k-medoids</span>
           </div>
 
           <div className="ts-cluster-grid">
@@ -617,7 +613,7 @@ export function ClusterExplorer({
                           </span>
                         </span>
                         <span className={`ts-result ${won ? "win" : "loss"}`}>
-                          {won ? "赢局" : "丢局"}
+                          {won ? "胜" : "负"}
                         </span>
                         <ChevronRight size={15} style={{ color: "var(--ink-3)" }} />
                       </button>

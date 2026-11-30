@@ -21,7 +21,6 @@ export function RoundRibbon({
   onSelect: (roundNum: number) => void;
   teamALabel?: string;
   teamBLabel?: string;
-  /** Optional map of roundNum -> "A" | "B" for half score tags */
   roundWinners?: Map<number, "A" | "B">;
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -81,8 +80,8 @@ export function RoundRibbon({
                   type="button"
                   className={cls}
                   aria-current={isCur ? "step" : undefined}
-                  aria-label={`${formatRoundNum(r.roundNum)}${r.winnerLabel ? ` · ${r.winnerLabel} 赢局` : ""}`}
-                  title={`${formatRoundNum(r.roundNum)}${r.winnerLabel ? ` · ${r.winnerLabel} 赢局` : ""}${isPistol ? "（手枪局）" : ""}`}
+                  aria-label={`${formatRoundNum(r.roundNum)}${r.winnerLabel ? ` · ${r.winnerLabel} 胜` : ""}`}
+                  title={`${formatRoundNum(r.roundNum)}${r.winnerLabel ? ` · ${r.winnerLabel} 胜` : ""}${isPistol ? " · 手枪局" : ""}`}
                   onClick={() => onSelect(r.roundNum)}
                 >
                   {r.roundNum}

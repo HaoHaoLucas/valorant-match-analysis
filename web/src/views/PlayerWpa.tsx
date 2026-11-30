@@ -53,7 +53,7 @@ function fmtPp(delta: number | null | undefined): string {
   if (delta == null || Number.isNaN(delta)) return "—";
   const pp = delta * 100;
   const sign = pp > 0 ? "+" : "";
-  return `${sign}${pp.toFixed(1)}pp`;
+  return `${sign}${pp.toFixed(1)}%`;
 }
 
 function fmtWins(n: number | null | undefined): string {
@@ -719,11 +719,8 @@ export function PlayerWpa({
                 <section className="ts-compare-band" aria-label="选手横向对比">
                   <div className="ts-group" style={{ justifyContent: "space-between", marginBottom: 8 }}>
                     <span className="ts-mono" style={{ fontSize: 12 }}>
-                      <strong style={{ color: "var(--amber)" }}>{detail.player.name}</strong> vs{" "}
-                      <strong style={{ color: "var(--def)" }}>{compareDetail.player.name}</strong>
-                      <span className="ts-tiny" style={{ marginLeft: 8 }}>
-                        同筛选范围对比（点击下方证据进入回放对照）
-                      </span>
+                      <strong>{detail.player.name}</strong> vs{" "}
+                      <strong style={{ color: "var(--pos)" }}>{compareDetail.player.name}</strong>
                     </span>
                     <div className="ts-group">
                       {detail.review.length > 0 && (
@@ -732,7 +729,7 @@ export function PlayerWpa({
                           className="ts-text-btn"
                           onClick={() => openReviewEvidence()}
                         >
-                          看 {detail.player.name} 待复盘证据
+                          待复盘 ({detail.review.length})
                         </button>
                       )}
                       {detail.clutch.n > 0 && (
@@ -741,7 +738,7 @@ export function PlayerWpa({
                           className="ts-text-btn"
                           onClick={() => openClutchEvidence(null)}
                         >
-                          看 {detail.player.name} 残局证据
+                          残局 ({detail.clutch.n})
                         </button>
                       )}
                     </div>
@@ -846,28 +843,27 @@ export function PlayerWpa({
               <div className="ts-player-split">
                 <section>
                   <div className="ts-section-bar">
-                    <h2>残局期望校准（1vX）</h2>
+                    <h2>残局胜率（1vX）</h2>
                     {detail.clutch.n > 0 && (
                       <button
                         type="button"
                         className="ts-text-btn"
                         onClick={() => openClutchEvidence(null)}
                       >
-                        查看全部残局 ({detail.clutch.n})
+                        全部 ({detail.clutch.n})
                       </button>
                     )}
                   </div>
                   {!detail.clutch.n ? (
-                    <p className="ts-empty">当前筛选范围内没有 1vX 残局记录。</p>
+                    <p className="ts-empty">暂无残局记录</p>
                   ) : (
                     <>
-                      <p className="ts-subline" style={{ padding: "10px 20px 6px" }}>
-                        {detail.clutch.wins} / {detail.clutch.n} 赢（{fmtPct(detail.clutch.win_pct)}），起始期望{" "}
-                        {fmtPct(detail.clutch.expected / detail.clutch.n)}，超额{" "}
-                        <b style={{ color: detail.clutch.overperform >= 0 ? "var(--def)" : "var(--atk)" }}>
+                      <p className="ts-subline" style={{ padding: "8px 0 6px" }}>
+                        {detail.clutch.wins} / {detail.clutch.n} 胜（{fmtPct(detail.clutch.win_pct)}） · 期望{" "}
+                        {fmtPct(detail.clutch.expected / detail.clutch.n)} · 超额{" "}
+                        <b style={{ color: detail.clutch.overperform >= 0 ? "var(--pos)" : "var(--neg)" }}>
                           {fmtWins(detail.clutch.overperform)}
                         </b>
-                        （斜纹行表示样本不足 3 局）。
                       </p>
                       <div className="ts-table-scroll">
                         <table className="ts-table">
