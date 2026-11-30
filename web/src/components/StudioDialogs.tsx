@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Bookmark, Clapperboard, MapPin, Play, Trash2, Users, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Bookmark, Clapperboard, MapPin, Play, Search, Trash2, Users, X } from "lucide-react";
 import { api, type TeamRow } from "../api";
 import { formatClock, formatRoundNum, mapName } from "../lib/display";
 import type { FilmClipRef, ObservationNote, ObservationSnapshot } from "../lib/studioStore";
@@ -380,6 +380,7 @@ export function GlobalSearchModal({
   const [q, setQ] = useState("");
   const [teams, setTeams] = useState<TeamRow[]>([]);
   const [players, setPlayers] = useState<{ player_id: string; name: string; team: string }[]>([]);
+  const [activeIdx, setActiveIdx] = useState(0);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -409,88 +410,141 @@ export function GlobalSearchModal({
     };
   }, [q]);
 
-  const needle = q.trim().toLowerCase();
-  const matchedTeams = teams
-    .filter(t => !needle || t.name.toLowerCase().includes(needle))
-    .slice(0, needle ? 10 : 6);
+  const items = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const matchedTeams = teams
+      .filter(t => !needle || t.name.toLowerCase().includes(needle))
+      .slice(0, needle ? 10 : 6);
+    const directMatch = q.trim().match(/^(\d+-m\d+)(?:\s+[rR]?(\d+))?$/);
+    const list: {
+      key: string;
+      kind: "replay" | "team" | "player";
+      title: string;
+      subtitle?: string;
+      badge: string;
+      action: () => void;
+    }[] = [];
+    if (directMatch) {
+      const round = Number(directMatch[2] || 1);
+      list.push({
+        key: `replay-${directMatch[1]}-${round}`,
+        kind: "replay",
+        title: `${directMatch[1]} · ${formatRoundNum(round)}`,
+        badge: "回放",
+        action: () => {
+          onOpenReplay(directMatch[1], round);
+          onClose();
+        },
+      });
+    }
+    for (const t of matchedTeams) {
+      const topMap = Object.entries(t.map_counts).sort((a, b) => b[1] - a[1])[0]?.[0];
+      list.push({
+        key: `team-${t.name}`,
+        kind: "team",
+        title: t.name,
+        subtitle: `${t.maps} 图${topMap ? ` · ${mapName(topMap)}` : ""}`,
+        badge: "战队",
+        action: () => {
+          onSelectTeam(t.name, topMap);
+          onClose();
+        },
+      });
+    }
+    for (const p of players) {
+      list.push({
+        key: `player-${p.player_id}`,
+        kind: "player",
+        title: p.name,
+        subtitle: p.team,
+        badge: "选手",
+        action: () => {
+          onSelectPlayer(p.player_id);
+          onClose();
+        },
+      });
+    }
+    return list;
+  }, [q, teams, players, onOpenReplay, onSelectTeam, onSelectPlayer, onClose]);
 
-  const directMatch = q.trim().match(/^(\d+-m\d+)(?:\s+[rR]?(\d+))?$/);
+  useEffect(() => {
+    setActiveIdx(0);
+  }, [q, items.length]);
+
+  const clampedIdx = items.length ? Math.min(activeIdx, items.length - 1) : -1;
 
   return (
-    <ModalFrame title="搜索" onClose={onClose}>
+    <ModalFrame
+      title="全局搜索"
+      onClose={onClose}
+      footer={
+        <div className="ts-search-hints" aria-hidden="true">
+          <span>
+            <kbd>↑</kbd> <kbd>↓</kbd> 选择
+          </span>
+          <span>
+            <kbd>Enter</kbd> 打开
+          </span>
+          <span>
+            <kbd>Esc</kbd> 关闭
+          </span>
+        </div>
+      }
+    >
       <label className="ts-sr" htmlFor="ts-global-search">
         搜索战队、选手或地图回合
       </label>
-      <input
-        id="ts-global-search"
-        className="ts-input"
-        type="search"
-        autoFocus
-        placeholder="战队 / 选手 / 360-m1 R11"
-        value={q}
-        onChange={e => setQ(e.target.value)}
-      />
-      <div style={{ marginTop: 10 }}>
-        {directMatch && (
+      <div className="ts-search-input-wrap">
+        <Search size={15} className="ts-search-icon" aria-hidden="true" />
+        <input
+          id="ts-global-search"
+          className="ts-input ts-search-input"
+          type="search"
+          autoFocus
+          placeholder="战队 / 选手 / 360-m1 R11"
+          value={q}
+          onChange={e => setQ(e.target.value)}
+          onKeyDown={e => {
+            if (!items.length) return;
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              setActiveIdx(i => (i + 1) % items.length);
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault();
+              setActiveIdx(i => (i - 1 + items.length) % items.length);
+            } else if (e.key === "Enter" && clampedIdx >= 0) {
+              e.preventDefault();
+              items[clampedIdx].action();
+            }
+          }}
+        />
+      </div>
+      <div style={{ marginTop: 10 }} role="listbox" aria-label="搜索结果">
+        {items.map((item, idx) => (
           <button
+            key={item.key}
             type="button"
-            className="ts-obs-row"
-            onClick={() => {
-              onOpenReplay(directMatch[1], Number(directMatch[2] || 1));
-              onClose();
-            }}
+            role="option"
+            aria-selected={idx === clampedIdx}
+            className={`ts-obs-row ${idx === clampedIdx ? "active" : ""}`}
+            onMouseEnter={() => setActiveIdx(idx)}
+            onClick={item.action}
           >
-            <Clapperboard size={15} />
-            <span className="ts-grow ts-mainline">
-              {directMatch[1]} · {formatRoundNum(Number(directMatch[2] || 1))}
-            </span>
-            <span className="ts-tiny ts-mono">回放</span>
-          </button>
-        )}
-        {matchedTeams.map(t => {
-          const topMap = Object.entries(t.map_counts).sort((a, b) => b[1] - a[1])[0]?.[0];
-          return (
-            <button
-              key={t.name}
-              type="button"
-              className="ts-obs-row"
-              onClick={() => {
-                onSelectTeam(t.name, topMap);
-                onClose();
-              }}
-            >
+            {item.kind === "replay" ? (
+              <Clapperboard size={15} />
+            ) : item.kind === "team" ? (
               <MapPin size={15} style={{ color: "var(--ink-3)" }} />
-              <span className="ts-grow">
-                <b className="ts-mainline">{t.name}</b>
-                <span className="ts-subline">
-                  {t.maps} 图{topMap ? ` · ${mapName(topMap)}` : ""}
-                </span>
-              </span>
-              <span className="ts-tiny ts-mono">战队</span>
-            </button>
-          );
-        })}
-        {players.map(p => (
-          <button
-            key={p.player_id}
-            type="button"
-            className="ts-obs-row"
-            onClick={() => {
-              onSelectPlayer(p.player_id);
-              onClose();
-            }}
-          >
-            <Users size={15} style={{ color: "var(--ink-3)" }} />
+            ) : (
+              <Users size={15} style={{ color: "var(--ink-3)" }} />
+            )}
             <span className="ts-grow">
-              <b className="ts-mainline">{p.name}</b>
-              <span className="ts-subline">{p.team}</span>
+              <b className="ts-mainline">{item.title}</b>
+              {item.subtitle && <span className="ts-subline">{item.subtitle}</span>}
             </span>
-            <span className="ts-tiny ts-mono">选手</span>
+            <span className="ts-tiny ts-mono">{item.badge}</span>
           </button>
         ))}
-        {!directMatch && matchedTeams.length === 0 && players.length === 0 && (
-          <p className="ts-empty">无匹配结果</p>
-        )}
+        {items.length === 0 && <p className="ts-empty">无匹配结果</p>}
       </div>
     </ModalFrame>
   );

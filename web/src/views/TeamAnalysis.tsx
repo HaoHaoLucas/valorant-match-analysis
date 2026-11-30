@@ -20,6 +20,7 @@ import {
 
 import {
   api,
+  isBackendStartingError,
   type AnalysisPayload,
   type AnalysisQuery,
   type AnalysisRound,
@@ -31,11 +32,13 @@ import {
   type TeamMapRow,
   type TeamRow,
 } from "../api";
+import { DateInput } from "../components/DateInput";
 import { EvidenceDrawer, type EvidenceRow } from "../components/EvidenceDrawer";
 import { RoundRibbon } from "../components/RoundRibbon";
 import { EmptyState } from "@/components/EmptyState";
 import { Combobox } from "@/components/ui/combobox";
 import { SegmentedControl } from "@/components/ui/segmented";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { panels, type ResearchQuery } from "../lib/workspace";
 import {
@@ -454,6 +457,8 @@ export function TeamAnalysis({
   const [activeKey, setActiveKey] = useState<string>("");
   const [drawerTitle, setDrawerTitle] = useState("回合样本");
   const [error, setError] = useState("");
+  const [backendStarting, setBackendStarting] = useState(false);
+  const [autoRetryCount, setAutoRetryCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const roundsRequest = useRef<AbortController | null>(null);
   const evidenceRequest = useRef<AbortController | null>(null);
@@ -501,14 +506,31 @@ export function TeamAnalysis({
       .teams(controller.signal)
       .then(rows => {
         if (controller.signal.aborted) return;
+        setBackendStarting(false);
+        setAutoRetryCount(0);
         setTeams(rows);
         setTeam(current => current || rows[0]?.name || "");
       })
-      .catch((err: Error) => {
-        if (!controller.signal.aborted) setError(err.message);
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isBackendStartingError(err)) {
+          setBackendStarting(true);
+          setError("");
+          setAutoRetryCount(c => c + 1);
+        } else {
+          setBackendStarting(false);
+          setError(err instanceof Error ? err.message : String(err));
+        }
       });
     return () => controller.abort();
   }, [retry]);
+
+  useEffect(() => {
+    if (!backendStarting || autoRetryCount <= 0 || autoRetryCount > 5) return;
+    const delayMs = Math.min(6000, 1500 + autoRetryCount * 1000);
+    const id = window.setTimeout(() => setRetry(v => v + 1), delayMs);
+    return () => window.clearTimeout(id);
+  }, [backendStarting, autoRetryCount]);
 
   useEffect(() => {
     if (!team) return;
@@ -634,6 +656,7 @@ export function TeamAnalysis({
             id: p.id,
             name: p.name,
             team: p.team,
+            agent: p.agent,
             x: ux,
             y: uy,
             alive: sampleAliveAt(track?.s || [], previewMs),
@@ -872,6 +895,9 @@ export function TeamAnalysis({
   const attack = data?.attack;
 
   // Clean positive-rate metrics (explicitly exclude redundant man_adv_loss / "丢局率")
+  const wholeMapRecord = wholeMap?.metrics.find(m => m.id === "map_record");
+  const wholeMapPending = side !== "all" && !wholeMapRecord;
+
   const rawMetrics: RateStat[] = useMemo(() => {
     const base = (data?.metrics ?? [])
       .filter(row => row.id !== "man_adv_loss")
@@ -879,7 +905,7 @@ export function TeamAnalysis({
         row.id === "map_record"
           ? {
               ...row,
-              ...(wholeMap?.metrics.find(m => m.id === "map_record") || { n: 0, d: 0, pct: null }),
+              ...(wholeMapRecord || (side === "all" ? {} : { n: 0, d: 0, pct: null })),
               label: "整图胜率",
               bench_pct: null,
             }
@@ -892,7 +918,7 @@ export function TeamAnalysis({
       base.push({ ...retakeSit, label: "回防胜率" });
     }
     return base;
-  }, [data, wholeMap]);
+  }, [data, wholeMapRecord, side]);
 
   const byId = useMemo(() => Object.fromEntries(rawMetrics.map(m => [m.id, m])), [rawMetrics]);
 
@@ -1133,14 +1159,13 @@ export function TeamAnalysis({
       {/* Optional Extended Filters Row (Date / Tier / Opponent) */}
       {moreFilters && (
         <section className="ts-ed-more-filters" aria-label="更多筛选">
-          <label className="ts-field">
+          <div className="ts-field">
             <span>开始日期</span>
-            <input
-              aria-label="开始日期"
-              type="date"
+            <DateInput
+              ariaLabel="开始日期"
               value={dateFrom}
-              onChange={e => {
-                const v = e.target.value;
+              max={dateTo || undefined}
+              onChange={v => {
                 if (v && dateTo && v > dateTo) {
                   setError("开始日期不能晚于结束日期");
                   return;
@@ -1149,16 +1174,14 @@ export function TeamAnalysis({
                 setDateFrom(v);
               }}
             />
-          </label>
-          <label className="ts-field">
+          </div>
+          <div className="ts-field">
             <span>结束日期</span>
-            <input
-              aria-label="结束日期"
-              type="date"
+            <DateInput
+              ariaLabel="结束日期"
               value={dateTo}
               min={dateFrom || undefined}
-              onChange={e => {
-                const v = e.target.value;
+              onChange={v => {
                 if (dateFrom && v && dateFrom > v) {
                   setError("开始日期不能晚于结束日期");
                   return;
@@ -1167,38 +1190,66 @@ export function TeamAnalysis({
                 setDateTo(v);
               }}
             />
-          </label>
-          <label className="ts-field">
+          </div>
+          <div className="ts-field">
             <span>赛事级别</span>
-            <select
-              aria-label="赛事级别"
+            <Select
               value={tier || "all"}
-              onChange={e => setTier(e.target.value === "all" ? "" : e.target.value)}
+              onValueChange={v => setTier(v === "all" ? "" : v)}
             >
-              <option value="all">全部</option>
-              <option value="VCT">VCT</option>
-              <option value="VCL">VCL</option>
-            </select>
-          </label>
-          <label className="ts-field">
+              <SelectTrigger aria-label="赛事级别">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">全部</SelectItem>
+                <SelectItem value="VCT">VCT</SelectItem>
+                <SelectItem value="VCL">VCL</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="ts-field">
             <span>对手</span>
-            <select
-              aria-label="对手筛选"
+            <Select
               value={opponent || "all"}
-              onChange={e => setOpponent(e.target.value === "all" ? "" : e.target.value)}
+              onValueChange={v => setOpponent(v === "all" ? "" : v)}
             >
-              <option value="all">全部对手</option>
-              {opponents.map(name => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
+              <SelectTrigger aria-label="对手筛选">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">全部对手</SelectItem>
+                {opponents.map(name => (
+                  <SelectItem key={name} value={name}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </section>
       )}
 
-      {error && (
+      {backendStarting && (
+        <div role="status" className="ts-alert ts-alert-status">
+          <span className="ts-grow">
+            {autoRetryCount <= 5
+              ? `后端服务启动中，正在自动重试（第 ${autoRetryCount} / 5 次）…`
+              : "后端服务仍未就绪，请确认本地 API 已启动后重试。"}
+          </span>
+          <button
+            type="button"
+            className="ts-ghost"
+            onClick={() => {
+              setAutoRetryCount(0);
+              setRetry(v => v + 1);
+            }}
+          >
+            立即重试
+          </button>
+        </div>
+      )}
+
+      {error && !backendStarting && (
         <div role="alert" className="ts-alert">
           <AlertTriangle size={15} />
           <span className="ts-grow">{error}</span>
@@ -1333,19 +1384,20 @@ export function TeamAnalysis({
                       </thead>
                       <tbody>
                         {rawMetrics.map(row => {
-                          const small = row.d > 0 && row.d < 5;
+                          const isPendingMapRecord = row.id === "map_record" && wholeMapPending;
+                          const small = !isPendingMapRecord && row.d > 0 && row.d < 5;
                           return (
                             <tr
                               key={row.id}
                               className={`clickable ${small ? "low-sample" : ""}`}
-                              onClick={() => row.d > 0 && openEvidence(row.id, row.label)}
+                              onClick={() => !isPendingMapRecord && row.d > 0 && openEvidence(row.id, row.label)}
                             >
                               <td style={{ fontWeight: 500 }}>{row.label}</td>
                               <td className="right ts-mono" style={{ color: "var(--ink-2)" }}>
-                                {row.n} / {row.d}
+                                {isPendingMapRecord ? "…" : `${row.n} / ${row.d}`}
                               </td>
                               <td className="right ts-mono" style={{ fontWeight: 600 }}>
-                                {small ? "—" : fmtPct(row.pct)}
+                                {isPendingMapRecord ? "…" : small ? "—" : fmtPct(row.pct)}
                               </td>
                               <td className="right ts-mono ts-desktop-only" style={{ color: "var(--ink-3)" }}>
                                 {row.id === "map_record" ? "—" : fmtPct(row.bench_pct)}

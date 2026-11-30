@@ -1,6 +1,8 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { api, type AnalysisQuery, type AnalysisRound, type StancesPayload } from "../api";
 import { TacticalMap, type TacticalDot } from "../components/TacticalMap";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
+import { agentName, mapName } from "../lib/display";
 import { indexStances, playerColor, sliceStances, stanceToAnalysis, type SliceSample } from "./stanceModel";
 import "./HeatmapExplorer.css";
 import { CombatExplorer, MapSize } from "./EventExplorer";
@@ -110,13 +112,17 @@ export function HeatmapExplorer({ query, onReview, onOpenReplay, initial = {}, o
 
   return <section className="heatmap-explorer" aria-labelledby="heatmap-title">
     <div className="hm-heading">
-      <div><span className="eyebrow">POSITION EXPLORER</span><h2 id="heatmap-title">{spaceMode === "stance" ? "站位观察" : "交火观察"} <span className="hm-badge">{spaceMode === "stance" ? "仅统计存活选手" : "我方对敌击杀"}</span></h2>
-        <p>{spaceMode === "stance" ? "沿时间观察站位，筛选残局人数，回到具体回合验证。" : "按选手与时间范围观察交火，回到击杀发生的那一刻。"}</p></div>
-      <div className="hm-segment" aria-label="空间观察模式">{(["stance","combat"] as const).map(value => <button key={value} aria-pressed={spaceMode === value} onClick={() => setSpaceMode(value)}>{value === "stance" ? "站位" : "交火"}</button>)}</div>
-      <div className="hm-segment" aria-label="热力图攻防">
-        {(["atk", "def"] as const).map(value => <button type="button" key={value} aria-pressed={currentSide === value}
-          disabled={Boolean(query?.side && query.side !== "all" && query.side !== value)}
-          onClick={() => { setLocalSide(value); resetFormation(); }}>{value === "atk" ? "进攻" : "防守"}</button>)}
+      <div>
+        <h2 id="heatmap-title">{spaceMode === "stance" ? "站位观察" : "交火观察"} <span className="hm-badge">{spaceMode === "stance" ? "仅统计存活选手" : "我方对敌击杀"}</span></h2>
+        <p>{spaceMode === "stance" ? "沿时间观察站位，筛选残局人数，回到具体回合验证。" : "按选手与时间范围观察交火，回到击杀发生的那一刻。"}</p>
+      </div>
+      <div className="hm-heading-actions">
+        <div className="hm-segment" aria-label="空间观察模式">{(["stance","combat"] as const).map(value => <button key={value} type="button" aria-pressed={spaceMode === value} onClick={() => setSpaceMode(value)}>{value === "stance" ? "站位" : "交火"}</button>)}</div>
+        <div className="hm-segment" aria-label="热力图攻防">
+          {(["atk", "def"] as const).map(value => <button type="button" key={value} aria-pressed={currentSide === value}
+            disabled={Boolean(query?.side && query.side !== "all" && query.side !== value)}
+            onClick={() => { setLocalSide(value); resetFormation(); }}>{value === "atk" ? "进攻" : "防守"}</button>)}
+        </div>
       </div>
     </div>
 
@@ -125,19 +131,37 @@ export function HeatmapExplorer({ query, onReview, onOpenReplay, initial = {}, o
       : !payload || !lineup ? <div className="hm-empty"><strong>当前筛选没有可用的站位回合</strong><p>可扩大比赛范围，或切换攻防。</p></div>
       : <>
         <div className="hm-filters">
-          <label className="hm-lineup">比赛阵容<select value={lineup.id} onChange={e => {
-            const next = payload.lineups.find(l => l.id === e.target.value)!;
-            setLineupId(next.id); setSelected([...next.player_ids]); setAliveCount(null); resetFormation();
-          }}>{payload.lineups.map((l, i) => <option key={l.id} value={l.id}>
-            阵容 {i + 1} · {l.n_maps} 张地图 / {l.n_rounds} 回合 · {l.player_ids.map(id => payload.players[id].name).join(" / ")}
-          </option>)}</select></label>
-          <div className="hm-selection-header"><span>观察选手 <strong>{selected.length} / {lineup.player_ids.length}</strong></span>
-            <button type="button" className="hm-text-button" onClick={() => { setSelected([...lineup.player_ids]); resetFormation(); }}>全选</button>
-            <button type="button" className="hm-text-button" onClick={() => { setSelected([]); resetFormation(); }}>清空</button></div>
+          <div className="hm-lineup-row">
+            <div className="hm-lineup">
+              <span className="hm-field-label">比赛阵容</span>
+              <Select
+                value={lineup.id}
+                onValueChange={nextId => {
+                  const next = payload.lineups.find(l => l.id === nextId);
+                  if (!next) return;
+                  setLineupId(next.id); setSelected([...next.player_ids]); setAliveCount(null); resetFormation();
+                }}
+              >
+                <SelectTrigger aria-label="比赛阵容">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {payload.lineups.map((l, i) => (
+                    <SelectItem key={l.id} value={l.id}>
+                      阵容 {i + 1} · {l.n_maps} 张地图 / {l.n_rounds} 回合 · {l.player_ids.map(id => payload.players[id].name).join(" / ")}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="hm-selection-header"><span>观察选手 <strong>{selected.length} / {lineup.player_ids.length}</strong></span>
+              <button type="button" className="hm-text-button" onClick={() => { setSelected([...lineup.player_ids]); resetFormation(); }}>全选</button>
+              <button type="button" className="hm-text-button" onClick={() => { setSelected([]); resetFormation(); }}>清空</button></div>
+          </div>
           <div className="hm-players">{lineup.player_ids.map((id, slot) => <button type="button" key={id}
             className={`hm-player ${selected.includes(id) ? "is-selected" : ""}`} aria-pressed={selected.includes(id)}
             onClick={() => { setSelected(cur => lineup.player_ids.filter(pid => pid === id ? !cur.includes(pid) : cur.includes(pid))); resetFormation(); }}>
-            <i style={{ background: playerColor(slot) }}/><span><strong>{payload.players[id].name}</strong><small>{payload.players[id].agent}</small></span>
+            <i style={{ background: playerColor(slot) }}/><span><strong>{payload.players[id].name}</strong><small>{agentName(payload.players[id].agent)}</small></span>
             <span hidden={spaceMode === "combat"} className="hm-survival">{percent(slice?.playerSurvival.get(id) || 0, (slice?.ongoing || 0) - (slice?.unknown || 0))}<small>该秒存活率</small></span>
           </button>)}</div>
           <div hidden={spaceMode === "combat"} className="hm-life-filters">
@@ -153,7 +177,7 @@ export function HeatmapExplorer({ query, onReview, onOpenReplay, initial = {}, o
         {spaceMode === "combat" && <CombatExplorer query={stanceQuery} lineup={lineup.id} players={selected.map(id=>payload.players[id].player_id)} initial={initial} onStateChange={q=>callbacks.current.onStateChange?.(q)} onOpenReplay={onOpenReplay} active={active}/>}
         <div className="hm-workspace" hidden={spaceMode !== "stance"}>
           <div className="hm-main">
-            <div className="hm-map-toolbar"><div><strong>{payload.geometry.map_name.toUpperCase()}</strong><span>{formation ? "已筛选站位" : "全部符合条件的回合"}</span></div>
+            <div className="hm-map-toolbar"><div><strong>{mapName(payload.geometry.map_name)}</strong><span>{formation ? "已筛选站位" : "全部符合条件的回合"}</span></div>
               <div className="hm-segment" aria-label="地图显示方式">{(["heat", "dots"] as const).map(value => <button type="button" key={value} aria-pressed={mode === value} onClick={() => setMode(value)}>{value === "heat" ? "密度" : "选手散点"}</button>)}</div>
             </div>
             <MapSize><div className="hm-canvas-wrap" aria-busy={deferredTime !== clampedTime}>

@@ -357,6 +357,29 @@ export type RoundReplayPayload = {
   events: ReplayEvent[];
 };
 
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+/** True when the local API server is still warming up or temporarily unreachable. */
+export function isBackendStartingError(err: unknown): boolean {
+  if (err instanceof ApiError) {
+    return err.status >= 500 || err.status === 0;
+  }
+  if (err instanceof TypeError) {
+    return true;
+  }
+  if (err instanceof Error) {
+    return /failed to fetch|networkerror|econnrefused|proxy|502|503|504/i.test(err.message);
+  }
+  return false;
+}
+
 async function getJson<T>(path: string, timeoutMs = 45_000, signal?: AbortSignal): Promise<T> {
   const ctrl = new AbortController();
   const abort = () => ctrl.abort(signal?.reason);
@@ -374,13 +397,13 @@ async function getJson<T>(path: string, timeoutMs = 45_000, signal?: AbortSignal
       } catch {
         /* keep raw body */
       }
-      throw new Error(message);
+      throw new ApiError(message || `HTTP ${res.status}`, res.status);
     }
     return res.json() as Promise<T>;
   } catch (err) {
     if (signal?.aborted) throw err;
     if (err instanceof DOMException && err.name === "AbortError") {
-      throw new Error("加载超时，请稍后重试。");
+      throw new ApiError("加载超时，请稍后重试。", 504);
     }
     throw err;
   } finally {

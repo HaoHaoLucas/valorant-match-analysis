@@ -1,8 +1,11 @@
 /**
  * Obsidian Cartography 2D Tactical Canvas Renderer.
- * Reuses the project's /minimaps/<map>.png assets with a cached on-the-fly dark cartographic tint
- * matching Tactical Studio's constant-dark map stage across all 10 maps.
+ * Reuses the project's /minimaps/<map>.png assets with a cached on-the-fly dark cartographic tint,
+ * caches the static basemap layer per canvas for 60fps playback, and supports zoom/pan,
+ * colorblind-safe team shapes with agent emblems, fading trails, and radial label spreading.
  */
+
+import { agentInitials, agentTint } from "./display";
 
 export type StudioMapSite = {
   label: string;
@@ -14,6 +17,7 @@ export type StudioMapPlayer = {
   id: string;
   name: string;
   team: string;
+  agent?: string;
   x: number; // unit [0, 1]
   y: number; // unit [0, 1]
   alive: boolean;
@@ -34,6 +38,12 @@ export type StudioMapHit = {
   r: number;
 };
 
+export type StudioMapViewport = {
+  zoom: number;
+  panX: number;
+  panY: number;
+};
+
 export type StudioMapOptions = {
   variant?: "replay" | "cover" | "spatial";
   image?: HTMLCanvasElement | HTMLImageElement | null;
@@ -41,11 +51,13 @@ export type StudioMapOptions = {
   players?: StudioMapPlayer[];
   atk?: string;
   selected?: string | null;
+  hovered?: string | null;
   labels?: "all" | "selected" | "none";
   trails?: boolean;
   facing?: boolean;
   density?: [number, number][];
   marks?: StudioMapMark[];
+  viewport?: StudioMapViewport;
 };
 
 const COLORS = {
@@ -57,6 +69,7 @@ const COLORS = {
   atk: "#E05A52",
   def: "#34B3A0",
   selected: "#F1F3F5",
+  hover: "rgba(241, 243, 245, 0.65)",
   amber: "#F1F3F5",
   kill: "#E05A52",
   ability: "#A78BFA",
@@ -65,6 +78,8 @@ const COLORS = {
   text: "#F1F3F5",
   textMuted: "#9CA3AF",
   halo: "#121519",
+  pillBg: "rgba(14, 17, 22, 0.84)",
+  pillBorder: "rgba(255, 255, 255, 0.14)",
 };
 
 const HEAT_STOPS: [number, number, number, number, number][] = [
@@ -181,7 +196,57 @@ export function getStudioBasemap(mapName: string, onReady?: () => void): HTMLCan
   return null;
 }
 
-function drawDensity(ctx: CanvasRenderingContext2D, points: [number, number][] | undefined, ox: number, oy: number, side: number) {
+type CachedStaticLayer = {
+  canvas: HTMLCanvasElement;
+  pixelSide: number;
+  logicalSide: number;
+  image: HTMLCanvasElement | HTMLImageElement | null;
+  density: [number, number][] | undefined;
+  sitesKey: string;
+  showCorners: boolean;
+};
+
+const staticLayerCache = new WeakMap<HTMLCanvasElement, CachedStaticLayer>();
+
+function sitesSignature(sites: StudioMapSite[] | undefined): string {
+  if (!sites || !sites.length) return "";
+  let key = "";
+  for (let i = 0; i < sites.length; i++) {
+    const s = sites[i];
+    key += `${s.label}:${s.x.toFixed(3)},${s.y.toFixed(3)};`;
+  }
+  return key;
+}
+
+function drawRoundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number,
+) {
+  const r = Math.min(radius, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawDensity(
+  ctx: CanvasRenderingContext2D,
+  points: [number, number][] | undefined,
+  ox: number,
+  oy: number,
+  side: number,
+) {
   if (!points || !points.length) return;
   const n = 64;
   const buf = ensureHeatBuffer(n);
@@ -237,7 +302,13 @@ function drawDensity(ctx: CanvasRenderingContext2D, points: [number, number][] |
   ctx.restore();
 }
 
-function drawFrame(ctx: CanvasRenderingContext2D, ox: number, oy: number, side: number, showCorners: boolean) {
+function drawFrame(
+  ctx: CanvasRenderingContext2D,
+  ox: number,
+  oy: number,
+  side: number,
+  showCorners: boolean,
+) {
   ctx.fillStyle = COLORS.frame;
   ctx.fillRect(ox, oy, side, side);
 
@@ -278,6 +349,83 @@ function drawFrame(ctx: CanvasRenderingContext2D, ox: number, oy: number, side: 
   ctx.stroke();
 }
 
+function getOrBuildStaticLayer(
+  targetCanvas: HTMLCanvasElement,
+  logicalSide: number,
+  dpr: number,
+  image: HTMLCanvasElement | HTMLImageElement | null,
+  sites: StudioMapSite[] | undefined,
+  density: [number, number][] | undefined,
+  showCorners: boolean,
+): HTMLCanvasElement | null {
+  const pixelSide = Math.max(64, Math.min(1600, Math.round(logicalSide * dpr)));
+  const sKey = sitesSignature(sites);
+  const existing = staticLayerCache.get(targetCanvas);
+  if (
+    existing &&
+    existing.pixelSide === pixelSide &&
+    existing.logicalSide === logicalSide &&
+    existing.image === image &&
+    existing.density === density &&
+    existing.sitesKey === sKey &&
+    existing.showCorners === showCorners
+  ) {
+    return existing.canvas;
+  }
+
+  const offscreen = existing?.canvas || document.createElement("canvas");
+  if (offscreen.width !== pixelSide || offscreen.height !== pixelSide) {
+    offscreen.width = pixelSide;
+    offscreen.height = pixelSide;
+  }
+  const octx = offscreen.getContext("2d");
+  if (!octx) return null;
+
+  const scaleFactor = pixelSide / logicalSide;
+  octx.setTransform(scaleFactor, 0, 0, scaleFactor, 0, 0);
+  octx.clearRect(0, 0, logicalSide, logicalSide);
+
+  drawFrame(octx, 0, 0, logicalSide, showCorners);
+
+  if (image) {
+    const ready =
+      image instanceof HTMLCanvasElement
+        ? image.width > 0
+        : image.complete && image.naturalWidth > 0;
+    if (ready) octx.drawImage(image, 0, 0, logicalSide, logicalSide);
+  }
+
+  drawDensity(octx, density, 0, 0, logicalSide);
+
+  if (sites && sites.length) {
+    octx.save();
+    octx.font = `700 ${logicalSide < 220 ? 11 : 15}px "Inter Variable", Inter, sans-serif`;
+    octx.textAlign = "center";
+    octx.textBaseline = "middle";
+    octx.fillStyle = "rgba(229, 180, 91, 0.9)";
+    octx.strokeStyle = COLORS.halo;
+    octx.lineWidth = 3;
+    for (const site of sites) {
+      const sx = site.x * logicalSide;
+      const sy = site.y * logicalSide;
+      octx.strokeText(site.label, sx, sy);
+      octx.fillText(site.label, sx, sy);
+    }
+    octx.restore();
+  }
+
+  staticLayerCache.set(targetCanvas, {
+    canvas: offscreen,
+    pixelSide,
+    logicalSide,
+    image,
+    density,
+    sitesKey: sKey,
+    showCorners,
+  });
+  return offscreen;
+}
+
 function drawMarks(
   ctx: CanvasRenderingContext2D,
   marks: StudioMapMark[] | undefined,
@@ -291,11 +439,21 @@ function drawMarks(
     if (!Number.isFinite(m.x) || !Number.isFinite(m.y)) continue;
     const x = ox + m.x * side;
     const y = oy + m.y * side;
-    const r = 5 * scale;
+    const r = 5.5 * scale;
     ctx.save();
     if (m.kind === "kill") {
+      ctx.lineCap = "round";
+      ctx.strokeStyle = COLORS.halo;
+      ctx.lineWidth = 3.6;
+      ctx.beginPath();
+      ctx.moveTo(x - r, y - r);
+      ctx.lineTo(x + r, y + r);
+      ctx.moveTo(x + r, y - r);
+      ctx.lineTo(x - r, y + r);
+      ctx.stroke();
+
       ctx.strokeStyle = COLORS.kill;
-      ctx.lineWidth = 1.7;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(x - r, y - r);
       ctx.lineTo(x + r, y + r);
@@ -304,14 +462,14 @@ function drawMarks(
       ctx.stroke();
     } else if (m.kind === "ability") {
       ctx.strokeStyle = COLORS.ability;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(x, y, r + 1.2, 0, Math.PI * 2);
+      ctx.arc(x, y, r + 1.5, 0, Math.PI * 2);
       ctx.stroke();
     } else if (m.kind === "plant" || m.kind === "explode") {
       if (m.kind === "explode") {
         ctx.strokeStyle = COLORS.atk;
-        ctx.lineWidth = 1.25;
+        ctx.lineWidth = 1.35;
         ctx.setLineDash([3, 3]);
         ctx.beginPath();
         ctx.arc(x, y, r * 2.2, 0, Math.PI * 2);
@@ -322,7 +480,7 @@ function drawMarks(
       ctx.rotate(Math.PI / 4);
       ctx.fillStyle = COLORS.spike;
       ctx.strokeStyle = COLORS.halo;
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.3;
       ctx.fillRect(-r, -r, r * 2, r * 2);
       ctx.strokeRect(-r, -r, r * 2, r * 2);
     } else if (m.kind === "defuse") {
@@ -330,7 +488,7 @@ function drawMarks(
       ctx.rotate(Math.PI / 4);
       ctx.fillStyle = COLORS.frame;
       ctx.strokeStyle = COLORS.defuse;
-      ctx.lineWidth = 1.7;
+      ctx.lineWidth = 1.8;
       ctx.fillRect(-r, -r, r * 2, r * 2);
       ctx.strokeRect(-r, -r, r * 2, r * 2);
     }
@@ -343,71 +501,105 @@ type LabelItem = {
   x: number;
   y: number;
   selected: boolean;
+  hovered: boolean;
   color: string;
+  accent: string;
   pri: number;
 };
 
 type Rect = { x: number; y: number; w: number; h: number };
+
+function overlapArea(a: Rect, b: Rect): number {
+  const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  if (ox <= 0) return 0;
+  const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  if (oy <= 0) return 0;
+  return ox * oy;
+}
+
+function totalOverlap(box: Rect, occupied: Rect[]): number {
+  let sum = 0;
+  for (let i = 0; i < occupied.length; i++) {
+    sum += overlapArea(box, occupied[i]);
+  }
+  return sum;
+}
 
 function drawLabels(
   ctx: CanvasRenderingContext2D,
   labels: LabelItem[],
   occupied: Rect[],
   bounds: Rect,
-  scale: number,
+  markerRadius: number,
+  isCompact: boolean,
 ) {
   if (!labels.length) return;
-  labels.sort((a, b) => b.pri - a.pri);
-  const offsets: [number, number][] = [
-    [1, 0],
-    [-1, 0],
-    [0, -1],
-    [0, 1],
-    [1, -1],
-    [-1, -1],
-    [1, 1],
-    [-1, 1],
-    [1, -2],
-    [-1, -2],
-    [1, 2],
-    [-1, 2],
-  ];
+  labels.sort((a, b) => b.pri - a.pri || a.y - b.y);
 
-  const overlaps = (box: Rect) =>
-    occupied.some(
-      o => box.x < o.x + o.w && box.x + box.w > o.x && box.y < o.y + o.h && box.y + box.h > o.y,
-    );
+  // Expanding radial candidate directions (ring 1 -> ring 2 -> ring 3) so clustered players fan out cleanly.
+  const angles = [
+    0,
+    Math.PI,
+    -Math.PI / 2,
+    Math.PI / 2,
+    -Math.PI / 4,
+    (-3 * Math.PI) / 4,
+    Math.PI / 4,
+    (3 * Math.PI) / 4,
+    -Math.PI / 8,
+    (-7 * Math.PI) / 8,
+    Math.PI / 8,
+    (7 * Math.PI) / 8,
+  ];
+  const rings = [1, 1.85, 2.75, 3.65];
 
   for (const item of labels) {
-    const fontSize = item.selected ? 11.5 : 10.5;
-    ctx.font = `${item.selected ? "600" : "500"} ${fontSize}px "Inter Variable", Inter, "Microsoft YaHei", sans-serif`;
+    const emphasize = item.selected || item.hovered;
+    const fontSize = isCompact ? 10.5 : emphasize ? 12 : 11;
+    ctx.font = `${emphasize ? "600" : "500"} ${fontSize}px "Inter Variable", Inter, "PingFang SC", "Microsoft YaHei UI", sans-serif`;
     const tw = ctx.measureText(item.text).width;
-    const bw = tw + 6;
-    const bh = fontSize + 4;
-    const gap = 9 * scale;
-    let chosen: Rect | null = null;
+    const padX = isCompact ? 4 : 6;
+    const bw = Math.ceil(tw + padX * 2);
+    const bh = Math.ceil(fontSize + (isCompact ? 4 : 6));
+    const baseDist = markerRadius + 6;
 
-    for (const [dx, dy] of offsets) {
-      const lx = dx > 0 ? item.x + gap : dx < 0 ? item.x - gap - bw : item.x - bw / 2;
-      const ly = item.y + dy * (bh + 2) - bh / 2;
-      const cand: Rect = { x: lx, y: ly, w: bw, h: bh };
-      if (
-        cand.x >= bounds.x &&
-        cand.x + cand.w <= bounds.x + bounds.w &&
-        cand.y >= bounds.y &&
-        cand.y + cand.h <= bounds.y + bounds.h &&
-        !overlaps(cand)
-      ) {
-        chosen = cand;
-        break;
+    let best: Rect | null = null;
+    let bestScore = Infinity;
+
+    for (let rIdx = 0; rIdx < rings.length; rIdx++) {
+      const dist = baseDist * rings[rIdx];
+      let foundZero = false;
+      for (let aIdx = 0; aIdx < angles.length; aIdx++) {
+        const ang = angles[aIdx];
+        const ux = Math.cos(ang);
+        const uy = Math.sin(ang);
+        // Position box edge away from marker along ray (ux, uy)
+        const cx = item.x + ux * (dist + bw * 0.42);
+        const cy = item.y + uy * (dist + bh * 0.55);
+        const lx = Math.max(bounds.x, Math.min(bounds.x + bounds.w - bw, cx - bw / 2));
+        const ly = Math.max(bounds.y, Math.min(bounds.y + bounds.h - bh, cy - bh / 2));
+        const cand: Rect = { x: lx, y: ly, w: bw, h: bh };
+        const ov = totalOverlap(cand, occupied);
+        const distCost = Math.hypot(lx + bw / 2 - item.x, ly + bh / 2 - item.y);
+        const score = ov * 100 + distCost;
+        if (score < bestScore) {
+          bestScore = score;
+          best = cand;
+        }
+        if (ov === 0) {
+          foundZero = true;
+          break;
+        }
       }
+      if (foundZero) break;
     }
 
-    if (!chosen) {
-      const cx = Math.max(bounds.x, Math.min(bounds.x + bounds.w - bw, item.x + gap));
-      const cy = Math.max(bounds.y, Math.min(bounds.y + bounds.h - bh, item.y - bh / 2));
-      chosen = { x: cx, y: cy, w: bw, h: bh };
-    }
+    const chosen = best || {
+      x: Math.max(bounds.x, Math.min(bounds.x + bounds.w - bw, item.x + baseDist)),
+      y: Math.max(bounds.y, Math.min(bounds.y + bounds.h - bh, item.y - bh / 2)),
+      w: bw,
+      h: bh,
+    };
     occupied.push(chosen);
 
     const anchorX =
@@ -416,24 +608,45 @@ function drawLabels(
         : chosen.x > item.x
           ? chosen.x
           : chosen.x + chosen.w / 2;
-    const anchorY = chosen.y + chosen.h / 2;
-    if (Math.hypot(anchorX - item.x, anchorY - item.y) > gap + 6) {
-      ctx.strokeStyle = item.color;
-      ctx.globalAlpha = 0.45;
-      ctx.lineWidth = 1;
+    const anchorY =
+      chosen.y + chosen.h < item.y
+        ? chosen.y + chosen.h
+        : chosen.y > item.y
+          ? chosen.y
+          : chosen.y + chosen.h / 2;
+    const leaderLen = Math.hypot(anchorX - item.x, anchorY - item.y);
+
+    if (leaderLen > markerRadius + 4) {
+      ctx.save();
+      ctx.strokeStyle = emphasize ? COLORS.selected : item.accent;
+      ctx.globalAlpha = emphasize ? 0.72 : 0.48;
+      ctx.lineWidth = emphasize ? 1.25 : 1;
       ctx.beginPath();
       ctx.moveTo(item.x, item.y);
       ctx.lineTo(anchorX, anchorY);
       ctx.stroke();
-      ctx.globalAlpha = 1;
+      ctx.restore();
     }
 
-    const tx = chosen.x + 3;
-    const ty = chosen.y + fontSize + 1;
-    ctx.lineWidth = 3;
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = COLORS.halo;
-    ctx.strokeText(item.text, tx, ty);
+    if (!isCompact) {
+      ctx.save();
+      drawRoundedRectPath(ctx, chosen.x, chosen.y, chosen.w, chosen.h, 3);
+      ctx.fillStyle = COLORS.pillBg;
+      ctx.fill();
+      ctx.strokeStyle = emphasize ? COLORS.selected : COLORS.pillBorder;
+      ctx.lineWidth = emphasize ? 1.15 : 0.85;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const tx = chosen.x + padX;
+    const ty = chosen.y + (chosen.h + fontSize * 0.72) / 2;
+    if (isCompact) {
+      ctx.lineWidth = 3;
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = COLORS.halo;
+      ctx.strokeText(item.text, tx, ty);
+    }
     ctx.fillStyle = item.color;
     ctx.fillText(item.text, tx, ty);
   }
@@ -462,38 +675,31 @@ export function drawStudioMap(canvas: HTMLCanvasElement | null, options: StudioM
   const variant = options.variant || "replay";
   const isCover = variant === "cover";
   const pad = isCover ? 6 : 4;
-  const side = Math.max(40, Math.floor(Math.min(cssW - pad * 2, cssH - pad * 2)));
-  const ox = Math.floor((cssW - side) / 2);
-  const oy = Math.floor((cssH - side) / 2);
-  const scale = Math.max(0.75, Math.min(1.25, side / 480));
+  const baseSide = Math.max(40, Math.floor(Math.min(cssW - pad * 2, cssH - pad * 2)));
 
-  drawFrame(ctx, ox, oy, side, !isCover || side >= 240);
+  const zoom = Math.max(1, Math.min(3.5, options.viewport?.zoom ?? 1));
+  const panX = zoom > 1.001 ? options.viewport?.panX ?? 0 : 0;
+  const panY = zoom > 1.001 ? options.viewport?.panY ?? 0 : 0;
 
-  if (options.image) {
-    const ready =
-      options.image instanceof HTMLCanvasElement
-        ? options.image.width > 0
-        : options.image.complete && options.image.naturalWidth > 0;
-    if (ready) ctx.drawImage(options.image, ox, oy, side, side);
-  }
+  const side = baseSide * zoom;
+  const ox = Math.floor((cssW - side) / 2 + panX);
+  const oy = Math.floor((cssH - side) / 2 + panY);
+  const scale = Math.max(0.78, Math.min(1.25, baseSide / 500));
+  const zoomMarkerBoost = Math.pow(zoom, 0.22);
 
-  drawDensity(ctx, options.density, ox, oy, side);
-
-  if (options.sites && options.sites.length) {
-    ctx.save();
-    ctx.font = `700 ${side < 220 ? 11 : 15}px Rajdhani, "Inter Variable", sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = "rgba(229, 180, 91, 0.88)";
-    ctx.strokeStyle = COLORS.halo;
-    ctx.lineWidth = 3;
-    for (const site of options.sites) {
-      const sx = ox + site.x * side;
-      const sy = oy + site.y * side;
-      ctx.strokeText(site.label, sx, sy);
-      ctx.fillText(site.label, sx, sy);
-    }
-    ctx.restore();
+  // Blit cached static basemap layer (frame + grid + tinted map + density + sites)
+  const staticRenderSide = zoom > 1.35 ? Math.min(1024, Math.round(baseSide * 1.6)) : baseSide;
+  const staticCanvas = getOrBuildStaticLayer(
+    canvas,
+    staticRenderSide,
+    dpr,
+    options.image ?? null,
+    options.sites,
+    options.density,
+    !isCover || baseSide >= 240,
+  );
+  if (staticCanvas) {
+    ctx.drawImage(staticCanvas, ox, oy, side, side);
   }
 
   drawMarks(ctx, options.marks, ox, oy, side, scale);
@@ -501,20 +707,22 @@ export function drawStudioMap(canvas: HTMLCanvasElement | null, options: StudioM
   const players = options.players || [];
   const atk = options.atk || "A";
   const selected = options.selected ?? null;
+  const hovered = options.hovered ?? null;
 
   if (options.trails) {
     for (const tp of players) {
       if (!tp.trail || tp.trail.length < 2) continue;
-      const isSelT = tp.id === selected;
+      const isSelT = tp.id === selected || tp.id === hovered;
       const tColor = tp.team === atk ? COLORS.atk : COLORS.def;
       ctx.strokeStyle = isSelT ? COLORS.amber : tColor;
       ctx.lineCap = "round";
-      ctx.lineWidth = (isSelT ? 2.4 : 1.7) * scale;
+      const maxWidth = (isSelT ? 2.8 : 2.0) * scale;
       for (let s = 1; s < tp.trail.length; s++) {
         const p0 = tp.trail[s - 1];
         const p1 = tp.trail[s];
         const frac = s / (tp.trail.length - 1);
-        ctx.globalAlpha = isSelT ? 0.28 + 0.65 * frac : 0.1 + 0.45 * frac;
+        ctx.lineWidth = Math.max(0.8, maxWidth * (0.35 + 0.65 * frac));
+        ctx.globalAlpha = isSelT ? 0.16 + 0.76 * frac * frac : 0.06 + 0.52 * frac * frac;
         ctx.beginPath();
         ctx.moveTo(ox + p0[0] * side, oy + p0[1] * side);
         ctx.lineTo(ox + p1[0] * side, oy + p1[1] * side);
@@ -527,51 +735,76 @@ export function drawStudioMap(canvas: HTMLCanvasElement | null, options: StudioM
   const hits: StudioMapHit[] = [];
   const occupied: Rect[] = [];
   const labels: LabelItem[] = [];
-  const rBase = (isCover && side < 240 ? 4.4 : 5.6) * scale;
+  const useRichBadge = !isCover && baseSide >= 240;
+  const rBase = useRichBadge
+    ? 9.2 * scale * zoomMarkerBoost
+    : (isCover && baseSide < 240 ? 4.6 : 6.0) * scale;
 
   for (const p of players) {
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
     const cx = ox + p.x * side;
     const cy = oy + p.y * side;
+    // Skip markers far outside visible viewport when zoomed
+    if (cx < -32 || cx > cssW + 32 || cy < -32 || cy > cssH + 32) continue;
+
     const isAtk = p.team === atk;
     const isSel = p.id === selected;
+    const isHov = p.id === hovered;
     const color = isAtk ? COLORS.atk : COLORS.def;
 
-    hits.push({ id: p.id, x: cx, y: cy, r: Math.max(11, Math.round(rBase * 2)) });
-    occupied.push({ x: cx - rBase - 3, y: cy - rBase - 3, w: (rBase + 3) * 2, h: (rBase + 3) * 2 });
+    hits.push({ id: p.id, x: cx, y: cy, r: Math.max(13, Math.round(rBase * 1.55)) });
+    occupied.push({
+      x: cx - rBase - 3,
+      y: cy - rBase - 3,
+      w: (rBase + 3) * 2,
+      h: (rBase + 3) * 2,
+    });
 
     if (!p.alive) {
       ctx.save();
-      ctx.globalAlpha = isSel ? 0.95 : 0.6;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1.9 * scale;
-      const xr = rBase * 0.85;
+      const xr = Math.max(5, rBase * 0.72);
+      ctx.lineCap = "round";
+      ctx.globalAlpha = isSel || isHov ? 0.96 : 0.72;
+
+      // Dark halo for contrast on bright minimap features
+      ctx.strokeStyle = COLORS.halo;
+      ctx.lineWidth = (useRichBadge ? 4.4 : 3.4) * scale;
       ctx.beginPath();
       ctx.moveTo(cx - xr, cy - xr);
       ctx.lineTo(cx + xr, cy + xr);
       ctx.moveTo(cx + xr, cy - xr);
       ctx.lineTo(cx - xr, cy + xr);
       ctx.stroke();
-      if (isSel) {
-        ctx.strokeStyle = COLORS.amber;
-        ctx.lineWidth = 1.7;
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = (useRichBadge ? 2.2 : 1.9) * scale;
+      ctx.beginPath();
+      ctx.moveTo(cx - xr, cy - xr);
+      ctx.lineTo(cx + xr, cy + xr);
+      ctx.moveTo(cx + xr, cy - xr);
+      ctx.lineTo(cx - xr, cy + xr);
+      ctx.stroke();
+
+      if (isSel || isHov) {
+        ctx.strokeStyle = isSel ? COLORS.selected : COLORS.hover;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(cx, cy, rBase + 4, 0, Math.PI * 2);
+        ctx.arc(cx, cy, xr + 4.5, 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.restore();
     } else {
       if (options.facing && typeof p.heading === "number" && Number.isFinite(p.heading)) {
-        const coneR = (isSel ? 34 : 24) * scale;
+        const coneR = (isSel || isHov ? 38 : 28) * scale * zoomMarkerBoost;
         const spread = 0.42;
-        const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, coneR);
+        const grad = ctx.createRadialGradient(cx, cy, rBase * 0.6, cx, cy, coneR);
         grad.addColorStop(
           0,
-          isSel
-            ? "rgba(229, 180, 91, 0.46)"
+          isSel || isHov
+            ? "rgba(241, 243, 245, 0.42)"
             : isAtk
-              ? "rgba(232, 130, 100, 0.34)"
-              : "rgba(79, 196, 182, 0.34)",
+              ? "rgba(224, 90, 82, 0.34)"
+              : "rgba(52, 179, 160, 0.34)",
         );
         grad.addColorStop(1, "rgba(0, 0, 0, 0)");
         ctx.fillStyle = grad;
@@ -582,50 +815,115 @@ export function drawStudioMap(canvas: HTMLCanvasElement | null, options: StudioM
         ctx.fill();
       }
 
-      if (isSel) {
-        ctx.strokeStyle = COLORS.selected;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, rBase + 4.2, 0, Math.PI * 2);
-        ctx.stroke();
+      if (isSel || isHov) {
+        ctx.save();
+        ctx.strokeStyle = isSel ? COLORS.selected : COLORS.hover;
+        ctx.lineWidth = isSel ? 2 : 1.4;
+        if (isAtk) {
+          const ring = rBase + 3.6;
+          drawRoundedRectPath(ctx, cx - ring, cy - ring, ring * 2, ring * 2, 4.5);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(cx, cy, rBase + 3.6, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
 
-      ctx.fillStyle = color;
-      ctx.strokeStyle = COLORS.halo;
-      ctx.lineWidth = 1.6;
-      if (isAtk) {
-        const sq = rBase * 0.95;
-        ctx.fillRect(cx - sq, cy - sq, sq * 2, sq * 2);
-        ctx.strokeRect(cx - sq, cy - sq, sq * 2, sq * 2);
+      // Colorblind-safe team shape: Attacker = rounded square, Defender = circle
+      if (useRichBadge && p.agent) {
+        ctx.save();
+        const innerTint = agentTint(p.agent);
+        if (isAtk) {
+          const sq = rBase * 0.96;
+          drawRoundedRectPath(ctx, cx - sq, cy - sq, sq * 2, sq * 2, 3.5);
+          ctx.fillStyle = innerTint;
+          ctx.fill();
+          ctx.lineWidth = 2.4;
+          ctx.strokeStyle = color;
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(cx, cy, rBase, 0, Math.PI * 2);
+          ctx.fillStyle = innerTint;
+          ctx.fill();
+          ctx.lineWidth = 2.4;
+          ctx.strokeStyle = color;
+          ctx.stroke();
+        }
+        // Subtle dark outer halo for separation in crowded stacks
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = "rgba(10, 12, 16, 0.7)";
+        if (isAtk) {
+          const sq = rBase * 0.96 + 1.4;
+          drawRoundedRectPath(ctx, cx - sq, cy - sq, sq * 2, sq * 2, 4);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(cx, cy, rBase + 1.4, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        // Agent short badge centered inside the marker
+        const badgeText = agentInitials(p.agent);
+        ctx.font = `700 ${Math.round(rBase * 1.06)}px "Inter Variable", Inter, "PingFang SC", "Microsoft YaHei UI", sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(badgeText, cx, cy + 0.5);
+        ctx.restore();
       } else {
-        ctx.beginPath();
-        ctx.arc(cx, cy, rBase, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.strokeStyle = COLORS.halo;
+        ctx.lineWidth = 1.6;
+        if (isAtk) {
+          const sq = rBase * 0.95;
+          drawRoundedRectPath(ctx, cx - sq, cy - sq, sq * 2, sq * 2, 2.5);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(cx, cy, rBase, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
       }
 
       if (options.facing && typeof p.heading === "number" && Number.isFinite(p.heading)) {
-        const nx = cx + Math.cos(p.heading) * (rBase + 3.2 * scale);
-        const ny = cy + Math.sin(p.heading) * (rBase + 3.2 * scale);
-        ctx.fillStyle = isSel ? COLORS.amber : COLORS.text;
+        const nx = cx + Math.cos(p.heading) * (rBase + 3.4 * scale);
+        const ny = cy + Math.sin(p.heading) * (rBase + 3.4 * scale);
+        ctx.fillStyle = isSel || isHov ? COLORS.selected : COLORS.text;
         ctx.beginPath();
-        ctx.arc(nx, ny, 1.8 * scale, 0, Math.PI * 2);
+        ctx.arc(nx, ny, 2.0 * scale, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    if (p.name && (options.labels === "all" || (options.labels === "selected" && isSel))) {
+    const showThisLabel =
+      p.name &&
+      (options.labels === "all" ||
+        (options.labels === "selected" && (isSel || isHov)));
+    if (showThisLabel) {
       labels.push({
         text: p.name,
         x: cx,
         y: cy,
         selected: isSel,
-        color: isSel ? COLORS.amber : p.alive ? COLORS.text : COLORS.textMuted,
-        pri: isSel ? 2 : p.alive ? 1 : 0,
+        hovered: isHov,
+        color: isSel || isHov ? COLORS.selected : p.alive ? COLORS.text : COLORS.textMuted,
+        accent: color,
+        pri: isHov ? 3 : isSel ? 2 : p.alive ? 1 : 0,
       });
     }
   }
 
-  drawLabels(ctx, labels, occupied, { x: 4, y: 4, w: cssW - 8, h: cssH - 8 }, scale);
+  drawLabels(
+    ctx,
+    labels,
+    occupied,
+    { x: 6, y: 6, w: cssW - 12, h: cssH - 12 },
+    rBase,
+    isCover,
+  );
   return hits;
 }

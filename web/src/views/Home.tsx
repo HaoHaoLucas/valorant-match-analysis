@@ -11,6 +11,7 @@ import {
 
 import {
   api,
+  isBackendStartingError,
   type AnalysisPayload,
   type AnalysisQuery,
   type AnalysisRound,
@@ -111,6 +112,8 @@ export function Home({
   const [previewMs, setPreviewMs] = useState<number>(15_000);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [backendStarting, setBackendStarting] = useState(false);
+  const [autoRetryCount, setAutoRetryCount] = useState(0);
   const [retry, setRetry] = useState(0);
   const [basemapTick, setBasemapTick] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -122,18 +125,33 @@ export function Home({
       .teams(ctrl.signal)
       .then(rows => {
         if (ctrl.signal.aborted) return;
+        setBackendStarting(false);
+        setAutoRetryCount(0);
         setTeams(rows);
         setTeam(cur => (rows.some(r => r.name === cur) ? cur : rows[0]?.name || ""));
         if (!rows.length) setLoading(false);
       })
-      .catch((e: Error) => {
-        if (!ctrl.signal.aborted) {
-          setError(e.message);
-          setLoading(false);
+      .catch((e: unknown) => {
+        if (ctrl.signal.aborted) return;
+        if (isBackendStartingError(e)) {
+          setBackendStarting(true);
+          setError("");
+          setAutoRetryCount(c => c + 1);
+        } else {
+          setBackendStarting(false);
+          setError(e instanceof Error ? e.message : String(e));
         }
+        setLoading(false);
       });
     return () => ctrl.abort();
   }, [retry]);
+
+  useEffect(() => {
+    if (!backendStarting || autoRetryCount <= 0 || autoRetryCount > 5) return;
+    const delayMs = Math.min(6000, 1500 + autoRetryCount * 1000);
+    const id = window.setTimeout(() => setRetry(x => x + 1), delayMs);
+    return () => window.clearTimeout(id);
+  }, [backendStarting, autoRetryCount]);
 
   useEffect(() => {
     if (!team) return;
@@ -232,6 +250,7 @@ export function Home({
             id: p.id,
             name: p.name,
             team: p.team,
+            agent: p.agent,
             x: ux,
             y: uy,
             alive: sampleAliveAt(track?.s || [], previewMs),
@@ -400,7 +419,28 @@ export function Home({
         </div>
       </section>
 
-      {error && (
+      {backendStarting && (
+        <div className="ts-alert ts-alert-status" role="status">
+          <span className="ts-grow">
+            {autoRetryCount <= 5
+              ? `后端服务启动中，正在自动重试（第 ${autoRetryCount} / 5 次）…`
+              : "后端服务仍未就绪，请确认本地 API 已启动后重试。"}
+          </span>
+          <button
+            type="button"
+            className="ts-ghost"
+            onClick={() => {
+              setAutoRetryCount(0);
+              setRetry(x => x + 1);
+            }}
+          >
+            <RotateCcw />
+            立即重试
+          </button>
+        </div>
+      )}
+
+      {error && !backendStarting && (
         <div className="ts-alert" role="alert">
           <span className="ts-grow">{error}</span>
           <button type="button" className="ts-ghost" onClick={() => setRetry(x => x + 1)}>
