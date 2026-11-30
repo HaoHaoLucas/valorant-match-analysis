@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Bookmark, Clapperboard, MapPin, Play, Search, Trash2, Users, X } from "lucide-react";
 import { api, type TeamRow } from "../api";
 import { formatClock, formatRoundNum, mapName } from "../lib/display";
@@ -472,6 +472,12 @@ export function GlobalSearchModal({
   }, [q, items.length]);
 
   const clampedIdx = items.length ? Math.min(activeIdx, items.length - 1) : -1;
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const activeEl = listRef.current?.querySelector<HTMLElement>(".ts-obs-row.active");
+    activeEl?.scrollIntoView({ block: "nearest" });
+  }, [clampedIdx]);
 
   return (
     <ModalFrame
@@ -505,7 +511,7 @@ export function GlobalSearchModal({
           value={q}
           onChange={e => setQ(e.target.value)}
           onKeyDown={e => {
-            if (!items.length) return;
+            if (!items.length || e.nativeEvent.isComposing) return;
             if (e.key === "ArrowDown") {
               e.preventDefault();
               setActiveIdx(i => (i + 1) % items.length);
@@ -519,7 +525,7 @@ export function GlobalSearchModal({
           }}
         />
       </div>
-      <div style={{ marginTop: 10 }} role="listbox" aria-label="搜索结果">
+      <div ref={listRef} style={{ marginTop: 10 }} role="listbox" aria-label="搜索结果">
         {items.map((item, idx) => (
           <button
             key={item.key}

@@ -425,6 +425,7 @@ export function TeamAnalysis({
     ),
   );
   const [wholeMap, setWholeMap] = useState<AnalysisPayload | null>(null);
+  const [wholeMapLoading, setWholeMapLoading] = useState(false);
   const [singleMapDetail, setSingleMapDetail] = useState<MapDetail | null>(null);
   const [allSampleRounds, setAllSampleRounds] = useState<AnalysisRound[]>([]);
   const [roundScope, setRoundScope] = useState<ResearchQuery>({
@@ -856,15 +857,24 @@ export function TeamAnalysis({
   }, [restoreEvidence, query, data, allSampleRounds, openEvidence, onRestoreEvidenceConsumed]);
 
   useEffect(() => {
-    if (!query) return;
+    if (!query) {
+      setWholeMapLoading(false);
+      return;
+    }
     const controller = new AbortController();
     setWholeMap(null);
+    setWholeMapLoading(true);
     api
       .analysis({ ...query, side: "all" }, controller.signal)
-      .then(setWholeMap)
-      .catch(() => {});
+      .then(res => {
+        if (!controller.signal.aborted) setWholeMap(res);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setWholeMapLoading(false);
+      });
     return () => controller.abort();
-  }, [query?.team, query?.map, query?.last_n, query?.date_from, query?.date_to, query?.tier, query?.opponent]);
+  }, [query?.team, query?.map, query?.last_n, query?.date_from, query?.date_to, query?.tier, query?.opponent, retry]);
 
   const restoredRounds = useRef(false);
   useEffect(() => {
@@ -896,7 +906,7 @@ export function TeamAnalysis({
 
   // Clean positive-rate metrics (explicitly exclude redundant man_adv_loss / "丢局率")
   const wholeMapRecord = wholeMap?.metrics.find(m => m.id === "map_record");
-  const wholeMapPending = side !== "all" && !wholeMapRecord;
+  const wholeMapPending = side !== "all" && wholeMapLoading && !wholeMapRecord;
 
   const rawMetrics: RateStat[] = useMemo(() => {
     const base = (data?.metrics ?? [])

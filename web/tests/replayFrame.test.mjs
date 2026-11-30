@@ -19,9 +19,16 @@ const replayFrameUrl = await loadTsModule("../src/lib/replayFrame.ts", {
   '"./projection"': JSON.stringify(projectionUrl),
 });
 const displayUrl = await loadTsModule("../src/lib/display.ts");
+const vlrApiStub = `data:text/javascript;base64,${Buffer.from("export const vlrApi = {};").toString("base64")}`;
+const apiUrl = await loadTsModule("../src/api.ts", {
+  '"./vlrApi"': JSON.stringify(vlrApiStub),
+});
 
 const { ribToUnit } = await import(projectionUrl);
 const {
+  posAt,
+  stateAt,
+  abilitiesAt,
   computeMapFrame,
   hasDiscreteEventBetween,
   clampViewport,
@@ -31,6 +38,7 @@ const {
 } = await import(replayFrameUrl);
 
 const { agentInitials, agentTint } = await import(displayUrl);
+const { ApiError, isBackendStartingError } = await import(apiUrl);
 
 const sampleReplay = {
   map_id: "360-m1",
@@ -140,4 +148,28 @@ test("agentInitials maps agents to unified Chinese 1-char badges and K for KAY/O
   assert.equal(agentInitials("kayo"), "K");
   assert.equal(agentInitials("KAY/O"), "K");
   assert.ok(agentTint("viper").startsWith("#"));
+});
+
+test("posAt skips interpolation across >2600ms gaps, stateAt clamps dead HP to 0, abilitiesAt returns empty before first snapshot", () => {
+  const gapped = [
+    [0, 100, 100, 1, 0],
+    [4000, 900, 900, 1, 0],
+  ];
+  assert.deepEqual(posAt(gapped, 2000), { x: 100, y: 100, vx: 1, vy: 0 });
+
+  const deadState = stateAt([[1000, 0, 50, 0, null, 0, 0]], 1500);
+  assert.equal(deadState.alive, false);
+  assert.equal(deadState.hp, 0);
+
+  const ab = [[2000, [["dark-cover", 2]]]];
+  assert.deepEqual(abilitiesAt(ab, 1500), []);
+  assert.deepEqual(abilitiesAt(ab, 2000), [["dark-cover", 2]]);
+});
+
+test("isBackendStartingError identifies 5xx and network errors but not 4xx client errors", () => {
+  assert.equal(isBackendStartingError(new ApiError("Internal Server Error", 500)), true);
+  assert.equal(isBackendStartingError(new ApiError("Bad Gateway", 502)), true);
+  assert.equal(isBackendStartingError(new TypeError("Failed to fetch")), true);
+  assert.equal(isBackendStartingError(new ApiError("Not Found", 404)), false);
+  assert.equal(isBackendStartingError(new ApiError("Bad Request", 400)), false);
 });

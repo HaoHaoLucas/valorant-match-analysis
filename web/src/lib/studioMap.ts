@@ -201,6 +201,7 @@ type CachedStaticLayer = {
   pixelSide: number;
   logicalSide: number;
   image: HTMLCanvasElement | HTMLImageElement | null;
+  imageReady: boolean;
   density: [number, number][] | undefined;
   sitesKey: string;
   showCorners: boolean;
@@ -359,6 +360,12 @@ function getOrBuildStaticLayer(
   showCorners: boolean,
 ): HTMLCanvasElement | null {
   const pixelSide = Math.max(64, Math.min(1600, Math.round(logicalSide * dpr)));
+  const imageReady = Boolean(
+    image &&
+      (image instanceof HTMLCanvasElement
+        ? image.width > 0
+        : image.complete && image.naturalWidth > 0),
+  );
   const sKey = sitesSignature(sites);
   const existing = staticLayerCache.get(targetCanvas);
   if (
@@ -366,6 +373,7 @@ function getOrBuildStaticLayer(
     existing.pixelSide === pixelSide &&
     existing.logicalSide === logicalSide &&
     existing.image === image &&
+    existing.imageReady === imageReady &&
     existing.density === density &&
     existing.sitesKey === sKey &&
     existing.showCorners === showCorners
@@ -387,12 +395,8 @@ function getOrBuildStaticLayer(
 
   drawFrame(octx, 0, 0, logicalSide, showCorners);
 
-  if (image) {
-    const ready =
-      image instanceof HTMLCanvasElement
-        ? image.width > 0
-        : image.complete && image.naturalWidth > 0;
-    if (ready) octx.drawImage(image, 0, 0, logicalSide, logicalSide);
+  if (image && imageReady) {
+    octx.drawImage(image, 0, 0, logicalSide, logicalSide);
   }
 
   drawDensity(octx, density, 0, 0, logicalSide);
@@ -419,6 +423,7 @@ function getOrBuildStaticLayer(
     pixelSide,
     logicalSide,
     image,
+    imageReady,
     density,
     sitesKey: sKey,
     showCorners,
@@ -617,12 +622,15 @@ function drawLabels(
     const leaderLen = Math.hypot(anchorX - item.x, anchorY - item.y);
 
     if (leaderLen > markerRadius + 4) {
+      const startOffset = markerRadius + 2;
+      const sx = item.x + ((anchorX - item.x) / leaderLen) * startOffset;
+      const sy = item.y + ((anchorY - item.y) / leaderLen) * startOffset;
       ctx.save();
       ctx.strokeStyle = emphasize ? COLORS.selected : item.accent;
       ctx.globalAlpha = emphasize ? 0.72 : 0.48;
       ctx.lineWidth = emphasize ? 1.25 : 1;
       ctx.beginPath();
-      ctx.moveTo(item.x, item.y);
+      ctx.moveTo(sx, sy);
       ctx.lineTo(anchorX, anchorY);
       ctx.stroke();
       ctx.restore();

@@ -84,6 +84,9 @@ export function DateInput({
     if (parsed) {
       setViewYear(parsed.year);
       setViewMonth(parsed.month);
+    } else {
+      setViewYear(initialAnchor.year);
+      setViewMonth(initialAnchor.month);
     }
     const onPointerDown = (ev: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(ev.target as Node)) {
@@ -99,13 +102,14 @@ export function DateInput({
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open, value]);
+  }, [open, value, initialAnchor]);
 
   const cells = useMemo(() => buildMonthGrid(viewYear, viewMonth), [viewYear, viewMonth]);
   const todayIso = useMemo(() => {
     const now = new Date();
     return toIsoDate(now.getFullYear(), now.getMonth(), now.getDate());
   }, []);
+  const todayDisabled = Boolean((min && todayIso < min) || (max && todayIso > max));
 
   const shiftMonth = (delta: number) => {
     let m = viewMonth + delta;
@@ -145,7 +149,8 @@ export function DateInput({
             setDraft("");
           } else if (parseIsoDate(trimmed)) {
             if (trimmed !== value) onChange(trimmed);
-            setDraft(trimmed);
+            // Revert to committed `value` in case parent rejected an out-of-range bound
+            setDraft(value);
           } else {
             setDraft(value);
           }
@@ -239,8 +244,9 @@ export function DateInput({
             <button
               type="button"
               className="ts-text-btn"
+              disabled={todayDisabled}
               onClick={() => {
-                if ((min && todayIso < min) || (max && todayIso > max)) return;
+                if (todayDisabled) return;
                 setDraft(todayIso);
                 onChange(todayIso);
                 setOpen(false);

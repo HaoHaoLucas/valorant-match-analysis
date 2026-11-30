@@ -1286,11 +1286,14 @@ kbd {
   border-radius: var(--r-xs);
   border: 1.5px solid var(--line-strong);
   background: var(--surface);
-  color: #ffffff;
+  color: var(--ink);
   font: 700 11px/1 var(--body);
   display: inline-grid;
   place-items: center;
   flex-shrink: 0;
+}
+.ts-agent-badge.tinted {
+  color: #ffffff;
 }
 .ts-agent-badge.lg {
   width: 48px;

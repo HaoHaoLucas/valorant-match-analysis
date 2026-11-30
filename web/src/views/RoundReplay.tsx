@@ -676,6 +676,9 @@ export function RoundReplay({
     [effectiveQueue, queueIndex, clipMode, effectiveSnapshot, replay?.map_name, mapDetail?.map_name, mapId, roundNum],
   );
 
+  const saveResumeRef = useRef(saveResume);
+  saveResumeRef.current = saveResume;
+
   // Reset zoom/pan when switching map or round
   useEffect(() => {
     viewportRef.current = DEFAULT_VIEWPORT;
@@ -704,7 +707,7 @@ export function RoundReplay({
       if (next >= stopAt) {
         setMs(next);
         setPlaying(false);
-        saveResume(next);
+        saveResumeRef.current(next);
         return;
       }
       if (crossedDiscrete || now - lastUiSync >= 100) {
@@ -719,7 +722,7 @@ export function RoundReplay({
       cancelAnimationFrame(raf);
       setMs(msRef.current);
     };
-  }, [playing, speed, clipMode, activeClip, durationMs, saveResume, replay]);
+  }, [playing, speed, clipMode, activeClip, durationMs, replay]);
 
   // Sync local video element if aligned
   useEffect(() => {
@@ -867,13 +870,13 @@ export function RoundReplay({
 
   drawMapAtRef.current = drawMapAt;
 
-  // Redraw when static options, selection, basemap, or non-playing ms change
+  // Redraw when static options, selection, basemap, layout, or zoom change (playback & seeks draw directly)
   useEffect(() => {
     drawMapAt(msRef.current);
-  }, [drawMapAt, basemapTick, viewMode, smallPane, ms, zoomLevel]);
+  }, [drawMapAt, basemapTick, viewMode, smallPane, zoomLevel, referenceOnly]);
 
   // Mount ResizeObserver ONCE per canvas mount (never reconnect on playback ticks)
-  const hasReplayCanvas = Boolean(replay);
+  const hasReplayCanvas = !referenceOnly && !(error && !replay) && !(loadingReplay && !replay);
   useEffect(() => {
     const canvas = mapCanvasRef.current;
     if (!canvas || typeof ResizeObserver === "undefined") return;
@@ -1332,7 +1335,7 @@ export function RoundReplay({
                   >
                     <div className="ts-roster-main">
                       <span
-                        className="ts-agent-badge atk"
+                        className="ts-agent-badge tinted atk"
                         title={agentName(p.agent)}
                         style={{ background: agentTint(p.agent) }}
                       >
@@ -1388,7 +1391,7 @@ export function RoundReplay({
                   >
                     <div className="ts-roster-main">
                       <span
-                        className="ts-agent-badge def"
+                        className="ts-agent-badge tinted def"
                         title={agentName(p.agent)}
                         style={{ background: agentTint(p.agent) }}
                       >
@@ -1547,6 +1550,7 @@ export function RoundReplay({
                   style={{ cursor: zoomLevel > 1 ? "grab" : undefined }}
                   aria-label="二维战术回放地图，支持滚轮缩放、拖拽平移，点击选手标记可高亮该选手轨迹与朝向"
                   onPointerDown={e => {
+                    suppressClickRef.current = false;
                     if (e.button !== 0 || viewportRef.current.zoom <= 1.001) return;
                     const canvas = e.currentTarget;
                     canvas.setPointerCapture(e.pointerId);
@@ -1598,6 +1602,19 @@ export function RoundReplay({
                     const drag = dragStateRef.current;
                     if (drag.active && drag.pointerId === e.pointerId) {
                       drag.active = false;
+                      try {
+                        e.currentTarget.releasePointerCapture(e.pointerId);
+                      } catch {
+                        /* ignore if already released */
+                      }
+                      e.currentTarget.style.cursor = viewportRef.current.zoom > 1.001 ? "grab" : "default";
+                    }
+                  }}
+                  onPointerCancel={e => {
+                    const drag = dragStateRef.current;
+                    if (drag.active && drag.pointerId === e.pointerId) {
+                      drag.active = false;
+                      suppressClickRef.current = false;
                       try {
                         e.currentTarget.releasePointerCapture(e.pointerId);
                       } catch {
@@ -1971,7 +1988,8 @@ export function RoundReplay({
               type="button"
               className="ts-btn"
               onClick={() => {
-                if (!playing && msRef.current >= durationMs - 50) {
+                const stopAt = clipMode && activeClip ? Math.min(durationMs, activeClip.endMs) : durationMs;
+                if (!playing && msRef.current >= stopAt - 50) {
                   syncMs(clipMode && activeClip ? activeClip.startMs : 0);
                 }
                 setPlaying(p => !p);
@@ -2378,7 +2396,13 @@ export function RoundReplay({
                   }}
                 >
                   <div className="ts-roster-main">
-                    <span className="ts-agent-badge atk">{agentInitials(p.agent)}</span>
+                    <span
+                      className="ts-agent-badge tinted atk"
+                      title={agentName(p.agent)}
+                      style={{ background: agentTint(p.agent) }}
+                    >
+                      {agentInitials(p.agent)}
+                    </span>
                     <b>{p.name}</b>
                     <small>
                       {p.alive
@@ -2414,7 +2438,13 @@ export function RoundReplay({
                   }}
                 >
                   <div className="ts-roster-main">
-                    <span className="ts-agent-badge def">{agentInitials(p.agent)}</span>
+                    <span
+                      className="ts-agent-badge tinted def"
+                      title={agentName(p.agent)}
+                      style={{ background: agentTint(p.agent) }}
+                    >
+                      {agentInitials(p.agent)}
+                    </span>
                     <b>{p.name}</b>
                     <small>
                       {p.alive
