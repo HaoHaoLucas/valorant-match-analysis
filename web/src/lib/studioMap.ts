@@ -882,6 +882,7 @@ export function drawStudioMap(canvas: HTMLCanvasElement | null, options: StudioM
       // Colorblind-safe team shape: Attacker = rounded square, Defender = circle
       if (useRichBadge && p.agent) {
         const portrait = getAgentPortrait(p.agent, options.onAssetReady);
+        const hasPortrait = Boolean(portrait && portrait.complete && portrait.naturalWidth > 0);
         const sq = rBase * 0.96;
         ctx.save();
         if (isAtk) {
@@ -890,10 +891,10 @@ export function drawStudioMap(canvas: HTMLCanvasElement | null, options: StudioM
           ctx.beginPath();
           ctx.arc(cx, cy, rBase, 0, Math.PI * 2);
         }
-        ctx.fillStyle = portrait ? "#181c24" : agentTint(p.agent);
+        ctx.fillStyle = hasPortrait ? "#181c24" : agentTint(p.agent);
         ctx.fill();
 
-        if (portrait && portrait.complete && portrait.naturalWidth > 0) {
+        if (hasPortrait && portrait) {
           ctx.save();
           if (isAtk) {
             drawRoundedRectPath(ctx, cx - sq, cy - sq, sq * 2, sq * 2, 4);

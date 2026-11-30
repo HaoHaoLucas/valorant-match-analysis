@@ -185,7 +185,10 @@ function formatEventText(ev: ReplayEvent, players: Record<string, ReplayPlayer>)
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) {
+    return true;
+  }
+  return Boolean(target.closest('[role="combobox"], [role="listbox"], [role="option"]'));
 }
 
 export function RoundReplay({
@@ -842,12 +845,14 @@ export function RoundReplay({
     };
   }, [replay, ms, enrichment]);
 
+  const bumpBasemapTick = useCallback(() => setBasemapTick(t => t + 1), []);
+
   // Direct canvas draw for any timestamp `tMs` (called at 60fps in rAF and on UI option changes)
   const drawMapAt = useCallback(
     (tMs: number) => {
       const canvas = mapCanvasRef.current;
       if (!canvas || !replay) return;
-      const img = getStudioBasemap(replay.map_name, () => setBasemapTick(t => t + 1));
+      const img = getStudioBasemap(replay.map_name, bumpBasemapTick);
       const { players, marks } = computeMapFrame(replay, tMs, { showTrails, showCasts });
       mapHitsRef.current = drawStudioMap(canvas, {
         variant: "replay",
@@ -862,10 +867,10 @@ export function RoundReplay({
         facing: showFacing,
         marks,
         viewport: viewportRef.current,
-        onAssetReady: () => setBasemapTick(t => t + 1),
+        onAssetReady: bumpBasemapTick,
       });
     },
-    [replay, sites, selectedPlayerId, showLabels, showTrails, showFacing, showCasts],
+    [replay, sites, selectedPlayerId, showLabels, showTrails, showFacing, showCasts, bumpBasemapTick],
   );
 
   drawMapAtRef.current = drawMapAt;
@@ -1007,6 +1012,7 @@ export function RoundReplay({
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       if (
+        ev.defaultPrevented ||
         isTypingTarget(ev.target) ||
         pickerOpen ||
         noteOpen ||

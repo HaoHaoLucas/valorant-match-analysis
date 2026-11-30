@@ -1,25 +1,24 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { agentInitials, agentName, agentPortraitUrl, agentTint } from "../lib/display";
 
 export function AgentAvatar({
   agent,
   side,
   size,
+  decorative = false,
   className = "",
 }: {
   agent: string | null | undefined;
   side?: "atk" | "def";
   size?: number;
+  decorative?: boolean;
   className?: string;
 }) {
   const url = agentPortraitUrl(agent);
-  const [failed, setFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
-  useEffect(() => {
-    setFailed(false);
-  }, [url]);
-
-  const showImg = Boolean(url && !failed);
+  const showImg = Boolean(url && failedUrl !== url);
+  const label = agentName(agent || "");
   const cls = ["ts-agent-badge", showImg ? "has-portrait" : "tinted", side || "", className]
     .filter(Boolean)
     .join(" ");
@@ -27,19 +26,19 @@ export function AgentAvatar({
   return (
     <span
       className={cls}
-      title={agentName(agent || "")}
+      title={label}
       style={{
         ...(size ? { width: size, height: size } : {}),
-        background: showImg ? "#181c24" : agentTint(agent),
+        ...(showImg ? {} : { background: agentTint(agent) }),
       }}
     >
       {showImg ? (
         <img
           src={url!}
-          alt=""
+          alt={decorative ? "" : label}
           draggable={false}
           loading="lazy"
-          onError={() => setFailed(true)}
+          onError={() => setFailedUrl(url)}
         />
       ) : (
         agentInitials(agent)
