@@ -36,6 +36,7 @@ import {
   queryUrl,
   readQuery,
   rememberResearch,
+  resolveHomeNavQuery,
   resolveReplayReturnQuery,
   sourceFromUrl,
   type QueryChangeOptions,
@@ -511,16 +512,7 @@ export default function App() {
         panel: queries.current.team?.panel || "overview",
       });
     } else if (id === "home") {
-      const homeTarget = queries.current.home?.team
-        ? queries.current.home
-        : queries.current.team?.team
-          ? {
-              view: "home",
-              team: queries.current.team.team,
-              ...(queries.current.team.map ? { map: queries.current.team.map } : {}),
-            }
-          : { view: "home" };
-      navigate(homeTarget);
+      navigate(resolveHomeNavQuery(current.current, queries.current.home, queries.current.team));
     } else {
       navigate(queries.current[id] || { view: id });
     }

@@ -107,7 +107,7 @@ export function resolveReplayReturnQuery(
   if (saved && saved.view !== "home") {
     return saved;
   }
-  const teams = (replayContext?.teams || []).filter(Boolean);
+  const teams = (replayContext?.teams || []).map(t => t.trim()).filter(Boolean);
   const map = (replayContext?.mapName || "").trim().toLowerCase();
   const savedTeam = saved?.team;
   if (savedTeam && (!teams.length || teams.includes(savedTeam))) {
@@ -126,6 +126,38 @@ export function resolveReplayReturnQuery(
     };
   }
   return saved || { view: "home" };
+}
+
+/**
+ * Resolve the destination query when clicking the top-bar Home / brand link.
+ * - From Team Analysis, carries the active team/map/side into Home so switching views stays in sync.
+ * - Otherwise preserves saved Home context, falling back to saved Team context.
+ */
+export function resolveHomeNavQuery(
+  current: ResearchQuery,
+  savedHome?: ResearchQuery | null,
+  savedTeam?: ResearchQuery | null,
+): ResearchQuery {
+  if (current.view === "team" && current.team) {
+    return {
+      view: "home",
+      team: current.team,
+      ...(current.map ? { map: current.map } : {}),
+      ...(current.side === "atk" || current.side === "def" ? { side: current.side } : {}),
+    };
+  }
+  if (savedHome?.team) {
+    return savedHome;
+  }
+  if (savedTeam?.team) {
+    return {
+      view: "home",
+      team: savedTeam.team,
+      ...(savedTeam.map ? { map: savedTeam.map } : {}),
+      ...(savedTeam.side === "atk" || savedTeam.side === "def" ? { side: savedTeam.side } : {}),
+    };
+  }
+  return { view: "home" };
 }
 
 export function sourceFromUrl(value: string | undefined): Source | null {

@@ -1133,11 +1133,13 @@ export function RoundReplay({
   const currentEnrichment = enrichment?.map_id === mapId && enrichment.round_num === roundNum ? enrichment : null;
 
   const handleReturn = useCallback(() => {
+    const activeReplay = replay?.map_id === mapId ? replay : null;
+    const activeMapDetail = mapDetail?.map_id === mapId ? mapDetail : null;
     onReturn({
-      teams: replay?.teams || mapDetail?.teams,
-      mapName: replay?.map_name || mapDetail?.map_name,
+      teams: activeReplay?.teams || activeMapDetail?.teams,
+      mapName: activeReplay?.map_name || activeMapDetail?.map_name,
     });
-  }, [onReturn, replay?.teams, replay?.map_name, mapDetail?.teams, mapDetail?.map_name]);
+  }, [onReturn, mapId, replay, mapDetail]);
 
   // Blind enrichment reference mode (preserved deep link)
   if (referenceOnly && mapId && roundNum != null) {

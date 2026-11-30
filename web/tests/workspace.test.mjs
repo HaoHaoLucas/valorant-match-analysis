@@ -5,7 +5,7 @@ import ts from "typescript";
 
 const source = await readFile(new URL("../src/lib/workspace.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 } });
-const { readQuery, queryUrl, sourceFromUrl, resolveReplayReturnQuery, parseTheme, readRecent, rememberResearch } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { readQuery, queryUrl, sourceFromUrl, resolveReplayReturnQuery, resolveHomeNavQuery, parseTheme, readRecent, rememberResearch } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 
 test("old team and replay deep links retain map names and IDs without mixing them", () => {
   assert.equal(readQuery("").view, "home");
@@ -97,6 +97,33 @@ test("resolveReplayReturnQuery preserves matching focal team, carries over switc
   assert.deepEqual(
     resolveReplayReturnQuery(teamSource, { teams: ["G2 Esports", "MIBR"], mapName: "lotus" }),
     teamSource.query,
+  );
+});
+
+test("resolveHomeNavQuery carries active TeamAnalysis team into Home and otherwise preserves saved Home context", () => {
+  assert.deepEqual(
+    resolveHomeNavQuery(
+      { view: "team", team: "G2 Esports", map: "lotus", side: "def" },
+      { view: "home", team: "Team Heretics", map: "sunset" },
+      { view: "team", team: "G2 Esports", map: "lotus", side: "def" },
+    ),
+    { view: "home", team: "G2 Esports", map: "lotus", side: "def" },
+  );
+  assert.deepEqual(
+    resolveHomeNavQuery(
+      { view: "player", source: "vlr" },
+      { view: "home", team: "G2 Esports", map: "lotus" },
+      { view: "team", team: "Team Heretics", map: "sunset" },
+    ),
+    { view: "home", team: "G2 Esports", map: "lotus" },
+  );
+  assert.deepEqual(
+    resolveHomeNavQuery(
+      { view: "player", source: "vlr" },
+      null,
+      { view: "team", team: "G2 Esports", map: "lotus" },
+    ),
+    { view: "home", team: "G2 Esports", map: "lotus" },
   );
 });
 
