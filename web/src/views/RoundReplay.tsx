@@ -270,7 +270,7 @@ export function RoundReplay({
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [showTrails, setShowTrails] = useState(true);
   const [showFacing, setShowFacing] = useState(true);
-  const [showLabels, setShowLabels] = useState(true);
+  const [showLabels, setShowLabels] = useState(false);
   const [showCasts, setShowCasts] = useState(false);
   const [basemapTick, setBasemapTick] = useState(0);
   const [zoomLevel, setZoomLevel] = useState(1);
@@ -862,7 +862,7 @@ export function RoundReplay({
         atk: replay.attacker,
         selected: selectedPlayerId,
         hovered: hoveredPlayerRef.current,
-        labels: showLabels ? "all" : "selected",
+        labels: showLabels ? "all" : "none",
         trails: showTrails,
         facing: showFacing,
         marks,

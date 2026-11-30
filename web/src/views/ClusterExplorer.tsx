@@ -210,7 +210,7 @@ export function ClusterExplorer({
         players,
         atk: activeCluster.side === "atk" ? teamKey : "other",
         selected: null,
-        labels: "all",
+        labels: "none",
         trails: false,
         facing: false,
         density,
