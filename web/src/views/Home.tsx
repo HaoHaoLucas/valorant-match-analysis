@@ -44,7 +44,7 @@ import {
   type ObservationNote,
   type ObservationSnapshot,
 } from "../lib/studioStore";
-import { readRecent, type ResearchQuery } from "../lib/workspace";
+import { readRecent, type QueryChangeHandler, type ResearchQuery } from "../lib/workspace";
 
 function pctLabel(stat?: RateStat): string {
   if (!stat || stat.pct == null || stat.d === 0) return "—";
@@ -79,6 +79,7 @@ export function Home({
   initial,
   observations,
   navigate,
+  onQueryChange,
   onLaunchFilm,
   onOpenBrief,
   onOpenObservations,
@@ -86,6 +87,7 @@ export function Home({
   initial: ResearchQuery;
   observations: ObservationNote[];
   navigate: (q: ResearchQuery) => void;
+  onQueryChange?: QueryChangeHandler;
   onLaunchFilm: (
     clips: FilmClipRef[],
     index: number,
@@ -101,11 +103,25 @@ export function Home({
 
   const [teams, setTeams] = useState<TeamRow[]>([]);
   const [maps, setMaps] = useState<TeamMapRow[]>([]);
+  const [mapsTeam, setMapsTeam] = useState("");
   const [team, setTeam] = useState(initial.team || recentTeamQuery?.team || "");
-  const [map, setMap] = useState(initial.map || recentTeamQuery?.map || "");
+  const [map, setMap] = useState(
+    initial.team ? initial.map || "" : initial.map || recentTeamQuery?.map || "",
+  );
   const [side, setSide] = useState<"all" | "atk" | "def">(
     initial.side === "atk" || initial.side === "def" ? initial.side : "all",
   );
+
+  useEffect(() => {
+    if (!team) return;
+    const validMap = mapsTeam === team ? map : "";
+    onQueryChange?.({
+      view: "home",
+      team,
+      ...(validMap ? { map: validMap } : {}),
+      ...(side !== "all" ? { side } : {}),
+    });
+  }, [team, map, mapsTeam, side, onQueryChange]);
   const [analysis, setAnalysis] = useState<AnalysisPayload | null>(null);
   const [keyRounds, setKeyRounds] = useState<AnalysisRound[]>([]);
   const [previewReplay, setPreviewReplay] = useState<RoundReplayPayload | null>(null);
@@ -163,6 +179,7 @@ export function Home({
       .then(rows => {
         if (ctrl.signal.aborted) return;
         setMaps(rows);
+        setMapsTeam(team);
         setMap(cur => (rows.some(r => r.map_name === cur) ? cur : rows[0]?.map_name || ""));
       })
       .catch((e: Error) => {
@@ -175,8 +192,8 @@ export function Home({
   }, [team, retry]);
 
   const analysisQuery = useMemo<AnalysisQuery | null>(
-    () => (team && map ? { team, map, last_n: 10, side } : null),
-    [team, map, side],
+    () => (team && map && mapsTeam === team ? { team, map, last_n: 10, side } : null),
+    [team, map, mapsTeam, side],
   );
 
   useEffect(() => {

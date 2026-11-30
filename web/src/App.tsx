@@ -36,8 +36,11 @@ import {
   queryUrl,
   readQuery,
   rememberResearch,
+  resolveHomeNavQuery,
+  resolveReplayReturnQuery,
   sourceFromUrl,
   type QueryChangeOptions,
+  type ReplayReturnContext,
   type ResearchQuery,
   type Source,
 } from "./lib/workspace";
@@ -345,6 +348,7 @@ export default function App() {
     [save],
   );
 
+  const homeChanged = useCallback((q: ResearchQuery) => updateQuery("home", q), [updateQuery]);
   const teamChanged = useCallback((q: ResearchQuery) => updateQuery("team", q), [updateQuery]);
   const playerChanged = useCallback(
     (q: ResearchQuery, options?: QueryChangeOptions) => updateQuery("player", q, options),
@@ -415,18 +419,20 @@ export default function App() {
     [],
   );
 
-  function returnToSource() {
-    if (!sourceRef.current) return navigate({ view: "home" });
+  function returnToSource(replayContext?: ReplayReturnContext) {
     const saved = sourceRef.current;
     sourceRef.current = null;
     setSource(null);
-    if (saved.evidence) {
+    if (saved?.evidence) {
       const ev = saved.evidence as EvidenceDrawerReturn;
       if (saved.query.view === "team") setRestoreTeamEvidence(ev);
       else if (saved.query.view === "player") setRestorePlayerEvidence(ev);
     }
-    navigate(saved.query);
-    restoreScroll(saved);
+    const target = resolveReplayReturnQuery(saved, replayContext);
+    navigate(target);
+    if (saved && target.view === saved.query.view && target.team === saved.query.team) {
+      restoreScroll(saved);
+    }
   }
 
   useEffect(() => {
@@ -505,6 +511,8 @@ export default function App() {
         view: "team",
         panel: queries.current.team?.panel || "overview",
       });
+    } else if (id === "home") {
+      navigate(resolveHomeNavQuery(current.current, queries.current.home, queries.current.team));
     } else {
       navigate(queries.current[id] || { view: id });
     }
@@ -526,7 +534,7 @@ export default function App() {
           <button
             type="button"
             className="ts-brand-btn"
-            onClick={() => navigate({ view: "home" })}
+            onClick={() => handleNavClick("home")}
           >
             <span className="ts-brand-bar" aria-hidden="true" />
             <span>Tactical Studio</span>
@@ -609,9 +617,17 @@ export default function App() {
         <div className="ts-content" id="workspace" tabIndex={-1}>
           {query.view === "home" && (
             <Home
-              initial={queries.current.team || {}}
+              key={`home-${epoch}`}
+              initial={
+                query.team
+                  ? query
+                  : queries.current.home?.team
+                    ? queries.current.home
+                    : queries.current.team || {}
+              }
               observations={observations}
               navigate={q => navigate(q, true)}
+              onQueryChange={homeChanged}
               onLaunchFilm={launchFilm}
               onOpenBrief={id => setBriefId(id)}
               onOpenObservations={() => setObsOpen(true)}

@@ -92,7 +92,7 @@ import {
   type ObservationNote,
   type ObservationSnapshot,
 } from "../lib/studioStore";
-import type { ResearchQuery } from "../lib/workspace";
+import type { ReplayReturnContext, ResearchQuery } from "../lib/workspace";
 import { EnrichmentPanel } from "./EnrichmentPanel";
 
 const EnrichmentReferences = lazy(() =>
@@ -207,7 +207,7 @@ export function RoundReplay({
   filmSession?: FilmSessionInput | null;
   initial?: ResearchQuery;
   sourceLabel?: string;
-  onReturn: () => void;
+  onReturn: (context?: ReplayReturnContext) => void;
   onDeepLinkConsumed: () => void;
   onQueryChange: (q: ResearchQuery) => void;
   onSaveNote: (note: ObservationNote) => void;
@@ -1132,12 +1132,21 @@ export function RoundReplay({
   const currentModelName = models.find(m => m.id === modelId)?.name || modelId || "Enhanced";
   const currentEnrichment = enrichment?.map_id === mapId && enrichment.round_num === roundNum ? enrichment : null;
 
+  const handleReturn = useCallback(() => {
+    const activeReplay = replay?.map_id === mapId ? replay : null;
+    const activeMapDetail = mapDetail?.map_id === mapId ? mapDetail : null;
+    onReturn({
+      teams: activeReplay?.teams || activeMapDetail?.teams,
+      mapName: activeReplay?.map_name || activeMapDetail?.map_name,
+    });
+  }, [onReturn, mapId, replay, mapDetail]);
+
   // Blind enrichment reference mode (preserved deep link)
   if (referenceOnly && mapId && roundNum != null) {
     return (
       <main className="ts-pane-pad">
         <div className="ts-group" style={{ marginBottom: 12 }}>
-          <button type="button" className="ts-ghost" onClick={onReturn}>
+          <button type="button" className="ts-ghost" onClick={handleReturn}>
             <ArrowLeft />
             返回{sourceLabel}
           </button>
@@ -1170,7 +1179,7 @@ export function RoundReplay({
       {/* Row 1: Compact 38px NLE Header */}
       <header className="ts-film-head">
         <div className="ts-group">
-          <button type="button" className="ts-ghost" onClick={onReturn}>
+          <button type="button" className="ts-ghost" onClick={handleReturn}>
             <ArrowLeft />
             返回{sourceLabel}
           </button>
