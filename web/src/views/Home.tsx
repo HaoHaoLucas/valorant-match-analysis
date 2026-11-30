@@ -44,7 +44,7 @@ import {
   type ObservationNote,
   type ObservationSnapshot,
 } from "../lib/studioStore";
-import { readRecent, type ResearchQuery } from "../lib/workspace";
+import { readRecent, type QueryChangeHandler, type ResearchQuery } from "../lib/workspace";
 
 function pctLabel(stat?: RateStat): string {
   if (!stat || stat.pct == null || stat.d === 0) return "—";
@@ -79,6 +79,7 @@ export function Home({
   initial,
   observations,
   navigate,
+  onQueryChange,
   onLaunchFilm,
   onOpenBrief,
   onOpenObservations,
@@ -86,6 +87,7 @@ export function Home({
   initial: ResearchQuery;
   observations: ObservationNote[];
   navigate: (q: ResearchQuery) => void;
+  onQueryChange?: QueryChangeHandler;
   onLaunchFilm: (
     clips: FilmClipRef[],
     index: number,
@@ -102,10 +104,22 @@ export function Home({
   const [teams, setTeams] = useState<TeamRow[]>([]);
   const [maps, setMaps] = useState<TeamMapRow[]>([]);
   const [team, setTeam] = useState(initial.team || recentTeamQuery?.team || "");
-  const [map, setMap] = useState(initial.map || recentTeamQuery?.map || "");
+  const [map, setMap] = useState(
+    initial.team ? initial.map || "" : initial.map || recentTeamQuery?.map || "",
+  );
   const [side, setSide] = useState<"all" | "atk" | "def">(
     initial.side === "atk" || initial.side === "def" ? initial.side : "all",
   );
+
+  useEffect(() => {
+    if (!team) return;
+    onQueryChange?.({
+      view: "home",
+      team,
+      ...(map ? { map } : {}),
+      ...(side !== "all" ? { side } : {}),
+    });
+  }, [team, map, side, onQueryChange]);
   const [analysis, setAnalysis] = useState<AnalysisPayload | null>(null);
   const [keyRounds, setKeyRounds] = useState<AnalysisRound[]>([]);
   const [previewReplay, setPreviewReplay] = useState<RoundReplayPayload | null>(null);

@@ -5,7 +5,7 @@ import ts from "typescript";
 
 const source = await readFile(new URL("../src/lib/workspace.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 } });
-const { readQuery, queryUrl, sourceFromUrl, parseTheme, readRecent, rememberResearch } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { readQuery, queryUrl, sourceFromUrl, resolveReplayReturnQuery, parseTheme, readRecent, rememberResearch } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 
 test("old team and replay deep links retain map names and IDs without mixing them", () => {
   assert.equal(readQuery("").view, "home");
@@ -56,6 +56,48 @@ test("clusters panel and player compare parameters preserve valid bounds and iso
   const vlr = readQuery("?view=player&source=vlr&vlr_player=8&compare_vlr=9&compare=2");
   assert.equal(vlr.compare_vlr, "9");
   assert.equal(vlr.compare, undefined);
+});
+
+test("resolveReplayReturnQuery preserves matching focal team, carries over switched replay matches to home, and preserves team/player sources", () => {
+  // 1. Entered G2 replay from G2 Home -> returns to G2 Home (including side)
+  assert.deepEqual(
+    resolveReplayReturnQuery(
+      { query: { view: "home", team: "G2 Esports", map: "lotus", side: "atk" }, scroll: 0 },
+      { teams: ["G2 Esports", "MIBR"], mapName: "lotus" },
+    ),
+    { view: "home", team: "G2 Esports", map: "lotus", side: "atk" },
+  );
+
+  // 2. Entered G2 vs MIBR replay from MIBR Home -> preserves focal team MIBR (team[1])
+  assert.deepEqual(
+    resolveReplayReturnQuery(
+      { query: { view: "home", team: "MIBR", map: "lotus" }, scroll: 0 },
+      { teams: ["G2 Esports", "MIBR"], mapName: "lotus" },
+    ),
+    { view: "home", team: "MIBR", map: "lotus" },
+  );
+
+  // 3. Home was on Team Heretics, switched to G2 vs MIBR inside Replay -> returns to G2 Home instead of snapping back to TH
+  assert.deepEqual(
+    resolveReplayReturnQuery(
+      { query: { view: "home", team: "Team Heretics", map: "sunset" }, scroll: 0 },
+      { teams: ["G2 Esports", "MIBR"], mapName: "lotus" },
+    ),
+    { view: "home", team: "G2 Esports", map: "lotus" },
+  );
+
+  // 4. Direct replay entry (no source) -> carries replay team/map into Home
+  assert.deepEqual(
+    resolveReplayReturnQuery(null, { teams: ["G2 Esports", "MIBR"], mapName: "Lotus" }),
+    { view: "home", team: "G2 Esports", map: "lotus" },
+  );
+
+  // 5. Returning to Team Analysis or Player Research preserves the captured research query verbatim
+  const teamSource = { query: { view: "team", team: "Team Heretics", map: "lotus", panel: "spatial" }, scroll: 120 };
+  assert.deepEqual(
+    resolveReplayReturnQuery(teamSource, { teams: ["G2 Esports", "MIBR"], mapName: "lotus" }),
+    teamSource.query,
+  );
 });
 
 test("recent research records real visits, de-duplicates, and keeps at most three", () => {

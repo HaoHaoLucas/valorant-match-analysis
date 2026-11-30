@@ -87,6 +87,47 @@ export type Source = {
 
 export type RecentResearch = { query: ResearchQuery; at: number; title?: string; summary?: string };
 
+export type ReplayReturnContext = {
+  teams?: string[];
+  mapName?: string;
+};
+
+/**
+ * Resolve the destination query when returning from RoundReplay.
+ * - Preserves Team Analysis / Player Research sources verbatim.
+ * - For Home returns, keeps the user's saved team when it belongs to the active replay;
+ *   otherwise carries the active replay's team/map into Home instead of snapping back
+ *   to an unrelated default team.
+ */
+export function resolveReplayReturnQuery(
+  source: Source | null,
+  replayContext?: ReplayReturnContext | null,
+): ResearchQuery {
+  const saved = source?.query;
+  if (saved && saved.view !== "home") {
+    return saved;
+  }
+  const teams = (replayContext?.teams || []).filter(Boolean);
+  const map = (replayContext?.mapName || "").trim().toLowerCase();
+  const savedTeam = saved?.team;
+  if (savedTeam && (!teams.length || teams.includes(savedTeam))) {
+    return {
+      view: "home",
+      team: savedTeam,
+      ...(saved?.map ? { map: saved.map } : map ? { map } : {}),
+      ...(saved?.side && saved.side !== "all" ? { side: saved.side } : {}),
+    };
+  }
+  if (teams.length) {
+    return {
+      view: "home",
+      team: teams[0],
+      ...(map ? { map } : {}),
+    };
+  }
+  return saved || { view: "home" };
+}
+
 export function sourceFromUrl(value: string | undefined): Source | null {
   if (!value || !value.startsWith("?") || value.length > 8000) return null;
   const q = readQuery(value);
