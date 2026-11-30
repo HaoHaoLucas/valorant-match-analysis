@@ -127,3 +127,116 @@ export function agentInitials(agent: string | null | undefined): string {
   if (!clean) return "?";
   return clean.slice(0, 2).toUpperCase();
 }
+
+const WEAPONS: Record<string, string> = {
+  bandit: "经典",
+  classic: "经典",
+  shorty: "短管",
+  frenzy: "狂怒",
+  ghost: "鬼魅",
+  sheriff: "正义",
+  stinger: "蜂刺",
+  spectre: "骇灵",
+  bucky: "雄鹿",
+  judge: "判官",
+  bulldog: "獠犬",
+  guardian: "戍卫",
+  phantom: "幻影",
+  vandal: "狂徒",
+  marshal: "飞将",
+  outlaw: "莽侠",
+  operator: "冥驹",
+  ares: "战神",
+  odin: "奥丁",
+  knife: "近战",
+  spike: "爆能器",
+};
+
+const ABILITIES: Record<string, string> = {
+  "dark-cover": "黑瘴",
+  paranoia: "暗影侵袭",
+  "shrouded-step": "践影",
+  "poison-cloud": "瘴云",
+  "toxic-screen": "毒幕",
+  "snake-bite": "蛇吻",
+  "recon-bolt": "寻敌箭",
+  "shock-bolt": "电击箭",
+  "owl-drone": "无人机",
+  trapwire: "绊线",
+  "cyber-cage": "囚笼",
+  spycam: "监控",
+  "barrier-orb": "玉城",
+  "slow-orb": "薄冰",
+  "healing-orb": "逢春",
+  "relay-bolt": "弹球",
+  "fast-lane": "通道",
+  "high-gear": "疾驰",
+  flashpoint: "闪光",
+  "fault-line": "震荡",
+  aftershock: "余震",
+  "sky-smoke": "空烟",
+  incendiary: "燃烧弹",
+  "stim-beacon": "信标",
+  cloudburst: "瞬云",
+  updraft: "凌空",
+  tailwind: "逐风",
+  "boom-bot": "花车",
+  "blast-pack": "炸药包",
+  "paint-shells": "彩雷",
+  alarmbot: "警报器",
+  nanoswarm: "蜂群",
+  turret: "炮台",
+  haunt: "诡眼",
+  seize: "幽爪",
+  prowler: "噬影",
+  "guiding-light": "指引之光",
+  trailblazer: "辟林之虎",
+  regrowth: "愈生之息",
+  "zero-point": "零点",
+  "flash-drive": "闪光弹",
+  "frag-ment": "手雷",
+  meddle: "干预",
+  ruse: "诡计",
+  "pick-me-up": "提神",
+  dizzy: "丢丢",
+  wingman: "皮蛋",
+  "mosh-pit": "嗨爆",
+  "gravity-well": "重力井",
+  "nova-pulse": "脉冲",
+  nebula: "星云",
+  blindside: "盲点",
+  gatecrash: "不请自来",
+  fakeout: "出其不意",
+  trademark: "商标",
+  headhunter: "猎头",
+  rendezvous: "闪转自如",
+  cove: "海湾",
+  "high-tide": "高潮",
+  cascade: "瀑流",
+  gravnet: "重力网",
+  "sonic-sensor": "声波",
+  "barrier-mesh": "屏障网",
+  "arc-rose": "电弧玫瑰",
+  shear: "剪切",
+  razorvine: "剃刀藤",
+  "guided-salvo": "齐射",
+  "stealth-drone": "隐形机",
+  "special-delivery": "专递",
+};
+
+export function weaponName(weapon: string | null | undefined): string {
+  const clean = (weapon || "").trim().toLowerCase();
+  if (!clean) return "";
+  return WEAPONS[clean] || weapon || "";
+}
+
+export function abilityName(ability: string | null | undefined): string {
+  const clean = (ability || "").trim().toLowerCase();
+  if (!clean) return "";
+  return ABILITIES[clean] || clean.replace(/-/g, " ");
+}
+
+export function formatCredits(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  return value.toLocaleString("en-US");
+}

@@ -93,39 +93,42 @@ export function PlayerResearch({
   };
 
   return (
-    <main>
-      <header className="ts-sheet-head">
+    <main className="ts-sheet">
+      <header className="ts-ed-head">
         <div>
-          <div className="ts-sheet-kicker">PLAYER SCOUTING</div>
-          <h1>选手档案</h1>
-          <p>
-            比赛表现来自 VLR.gg 比赛记分板，回合影响与残局证据来自 rib.gg 二维回放；两个来源的选手 ID 相互独立。
-          </p>
+          <div className="ts-ed-meta">
+            <span>{source === "vlr" ? "VLR.gg" : "rib.gg"}</span>
+          </div>
+          <div className="ts-ed-title-row">
+            <h1>选手</h1>
+          </div>
         </div>
       </header>
 
-      <div className="ts-tabs" role="tablist" aria-label="选手研究方式">
-        <button
-          type="button"
-          role="tab"
-          className={`ts-tab ${source === "vlr" ? "active" : ""}`}
-          aria-selected={source === "vlr"}
-          onClick={() => switchSource("vlr")}
-        >
-          比赛表现 · VLR.gg
-        </button>
-        <button
-          type="button"
-          role="tab"
-          className={`ts-tab ${source === "rib" ? "active" : ""}`}
-          aria-selected={source === "rib"}
-          onClick={() => switchSource("rib")}
-        >
-          回合影响与残局 · rib.gg
-        </button>
+      <div className="ts-tabs">
+        <div className="ts-tabs-list" role="tablist" aria-label="选手研究方式">
+          <button
+            type="button"
+            role="tab"
+            className={`ts-tab ${source === "vlr" ? "active" : ""}`}
+            aria-selected={source === "vlr"}
+            onClick={() => switchSource("vlr")}
+          >
+            比赛表现 · VLR
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className={`ts-tab ${source === "rib" ? "active" : ""}`}
+            aria-selected={source === "rib"}
+            onClick={() => switchSource("rib")}
+          >
+            回合影响 · RIB
+          </button>
+        </div>
       </div>
 
-      <Suspense fallback={<div className="ts-pane-pad ts-tiny" role="status">正在加载选手档案…</div>}>
+      <Suspense fallback={<div className="ts-pane-pad ts-tiny" role="status">加载中…</div>}>
         <div {...tabPanelProps("选手研究方式", "vlr", source)}>
           {source === "vlr" && <PlayerStats initial={queries.vlr || {}} onQueryChange={changed} />}
         </div>

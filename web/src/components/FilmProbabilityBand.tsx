@@ -155,7 +155,7 @@ export function FilmProbabilityBand({
     const midY = y(0.5);
     const botY = y(0);
 
-    g.fillStyle = "#08090b";
+    g.fillStyle = "#121519";
     g.fillRect(0, 0, w, h);
 
     // Time ruler ticks
@@ -163,7 +163,7 @@ export function FilmProbabilityBand({
     g.strokeStyle = "rgba(255, 255, 255, 0.045)";
     g.lineWidth = 1;
     g.font = "500 9.5px Cascadia Mono, Consolas, monospace";
-    g.fillStyle = "rgba(137, 144, 155, 0.72)";
+    g.fillStyle = "rgba(156, 163, 175, 0.72)";
     for (let t = stepMs; t < safeDuration - 2500; t += stepMs) {
       const gx = Math.round(x(t)) + 0.5;
       g.beginPath();
@@ -177,7 +177,7 @@ export function FilmProbabilityBand({
     if (clip && clip.tMs > clip.startMs) {
       const xa = x(clip.startMs);
       const xb = x(clip.tMs);
-      g.fillStyle = "rgba(229, 180, 91, 0.11)";
+      g.fillStyle = "rgba(241, 243, 245, 0.08)";
       g.fillRect(xa, 0, Math.max(2, xb - xa), botY);
       g.fillStyle = "rgba(229, 180, 91, 0.76)";
       g.fillRect(xa, 0, Math.max(2, xb - xa), 2);

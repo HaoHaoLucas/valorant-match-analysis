@@ -102,8 +102,9 @@ def build_round_replay(map_id: str, round_num: int) -> dict[str, Any] | None:
             "agent": str(agent).lower() if agent else "",
         }
 
-    tracks: dict[str, dict[str, list[list[Any]]]] = {
-        pid: {"p": [], "s": []} for pid in players
+    tracks: dict[str, dict[str, Any]] = {
+        pid: {"p": [], "s": [], "ab": [], "eco": {"money": None, "loadout": None}}
+        for pid in players
     }
     events: list[dict[str, Any]] = []
     cutoff_t = (
@@ -157,20 +158,60 @@ def build_round_replay(map_id: str, round_num: int) -> dict[str, Any] | None:
         valid_states = [s for s in states if isinstance(s, dict) and _finite(s.get("t"))]
         valid_states.sort(key=lambda s: float(s["t"]))
         rows = tracks[pid]["s"]
+        ab_rows = tracks[pid]["ab"]
+        ab_state: dict[str, int] = {}
+        eco_money: int | None = None
+        eco_loadout: int | None = None
         for st in valid_states:
             ms = round(float(st["t"]) - freeze)
             if ms > duration_ms:
                 break
+            money = int(st["money"]) if _finite(st.get("money")) else None
+            loadout = int(st["loadoutValue"]) if _finite(st.get("loadoutValue")) else None
+            if ms <= 0:
+                if money is not None:
+                    eco_money = money
+                if loadout is not None:
+                    eco_loadout = loadout
+            elif eco_money is None and eco_loadout is None:
+                eco_money = money
+                eco_loadout = loadout
+
             value = [
                 1 if bool(st.get("alive", True)) else 0,
                 st.get("health"),
                 st.get("armor"),
                 st.get("weapon"),
+                money,
+                loadout,
             ]
             if ms <= 0:
                 rows[:] = [[0, *value]]
             elif not rows or rows[-1][1:] != value:
                 rows.append([ms, *value])
+
+            raw_ab = st.get("abilities")
+            if isinstance(raw_ab, list) and raw_ab:
+                changed = False
+                for item in raw_ab:
+                    if not isinstance(item, dict):
+                        continue
+                    aid = str(item.get("id") or "").strip().lower()
+                    if not aid or not _finite(item.get("charges")):
+                        continue
+                    chg = max(0, int(item["charges"]))
+                    if ab_state.get(aid) != chg:
+                        ab_state[aid] = chg
+                        changed = True
+                if changed:
+                    snap = sorted([k, v] for k, v in ab_state.items())
+                    ab_ms = max(0, ms)
+                    if ab_rows and ab_rows[-1][0] == ab_ms:
+                        ab_rows[-1][1] = snap
+                    else:
+                        ab_rows.append([ab_ms, snap])
+
+        tracks[pid]["eco"] = {"money": eco_money, "loadout": eco_loadout}
 
     teams = _teams(row)
     return {

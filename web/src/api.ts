@@ -314,6 +314,18 @@ export type ReplayEvent = {
   target_pos: [number, number] | null;
 };
 
+export type ReplayStateTuple = [
+  number,
+  number,
+  number | null,
+  number | null,
+  string | null,
+  (number | null)?,
+  (number | null)?,
+];
+
+export type ReplayAbilitySnapshot = [number, [string, number][]];
+
 export type RoundReplayPayload = {
   map_id: string;
   map_name: string;
@@ -337,7 +349,9 @@ export type RoundReplayPayload = {
     string,
     {
       p: [number, number, number, number | null, number | null][];
-      s: [number, number, number | null, number | null, string | null][];
+      s: ReplayStateTuple[];
+      ab?: ReplayAbilitySnapshot[];
+      eco?: { money: number | null; loadout: number | null };
     }
   >;
   events: ReplayEvent[];

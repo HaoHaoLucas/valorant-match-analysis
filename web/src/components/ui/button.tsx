@@ -5,21 +5,21 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md text-[12px] font-semibold transition-all duration-150 ease-[cubic-bezier(0.2,0.7,0.3,1)] disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-0 cursor-pointer",
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[4px] text-[12.5px] font-medium transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0 outline-none focus-visible:outline-2 focus-visible:outline-[var(--ink)] focus-visible:outline-offset-1 cursor-pointer",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground hover:bg-brand-2",
+          "bg-[var(--active-bg)] text-[var(--active-ink)] border border-[var(--active-bg)] hover:opacity-90",
         secondary:
-          "border border-line-2 bg-bg-2 text-text-0 hover:bg-bg-3 hover:border-line-2 ",
+          "border border-[var(--line-strong)] bg-[var(--bg)] text-[var(--ink)] hover:bg-[var(--surface)]",
         ghost:
-          "border border-line bg-transparent text-text-1 hover:text-text-0 hover:border-line-2 hover:bg-bg-2",
+          "border border-transparent bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)] hover:bg-[var(--surface)]",
       },
       size: {
-        default: "min-h-[var(--control-height)] px-3.5",
-        sm: "min-h-[var(--control-height)] px-2.5 text-[12px]",
-        lg: "min-h-11 px-4",
+        default: "h-[var(--control-height)] px-3",
+        sm: "h-7 px-2.5 text-[12px]",
+        lg: "h-9 px-4",
         icon: "h-[var(--control-height)] w-[var(--control-height)]",
       },
     },

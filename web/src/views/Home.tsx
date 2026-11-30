@@ -5,11 +5,8 @@ import {
   ChevronRight,
   Clapperboard,
   Download,
-  Layers,
-  Map,
   Play,
   RotateCcw,
-  Users,
 } from "lucide-react";
 
 import {
@@ -18,10 +15,13 @@ import {
   type AnalysisQuery,
   type AnalysisRound,
   type RateStat,
+  type ReplayStateTuple,
   type RoundReplayPayload,
   type TeamMapRow,
   type TeamRow,
 } from "../api";
+import { Combobox } from "../components/ui/combobox";
+import { SegmentedControl } from "../components/ui/segmented";
 import {
   formatClock,
   formatRoundNum,
@@ -47,6 +47,7 @@ import { readRecent, type ResearchQuery } from "../lib/workspace";
 
 function pctLabel(stat?: RateStat): string {
   if (!stat || stat.pct == null || stat.d === 0) return "—";
+  if (stat.d < 5) return `${stat.n}/${stat.d}`;
   return `${Math.round(stat.pct * 100)}%`;
 }
 
@@ -63,10 +64,7 @@ function samplePosAt(
   return { x: best[1], y: best[2], vx: best[3], vy: best[4] };
 }
 
-function sampleAliveAt(
-  rows: [number, number, number | null, number | null, string | null][],
-  ms: number,
-): boolean {
+function sampleAliveAt(rows: ReplayStateTuple[], ms: number): boolean {
   if (!rows.length) return true;
   let alive = rows[0][1] === 1;
   for (const r of rows) {
@@ -117,7 +115,6 @@ export function Home({
   const [basemapTick, setBasemapTick] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  // Load teams
   useEffect(() => {
     const ctrl = new AbortController();
     setError("");
@@ -138,7 +135,6 @@ export function Home({
     return () => ctrl.abort();
   }, [retry]);
 
-  // Load team maps
   useEffect(() => {
     if (!team) return;
     const ctrl = new AbortController();
@@ -165,7 +161,6 @@ export function Home({
     [team, map, side],
   );
 
-  // Load real analysis + representative rounds
   useEffect(() => {
     if (!analysisQuery) {
       setAnalysis(null);
@@ -176,19 +171,21 @@ export function Home({
     const ctrl = new AbortController();
     Promise.all([
       api.analysis(analysisQuery, ctrl.signal).catch(() => null),
-      api.analysisRounds({ ...analysisQuery, situation: "round_wr" }, ctrl.signal).catch(() => ({ rounds: [], count: 0 })),
+      api
+        .analysisRounds({ ...analysisQuery, situation: "round_wr" }, ctrl.signal)
+        .catch(() => ({ rounds: [], count: 0 })),
     ]).then(([a, rRes]) => {
       if (ctrl.signal.aborted) return;
       setAnalysis(a);
       const rounds = rRes.rounds || [];
-      const fkLosses = rounds.filter(r => r.got_fk && !r.won);
-      const featured = fkLosses.length ? fkLosses : rounds;
+      const fkMissed = rounds.filter(r => r.got_fk && !r.won);
+      const featured = fkMissed.length ? fkMissed : rounds;
       setKeyRounds(featured.slice(0, 6));
 
-      // Fetch real 2D preview for the top featured round
       const lead = featured[0];
       if (lead) {
-        const anchorMs = lead.first_kill_s != null ? Math.max(0, Math.round(lead.first_kill_s * 1000)) : 15_000;
+        const anchorMs =
+          lead.first_kill_s != null ? Math.max(0, Math.round(lead.first_kill_s * 1000)) : 15_000;
         setPreviewMs(anchorMs);
         api
           .roundReplay(lead.map_id, lead.round_num, ctrl.signal)
@@ -205,7 +202,6 @@ export function Home({
     return () => ctrl.abort();
   }, [analysisQuery]);
 
-  // Draw live 2D dossier canvas
   const redrawDossier = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -272,9 +268,9 @@ export function Home({
     () => Object.fromEntries((analysis?.metrics || []).map(m => [m.id, m])),
     [analysis],
   );
-  const fkRate = byId.fk_rate;
   const roundWr = byId.round_wr;
-  const manAdvLoss = byId.man_adv_loss;
+  const fkRate = byId.fk_rate;
+  const fkConvert = byId.fk_convert;
 
   const openTeamWorkspace = (panel = "overview") => {
     if (!team || !map) return;
@@ -297,389 +293,155 @@ export function Home({
       tMs: anchorS * 1000,
       durationMs: round.duration_s != null ? round.duration_s * 1000 : undefined,
       kind: round.first_kill_s != null ? "kill" : "plant",
-      label: round.got_fk && !round.won ? "首杀后丢局" : winTypeLabel(round.win_type),
+      label: round.got_fk && !round.won ? "首杀未转化" : winTypeLabel(round.win_type),
       opponent: round.opponent,
       side: round.side,
       won: round.won,
     });
     const snap: ObservationSnapshot = {
-      title: `${team} · ${displayMapName(round.map_name)} 关键回合`,
+      title: `${team} · ${displayMapName(round.map_name)}`,
       hit: null,
       den: analysis?.sample.rounds || 1,
       unit: "回合",
-      scopeLabel: `${team} · ${displayMapName(round.map_name)} · 近 10 图`,
+      scopeLabel: `${teamTag(team)} · ${displayMapName(round.map_name)} · 近 10 图`,
     };
     onLaunchFilm([clip], 0, snap, { ms: clip.startMs, clipMode: false, sourceLabel: "工作台" });
   };
 
-  const scopeSummary = analysis
-    ? `${analysis.sample.maps} 张图 · ${analysis.sample.rounds} 回合 · ${analysis.sample.date_from || "—"} 至 ${analysis.sample.date_to || "—"}`
-    : loading
-      ? "正在读取战队与地图覆盖…"
-      : "选择战队与地图开始研究";
+  const teamOptions = useMemo(
+    () =>
+      teams.map(t => ({
+        value: t.name,
+        label: t.name,
+        meta: `${t.maps} 图`,
+        keywords: teamTag(t.name),
+      })),
+    [teams],
+  );
+
+  const mapOptions = useMemo(
+    () =>
+      maps.map(m => ({
+        value: m.map_name,
+        label: displayMapName(m.map_name),
+        meta: `${m.maps} 图`,
+      })),
+    [maps],
+  );
 
   return (
-    <main className="ts-home-desk" data-research-title="工作台">
-      {/* Top Asymmetric Lead: Left Editorial Brief + Right Live 2D Map Dossier */}
-      <section className="ts-home-lead">
-        <div className="ts-home-brief">
-          <div>
-            <div className="ts-match-meta-row">
-              <span>TACTICAL STUDIO / VCT · VCL 2026</span>
-              <span>{teams.length ? `${teams.length} 支归档战队` : "RIB.GG · VLR.GG"}</span>
-            </div>
-
-            <div className="ts-home-map-title">
-              <h1>{map ? displayMapName(map).toUpperCase() : "战队研究室"}</h1>
-              {team && <span className="ts-home-score">{teamTag(team)}</span>}
-            </div>
-            <p className="ts-subline" style={{ marginTop: 6 }}>
-              {team ? `${team} · ${scopeSummary}` : scopeSummary}
-            </p>
+    <main className="ts-sheet" data-research-title="工作台">
+      {/* Header + Inline Selectors */}
+      <section className="ts-ed-head">
+        <div>
+          <div className="ts-ed-meta">
+            <span>VCT / VCL 2026</span>
+            {analysis && (
+              <>
+                <span>·</span>
+                <span>{analysis.sample.maps} 图</span>
+                <span>·</span>
+                <span>{analysis.sample.rounds} 回合</span>
+              </>
+            )}
           </div>
-
-          {/* Inline Team / Map / Side selectors */}
-          <div className="ts-home-selectors" role="group" aria-label="快速切换研究范围">
-            <label className="ts-field">
-              <span>研究战队</span>
-              <select
-                aria-label="研究战队"
-                value={team}
-                disabled={!teams.length}
-                onChange={e => setTeam(e.target.value)}
-              >
-                {!teams.length && <option value="">暂无可用战队</option>}
-                {teams.map(t => (
-                  <option key={t.name} value={t.name}>
-                    {t.name} ({t.maps}图)
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="ts-field">
-              <span>研究地图</span>
-              <select
-                aria-label="研究地图"
-                value={map}
-                disabled={loading || !maps.length}
-                onChange={e => setMap(e.target.value)}
-              >
-                {!maps.length && <option value="">{loading ? "加载中…" : "暂无地图"}</option>}
-                {maps.map(m => (
-                  <option key={m.map_name} value={m.map_name}>
-                    {displayMapName(m.map_name)} ({m.maps}图)
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="ts-field">
-              <span>攻防</span>
-              <select
-                aria-label="研究攻防"
-                value={side}
-                onChange={e => setSide(e.target.value as "all" | "atk" | "def")}
-              >
-                <option value="all">全部攻防</option>
-                <option value="atk">仅进攻</option>
-                <option value="def">仅防守</option>
-              </select>
-            </label>
+          <div className="ts-ed-title-row">
+            <h1>{team || "工作台"}</h1>
+            {map && <span className="ts-ed-map-sub">{displayMapName(map)}</span>}
           </div>
+        </div>
 
-          {/* Quick map switcher pills for active team */}
-          {maps.length > 0 && (
-            <div className="ts-map-switcher" aria-label="战队常打地图">
-              {maps.slice(0, 6).map(m => (
-                <button
-                  key={m.map_name}
-                  type="button"
-                  className={`ts-map-pill ${m.map_name === map ? "active" : ""}`}
-                  onClick={() => setMap(m.map_name)}
-                >
-                  <span>
-                    <strong>{displayMapName(m.map_name).toUpperCase()}</strong>
-                    <span className="ts-tiny">{m.rounds} 回合</span>
-                  </span>
-                  <span className="score">{m.maps}图</span>
-                </button>
-              ))}
-            </div>
+        <div className="ts-ed-controls">
+          <Combobox
+            ariaLabel="战队"
+            value={team}
+            options={teamOptions}
+            placeholder="选择战队"
+            searchPlaceholder="筛选战队"
+            disabled={!teams.length}
+            onValueChange={setTeam}
+            className="w-[180px]"
+          />
+          <Combobox
+            ariaLabel="地图"
+            value={map}
+            options={mapOptions}
+            placeholder="地图"
+            searchable={false}
+            disabled={loading || !maps.length}
+            onValueChange={setMap}
+            className="w-[126px]"
+          />
+          <SegmentedControl
+            ariaLabel="攻防"
+            value={side}
+            options={[
+              { value: "all", label: "全部" },
+              { value: "atk", label: "进攻" },
+              { value: "def", label: "防守" },
+            ]}
+            onValueChange={setSide}
+          />
+          <button
+            type="button"
+            className="ts-btn"
+            disabled={!team || !map}
+            onClick={() => openTeamWorkspace("overview")}
+          >
+            战队研究
+            <ArrowRight />
+          </button>
+          {analysisQuery && (
+            <a className="ts-text-btn" href={api.analysisExportUrl(analysisQuery)} download>
+              <Download />
+              导出 CSV
+            </a>
           )}
+        </div>
+      </section>
 
-          {/* Primary Action Bar */}
-          <div className="ts-home-actions">
-            <button
-              type="button"
-              className="ts-btn"
-              disabled={!team || !map}
-              onClick={() => openTeamWorkspace("overview")}
-            >
-              进入战队研究
-              <ArrowRight />
-            </button>
-            <button
-              type="button"
-              className="ts-ghost"
-              disabled={!team || !map}
-              onClick={() => openTeamWorkspace("clusters")}
-            >
-              <Layers />
-              阵型聚类
-            </button>
-            <button
-              type="button"
-              className="ts-ghost"
-              onClick={() => {
-                if (keyRounds[0]) launchRoundClip(keyRounds[0]);
-                else navigate({ view: "replay" });
-              }}
-            >
-              <Clapperboard />
-              进入回放室
-            </button>
-            {recentFilm && (
+      {error && (
+        <div className="ts-alert" role="alert">
+          <span className="ts-grow">{error}</span>
+          <button type="button" className="ts-ghost" onClick={() => setRetry(x => x + 1)}>
+            <RotateCcw />
+            重试
+          </button>
+        </div>
+      )}
+
+      {/* Quick Map Switcher */}
+      {maps.length > 1 && (
+        <div
+          style={{
+            padding: "10px 0",
+            borderBottom: "1px solid var(--line)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+            flexWrap: "wrap",
+          }}
+        >
+          <div className="ts-map-pills">
+            {maps.slice(0, 8).map(m => (
               <button
+                key={m.map_name}
                 type="button"
-                className="ts-ghost"
-                onClick={() =>
-                  onLaunchFilm(recentFilm.queue, recentFilm.index, recentFilm.snapshot, {
-                    ms: recentFilm.ms,
-                    clipMode: recentFilm.clipMode,
-                    sourceLabel: "工作台",
-                  })
-                }
+                className={`ts-map-pill ${m.map_name === map ? "active" : ""}`}
+                onClick={() => setMap(m.map_name)}
               >
-                <Play />
-                续看 {recentFilm.label}
+                <span>{displayMapName(m.map_name)}</span>
+                <span className="ts-mono" style={{ opacity: 0.7 }}>
+                  {m.maps}
+                </span>
               </button>
-            )}
+            ))}
           </div>
-
-          {error && (
-            <div className="ts-alert" style={{ margin: 0 }} role="alert">
-              <span>{error}</span>
-              <button type="button" className="ts-ghost" onClick={() => setRetry(x => x + 1)}>
-                <RotateCcw />
-                重试
-              </button>
-            </div>
-          )}
-
-          <div className="ts-home-scope-foot">
-            <span>统计口径可追溯至来源回合 · 仅展示真实归档覆盖范围</span>
-            {analysisQuery && (
-              <a
-                className="ts-text-btn"
-                href={api.analysisExportUrl(analysisQuery)}
-                download
-              >
-                <Download size={12} style={{ marginRight: 4, verticalAlign: "-1px" }} />
-                导出回合 CSV
-              </a>
-            )}
-          </div>
-        </div>
-
-        {/* Right Live 2D Map Dossier */}
-        <aside className="ts-home-dossier" aria-label="实时地图切入预览">
-          <div className="ts-dossier-head">
-            <span className="ts-mono" style={{ color: "var(--amber)", fontWeight: 650 }}>
-              LIVE DOSSIER · 切入预览
-            </span>
-            <span className="ts-tiny ts-mono">
-              {previewReplay
-                ? `${displayMapName(previewReplay.map_name).toUpperCase()} ${formatRoundNum(previewReplay.round_num)} · ${formatClock(previewMs)}`
-                : map
-                  ? displayMapName(map).toUpperCase()
-                  : "—"}
-            </span>
-          </div>
-
-          <div className="ts-dossier-stage">
-            <canvas
-              ref={canvasRef}
-              className="ts-map-canvas"
-              aria-label="当前研究地图的实时二维站位切入预览"
-            />
-          </div>
-
-          <div className="ts-dossier-foot">
-            <span className="ts-tiny" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {previewReplay
-                ? `${previewReplay.match_name} · 局前 ${previewReplay.score_before[0]}:${previewReplay.score_before[1]}`
-                : "选择战队与地图查看实景切入"}
-            </span>
-            <button
-              type="button"
-              className="ts-text-btn"
-              disabled={!keyRounds[0]}
-              onClick={() => keyRounds[0] && launchRoundClip(keyRounds[0])}
-            >
-              进入回放 <ChevronRight size={13} style={{ verticalAlign: "-2px" }} />
-            </button>
-          </div>
-        </aside>
-      </section>
-
-      {/* Middle 3-Column Metric Triad Ledger */}
-      <section className="ts-metric-ledger" aria-label="核心样本指标">
-        <button
-          type="button"
-          className="ts-metric-cell"
-          disabled={!team || !map}
-          onClick={() => openTeamWorkspace("overview")}
-        >
-          <div className="ts-metric-top">
-            <span>回合胜率</span>
-            <ChevronRight />
-          </div>
-          <div className="ts-metric-val-row">
-            <strong className="ts-metric-val">{pctLabel(roundWr)}</strong>
-            <span className="ts-metric-den">
-              {roundWr ? `${roundWr.n} / ${roundWr.d} 回合` : "—"}
-            </span>
-          </div>
-          <div className="ts-metric-sub">
-            <span>进入表现概览核验来源回合</span>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          className="ts-metric-cell"
-          disabled={!team || !map}
-          onClick={() => openTeamWorkspace("overview")}
-        >
-          <div className="ts-metric-top">
-            <span>首杀率</span>
-            <ChevronRight />
-          </div>
-          <div className="ts-metric-val-row">
-            <strong className="ts-metric-val">{pctLabel(fkRate)}</strong>
-            <span className="ts-metric-den">
-              {fkRate ? `${fkRate.n} / ${fkRate.d} 首杀回合` : "—"}
-            </span>
-          </div>
-          <div className="ts-metric-sub">
-            <span>进入概览按首杀胜负分组看片</span>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          className="ts-metric-cell loss"
-          disabled={!team || !map}
-          onClick={() => openTeamWorkspace("overview")}
-        >
-          <div className="ts-metric-top">
-            <span>首杀后丢局率</span>
-            <ChevronRight />
-          </div>
-          <div className="ts-metric-val-row">
-            <strong className="ts-metric-val">{pctLabel(manAdvLoss)}</strong>
-            <span className="ts-metric-den">
-              {manAdvLoss ? `${manAdvLoss.n} / ${manAdvLoss.d} 取得首杀` : "—"}
-            </span>
-          </div>
-          <div className="ts-metric-sub">
-            <span>重点复盘线索 · 可同时勾选赢局对照</span>
-          </div>
-        </button>
-      </section>
-
-      {/* Bottom 2-Column Operational Ledger */}
-      <section className="ts-home-ledger-grid">
-        <div className="ts-ledger-col">
-          <div className="ts-section-bar">
-            <h2>优先复盘回合与快捷入口</h2>
-            <span className="ts-tiny ts-mono">{keyRounds.length} 条线索</span>
-          </div>
-
-          {keyRounds.length > 0 ? (
-            <div>
-              {keyRounds.map(r => (
-                <button
-                  key={`${r.map_id}-${r.round_num}`}
-                  type="button"
-                  className="ts-round-row"
-                  onClick={() => launchRoundClip(r)}
-                >
-                  <span className="ts-rnum">{formatRoundNum(r.round_num)}</span>
-                  <span className="ts-grow">
-                    <b className="ts-mainline">
-                      {displayMapName(r.map_name)} vs {r.opponent} ·{" "}
-                      {r.got_fk && !r.won ? "首杀后失利" : r.got_fk ? "本队首杀" : "回合样本"}
-                    </b>
-                    <span className="ts-subline">
-                      {r.start_date || "—"} · {r.score} · {r.side === "atk" ? "进攻" : "防守"}
-                      {r.first_kill_s != null ? ` · 首杀 ${formatClock(r.first_kill_s * 1000)}` : ""}
-                    </span>
-                  </span>
-                  <span className={`ts-result ${r.won ? "win" : "loss"}`}>{r.won ? "赢" : "输"}</span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p className="ts-empty">当前筛选下暂无待切入的回合样本。</p>
-          )}
-
-          <div className="ts-section-bar" style={{ borderTop: "1px solid var(--line)" }}>
-            <h2>四个工作区直达</h2>
-          </div>
-          <div>
-            <button
-              type="button"
-              className="ts-item-row"
-              disabled={!team || !map}
-              onClick={() => openTeamWorkspace("spatial")}
-            >
-              <Map size={16} style={{ color: "var(--def)" }} />
-              <span className="ts-grow">
-                <b className="ts-mainline">空间观察与自定义区域</b>
-                <span className="ts-subline">站位热图、交火点、存活人数筛选与自定义区域分析</span>
-              </span>
-              <ChevronRight size={15} />
-            </button>
-            <button
-              type="button"
-              className="ts-item-row"
-              disabled={!team || !map}
-              onClick={() => openTeamWorkspace("clusters")}
-            >
-              <Layers size={16} style={{ color: "var(--amber)" }} />
-              <span className="ts-grow">
-                <b className="ts-mainline">阵型聚类（k-medoids 代表回合）</b>
-                <span className="ts-subline">按观察秒与五人完整存活分组，直达代表站位回放</span>
-              </span>
-              <ChevronRight size={15} />
-            </button>
-            <button
-              type="button"
-              className="ts-item-row"
-              onClick={() => navigate({ view: "player", source: "vlr" })}
-            >
-              <Users size={16} style={{ color: "var(--ink-2)" }} />
-              <span className="ts-grow">
-                <b className="ts-mainline">选手档案（VLR 比赛表现 / RIB 回合影响）</b>
-                <span className="ts-subline">对比选手指标、特工表现、残局校准与待复盘回合</span>
-              </span>
-              <ChevronRight size={15} />
-            </button>
-          </div>
-        </div>
-
-        <div className="ts-ledger-col">
-          <div className="ts-section-bar">
-            <h2>备战观察与最近研究</h2>
-            <button type="button" className="ts-text-btn" onClick={onOpenObservations}>
-              全部 ({observations.length})
-            </button>
-          </div>
-
           {recentFilm && (
             <button
               type="button"
-              className="ts-obs-row"
+              className="ts-text-btn"
               onClick={() =>
                 onLaunchFilm(recentFilm.queue, recentFilm.index, recentFilm.snapshot, {
                   ms: recentFilm.ms,
@@ -688,46 +450,147 @@ export function Home({
                 })
               }
             >
-              <Play size={15} style={{ color: "var(--def)" }} />
-              <span className="ts-grow">
-                <b className="ts-mainline">继续上次看片 · {recentFilm.label}</b>
-                <span className="ts-subline">
-                  队列 {recentFilm.index + 1}/{recentFilm.queue.length} · {formatClock(recentFilm.ms)} ·{" "}
-                  {recentFilm.snapshot.title}
-                </span>
-              </span>
-              <ChevronRight size={15} />
+              <Play />
+              续看 {recentFilm.label}
             </button>
           )}
+        </div>
+      )}
 
-          {observations.length > 0 ? (
-            observations.slice(0, 5).map(n => (
-              <button
-                key={n.id}
-                type="button"
-                className="ts-obs-row"
-                onClick={() => onOpenBrief(n.id)}
-              >
-                <Bookmark size={15} style={{ color: "var(--amber)" }} />
-                <span className="ts-grow">
-                  <b className="ts-mainline">{n.title}</b>
-                  <span className="ts-subline">
-                    {n.snapshot.scopeLabel} · {n.clips.length} 段片段
-                  </span>
+      {/* Typographic 3-Metric Headline Strip */}
+      <section className="ts-headline-strip cols-3" aria-label="核心指标">
+        {[
+          { label: "回合胜率", stat: roundWr },
+          { label: "首杀率", stat: fkRate },
+          { label: "首杀转化率", stat: fkConvert },
+        ].map(item => {
+          const diff =
+            item.stat?.pct != null && item.stat?.bench_pct != null
+              ? (item.stat.pct - item.stat.bench_pct) * 100
+              : null;
+          return (
+            <button
+              key={item.label}
+              type="button"
+              className="ts-headline-cell"
+              disabled={!team || !map}
+              onClick={() => openTeamWorkspace("overview")}
+            >
+              <div className="ts-headline-top">
+                <span>{item.label}</span>
+                <span className="ts-mono">
+                  {item.stat ? `${item.stat.n}/${item.stat.d}` : "—"}
                 </span>
-                <ChevronRight size={15} />
+              </div>
+              <div className="ts-headline-val-row">
+                <strong className="ts-headline-val">{pctLabel(item.stat)}</strong>
+                {diff != null && (
+                  <span
+                    className="ts-mono"
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 500,
+                      color:
+                        Math.abs(diff) < 0.5
+                          ? "var(--ink-3)"
+                          : diff > 0
+                            ? "var(--pos)"
+                            : "var(--neg)",
+                    }}
+                  >
+                    {diff > 0 ? "+" : ""}
+                    {diff.toFixed(1)}%
+                  </span>
+                )}
+              </div>
+            </button>
+          );
+        })}
+      </section>
+
+      {/* Main 2-Column Editorial Split */}
+      <section className="ts-editorial-grid">
+        {/* Left 7 Cols: Key Rounds + Notes + Recent */}
+        <div className="ts-ed-col-left" style={{ display: "grid", gap: 24, alignContent: "start" }}>
+          <div>
+            <div className="ts-ed-section-head">
+              <h2>重点复盘回合</h2>
+              <button
+                type="button"
+                className="ts-text-btn"
+                disabled={!team || !map}
+                onClick={() => openTeamWorkspace("overview")}
+              >
+                全部指标 →
               </button>
-            ))
-          ) : (
-            <p className="ts-empty">
-              还没有保存的备战观察。看片时按 <kbd>M</kbd> 或点「记观察」，可把带分母和片段的结论留在工作台。
-            </p>
-          )}
+            </div>
+            {keyRounds.length > 0 ? (
+              <div>
+                {keyRounds.map(r => (
+                  <button
+                    key={`${r.map_id}-${r.round_num}`}
+                    type="button"
+                    className="ts-round-row"
+                    onClick={() => launchRoundClip(r)}
+                  >
+                    <span className="ts-rnum">{formatRoundNum(r.round_num)}</span>
+                    <span className="ts-grow">
+                      <b className="ts-mainline">
+                        {displayMapName(r.map_name)} vs {r.opponent} ·{" "}
+                        {r.got_fk && !r.won ? "首杀未转化" : r.got_fk ? "本队首杀" : "回合样本"}
+                      </b>
+                      <span className="ts-subline">
+                        {r.start_date || "—"} · {r.score} · {r.side === "atk" ? "进攻" : "防守"}
+                        {r.first_kill_s != null ? ` · ${formatClock(r.first_kill_s * 1000)}` : ""}
+                      </span>
+                    </span>
+                    <span className={`ts-result ${r.won ? "win" : "loss"}`}>
+                      {r.won ? "胜" : "负"}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="ts-empty">暂无回合样本</p>
+            )}
+          </div>
+
+          <div style={{ paddingTop: 20, borderTop: "1px solid var(--line)" }}>
+            <div className="ts-ed-section-head">
+              <h2>复盘笔记</h2>
+              <button type="button" className="ts-text-btn" onClick={onOpenObservations}>
+                全部 ({observations.length})
+              </button>
+            </div>
+            {observations.length > 0 ? (
+              observations.slice(0, 4).map(n => (
+                <button
+                  key={n.id}
+                  type="button"
+                  className="ts-obs-row"
+                  onClick={() => onOpenBrief(n.id)}
+                >
+                  <Bookmark size={14} style={{ color: "var(--ink-3)" }} />
+                  <span className="ts-grow">
+                    <b className="ts-mainline">{n.title}</b>
+                    <span className="ts-subline">
+                      {n.snapshot.scopeLabel} · {n.clips.length} 段
+                    </span>
+                  </span>
+                  <ChevronRight size={14} style={{ color: "var(--ink-3)" }} />
+                </button>
+              ))
+            ) : (
+              <p className="ts-empty">
+                暂无笔记，回放室按 <kbd>M</kbd> 保存
+              </p>
+            )}
+          </div>
 
           {recentHistory.length > 0 && (
-            <>
-              <div className="ts-section-bar" style={{ borderTop: "1px solid var(--line)" }}>
-                <h2>最近访问的研究页面</h2>
+            <div style={{ paddingTop: 20, borderTop: "1px solid var(--line)" }}>
+              <div className="ts-ed-section-head">
+                <h2>最近访问</h2>
               </div>
               {recentHistory.map((r, i) => (
                 <button
@@ -738,18 +601,81 @@ export function Home({
                 >
                   <span className="ts-grow">
                     <b className="ts-mainline">
-                      {r.title || r.query.team || (r.query.view === "player" ? "选手档案" : "回放室")}
+                      {r.title || r.query.team || (r.query.view === "player" ? "选手" : "回放")}
                     </b>
-                    <span className="ts-subline">
-                      {r.summary || "恢复已保存筛选"} · {new Date(r.at).toLocaleDateString("zh-CN")}
-                    </span>
+                    <span className="ts-subline">{r.summary || "恢复筛选"}</span>
                   </span>
-                  <ChevronRight size={15} />
+                  <ChevronRight size={14} style={{ color: "var(--ink-3)" }} />
                 </button>
               ))}
-            </>
+            </div>
           )}
         </div>
+
+        {/* Right 5 Cols: Constant-Dark 2D Tactical Preview */}
+        <aside className="ts-ed-col-right" style={{ display: "grid", gap: 16, alignContent: "start" }}>
+          <div className="ts-ed-section-head" style={{ marginBottom: 0 }}>
+            <div className="ts-group" style={{ gap: 8 }}>
+              <span className="ts-mono" style={{ fontWeight: 600 }}>
+                {previewReplay ? formatRoundNum(previewReplay.round_num) : "—"}
+              </span>
+              <span className="ts-tiny">
+                {previewReplay ? previewReplay.match_name : displayMapName(map) || "二维沙盘"}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="ts-text-btn"
+              disabled={!keyRounds[0]}
+              onClick={() => keyRounds[0] && launchRoundClip(keyRounds[0])}
+            >
+              <Clapperboard />
+              进入回放
+            </button>
+          </div>
+
+          <div className="ts-map-frame">
+            <canvas
+              ref={canvasRef}
+              className="ts-map-canvas"
+              aria-label="当前研究地图二维站位预览"
+            />
+            {previewReplay && (
+              <>
+                <span className="ts-map-hud-tl">T+{formatClock(previewMs)}</span>
+                <span className="ts-map-hud-br">
+                  {previewReplay.score_before[0]} : {previewReplay.score_before[1]}
+                </span>
+              </>
+            )}
+          </div>
+
+          <div style={{ paddingTop: 12, borderTop: "1px solid var(--line)", display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="ts-ghost"
+              disabled={!team || !map}
+              onClick={() => openTeamWorkspace("clusters")}
+            >
+              阵型聚类
+            </button>
+            <button
+              type="button"
+              className="ts-ghost"
+              disabled={!team || !map}
+              onClick={() => openTeamWorkspace("spatial")}
+            >
+              空间观察
+            </button>
+            <button
+              type="button"
+              className="ts-ghost"
+              onClick={() => navigate({ view: "player", source: "vlr" })}
+            >
+              选手档案
+            </button>
+          </div>
+        </aside>
       </section>
     </main>
   );

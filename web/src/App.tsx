@@ -5,11 +5,8 @@ import {
   Database,
   Keyboard,
   LayoutDashboard,
-  Monitor,
-  Moon,
   Search,
   Shield,
-  Sun,
   UserRound,
 } from "lucide-react";
 
@@ -22,6 +19,7 @@ import {
   ObservationsModal,
   SourcesModal,
 } from "./components/StudioDialogs";
+import { SegmentedControl } from "./components/ui/segmented";
 import { mapName } from "./lib/display";
 import {
   addObservation,
@@ -32,7 +30,7 @@ import {
   type ObservationNote,
   type ObservationSnapshot,
 } from "./lib/studioStore";
-import { useTheme, type ThemePreference } from "./lib/theme";
+import { useTheme } from "./lib/theme";
 import {
   panels,
   queryUrl,
@@ -56,9 +54,9 @@ const TeamAnalysis = lazy(() =>
 
 const navigation = [
   { id: "home", label: "工作台", icon: LayoutDashboard },
-  { id: "team", label: "战队研究", icon: Shield },
-  { id: "replay", label: "回放室", icon: Clapperboard },
-  { id: "player", label: "选手档案", icon: UserRound },
+  { id: "team", label: "战队", icon: Shield },
+  { id: "replay", label: "回放", icon: Clapperboard },
+  { id: "player", label: "选手", icon: UserRound },
 ] as const;
 
 type DirectoryReturn = Source & { index: number };
@@ -123,10 +121,10 @@ function rememberCurrent(query: ResearchQuery) {
         ? query.source === "rib"
           ? "回合影响 · rib.gg"
           : "比赛表现 · VLR.gg"
-        : "回放室",
+        : "回放",
     query.view === "team" && query.map ? mapName(query.map) : "",
     query.date_from || query.date_to
-      ? `${query.date_from || "最早记录"} — ${query.date_to || "最新记录"}`
+      ? `${query.date_from || "最早"} — ${query.date_to || "最新"}`
       : "",
     query.agent || "",
     identity?.dataset.researchSummary || "",
@@ -142,9 +140,9 @@ function defaultSourceLabel(src: Source | null): string {
   if (src.query.view === "team") {
     if (src.query.panel === "clusters") return "阵型聚类";
     if (src.query.panel === "spatial") return "空间观察";
-    return "战队研究";
+    return "战队";
   }
-  if (src.query.view === "player") return "选手档案";
+  if (src.query.view === "player") return "选手";
   return "工作台";
 }
 
@@ -174,13 +172,11 @@ export default function App() {
       : null,
   );
 
-  // Film session & evidence drawer restoration
   const sessionSeqRef = useRef(0);
   const [filmSession, setFilmSession] = useState<FilmSessionInput | null>(null);
   const [restoreTeamEvidence, setRestoreTeamEvidence] = useState<EvidenceDrawerReturn | null>(null);
   const [restorePlayerEvidence, setRestorePlayerEvidence] = useState<EvidenceDrawerReturn | null>(null);
 
-  // Global overlays & observations
   const [observations, setObservations] = useState<ObservationNote[]>(() => readObservations());
   const [obsOpen, setObsOpen] = useState(false);
   const [briefId, setBriefId] = useState<string | null>(null);
@@ -190,19 +186,16 @@ export default function App() {
   const [toast, setToast] = useState("");
   const toastTimerRef = useRef<number | undefined>(undefined);
 
-  const { preference, resolved, setPreference } = useTheme();
-  const ThemeIcon = preference === "system" ? Monitor : resolved === "dark" ? Moon : Sun;
+  const { resolved, setPreference } = useTheme();
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(""), 2600);
+    toastTimerRef.current = window.setTimeout(() => setToast(""), 2400);
   }, []);
 
   const active = query.view;
   const title = navigation.find(n => n.id === active)?.label || "工作台";
-  const subtitle =
-    query.view === "team" ? panels.find(p => p.id === query.panel)?.label : undefined;
 
   const save = useCallback((q: ResearchQuery, push = false, position?: Source) => {
     try {
@@ -436,7 +429,6 @@ export default function App() {
     restoreScroll(saved);
   }
 
-  // Popstate & scroll tracking
   useEffect(() => {
     const onPop = () => {
       const q = readQuery();
@@ -489,7 +481,6 @@ export default function App() {
     };
   }, [save]);
 
-  // Global Ctrl+K / Cmd+K shortcut
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
@@ -507,16 +498,17 @@ export default function App() {
 
   const activeBrief = briefId ? observations.find(n => n.id === briefId) || null : null;
 
-  const topScopeText =
-    query.view === "team" && query.team
-      ? `${query.team}${query.map ? ` · ${mapName(query.map)}` : ""}${
-          query.side === "atk" ? " · 进攻" : query.side === "def" ? " · 防守" : ""
-        }`
-      : query.view === "player"
-        ? query.source === "rib"
-          ? "rib.gg 回合影响"
-          : "VLR.gg 比赛表现"
-        : "VCT / VCL · 2026";
+  const handleNavClick = (id: (typeof navigation)[number]["id"]) => {
+    if (id === "team") {
+      navigate({
+        ...(queries.current.team || {}),
+        view: "team",
+        panel: queries.current.team?.panel || "overview",
+      });
+    } else {
+      navigate(queries.current[id] || { view: id });
+    }
+  };
 
   return (
     <div
@@ -528,129 +520,92 @@ export default function App() {
         跳到主要内容
       </a>
 
-      {/* Left Persistent Tactical Rail (bottom 4-tab bar on mobile <=620px) */}
-      <aside className="ts-rail" aria-label="主导航栏">
-        <button
-          type="button"
-          className="ts-wordmark"
-          onClick={() => navigate({ view: "home" })}
-          title="返回工作台"
-        >
-          <span className="ts-mark-box" aria-hidden="true" />
-          <strong>TACTICAL STUDIO</strong>
-        </button>
-
-        <span className="ts-navcaption">工作区</span>
-        <nav className="ts-nav" aria-label="主导航">
-          {navigation.map(item => (
-            <button
-              key={item.id}
-              type="button"
-              className={`ts-navitem ${active === item.id ? "active" : ""}`}
-              aria-current={active === item.id ? "page" : undefined}
-              title={item.label}
-              onClick={() => {
-                if (item.id === "team") {
-                  navigate({
-                    ...(queries.current.team || {}),
-                    view: "team",
-                    panel: queries.current.team?.panel || "overview",
-                  });
-                } else {
-                  navigate(queries.current[item.id] || { view: item.id });
-                }
-              }}
-            >
-              <item.icon />
-              <span className="ts-navtext">{item.label}</span>
-            </button>
-          ))}
-        </nav>
-
-        <hr className="ts-railsplit" />
-
-        <div className="ts-aux-nav">
+      {/* Single-Row Editorial Top Navigation */}
+      <header className="ts-header">
+        <div className="ts-header-left">
           <button
             type="button"
-            className="ts-navitem"
-            title="查看已保存的备战观察"
-            onClick={() => setObsOpen(true)}
+            className="ts-brand-btn"
+            onClick={() => navigate({ view: "home" })}
           >
-            <Bookmark />
-            <span className="ts-navtext">备战观察</span>
-            {observations.length > 0 && (
-              <span className="ts-tag-count">{observations.length}</span>
-            )}
+            <span className="ts-brand-bar" aria-hidden="true" />
+            <span>Tactical Studio</span>
           </button>
+
+          <nav className="ts-topnav" aria-label="主导航">
+            {navigation.map(item => (
+              <button
+                key={item.id}
+                type="button"
+                className={`ts-topnav-item ${active === item.id ? "active" : ""}`}
+                aria-current={active === item.id ? "page" : undefined}
+                onClick={() => handleNavClick(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
         </div>
 
-        <div className="ts-railbottom">
-          <button type="button" className="ts-navitem" onClick={() => setHelpOpen(true)} title="快捷键">
+        <div className="ts-header-right">
+          <button
+            type="button"
+            className="ts-ctrl"
+            style={{ color: "var(--ink-2)" }}
+            onClick={() => setSearchOpen(true)}
+            aria-label="全局搜索"
+          >
+            <Search size={14} />
+            <span className="ts-desktop-only">搜索</span>
+            <kbd className="ts-desktop-only">Ctrl K</kbd>
+          </button>
+
+          <button
+            type="button"
+            className="ts-ctrl"
+            style={{ color: "var(--ink-2)" }}
+            onClick={() => setObsOpen(true)}
+            aria-label={`复盘笔记（${observations.length}）`}
+          >
+            <Bookmark size={14} />
+            <span className="ts-desktop-only">笔记</span>
+            {observations.length > 0 && <span className="ts-mono">{observations.length}</span>}
+          </button>
+
+          <button
+            type="button"
+            className="ts-iconbtn ts-desktop-only"
+            aria-label="快捷键"
+            title="快捷键"
+            onClick={() => setHelpOpen(true)}
+          >
             <Keyboard />
-            <span className="ts-navtext">快捷键</span>
           </button>
-          <button type="button" className="ts-navitem" onClick={() => setSourcesOpen(true)} title="数据口径">
+
+          <button
+            type="button"
+            className="ts-iconbtn ts-desktop-only"
+            aria-label="数据口径"
+            title="数据口径"
+            onClick={() => setSourcesOpen(true)}
+          >
             <Database />
-            <span className="ts-navtext">数据口径</span>
           </button>
-          <div className="ts-series-note">VCT / VCL · 2026</div>
+
+          <SegmentedControl
+            ariaLabel="外观主题"
+            value={resolved}
+            options={[
+              { value: "light", label: "浅色" },
+              { value: "dark", label: "深色" },
+            ]}
+            onValueChange={val => setPreference(val)}
+          />
         </div>
-      </aside>
+      </header>
 
       {/* Main Workspace Area */}
       <div className="ts-work">
-        <header className="ts-topbar">
-          <div className="ts-crumb">
-            <span>TACTICAL STUDIO</span>
-            <span>/</span>
-            <strong>{title}</strong>
-            {subtitle && (
-              <>
-                <span>/</span>
-                <span>{subtitle}</span>
-              </>
-            )}
-          </div>
-
-          <span className="ts-top-scope">{topScopeText}</span>
-
-          <div className="ts-top-actions">
-            <button
-              type="button"
-              className="ts-search-btn"
-              onClick={() => setSearchOpen(true)}
-              aria-label="全局搜索"
-            >
-              <Search size={14} />
-              <span className="ts-search-long">搜索战队 / 选手 / 360-m1</span>
-              <kbd>Ctrl K</kbd>
-            </button>
-
-            <button
-              type="button"
-              className="ts-iconbtn"
-              aria-label={`备战观察（${observations.length} 条）`}
-              title="备战观察"
-              onClick={() => setObsOpen(true)}
-            >
-              <Bookmark />
-            </button>
-
-            <label className="ts-theme-pick" title="界面外观">
-              <ThemeIcon size={14} aria-hidden="true" />
-              <select
-                aria-label="颜色主题"
-                value={preference}
-                onChange={e => setPreference(e.target.value as ThemePreference)}
-              >
-                <option value="dark">暗色</option>
-                <option value="light">浅色</option>
-                <option value="system">跟随系统</option>
-              </select>
-            </label>
-          </div>
-        </header>
-
         <div className="ts-content" id="workspace" tabIndex={-1}>
           {query.view === "home" && (
             <Home
@@ -665,8 +620,8 @@ export default function App() {
 
           <Suspense
             fallback={
-              <div role="status" className="ts-pane-pad ts-tiny">
-                正在加载研究工作区…
+              <div role="status" className="ts-sheet ts-pane-pad ts-tiny">
+                加载中…
               </div>
             }
           >
@@ -720,7 +675,7 @@ export default function App() {
                   onQueryChange={replayChanged}
                   onSaveNote={note => {
                     setObservations(addObservation(note));
-                    showToast(`已保存观察：${note.title}`);
+                    showToast(`已保存：${note.title}`);
                   }}
                   onOpenSearch={() => setSearchOpen(true)}
                   onToast={showToast}
@@ -730,6 +685,22 @@ export default function App() {
           </Suspense>
         </div>
       </div>
+
+      {/* Mobile Bottom Navigation */}
+      <nav className="ts-mobile-nav" aria-label="移动导航">
+        {navigation.map(item => (
+          <button
+            key={item.id}
+            type="button"
+            className={active === item.id ? "active" : ""}
+            aria-current={active === item.id ? "page" : undefined}
+            onClick={() => handleNavClick(item.id)}
+          >
+            <item.icon />
+            <span>{item.label}</span>
+          </button>
+        ))}
+      </nav>
 
       {/* Global Overlays */}
       {obsOpen && (
@@ -741,7 +712,7 @@ export default function App() {
           }}
           onDelete={id => {
             setObservations(deleteObservation(id));
-            showToast("已删除观察");
+            showToast("已删除笔记");
           }}
           onClose={() => setObsOpen(false)}
         />
@@ -759,7 +730,7 @@ export default function App() {
             launchFilm(note.clips, clipIdx, note.snapshot, {
               ms: note.clips[clipIdx]?.startMs,
               clipMode: note.clips.length > 1,
-              sourceLabel: "备战简报",
+              sourceLabel: "复盘简报",
             });
           }}
           onClose={() => setBriefId(null)}

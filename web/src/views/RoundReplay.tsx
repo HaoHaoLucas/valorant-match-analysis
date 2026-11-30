@@ -33,8 +33,10 @@ import {
   type EventRow,
   type MapDetail,
   type ModelInfo,
+  type ReplayAbilitySnapshot,
   type ReplayEvent,
   type ReplayPlayer,
+  type ReplayStateTuple,
   type RoundCurve,
   type RoundReplayPayload,
   type SeriesDetail,
@@ -49,16 +51,19 @@ import {
   getBroadcastInfo,
 } from "../lib/broadcast";
 import {
+  abilityName,
   agentInitials,
   agentName,
   eventTypeLabel,
   formatClock,
+  formatCredits,
   formatRoundNum,
   mapName,
   teamTag,
+  weaponName,
   winTypeLabel,
 } from "../lib/display";
-import { getEnrichment, type EnrichmentPayload } from "../lib/enrichment";
+import { getEnrichment, ultAt, type EnrichmentPayload, type UltObservation } from "../lib/enrichment";
 import { ribHeadingToPlotAngle, ribToUnit } from "../lib/projection";
 import {
   drawStudioMap,
@@ -135,10 +140,19 @@ function posAt(
 }
 
 function stateAt(
-  rows: [number, number, number | null, number | null, string | null][],
+  rows: ReplayStateTuple[],
   ms: number,
-): { alive: boolean; hp: number | null; armor: number | null; weapon: string | null } {
-  if (!rows.length) return { alive: true, hp: 100, armor: null, weapon: null };
+): {
+  alive: boolean;
+  hp: number | null;
+  armor: number | null;
+  weapon: string | null;
+  money: number | null;
+  loadout: number | null;
+} {
+  if (!rows.length) {
+    return { alive: true, hp: 100, armor: null, weapon: null, money: null, loadout: null };
+  }
   let lo = 0;
   let hi = rows.length;
   while (lo < hi) {
@@ -147,7 +161,29 @@ function stateAt(
     else hi = mid;
   }
   const r = rows[Math.max(0, lo - 1)];
-  return { alive: r[1] === 1, hp: r[2], armor: r[3], weapon: r[4] };
+  const alive = r[1] === 1;
+  const rawHp = r[2];
+  const hp = rawHp == null ? null : alive ? Math.max(0, rawHp) : 0;
+  return {
+    alive,
+    hp,
+    armor: r[3] ?? null,
+    weapon: r[4] ?? null,
+    money: r[5] ?? null,
+    loadout: r[6] ?? null,
+  };
+}
+
+function abilitiesAt(rows: ReplayAbilitySnapshot[] | undefined, ms: number): [string, number][] {
+  if (!rows || !rows.length || ms < rows[0][0]) return [];
+  let lo = 0;
+  let hi = rows.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (rows[mid][0] <= ms) lo = mid + 1;
+    else hi = mid;
+  }
+  return rows[Math.max(0, lo - 1)][1] || [];
 }
 
 function buildAliveSeries(replay: RoundReplayPayload | null): AliveSnapshot[] {
@@ -192,7 +228,7 @@ function eventDeltaAtk(points: CurvePoint[], actionMs: number): number | null {
 function fmtPp(delta: number | null): string {
   if (delta == null || Number.isNaN(delta)) return "—";
   const pp = delta * 100;
-  return `${pp > 0 ? "+" : ""}${pp.toFixed(1)}pp`;
+  return `${pp > 0 ? "+" : ""}${pp.toFixed(1)}%`;
 }
 
 function formatEventText(ev: ReplayEvent, players: Record<string, ReplayPlayer>): string {
@@ -750,28 +786,71 @@ export function RoundReplay({
     [replay, showCasts],
   );
 
+  type RosterPlayerState = ReplayPlayer & {
+    alive: boolean;
+    hp: number | null;
+    armor: number | null;
+    weapon: string | null;
+    money: number | null;
+    loadout: number | null;
+    abilities: [string, number][];
+    ult: UltObservation | null;
+  };
+
   // Compute current roster state at ms
-  const { atkPlayers, defPlayers, mapPlayers, atkAlive, defAlive } = useMemo(() => {
+  const { atkPlayers, defPlayers, mapPlayers, atkAlive, defAlive, atkLoadout, defLoadout } = useMemo(() => {
     if (!replay) {
-      return { atkPlayers: [], defPlayers: [], mapPlayers: [] as StudioMapPlayer[], atkAlive: 0, defAlive: 0 };
+      return {
+        atkPlayers: [] as RosterPlayerState[],
+        defPlayers: [] as RosterPlayerState[],
+        mapPlayers: [] as StudioMapPlayer[],
+        atkAlive: 0,
+        defAlive: 0,
+        atkLoadout: 0,
+        defLoadout: 0,
+      };
     }
     const bounds = replay.geometry.bounds;
-    const atkList: (ReplayPlayer & { alive: boolean; hp: number | null; weapon: string | null })[] = [];
-    const defList: (ReplayPlayer & { alive: boolean; hp: number | null; weapon: string | null })[] = [];
+    const atkList: RosterPlayerState[] = [];
+    const defList: RosterPlayerState[] = [];
     const mPlayers: StudioMapPlayer[] = [];
     let aAlive = 0;
     let dAlive = 0;
+    let aLoad = 0;
+    let dLoad = 0;
+    const roundEnrich =
+      enrichment && enrichment.map_id === replay.map_id && enrichment.round_num === replay.round_num
+        ? enrichment
+        : null;
 
     const sortedPlayers = Object.values(replay.players).sort((a, b) => a.name.localeCompare(b.name));
     for (const p of sortedPlayers) {
       const track = replay.tracks[p.id];
       const st = stateAt(track?.s || [], ms);
+      const ab = abilitiesAt(track?.ab, ms);
+      const ult = roundEnrich ? ultAt(roundEnrich.ultimate_timeline, p.id, ms) || null : null;
+      const money = st.money ?? track?.eco?.money ?? null;
+      const loadout = st.loadout ?? track?.eco?.loadout ?? null;
       const isAtk = p.team === replay.attacker;
       if (st.alive) {
         if (isAtk) aAlive++;
         else dAlive++;
       }
-      const row = { ...p, alive: st.alive, hp: st.hp, weapon: st.weapon };
+      if (loadout != null) {
+        if (isAtk) aLoad += loadout;
+        else dLoad += loadout;
+      }
+      const row: RosterPlayerState = {
+        ...p,
+        alive: st.alive,
+        hp: st.hp,
+        armor: st.armor,
+        weapon: st.weapon,
+        money,
+        loadout,
+        abilities: ab,
+        ult,
+      };
       if (isAtk) atkList.push(row);
       else defList.push(row);
 
@@ -805,8 +884,16 @@ export function RoundReplay({
         });
       }
     }
-    return { atkPlayers: atkList, defPlayers: defList, mapPlayers: mPlayers, atkAlive: aAlive, defAlive: dAlive };
-  }, [replay, ms, showTrails]);
+    return {
+      atkPlayers: atkList,
+      defPlayers: defList,
+      mapPlayers: mPlayers,
+      atkAlive: aAlive,
+      defAlive: dAlive,
+      atkLoadout: aLoad,
+      defLoadout: dLoad,
+    };
+  }, [replay, ms, showTrails, enrichment]);
 
   // Active marks on map around ms
   const mapMarks = useMemo<StudioMapMark[]>(() => {
@@ -1188,10 +1275,10 @@ export function RoundReplay({
               setPlaying(false);
               setNoteOpen(true);
             }}
-            title="保存备战观察 (M)"
+            title="保存复盘笔记 (M)"
           >
             <Bookmark />
-            记观察
+            笔记
           </button>
 
           <button
@@ -1252,7 +1339,9 @@ export function RoundReplay({
               <div className="ts-roster-group is-atk">
                 <div className="ts-roster-head atk">
                   <span>{attackerTag} · 进攻</span>
-                  <span>{atkAlive} / 5</span>
+                  <span>
+                    {atkAlive}/5{atkLoadout > 0 ? ` · 装 ${(atkLoadout / 1000).toFixed(1)}k` : ""}
+                  </span>
                 </div>
                 {atkPlayers.map(p => (
                   <button
@@ -1261,16 +1350,40 @@ export function RoundReplay({
                     className={`ts-roster-row ${!p.alive ? "dead" : ""} ${selectedPlayerId === p.id ? "chosen" : ""}`}
                     onClick={() => setSelectedPlayerId(cur => (cur === p.id ? null : p.id))}
                   >
-                    <span className="ts-agent-badge atk" title={agentName(p.agent)}>
-                      {agentInitials(p.agent)}
-                    </span>
-                    <b>{p.name}</b>
-                    <span className="ts-roster-meta">
-                      <small>{p.alive ? `${p.hp ?? 100} HP${p.weapon ? ` · ${p.weapon}` : ""}` : "阵亡"}</small>
-                      <span className="ts-hp-bar">
-                        <i style={{ width: `${p.alive ? Math.max(0, Math.min(100, p.hp ?? 100)) : 0}%` }} />
+                    <div className="ts-roster-main">
+                      <span className="ts-agent-badge atk" title={agentName(p.agent)}>
+                        {agentInitials(p.agent)}
                       </span>
-                    </span>
+                      <b>{p.name}</b>
+                      <span className="ts-roster-meta">
+                        <small>
+                          {p.alive
+                            ? `${p.hp ?? 100}${p.armor ? `+${p.armor}` : ""}${p.weapon ? ` · ${weaponName(p.weapon)}` : ""}`
+                            : "阵亡"}
+                        </small>
+                        <span className="ts-hp-bar">
+                          <i style={{ width: `${p.alive ? Math.max(0, Math.min(100, p.hp ?? 100)) : 0}%` }} />
+                        </span>
+                      </span>
+                    </div>
+                    {(p.money != null || p.loadout != null || p.abilities.length > 0 || p.ult) && (
+                      <div className="ts-roster-sub">
+                        {p.money != null && <span title="剩余经济">剩 {formatCredits(p.money)}</span>}
+                        {p.loadout != null && <span title="装备价值">装 {formatCredits(p.loadout)}</span>}
+                        {p.ult && (p.ult.ready || p.ult.points != null) && (
+                          <span className={`ts-ult-tag ${p.ult.ready ? "ready" : ""}`} title="HUD 大招点数">
+                            {p.ult.ready
+                              ? "大招满"
+                              : `大招 ${p.ult.points}${p.ult.required != null ? `/${p.ult.required}` : ""}`}
+                          </span>
+                        )}
+                        {p.abilities.map(([aid, chg]) => (
+                          <span key={aid} className={`ts-ab-pill ${chg === 0 ? "empty" : ""}`}>
+                            {abilityName(aid)} {chg}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </button>
                 ))}
               </div>
@@ -1278,7 +1391,9 @@ export function RoundReplay({
               <div className="ts-roster-group">
                 <div className="ts-roster-head">
                   <span>{defenderTag} · 防守</span>
-                  <span>{defAlive} / 5</span>
+                  <span>
+                    {defAlive}/5{defLoadout > 0 ? ` · 装 ${(defLoadout / 1000).toFixed(1)}k` : ""}
+                  </span>
                 </div>
                 {defPlayers.map(p => (
                   <button
@@ -1287,16 +1402,40 @@ export function RoundReplay({
                     className={`ts-roster-row ${!p.alive ? "dead" : ""} ${selectedPlayerId === p.id ? "chosen" : ""}`}
                     onClick={() => setSelectedPlayerId(cur => (cur === p.id ? null : p.id))}
                   >
-                    <span className="ts-agent-badge def" title={agentName(p.agent)}>
-                      {agentInitials(p.agent)}
-                    </span>
-                    <b>{p.name}</b>
-                    <span className="ts-roster-meta">
-                      <small>{p.alive ? `${p.hp ?? 100} HP${p.weapon ? ` · ${p.weapon}` : ""}` : "阵亡"}</small>
-                      <span className="ts-hp-bar">
-                        <i style={{ width: `${p.alive ? Math.max(0, Math.min(100, p.hp ?? 100)) : 0}%` }} />
+                    <div className="ts-roster-main">
+                      <span className="ts-agent-badge def" title={agentName(p.agent)}>
+                        {agentInitials(p.agent)}
                       </span>
-                    </span>
+                      <b>{p.name}</b>
+                      <span className="ts-roster-meta">
+                        <small>
+                          {p.alive
+                            ? `${p.hp ?? 100}${p.armor ? `+${p.armor}` : ""}${p.weapon ? ` · ${weaponName(p.weapon)}` : ""}`
+                            : "阵亡"}
+                        </small>
+                        <span className="ts-hp-bar">
+                          <i style={{ width: `${p.alive ? Math.max(0, Math.min(100, p.hp ?? 100)) : 0}%` }} />
+                        </span>
+                      </span>
+                    </div>
+                    {(p.money != null || p.loadout != null || p.abilities.length > 0 || p.ult) && (
+                      <div className="ts-roster-sub">
+                        {p.money != null && <span title="剩余经济">剩 {formatCredits(p.money)}</span>}
+                        {p.loadout != null && <span title="装备价值">装 {formatCredits(p.loadout)}</span>}
+                        {p.ult && (p.ult.ready || p.ult.points != null) && (
+                          <span className={`ts-ult-tag ${p.ult.ready ? "ready" : ""}`} title="HUD 大招点数">
+                            {p.ult.ready
+                              ? "大招满"
+                              : `大招 ${p.ult.points}${p.ult.required != null ? `/${p.ult.required}` : ""}`}
+                          </span>
+                        )}
+                        {p.abilities.map(([aid, chg]) => (
+                          <span key={aid} className={`ts-ab-pill ${chg === 0 ? "empty" : ""}`}>
+                            {abilityName(aid)} {chg}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </button>
                 ))}
               </div>
@@ -2028,7 +2167,7 @@ export function RoundReplay({
             </div>
             <div className="ts-dialog-body">
               <p className="ts-tiny" style={{ marginBottom: 10 }}>
-                ΔWP 为事件前后相邻模型快照的差值（百分点 pp），用于快速定位转折点，不作为单人因果判责。点击行可跳转到对应时刻。
+                ΔWP 为事件前后相邻模型快照的胜率变化（%），点击行跳转到对应时刻。
               </p>
               {deltaRows.length === 0 ? (
                 <p className="ts-empty">本回合暂无击杀或安拆包事件。</p>
@@ -2151,9 +2290,26 @@ export function RoundReplay({
                     setLineupModalOpen(false);
                   }}
                 >
-                  <span className="ts-agent-badge atk">{agentInitials(p.agent)}</span>
-                  <b>{p.name}</b>
-                  <small>{p.alive ? `${p.hp ?? 100} HP · ${p.weapon || "—"}` : "阵亡"}</small>
+                  <div className="ts-roster-main">
+                    <span className="ts-agent-badge atk">{agentInitials(p.agent)}</span>
+                    <b>{p.name}</b>
+                    <small>
+                      {p.alive
+                        ? `${p.hp ?? 100}${p.armor ? `+${p.armor}` : ""} · ${weaponName(p.weapon) || "—"}`
+                        : "阵亡"}
+                    </small>
+                  </div>
+                  {(p.money != null || p.loadout != null || p.abilities.length > 0) && (
+                    <div className="ts-roster-sub">
+                      {p.money != null && <span>剩 {formatCredits(p.money)}</span>}
+                      {p.loadout != null && <span>装 {formatCredits(p.loadout)}</span>}
+                      {p.abilities.map(([aid, chg]) => (
+                        <span key={aid} className={`ts-ab-pill ${chg === 0 ? "empty" : ""}`}>
+                          {abilityName(aid)} {chg}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </button>
               ))}
               <div className="ts-roster-head">
@@ -2170,9 +2326,26 @@ export function RoundReplay({
                     setLineupModalOpen(false);
                   }}
                 >
-                  <span className="ts-agent-badge def">{agentInitials(p.agent)}</span>
-                  <b>{p.name}</b>
-                  <small>{p.alive ? `${p.hp ?? 100} HP · ${p.weapon || "—"}` : "阵亡"}</small>
+                  <div className="ts-roster-main">
+                    <span className="ts-agent-badge def">{agentInitials(p.agent)}</span>
+                    <b>{p.name}</b>
+                    <small>
+                      {p.alive
+                        ? `${p.hp ?? 100}${p.armor ? `+${p.armor}` : ""} · ${weaponName(p.weapon) || "—"}`
+                        : "阵亡"}
+                    </small>
+                  </div>
+                  {(p.money != null || p.loadout != null || p.abilities.length > 0) && (
+                    <div className="ts-roster-sub">
+                      {p.money != null && <span>剩 {formatCredits(p.money)}</span>}
+                      {p.loadout != null && <span>装 {formatCredits(p.loadout)}</span>}
+                      {p.abilities.map(([aid, chg]) => (
+                        <span key={aid} className={`ts-ab-pill ${chg === 0 ? "empty" : ""}`}>
+                          {abilityName(aid)} {chg}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </button>
               ))}
             </div>

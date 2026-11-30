@@ -36,10 +36,46 @@ def test_build_round_replay_extracts_tracks_events_and_score_before(monkeypatch)
                 "freezetimeEndT": 20000,
                 "playerStates": {
                     "1": [
-                        {"t": 0, "alive": True, "health": 100, "armor": 50, "weapon": "vandal"},
-                        {"t": 42000, "alive": False, "health": 0, "armor": 0, "weapon": None},
+                        {
+                            "t": 0,
+                            "alive": True,
+                            "health": 100,
+                            "armor": 50,
+                            "money": 1200,
+                            "loadoutValue": 4300,
+                            "weapon": "vandal",
+                        },
+                        {
+                            "t": 25000,
+                            "alive": True,
+                            "health": 100,
+                            "armor": 50,
+                            "money": 1200,
+                            "loadoutValue": 4300,
+                            "weapon": "vandal",
+                            "abilities": [{"id": "dark-cover", "charges": 1}],
+                        },
+                        {
+                            "t": 42000,
+                            "alive": False,
+                            "health": 0,
+                            "armor": 0,
+                            "money": 1200,
+                            "loadoutValue": 4300,
+                            "weapon": None,
+                        },
                     ],
-                    "2": [{"t": 0, "alive": True, "health": 100, "armor": 50, "weapon": "phantom"}],
+                    "2": [
+                        {
+                            "t": 0,
+                            "alive": True,
+                            "health": 100,
+                            "armor": 50,
+                            "money": 800,
+                            "loadoutValue": 3900,
+                            "weapon": "phantom",
+                        }
+                    ],
                 },
                 "events": [
                     {
@@ -90,7 +126,12 @@ def test_build_round_replay_extracts_tracks_events_and_score_before(monkeypatch)
     assert out["players"]["1"]["agent"] == "omen"
     assert out["tracks"]["1"]["p"] == [[5000, 0.0, 0.0, 1.0, 0.0]]
     assert out["tracks"]["1"]["s"][0][0] == 0
+    assert out["tracks"]["1"]["s"][0][3] == 50
+    assert out["tracks"]["1"]["s"][0][5] == 1200
+    assert out["tracks"]["1"]["s"][0][6] == 4300
     assert out["tracks"]["1"]["s"][1][:2] == [22000, 0]
+    assert out["tracks"]["1"]["ab"] == [[5000, [["dark-cover", 1]]]]
+    assert out["tracks"]["1"]["eco"] == {"money": 1200, "loadout": 4300}
     assert [e["type"] for e in out["events"]] == ["kill", "defuse"]
     assert out["events"][0]["action_ms"] == 22000
     assert out["events"][0]["weapon"] == "phantom"
