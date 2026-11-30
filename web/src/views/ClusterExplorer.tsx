@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, ListVideo, Play, RotateCcw } from "lucide-react";
 import { api, type AnalysisQuery, type StanceRound, type StancesPayload } from "../api";
+import { AgentAvatar } from "../components/AgentAvatar";
 import { computeFormationClusters, type ClusterGroup } from "../lib/clusters";
 import {
-  agentInitials,
   agentName,
-  agentTint,
   formatClock,
   formatRoundNum,
   mapName as displayMapName,
@@ -164,13 +163,15 @@ export function ClusterExplorer({
     });
   }, [active, clampedSec, k, activeCluster?.key, pickedKey, activeLineup?.id]);
 
+  const onAssetReady = useCallback(() => setBasemapTick(t => t + 1), []);
+
   // Draw representative formation canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !payload || !activeCluster || !clusterResult) return;
 
     const mapKey = payload.geometry.map_name.toLowerCase();
-    const basemap = getStudioBasemap(mapKey, () => setBasemapTick(t => t + 1));
+    const basemap = getStudioBasemap(mapKey, onAssetReady);
 
     const sites = (payload.geometry.site_letters || [])
       .filter(s => Number.isFinite(s.x) && Number.isFinite(s.y))
@@ -184,6 +185,7 @@ export function ClusterExplorer({
       id: pt.playerId,
       name: pt.name,
       team: teamKey,
+      agent: pt.agent,
       x: pt.x,
       y: pt.y,
       alive: true,
@@ -213,6 +215,7 @@ export function ClusterExplorer({
         facing: false,
         density,
         marks: [],
+        onAssetReady,
       });
     };
 
@@ -497,12 +500,7 @@ export function ClusterExplorer({
                 <div className="ts-group">
                   {activeCluster.points.map(pt => (
                     <span key={pt.playerId} className="ts-cluster-player-chip">
-                      <span
-                        className={`ts-agent-badge tinted ${activeCluster.side}`}
-                        style={{ width: 20, height: 20, background: agentTint(pt.agent) }}
-                      >
-                        {agentInitials(pt.agent)}
-                      </span>
+                      <AgentAvatar agent={pt.agent} side={activeCluster.side} size={20} decorative />
                       <span>
                         {pt.name}
                         <small className="ts-tiny" style={{ marginLeft: 4 }}>

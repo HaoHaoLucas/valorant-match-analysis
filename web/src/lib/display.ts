@@ -122,12 +122,24 @@ export function eventTypeLabel(type: string): string {
   return table[type] || type;
 }
 
+export function agentKey(agent: string | null | undefined): string {
+  return (agent || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+export function agentPortraitUrl(agent: string | null | undefined): string | null {
+  const key = agentKey(agent);
+  return key ? `/agents/${key}.png` : null;
+}
+
 export function agentInitials(agent: string | null | undefined): string {
   const clean = (agent || "").trim();
   if (!clean) return "?";
-  const key = clean.toLowerCase();
-  if (key === "kayo" || key === "kay/o") return "K";
-  const cn = agents[key];
+  const key = agentKey(clean);
+  if (key === "kayo") return "K";
+  const cn = agents[key] || agents[clean.toLowerCase()];
   if (cn) return cn.slice(0, 1);
   return clean.slice(0, 2).toUpperCase();
 }
