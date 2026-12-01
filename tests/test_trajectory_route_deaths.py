@@ -37,7 +37,9 @@ REG = dict(rect=[0, 0, 100, 100], homography=np.eye(3).tolist())
 SOURCE = dict(media_path="test", registration=REG, avatar_diameter_px=18)
 
 
-@pytest.mark.parametrize("boundary", ["unknown", "revived", "dead", "cut", "break"])
+@pytest.mark.parametrize(
+    "boundary", ["unknown", "revived", "dead", "cut", "break", "displacement"]
+)
 def test_recent_minimap_observation_survives_only_missing_life_ids(boundary):
     frames = scene()["frames"]
     states = [f["players"][0] for f in frames]
@@ -53,11 +55,41 @@ def test_recent_minimap_observation_survives_only_missing_life_ids(boundary):
         frames[8]["validity"] = dict(cut=True)
     elif boundary == "break":
         states[8]["break_before"] = True
+    elif boundary == "displacement":
+        states[8]["verified_displacement"] = {"evidence_id": "native-teleport"}
     reading = deaths._last_seen(frames, states, 10)
     if boundary == "unknown":
         assert reading == dict(video_ms=600, position=[48.0, 50.0], source="observed")
     else:
         assert reading is None
+
+
+@pytest.mark.parametrize(
+    "terminal_x,boundary,expected_x",
+    [(90, "gap", 48), (52, "gap", 52), (90, "teleport", 90),
+     (90, "registered_cut", 48), (90, "unregistered_cut", 90)],
+)
+def test_terminal_track_cannot_jump_from_named_living_portrait(
+    terminal_x, boundary, expected_x
+):
+    frames = scene()["frames"]
+    states = [f["players"][0] for f in frames]
+    states[7].update(position=None, break_before=True)
+    if boundary == "teleport":
+        states[8]["verified_displacement"] = {"evidence_id": "native-teleport"}
+    if boundary.endswith("_cut"):
+        frames[7].update(
+            view_valid=False,
+            validity=dict(cut=True, layout_valid=True, registration_valid=boundary == "registered_cut"),
+        )
+    for state in states[8:10]:
+        state.update(
+            life_state="unknown",
+            position=[terminal_x, 50],
+            position_source="tracked",
+            method="v2_track_assignment",
+        )
+    assert deaths._last_seen(frames, states, 10)["position"] == [expected_x, 50]
 
 
 @pytest.mark.parametrize("valid_end", [True, False])
@@ -356,6 +388,11 @@ def test_killfeed_mask_cannot_supply_its_own_hud_witness():
         "return",
         "cut",
         "registered_cut",
+        "delayed_cross",
+        "delayed_cross_cut",
+        "delayed_centered_cross",
+        "early_transient_unbound_cross",
+        "reappearing_old_cross",
         "missing_identity",
         "corroborated",
     ],
@@ -377,7 +414,7 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
         for state in f["players"]:
             if kind == "missing_identity":
                 state.update(position=None, position_source=None)
-        if kind in ("cut", "registered_cut") and t == 891:
+        if kind in ("cut", "registered_cut", "delayed_cross_cut") and t == 891:
             f["validity"] = {
                 "cut": True,
                 "layout_valid": True,
@@ -406,12 +443,13 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
     def crops(path, rect, times):
         for t in sorted(times):
             im = np.full((100, 100, 3), 70, np.uint8)
-            if kind == "registered_cut":
+            if kind in ("registered_cut", "delayed_cross_cut"):
                 cv2.rectangle(im, (15, 15), (85, 85), (180, 180, 180), 1)
-            if t >= 891:
-                mark(im)
+            cross_ms = 1320 if kind.startswith("delayed") else 891
+            if t >= cross_ms and (kind != "early_transient_unbound_cross" or t < 1056):
+                mark(im, x=62 if kind.startswith("delayed_cross") else 50)
             if (
-                t < 891
+                (t < 891 and not (kind == "reappearing_old_cross" and 250 <= t <= 575))
                 or kind == "walk"
                 or (kind == "return" and t >= 1056)
             ):
@@ -420,11 +458,13 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
                 cv2.circle(im, (x, 50), 8, (210, 198, 190), 1)
                 cv2.circle(im, (x - 2, 48), 3, (65, 85, 120), -1)
                 cv2.line(im, (x - 3, 52), (x + 4, 54), (220, 220, 220), 2)
+            if kind == "reappearing_old_cross" and 250 <= t <= 575:
+                mark(im)
             yield t, im
 
     monkeypatch.setattr(deaths.visual, "_crops_at", crops)
     transitions.recover(route, SOURCE, [event], None)
-    if kind in ("death", "registered_cut"):
+    if kind in ("death", "registered_cut", "delayed_centered_cross"):
         if kind == "registered_cut":
             assert (
                 event["transition"]["shot_boundary_ms"][0]
@@ -439,6 +479,109 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
     elif kind == "corroborated":
         assert event["location_source"] == "observed_death_marker"
         assert event["marker"] == marker and event["position"] == [76, 50]
+    else:
+        assert event["location_source"] == "unknown"
+
+
+@pytest.mark.parametrize(
+    "boundary,expected",
+    [("none", "unknown"), ("stale", "last_seen_estimate"), ("gap", "last_seen_estimate"),
+     ("return", "last_seen_estimate"), ("displacement", "last_seen_estimate")],
+)
+def test_departed_victim_still_alive_cannot_use_old_position(monkeypatch, boundary, expected):
+    route = scene()
+    event = dict(
+        player_uid="victim", dead_from_ms=1000,
+        position=[48, 50], location_source="last_seen_estimate",
+    )
+    departure = dict(unlinked_glyph=True, score=5, after_ms=650)
+    monkeypatch.setattr(
+        deaths.transitions, "_read_options", lambda *_: {id(event): [departure]}
+    )
+    if boundary != "stale":
+        for i in (7, 9):
+            route["frames"][i]["players"][0]["life_observed_at_ms"] = route["frames"][i]["video_ms"]
+    if boundary == "return":
+        route["frames"][8]["players"][0]["verified_life_return"] = "new-life"
+    if boundary == "displacement":
+        route["frames"][8]["players"][0]["verified_displacement"] = {"evidence_id": "teleport"}
+    if boundary == "gap":
+        route["frames"] = route["frames"][:8] + route["frames"][11:]
+        route["frames"][8]["players"][0].update(life_state="alive", life_observed_at_ms=1100)
+        event["dead_from_ms"] = 1200
+
+    deaths.transitions.recover(route, SOURCE, [event], None)
+    assert event["location_source"] == expected
+    if expected == "unknown":
+        assert event["position"] is None
+        assert event["predeath_departure"]["living_hud_ms"] == [700, 900]
+    else:
+        assert event["position"] == [48, 50]
+
+
+@pytest.mark.parametrize(
+    "other_team,other_ms,marker_x,expected",
+    [("b", 750, 53, "unknown"), ("a", 750, 53, "last_seen_estimate"),
+     ("b", 1050, 53, "last_seen_estimate"), ("b", 750, 70, "last_seen_estimate")],
+)
+def test_last_seen_cannot_inherit_an_opposing_death_marker(other_team, other_ms, marker_x, expected):
+    victim = dict(
+        player_uid="victim", video_ms=1100, position=[50, 50],
+        location_source="last_seen_estimate", last_seen=dict(video_ms=900, position=[50, 50]),
+    )
+    other = dict(
+        player_uid="other", video_ms=other_ms, location_source="observed_death_marker",
+        marker=dict(center_px=[marker_x, 50], first_seen_ms=980),
+    )
+    deaths._withhold_opposing_marker_overlap([victim, other], {"victim": "a", "other": other_team}, REG, 18)
+    assert victim["location_source"] == expected
+    if expected == "unknown":
+        assert victim["position"] is None
+        assert victim["opposing_marker_overlap"]["player_uid"] == "other"
+
+
+@pytest.mark.parametrize(
+    "kind", ["verified", "wrong_team", "ambiguous", "persistent", "cut", "claimed_by_transition", "new_life"]
+)
+def test_unattributed_marker_requires_a_named_native_portrait_that_disappears(kind):
+    route = scene()
+    frames = route["frames"]
+    event = dict(
+        player_uid="victim", round_uid="r", dead_from_ms=1000,
+        search_from_ms=800 if kind == "new_life" else 0,
+        location_source="unknown", predeath_departure={"after_ms": 500},
+    )
+    marker = dict(
+        center_px=[72, 50], position=[72, 50], first_seen_ms=1000, confirmed_ms=1200,
+    )
+    observations = []
+    for t in range(500, 1300, 100):
+        hits = []
+        if 600 <= t < 1000 or (kind == "persistent" and t == 1100):
+            hits.append(dict(
+                center_px=[72, 51], detection_id=f"native:{t}", detector_score=0.92,
+                visual_team_uid="b" if kind == "wrong_team" else "a",
+                visual_identity_scores={
+                    "victim": 0.89 if t in (600, 700) else 0.40,
+                    "peer": 0.83 if kind == "ambiguous" else 0.02,
+                },
+            ))
+        observations.append(dict(
+            round_uid="r", video_ms=t, view_valid=True, cut=kind == "cut" and t == 800,
+            detections=hits,
+        ))
+    events, candidates = [event], [[marker]]
+    if kind == "claimed_by_transition":
+        events.append(dict(
+            player_uid="peer", location_source="observed_portrait_transition",
+            transition=dict(glyph_witness_ms=[1010, 1100], glyph_center_px=[73, 50]),
+        ))
+        candidates.append([])
+    deaths._bind_native_reappearance(events, candidates, frames, observations, {"victim": "a"}, 18)
+    if kind == "verified":
+        assert event["location_source"] == "observed_death_marker"
+        assert event["position"] == [72, 50]
+        assert event["native_marker_identity"]["absent_witness_ms"] == [1000, 1100, 1200]
     else:
         assert event["location_source"] == "unknown"
 

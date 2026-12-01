@@ -641,8 +641,6 @@ def run(
             events = [e for e in events if e["player_uid"] in scope]
         raw["visual_relocations"] = events + returns
         surface = load(source, raw["frames"])
-        death_events = casualties.measure(raw, source, feed, surface) if deaths else []
-        anchors = death_observations(raw, death_events, source["avatar_diameter_px"])
         routes = recover(
             raw,
             surface,
@@ -650,6 +648,16 @@ def run(
             scoring=scoring,
             speed_window=speed_window,
         )
+        # Frame-local assignments can place a victim on a different portrait.
+        # Use the independently solved track before introducing casualty anchors.
+        death_events = (
+            casualties.measure(routes, source, feed, surface, observations=raw["observations"])
+            if deaths else []
+        )
+        anchors = death_observations(raw, death_events, source["avatar_diameter_px"])
+        if anchors:
+            routes = recover(raw, surface, bridge_dropouts=bridge_dropouts,
+                             scoring=scoring, speed_window=speed_window)
         counts = {}
         if lookback or overlap_arcs:
             counts = supplement(

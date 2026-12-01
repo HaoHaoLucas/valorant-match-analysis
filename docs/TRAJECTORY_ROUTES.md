@@ -241,6 +241,11 @@ life IDs bound that search.
   the search region. The exporter checks preceding portrait matches, subsequent
   disappearance and the emergence of a team-coloured casualty glyph. The
   `transition` object records both pixel centers and the witness timestamps.
+  A cross first seen more than 250 ms after portrait loss must overlap the
+  departing portrait's footprint, including across a registered shot boundary.
+  A candidate must be reachable from the independently assigned player position.
+  A cross must lack earlier repeated appearances at that site. When the search
+  starts from a weaker location hint, it must also persist through the death timestamp.
   Competing locations can leave the result unresolved. Each side of a broadcast
   cut is examined separately. When both shots retain the registered minimap,
   matching map edges in three surrounding quadrants and a persistent new glyph
@@ -256,7 +261,19 @@ life IDs bound that search.
   The event retains the candidate marks, nearby player UIDs and a radius
   covering their footprints. This region is excluded from individual route anchoring.
 * `last_seen_estimate` preserves a recent assigned observed or tracked position, its
-  original timestamp and a motion-based uncertainty radius. An unresolved event has
+  original timestamp and a motion-based uncertainty radius. V2 reads the named
+  position from the trajectory solved before adding any casualty observations. A
+  terminal track that jumps beyond reach from the recent named living portrait
+  yields to that earlier observation, including across a registered shot cut.
+  When a portrait departure precedes separate living HUD readings and a later
+  glyph cannot be tied to that departure, the origin is retained as evidence
+  without a death estimate. New markers remain available for review.
+  A last-seen estimate is also withheld when it overlaps a nearby-in-time
+  marker already attributed to an opponent.
+  In either case, V2 can assign a new cross when consecutive native detections
+  identify a same-team portrait at its center, with at least two strong identity
+  readings and a verified disappearance as the cross appears.
+  An unresolved event has
   `location_source: unknown` and a null position.
 
 A distinct cross or a measured portrait disappearance can anchor interpolation through a short, reachable gap at the

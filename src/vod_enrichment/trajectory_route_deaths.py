@@ -2,7 +2,6 @@
 
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
-from functools import lru_cache
 import math
 
 import cv2
@@ -10,6 +9,7 @@ import numpy as np
 
 from . import trajectory_route_appearance as visual
 from . import trajectory_route_death_transitions as transitions
+from .trajectory_route_death_transitions import _crosses
 from .trajectory_routes import MAX_NATIVE_GAP, SPEED, _estimate
 
 _LAST_SEEN_MS = 1100
@@ -18,16 +18,38 @@ _LAST_SEEN_MS = 1100
 def _last_seen(frames, states, start):
     end = frames[start]["video_ms"]
     segment = None
+    terminal = None
     for i in range(start - 1, -1, -1):
         t = frames[i]["video_ms"]
         state = states[i]
         current_segment = state.get("life_segment_id")
+        valid = visual.valid(frames[i])
+        flags = frames[i].get("validity", {})
+        # A registered cut may separate a dubious terminal track from a
+        # recent named observation in the same plot coordinates.
+        registered_cut = (
+            terminal is not None
+            and flags.get("cut")
+            and flags.get("layout_valid") is True
+            and flags.get("registration_valid") is True
+            and visual.valid({
+                **frames[i], "view_valid": True, "validity": {**flags, "cut": False}
+            })
+        )
         if (
             end - t > _LAST_SEEN_MS
             or frames[i + 1]["video_ms"] - t > 300
-            or not visual.valid(frames[i])
+            or not (valid or registered_cut)
             or state["life_state"] == "dead"
-            or (i + 1 < start and states[i + 1].get("break_before"))
+            or (
+                i + 1 < start
+                and (
+                    states[i + 1].get("verified_displacement")
+                    or states[i + 1].get("verified_life_return")
+                    or states[i + 1].get("boundary_reason")
+                    or (terminal is None and states[i + 1].get("break_before"))
+                )
+            )
             or (segment and current_segment and current_segment != segment)
         ):
             break
@@ -35,14 +57,27 @@ def _last_seen(frames, states, start):
         # Keep the nearest known life on this side of any explicit boundary.
         segment = current_segment or segment
         if (
-            state.get("identity_status") == "assigned"
+            valid
+            and state.get("identity_status") == "assigned"
             and state.get("position") is not None
             and state.get("position_source") in ("observed", "tracked")
         ):
-            return dict(
+            reading = dict(
                 video_ms=t, position=state["position"], source=state["position_source"]
             )
-    return None
+            named_alive = state["life_state"] == "alive" and visual.named_root(state)
+            if terminal is None:
+                if named_alive or not state.get("method", "").startswith("v2_"):
+                    return reading
+                terminal = reading
+            elif named_alive:
+                elapsed = terminal["video_ms"] - t
+                # Reject the terminal track only when normal motion between
+                # its endpoint and the independent named observation is impossible.
+                if math.dist(terminal["position"], reading["position"]) > 1.5 + SPEED * elapsed:
+                    return reading
+                break
+    return terminal
 
 
 def _hud_boundary(frames, hud_states, times, start, stop):
@@ -157,44 +192,6 @@ def _episodes(routes, life):
             )
             events.append(event)
     return sorted(events, key=lambda e: (e["video_ms"], e["player_uid"]))
-
-
-@lru_cache(maxsize=12)
-def _cross_template(radius):
-    n = 2 * radius + 5
-    kernel = np.zeros((n, n), np.float32)
-    width = max(1, round(radius * 0.42))
-    cv2.line(kernel, (2, 2), (n - 3, n - 3), 1, width)
-    cv2.line(kernel, (2, n - 3), (n - 3, 2), 1, width)
-    return cv2.GaussianBlur(kernel, (3, 3), 0.7)
-
-
-def _crosses(roi, diameter):
-    blue, green, red = cv2.split(roi.astype(np.float32))
-    channels = {"red": red - (blue + green) / 2, "teal": blue - red}
-    peaks = []
-    for color, chroma in channels.items():
-        hits = []
-        for radius in sorted({max(2, round(diameter * f)) for f in (0.21, 0.29)}):
-            template = _cross_template(radius)
-            if min(chroma.shape) < len(template):
-                continue
-            corr = cv2.matchTemplate(chroma, template, cv2.TM_CCOEFF_NORMED)
-            pad = len(template) // 2
-            middle = chroma[pad : pad + corr.shape[0], pad : pad + corr.shape[1]]
-            maxima = (
-                (corr >= 0.56)
-                & (corr >= cv2.dilate(corr, np.ones((5, 5), np.uint8)))
-                & (middle > 24)
-            )
-            for y, x in zip(*np.nonzero(maxima)):
-                hits.append((float(corr[y, x]), int(x + pad), int(y + pad)))
-        selected = []
-        for score, x, y in sorted(hits, reverse=True):
-            if all(math.hypot(x - a, y - b) > diameter * 0.38 for a, b in selected):
-                selected.append((x, y))
-                peaks.append((color, x, y, score))
-    return peaks
 
 
 _OFFSETS = (-950, -650, -400, -300, -200, -100, 0, 100, 200, 300, 400, 650, 900)
@@ -799,7 +796,152 @@ def _survivor(routes, event, times, teams):
     return resolved
 
 
-def measure(routes, source, life, surface=None):
+def _withhold_opposing_marker_overlap(events, teams, registration, diameter):
+    """A last-seen estimate cannot inherit an independently attributed corpse."""
+    inverse = np.linalg.inv(registration["homography"])
+    origin = registration["rect"][:2]
+    marked = [e for e in events if e["location_source"] == "observed_death_marker"]
+    for event in events:
+        if event["location_source"] != "last_seen_estimate":
+            continue
+        seen = event["last_seen"]
+        center = np.subtract(visual.project(inverse, seen["position"]), origin)
+        for other in marked:
+            marker = other["marker"]
+            if (
+                teams[event["player_uid"]] != teams[other["player_uid"]]
+                and other["video_ms"] <= seen["video_ms"]
+                and marker["first_seen_ms"] <= event["video_ms"]
+                and abs(marker["first_seen_ms"] - seen["video_ms"]) <= MAX_NATIVE_GAP
+                and math.dist(center, marker["center_px"]) <= diameter / 2
+            ):
+                event.update(
+                    position=None,
+                    location_source="unknown",
+                    opposing_marker_overlap=dict(
+                        player_uid=other["player_uid"],
+                        first_seen_ms=marker["first_seen_ms"],
+                        center_px=marker["center_px"],
+                    ),
+                )
+                break
+
+
+def _native_marker_witness(event, marker, observations, snapshots, team, diameter):
+    """Verify a named portrait immediately before a new cross in the same pixels."""
+    uid = event["player_uid"]
+    onset = marker["first_seen_ms"]
+    start = max(event["search_from_ms"], onset - 700)
+    recent = [
+        o for o in observations
+        if start <= o["video_ms"] <= marker["confirmed_ms"]
+    ]
+    if not recent or any(
+        o["round_uid"] != event["round_uid"] or not o["view_valid"] or o.get("cut")
+        or o["video_ms"] not in snapshots
+        for o in recent
+    ):
+        return None
+    if any(b["video_ms"] - a["video_ms"] > 150 for a, b in zip(recent, recent[1:])):
+        return None
+    witnesses = []
+    absent = []
+    for obs in recent:
+        t = obs["video_ms"]
+        nearby = [
+            d for d in obs["detections"]
+            if math.dist(d["center_px"], marker["center_px"]) <= diameter / 2
+        ]
+        if not nearby:
+            absent.append(t)
+            continue
+        if absent:
+            witnesses.clear()
+            absent.clear()
+        if t >= min(onset, event["dead_from_ms"]) or len(nearby) != 1:
+            witnesses.clear()
+            continue
+        (detection,) = nearby
+        scores = detection.get("visual_identity_scores", {})
+        score = scores.get(uid, 0)
+        rival = max((value for player, value in scores.items() if player != uid), default=0)
+        if (
+            detection.get("visual_team_uid") != team
+            or detection.get("detector_score", 0) < 0.8
+            or score < 0.22
+            or score <= rival
+        ):
+            witnesses.clear()
+            continue
+        witnesses.append(dict(
+            video_ms=t, observation_id=detection["detection_id"],
+            visual_identity_score=score, strong=score >= 0.8 and score - rival >= 0.25,
+        ))
+    if (
+        len(witnesses) < 3
+        or sum(p["strong"] for p in witnesses) < 2
+        or onset - witnesses[-1]["video_ms"] > 150
+        or len(absent) < 2
+        or absent[-1] < onset
+        or any(
+            not visual.valid(f)
+            for f in snapshots.values()
+            if witnesses[0]["video_ms"] <= f["video_ms"] <= absent[-1]
+        )
+    ):
+        return None
+    return dict(portrait_witnesses=witnesses, absent_witness_ms=absent)
+
+
+def _bind_native_reappearance(events, candidates, frames, observations, teams, diameter):
+    if not observations:
+        return
+    snapshots = {f["video_ms"]: f for f in frames}
+    claimed = []
+    for event in events:
+        marker = event.get("marker")
+        transition = event.get("transition")
+        if marker:
+            claimed.append((event, marker["first_seen_ms"], marker["center_px"]))
+        if transition and transition.get("glyph_witness_ms") and transition.get("glyph_center_px"):
+            claimed.append((event, transition["glyph_witness_ms"][0], transition["glyph_center_px"]))
+    proposals = []
+    for event, markers in zip(events, candidates, strict=True):
+        if event["location_source"] != "unknown" or not (
+            event.get("predeath_departure") or event.get("opposing_marker_overlap")
+        ):
+            continue
+        matches = []
+        for marker in markers:
+            if any(
+                other is not event
+                and abs(t - marker["first_seen_ms"]) <= 650
+                and math.dist(center, marker["center_px"]) <= diameter / 2
+                for other, t, center in claimed
+            ):
+                continue
+            witness = _native_marker_witness(
+                event, marker, observations, snapshots, teams[event["player_uid"]], diameter
+            )
+            if witness:
+                matches.append((marker, witness))
+        if len(matches) == 1:
+            proposals.append((event, *matches[0]))
+    for event, marker, witness in proposals:
+        if any(
+            other is not event
+            and abs(candidate["first_seen_ms"] - marker["first_seen_ms"]) <= 650
+            and math.dist(candidate["center_px"], marker["center_px"]) <= diameter / 2
+            for other, candidate, _ in proposals
+        ):
+            continue
+        event.update(
+            position=marker["position"], location_source="observed_death_marker",
+            marker=marker, native_marker_identity=witness,
+        )
+
+
+def measure(routes, source, life, surface=None, *, observations=()):
     """Read casualty evidence without changing player positions."""
     from .trajectory_v2 import minimap_players
 
@@ -836,6 +978,8 @@ def measure(routes, source, life, surface=None):
             _revealed_cross(event, events, teams, frames, times, source)
         transitions.resolve_shared_claims(events, dia, teams)
         transitions.recover_shared_portraits(routes, source, events, surface, teams)
+        _withhold_opposing_marker_overlap(events, teams, reg, dia)
+        _bind_native_reappearance(events, candidates, frames, observations, teams, dia)
     for event, markers in zip(events, candidates, strict=True):
         _occluded_area(event, markers, routes, times, teams, reg, dia)
         if markers and event["location_source"] == "unknown":
@@ -861,6 +1005,7 @@ def measure(routes, source, life, surface=None):
             # the same icon supplies the endpoint without following that animation.
             if (
                 seen
+                and not event.get("native_marker_identity")
                 and abs(marker["first_seen_ms"] - seen["video_ms"]) <= 650
                 and math.dist(seen["position"], marker["position"])
                 <= event["marker_radius_percent"]

@@ -8,6 +8,45 @@ import cv2
 import numpy as np
 
 from . import trajectory_route_appearance as visual
+from .trajectory_routes import MAX_NATIVE_GAP, SPEED
+
+
+@lru_cache(maxsize=12)
+def _cross_template(radius):
+    n = 2 * radius + 5
+    kernel = np.zeros((n, n), np.float32)
+    width = max(1, round(radius * 0.42))
+    cv2.line(kernel, (2, 2), (n - 3, n - 3), 1, width)
+    cv2.line(kernel, (2, n - 3), (n - 3, 2), 1, width)
+    return cv2.GaussianBlur(kernel, (3, 3), 0.7)
+
+
+def _crosses(roi, diameter):
+    blue, green, red = cv2.split(roi.astype(np.float32))
+    channels = {"red": red - (blue + green) / 2, "teal": blue - red}
+    peaks = []
+    for color, chroma in channels.items():
+        hits = []
+        for radius in sorted({max(2, round(diameter * f)) for f in (0.21, 0.29)}):
+            template = _cross_template(radius)
+            if min(chroma.shape) < len(template):
+                continue
+            corr = cv2.matchTemplate(chroma, template, cv2.TM_CCOEFF_NORMED)
+            pad = len(template) // 2
+            middle = chroma[pad : pad + corr.shape[0], pad : pad + corr.shape[1]]
+            maxima = (
+                (corr >= 0.56)
+                & (corr >= cv2.dilate(corr, np.ones((5, 5), np.uint8)))
+                & (middle > 24)
+            )
+            for y, x in zip(*np.nonzero(maxima)):
+                hits.append((float(corr[y, x]), int(x + pad), int(y + pad)))
+        selected = []
+        for score, x, y in sorted(hits, reverse=True):
+            if all(math.hypot(x - a, y - b) > diameter * 0.38 for a, b in selected):
+                selected.append((x, y))
+                peaks.append((color, x, y, score))
+    return peaks
 
 
 @lru_cache(maxsize=32)
@@ -163,6 +202,12 @@ def _center(image, x, y, diameter, hint):
 def _verify(candidate, images, times, diameter, hint):
     i = candidate["i"]
     u, v, rim = _center(images[i], candidate["x"], candidate["y"], diameter, hint)
+    # A cross may take time to become distinct over the departing portrait.
+    # A delayed glyph outside that portrait's footprint cannot corroborate it.
+    unlinked_glyph = (
+        candidate["witnesses"][0] - times[i + 1] > 250
+        and math.dist((u, v), candidate["glyph"]) > diameter / 2
+    )
     radius = max(3, round(diameter * 0.34))
     patch = visual._patch(images[i], u, v, radius)
     if patch is None:
@@ -206,10 +251,11 @@ def _verify(candidate, images, times, diameter, hint):
         before_match=before,
         after_match=after,
         score=float(score),
+        **({"unlinked_glyph": True} if unlinked_glyph else {}),
     )
 
 
-def _options(event, samples, origin, hint, diameter, registration, surface):
+def _options(event, samples, origin, hint, diameter, registration, surface, prior_samples):
     times = sorted(samples)
     if len(times) < 8 or any(b - a > 125 for a, b in zip(times, times[1:])):
         return []
@@ -229,9 +275,23 @@ def _options(event, samples, origin, hint, diameter, registration, surface):
             candidates.append(c)
     verified = []
     x0, y0 = registration["rect"][:2]
+    prior_crosses = {}
     for c in sorted(candidates, key=lambda c: -c["score"])[:50]:
         p = _verify(c, images, times, diameter, local if strong else None)
         if p is None:
+            continue
+        earlier = []
+        for t in sorted(prior_samples):
+            if t >= p["before_ms"] - 150:
+                break
+            if t not in prior_crosses:
+                prior_crosses[t] = _crosses(prior_samples[t], diameter)
+            if any(
+                side == p["color"] and math.dist((x, y), p["glyph_center_px"]) <= diameter * 0.45
+                for side, x, y, _ in prior_crosses[t]
+            ):
+                earlier.append(t)
+        if earlier and earlier[-1] - earlier[0] >= 100 and not p.get("unlinked_glyph"):
             continue
         for key in ("center_px", "glyph_center_px"):
             p[key] = [int(a + b) for a, b in zip(p[key], origin)]
@@ -262,6 +322,9 @@ def _hint(event, frames, times, index, inverse, origin):
                 break
             if not visual.valid(frames[i]) or p.get("position") is None:
                 continue
+            if age <= 1100 and unique_named_observation(p, players):
+                pos = p["position"]
+                break
             # A recent named pixel location is more informative than a later
             # motion prior, which can jump to a group at the loss boundary.
             measured = p.get("position_source") in (
@@ -387,9 +450,12 @@ def _read_options(routes, source, pending, surface):
         for samples, x, y, w, h in requests[t]:
             samples[t] = roi[y : y + h, x : x + w].copy()
     options = {}
+    prior_samples = {}
+    for event, samples, _, _ in groups:
+        prior_samples.setdefault(id(event), {}).update(samples)
     for event, samples, origin, hint in groups:
         options.setdefault(id(event), []).extend(
-            _options(event, samples, origin, hint, dia, reg, surface)
+            _options(event, samples, origin, hint, dia, reg, surface, prior_samples[id(event)])
         )
     for event, before, after, origin, hint in shot_boundaries:
         if len(before) < 3 or len(after) < 4:
@@ -401,7 +467,9 @@ def _read_options(routes, source, pending, surface):
         center = np.subtract(hint, origin)
         if not _same_overlay(before[left], after[right], center, dia):
             continue
-        for p in _options(event, {**before, **after}, origin, hint, dia, reg, surface):
+        for p in _options(
+            event, {**before, **after}, origin, hint, dia, reg, surface, prior_samples[id(event)]
+        ):
             if (
                 p["before_ms"] <= left
                 and p["after_ms"] >= right
@@ -409,6 +477,28 @@ def _read_options(routes, source, pending, surface):
             ):
                 p["shot_boundary_ms"] = [left, right]
                 options.setdefault(id(event), []).append(p)
+    for event in pending:
+        seen = event["last_seen"]
+        # The pre-casualty solve supplies an independent identity/location
+        # witness. A weaker search hint can only narrow the crop, so require
+        # the candidate glyph itself to persist into the death window.
+        options[id(event)] = [
+            p for p in options.get(id(event), ())
+            if (
+                math.dist(seen["position"], p["position"])
+                <= 1.5 + SPEED * abs(seen["video_ms"] - p["before_ms"])
+                or (
+                    p.get("unlinked_glyph")
+                    and abs(seen["video_ms"] - p["before_ms"]) <= 150
+                    and math.dist(
+                        np.subtract(visual.project(inverse, seen["position"]), rect[:2]),
+                        p["center_px"],
+                    ) <= dia / 2
+                )
+                if seen
+                else p["glyph_witness_ms"][-1] >= event["video_ms"]
+            )
+        ]
     return options
 
 
@@ -424,8 +514,13 @@ def recover(routes, source, events, surface):
     proposals = []
     dia = source["avatar_diameter_px"]
     for event in pending:
-        opts = sorted(options.get(id(event), ()), key=lambda p: -p["score"])
+        all_options = options.get(id(event), ())
+        opts = sorted(
+            (p for p in all_options if not p.get("unlinked_glyph")),
+            key=lambda p: -p["score"],
+        )
         if not opts:
+            _withhold_departed_position(routes, event, all_options)
             continue
         chosen = opts[0]
         rival = next(
@@ -437,6 +532,7 @@ def recover(routes, source, events, surface):
             None,
         )
         if chosen["score"] < 3 or (rival and rival["score"] > chosen["score"] * 0.82):
+            _withhold_departed_position(routes, event, all_options)
             continue
         proposals.append((event, chosen))
     for event, reading in proposals:
@@ -445,6 +541,48 @@ def recover(routes, source, events, surface):
             transition=reading,
             location_source="observed_portrait_transition",
         )
+
+
+def _withhold_departed_position(routes, event, options):
+    """An independently living victim can leave the last visible position."""
+    if event["location_source"] != "last_seen_estimate":
+        return
+    for departure in options:
+        if not departure.get("unlinked_glyph") or departure["score"] < 3:
+            continue
+        first, last = None, None
+        previous = departure["after_ms"]
+        life_segment = None
+        for frame in routes["frames"]:
+            t = frame["video_ms"]
+            if t <= departure["after_ms"]:
+                continue
+            if t >= event["dead_from_ms"] or t - previous > MAX_NATIVE_GAP:
+                break
+            if not visual.valid(frame):
+                break
+            state = next(p for p in frame["players"] if p["player_uid"] == event["player_uid"])
+            segment = state.get("life_segment_id")
+            if (
+                state.get("verified_displacement")
+                or state.get("verified_life_return")
+                or state.get("boundary_reason")
+                or state["life_state"] == "dead"
+                or (life_segment and segment and life_segment != segment)
+            ):
+                break
+            life_segment = segment or life_segment
+            previous = t
+            if state["life_state"] == "alive" and state.get("life_observed_at_ms") == t:
+                first = t if first is None else first
+                last = t
+        if first is not None and last - first >= 150:
+            event.update(
+                position=None,
+                location_source="unknown",
+                predeath_departure=dict(departure, living_hud_ms=[first, last]),
+            )
+            return
 
 
 def resolve_shared_claims(events, diameter, teams):
@@ -507,6 +645,7 @@ def _named_departures(group, options, frames, times, source):
             t = p["before_ms"]
             if (
                 not previous < t <= min(event["video_ms"], event["killfeed_first_ms"])
+                or p.get("unlinked_glyph")
                 or p["score"] < 3
                 or p.get("shot_boundary_ms")
             ):
