@@ -882,7 +882,9 @@ def recover(
                         > 1.0 + SPEED * (times[i] - times[i - 1])
                     )
                 )
-            for field_name in ("life_source", "life_observed_at_ms", "killfeed_video_ms"):
+            for field_name in (
+                "life_source", "life_observed_at_ms", "killfeed_video_ms", "life_before_feed"
+            ):
                 if field_name in p:
                     state[field_name] = p[field_name]
             if p["life_state"] == "unknown" and state["position"] is not None:

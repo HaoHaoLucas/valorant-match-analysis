@@ -256,7 +256,9 @@ life IDs bound that search.
   The event retains the candidate marks, nearby player UIDs and a radius
   covering their footprints. This region is excluded from individual route anchoring.
 * `last_seen_estimate` preserves a recent assigned observed or tracked position, its
-  original timestamp and a motion-based uncertainty radius. An unresolved event has
+  original timestamp and a motion-based uncertainty radius. V2 reads the named
+  position from the trajectory solved before adding any casualty observations.
+  An unresolved event has
   `location_source: unknown` and a null position.
 
 A distinct cross or a measured portrait disappearance can anchor interpolation through a short, reachable gap at the

@@ -138,6 +138,29 @@ def test_only_last_living_portrait_adds_exact_death_observation():
     assert death_observations(raw, [event], 18) == 0
 
 
+def test_solved_terminal_identity_supplies_last_seen_instead_of_raw_assignment():
+    from src.vod_enrichment import trajectory_route_deaths as deaths
+
+    raw = clip([[(10, {"a": 1})] for _ in range(9)] + [
+        [(11, {"a": 1}), (85, {"a": 1})], [], [], [],
+    ])
+    raw["asset_id"] = "vod"
+    for p in raw["roster"]:
+        p["team_uid"] = p["player_uid"]
+    victim = raw["frames"][9]["players"][0]
+    victim.update(position=[85, 20], position_source="observed", identity_status="assigned")
+    feed = dict(asset_id="vod", round_uid="r1", events=[
+        dict(player_uid="a", video_ms=1000, last_seen_ms=1200),
+    ])
+    constrain_life(raw, feed)
+
+    (raw_event,) = deaths.measure(raw, {}, feed)
+    (solved_event,) = deaths.measure(recover(raw), {}, feed)
+    assert raw_event["position"] == [85, 20]
+    assert solved_event["location_source"] == "last_seen_estimate"
+    assert solved_event["position"] == [10, 20]
+
+
 def test_unknown_segment_keeps_speed_constraints_and_real_life_boundaries():
     from src.vod_enrichment.trajectory_v2 import prepare
 
