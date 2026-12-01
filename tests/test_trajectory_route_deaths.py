@@ -363,6 +363,7 @@ def test_killfeed_mask_cannot_supply_its_own_hud_witness():
         "delayed_cross",
         "delayed_cross_cut",
         "delayed_centered_cross",
+        "early_transient_unbound_cross",
         "missing_identity",
         "corroborated",
     ],
@@ -416,7 +417,7 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
             if kind in ("registered_cut", "delayed_cross_cut"):
                 cv2.rectangle(im, (15, 15), (85, 85), (180, 180, 180), 1)
             cross_ms = 1320 if kind.startswith("delayed") else 891
-            if t >= cross_ms:
+            if t >= cross_ms and (kind != "early_transient_unbound_cross" or t < 1056):
                 mark(im, x=62 if kind.startswith("delayed_cross") else 50)
             if (
                 t < 891

@@ -243,6 +243,9 @@ life IDs bound that search.
   `transition` object records both pixel centers and the witness timestamps.
   A cross first seen more than 250 ms after portrait loss must overlap the
   departing portrait's footprint, including across a registered shot boundary.
+  A candidate must be reachable from the independently assigned player position.
+  When the search starts from a weaker location hint, the cross must persist
+  through the death timestamp.
   Competing locations can leave the result unresolved. Each side of a broadcast
   cut is examined separately. When both shots retain the registered minimap,
   matching map edges in three surrounding quadrants and a persistent new glyph

@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 
 from . import trajectory_route_appearance as visual
+from .trajectory_routes import SPEED
 
 
 @lru_cache(maxsize=32)
@@ -416,6 +417,20 @@ def _read_options(routes, source, pending, surface):
             ):
                 p["shot_boundary_ms"] = [left, right]
                 options.setdefault(id(event), []).append(p)
+    for event in pending:
+        seen = event["last_seen"]
+        # The pre-casualty solve supplies an independent identity/location
+        # witness. A weaker search hint can only narrow the crop, so require
+        # the candidate glyph itself to persist into the death window.
+        options[id(event)] = [
+            p for p in options.get(id(event), ())
+            if (
+                math.dist(seen["position"], p["position"])
+                <= 1.5 + SPEED * abs(seen["video_ms"] - p["before_ms"])
+                if seen
+                else p["glyph_witness_ms"][-1] >= event["video_ms"]
+            )
+        ]
     return options
 
 
