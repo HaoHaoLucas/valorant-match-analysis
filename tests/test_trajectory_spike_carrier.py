@@ -53,6 +53,7 @@ def test_unattached_marker_and_nearby_opponent_do_not_confirm_area():
 
 def test_yellow_ring_is_not_a_spike_marker():
     for diameter in (12, 16, 18, 24):
-        roi = np.zeros((64, 64, 3), dtype=np.uint8)
-        cv2.circle(roi, (32, 32), round(.29 * diameter), (0, 255, 255), 1)
-        assert minimap_spike(roi, diameter) is None
+        for thickness in (1, 2, 3):
+            roi = np.zeros((64, 64, 3), dtype=np.uint8)
+            cv2.circle(roi, (32, 32), round(.29 * diameter), (0, 255, 255), thickness)
+            assert minimap_spike(roi, diameter) is None

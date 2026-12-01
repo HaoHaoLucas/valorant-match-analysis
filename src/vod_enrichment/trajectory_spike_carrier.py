@@ -65,6 +65,9 @@ def minimap_spike(roi, diameter):
         ys, xs = np.nonzero(mask)
         if len(xs) < .025 * diameter**2:
             continue
+        opposite = mask[::-1, ::-1]
+        if np.count_nonzero(mask & opposite) >= .90 * len(xs):
+            continue
         points = np.column_stack((xs, ys)).astype(np.float32)
         (cx, cy), enclosing_radius = cv2.minEnclosingCircle(points)
         radii = np.hypot(xs - cx, ys - cy)
