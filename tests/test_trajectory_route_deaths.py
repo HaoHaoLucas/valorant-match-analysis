@@ -258,33 +258,34 @@ def test_only_supported_surviving_portrait_is_resolved():
     assert route["frames"][12]["players"][1]["identity_status"] == "ambiguous"
 
 
-def test_missing_portrait_single_named_cross_or_multiple_competitors(monkeypatch):
+@pytest.mark.parametrize("count", [1, 2])
+def test_killfeed_and_cross_color_cannot_locate_unnamed_portrait(monkeypatch, count):
     banner = dict(
         player_uid="victim",
         video_ms=1000,
         readings=[dict(color="red", video_ms=1000), dict(color="red", video_ms=1300)],
     )
-    for count, expected in [(1, "cross_center"), (2, "unknown")]:
-        route = scene()
-        for f in route["frames"]:
-            p = f["players"][0]
-            p.update(position=None, position_source=None)
-            if f["video_ms"] >= 1000:
-                p["killfeed_video_ms"] = 1000
+    route = scene()
+    for f in route["frames"]:
+        p = f["players"][0]
+        p.update(position=None, position_source=None)
+        if f["video_ms"] >= 1000:
+            p["killfeed_video_ms"] = 1000
 
-        def crops(path, rect, times):
-            for t in times:
-                roi = np.full((100, 100, 3), 70, np.uint8)
-                if t >= 1000:
-                    mark(roi)
-                    if count == 2:
-                        mark(roi, x=75)
-                yield t, roi
+    def crops(path, rect, times):
+        for t in times:
+            roi = np.full((100, 100, 3), 70, np.uint8)
+            if t >= 1000:
+                mark(roi)
+                if count == 2:
+                    mark(roi, x=75)
+            yield t, roi
 
-        monkeypatch.setattr(deaths.visual, "_crops_at", crops)
-        (event,) = deaths.apply(route, SOURCE, dict(events=[banner]))
-        assert event["position_basis"] == expected and event["anchored_frames"] == 0
-        assert event["last_seen"] is None
+    monkeypatch.setattr(deaths.visual, "_crops_at", crops)
+    (event,) = deaths.apply(route, SOURCE, dict(events=[banner]))
+    assert event["position_basis"] == "unknown" and event["anchored_frames"] == 0
+    assert event["position"] is None and event["last_seen"] is None
+    assert event["time_source"] == "named_opponent_killfeed"
 
 
 @pytest.mark.parametrize("cut", [False, True])
@@ -354,8 +355,6 @@ def test_killfeed_mask_cannot_supply_its_own_hud_witness():
         "cut",
         "registered_cut",
         "missing_identity",
-        "disputed",
-        "disputed_walk",
         "corroborated",
     ],
 )
@@ -395,7 +394,7 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
         victim_color="red",
     )
     marker = dict(color="red", center_px=[76, 50], position=[76, 50])
-    if kind in ("disputed", "disputed_walk", "corroborated"):
+    if kind == "corroborated":
         event.update(
             location_source="observed_death_marker", marker=marker, position=[76, 50]
         )
@@ -411,7 +410,7 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
                 mark(im)
             if (
                 t < 891
-                or kind in ("walk", "disputed_walk")
+                or kind == "walk"
                 or (kind == "return" and t >= 1056)
             ):
                 x = 50 if t < 891 else 58
@@ -423,9 +422,7 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
 
     monkeypatch.setattr(deaths.visual, "_crops_at", crops)
     transitions.recover(route, SOURCE, [event], None)
-    if kind in ("death", "registered_cut", "disputed"):
-        if kind == "disputed":
-            assert event["alternative_marker"] == marker and event["marker"] is None
+    if kind in ("death", "registered_cut"):
         if kind == "registered_cut":
             assert (
                 event["transition"]["shot_boundary_ms"][0]
@@ -437,10 +434,9 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
         assert max(event["transition"]["portrait_witness_ms"]) < min(
             event["transition"]["absent_witness_ms"]
         )
-    elif kind in ("corroborated", "disputed_walk"):
+    elif kind == "corroborated":
         assert event["location_source"] == "observed_death_marker"
         assert event["marker"] == marker and event["position"] == [76, 50]
-        assert "alternative_marker" not in event
     else:
         assert event["location_source"] == "unknown"
 
@@ -959,7 +955,7 @@ def test_shared_portraits_need_ordered_distinct_named_observations(monkeypatch, 
                 players=ps,
             )
         )
-    monkeypatch.setattr(tr, "_read_options", lambda *args: (options, {}))
+    monkeypatch.setattr(tr, "_read_options", lambda *args: options)
     monkeypatch.setattr(
         tr.visual,
         "_crops_at",
