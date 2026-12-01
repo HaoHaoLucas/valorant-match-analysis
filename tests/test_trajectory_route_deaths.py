@@ -540,6 +540,42 @@ def test_last_seen_cannot_inherit_an_opposing_death_marker(other_team, other_ms,
         assert victim["opposing_marker_overlap"]["player_uid"] == "other"
 
 
+@pytest.mark.parametrize("kind", ["verified", "wrong_team", "ambiguous", "persistent", "cut"])
+def test_unattributed_marker_requires_a_named_native_portrait_that_disappears(kind):
+    route = scene()
+    frames = route["frames"]
+    event = dict(
+        player_uid="victim", round_uid="r", dead_from_ms=1000,
+        location_source="unknown", predeath_departure={"after_ms": 500},
+    )
+    marker = dict(
+        center_px=[72, 50], position=[72, 50], first_seen_ms=1000, confirmed_ms=1200,
+    )
+    observations = []
+    for t in range(500, 1300, 100):
+        hits = []
+        if 600 <= t < 1000 or (kind == "persistent" and t == 1100):
+            hits.append(dict(
+                center_px=[72, 51], detection_id=f"native:{t}", detector_score=0.92,
+                visual_team_uid="b" if kind == "wrong_team" else "a",
+                visual_identity_scores={
+                    "victim": 0.89 if t in (600, 700) else 0.40,
+                    "peer": 0.83 if kind == "ambiguous" else 0.02,
+                },
+            ))
+        observations.append(dict(
+            round_uid="r", video_ms=t, view_valid=True, cut=kind == "cut" and t == 800,
+            detections=hits,
+        ))
+    deaths._bind_native_reappearance([event], [[marker]], frames, observations, {"victim": "a"}, 18)
+    if kind == "verified":
+        assert event["location_source"] == "observed_death_marker"
+        assert event["position"] == [72, 50]
+        assert event["native_marker_identity"]["absent_witness_ms"] == [1000, 1100, 1200]
+    else:
+        assert event["location_source"] == "unknown"
+
+
 def test_marker_transition_collision_demotes_both_events_in_any_order():
     from src.vod_enrichment import trajectory_route_death_transitions as transitions
 

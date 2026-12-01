@@ -827,7 +827,112 @@ def _withhold_opposing_marker_overlap(events, teams, registration, diameter):
                 break
 
 
-def measure(routes, source, life, surface=None):
+def _native_marker_witness(event, marker, observations, snapshots, team, diameter):
+    """Verify a named portrait immediately before a new cross in the same pixels."""
+    uid = event["player_uid"]
+    onset = marker["first_seen_ms"]
+    recent = [
+        o for o in observations
+        if onset - 700 <= o["video_ms"] <= marker["confirmed_ms"]
+    ]
+    if not recent or any(
+        o["round_uid"] != event["round_uid"] or not o["view_valid"] or o.get("cut")
+        or o["video_ms"] not in snapshots
+        for o in recent
+    ):
+        return None
+    if any(b["video_ms"] - a["video_ms"] > 150 for a, b in zip(recent, recent[1:])):
+        return None
+    witnesses = []
+    absent = []
+    for obs in recent:
+        t = obs["video_ms"]
+        nearby = [
+            d for d in obs["detections"]
+            if math.dist(d["center_px"], marker["center_px"]) <= diameter / 2
+        ]
+        if not nearby:
+            absent.append(t)
+            continue
+        if absent:
+            witnesses.clear()
+            absent.clear()
+        if t >= min(onset, event["dead_from_ms"]) or len(nearby) != 1:
+            witnesses.clear()
+            continue
+        (detection,) = nearby
+        scores = detection.get("visual_identity_scores", {})
+        score = scores.get(uid, 0)
+        rival = max((value for player, value in scores.items() if player != uid), default=0)
+        if (
+            detection.get("visual_team_uid") != team
+            or detection.get("detector_score", 0) < 0.8
+            or score < 0.22
+            or score <= rival
+        ):
+            witnesses.clear()
+            continue
+        witnesses.append(dict(
+            video_ms=t, observation_id=detection["detection_id"],
+            visual_identity_score=score, strong=score >= 0.8 and score - rival >= 0.25,
+        ))
+    if (
+        len(witnesses) < 3
+        or sum(p["strong"] for p in witnesses) < 2
+        or onset - witnesses[-1]["video_ms"] > 150
+        or len(absent) < 2
+        or absent[-1] < onset
+        or any(
+            not visual.valid(f)
+            for f in snapshots.values()
+            if witnesses[0]["video_ms"] <= f["video_ms"] <= absent[-1]
+        )
+    ):
+        return None
+    return dict(portrait_witnesses=witnesses, absent_witness_ms=absent)
+
+
+def _bind_native_reappearance(events, candidates, frames, observations, teams, diameter):
+    if not observations:
+        return
+    snapshots = {f["video_ms"]: f for f in frames}
+    proposals = []
+    for event, markers in zip(events, candidates, strict=True):
+        if event["location_source"] != "unknown" or not (
+            event.get("predeath_departure") or event.get("opposing_marker_overlap")
+        ):
+            continue
+        matches = []
+        for marker in markers:
+            if any(
+                other.get("marker")
+                and abs(other["marker"]["first_seen_ms"] - marker["first_seen_ms"]) <= 650
+                and math.dist(other["marker"]["center_px"], marker["center_px"]) <= diameter / 2
+                for other in events if other is not event
+            ):
+                continue
+            witness = _native_marker_witness(
+                event, marker, observations, snapshots, teams[event["player_uid"]], diameter
+            )
+            if witness:
+                matches.append((marker, witness))
+        if len(matches) == 1:
+            proposals.append((event, *matches[0]))
+    for event, marker, witness in proposals:
+        if any(
+            other is not event
+            and abs(candidate["first_seen_ms"] - marker["first_seen_ms"]) <= 650
+            and math.dist(candidate["center_px"], marker["center_px"]) <= diameter / 2
+            for other, candidate, _ in proposals
+        ):
+            continue
+        event.update(
+            position=marker["position"], location_source="observed_death_marker",
+            marker=marker, native_marker_identity=witness,
+        )
+
+
+def measure(routes, source, life, surface=None, *, observations=()):
     """Read casualty evidence without changing player positions."""
     from .trajectory_v2 import minimap_players
 
@@ -865,6 +970,7 @@ def measure(routes, source, life, surface=None):
         transitions.resolve_shared_claims(events, dia, teams)
         transitions.recover_shared_portraits(routes, source, events, surface, teams)
         _withhold_opposing_marker_overlap(events, teams, reg, dia)
+        _bind_native_reappearance(events, candidates, frames, observations, teams, dia)
     for event, markers in zip(events, candidates, strict=True):
         _occluded_area(event, markers, routes, times, teams, reg, dia)
         if markers and event["location_source"] == "unknown":
@@ -890,6 +996,7 @@ def measure(routes, source, life, surface=None):
             # the same icon supplies the endpoint without following that animation.
             if (
                 seen
+                and not event.get("native_marker_identity")
                 and abs(marker["first_seen_ms"] - seen["video_ms"]) <= 650
                 and math.dist(seen["position"], marker["position"])
                 <= event["marker_radius_percent"]

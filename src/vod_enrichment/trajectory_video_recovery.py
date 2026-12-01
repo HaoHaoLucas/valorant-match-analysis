@@ -650,7 +650,10 @@ def run(
         )
         # Frame-local assignments can place a victim on a different portrait.
         # Use the independently solved track before introducing casualty anchors.
-        death_events = casualties.measure(routes, source, feed, surface) if deaths else []
+        death_events = (
+            casualties.measure(routes, source, feed, surface, observations=raw["observations"])
+            if deaths else []
+        )
         anchors = death_observations(raw, death_events, source["avatar_diameter_px"])
         if anchors:
             routes = recover(raw, surface, bridge_dropouts=bridge_dropouts,

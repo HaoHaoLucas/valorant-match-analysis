@@ -270,6 +270,9 @@ life IDs bound that search.
   without a death estimate. New markers remain available for review.
   A last-seen estimate is also withheld when it overlaps a nearby-in-time
   marker already attributed to an opponent.
+  In either case, V2 can assign a new cross when consecutive native detections
+  identify a same-team portrait at its center, with at least two strong identity
+  readings and a verified disappearance as the cross appears.
   An unresolved event has
   `location_source: unknown` and a null position.
 
