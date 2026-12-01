@@ -22,3 +22,34 @@ export function medianTime(events: AnalysisEvent[]) {
   const ts = events.map(e=>e.t).sort((a,b)=>a-b), i = Math.floor(ts.length/2);
   return ts.length % 2 ? ts[i] : (ts[i-1] + ts[i])/2;
 }
+function pointInPolygon(px: number, py: number, polygon: [number, number][]) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [ax, ay] = polygon[j], [bx, by] = polygon[i];
+    if ((ay > py) !== (by > py) && px < ((bx - ax) * (py - ay)) / (by - ay) + ax) inside = !inside;
+  }
+  return inside;
+}
+export function regionLabelAnchor(polygon: [number, number][]): [number, number] {
+  if (!polygon.length) return [50, 50];
+  let sx = 0, sy = 0, minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const [x, y] of polygon) {
+    sx += x; sy += y;
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+  }
+  const cx = sx / polygon.length, cy = sy / polygon.length;
+  if (pointInPolygon(cx, cy, polygon)) return [cx, cy];
+  let best: [number, number] = [cx, cy], bestScore = -1;
+  for (let ix = 1; ix < 10; ix++) {
+    for (let iy = 1; iy < 10; iy++) {
+      const px = minX + ((maxX - minX) * ix) / 10;
+      const py = minY + ((maxY - minY) * iy) / 10;
+      if (!pointInPolygon(px, py, polygon)) continue;
+      let d = Infinity;
+      for (const [vx, vy] of polygon) d = Math.min(d, Math.hypot(px - vx, py - vy));
+      if (d > bestScore) { bestScore = d; best = [px, py]; }
+    }
+  }
+  return best;
+}
