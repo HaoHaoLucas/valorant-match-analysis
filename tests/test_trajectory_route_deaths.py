@@ -362,6 +362,7 @@ def test_killfeed_mask_cannot_supply_its_own_hud_witness():
         "registered_cut",
         "delayed_cross",
         "delayed_cross_cut",
+        "delayed_centered_cross",
         "missing_identity",
         "corroborated",
     ],
@@ -414,9 +415,9 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
             im = np.full((100, 100, 3), 70, np.uint8)
             if kind in ("registered_cut", "delayed_cross_cut"):
                 cv2.rectangle(im, (15, 15), (85, 85), (180, 180, 180), 1)
-            cross_ms = 1320 if kind.startswith("delayed_cross") else 891
+            cross_ms = 1320 if kind.startswith("delayed") else 891
             if t >= cross_ms:
-                mark(im)
+                mark(im, x=62 if kind.startswith("delayed_cross") else 50)
             if (
                 t < 891
                 or kind == "walk"
@@ -431,7 +432,7 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
 
     monkeypatch.setattr(deaths.visual, "_crops_at", crops)
     transitions.recover(route, SOURCE, [event], None)
-    if kind in ("death", "registered_cut"):
+    if kind in ("death", "registered_cut", "delayed_centered_cross"):
         if kind == "registered_cut":
             assert (
                 event["transition"]["shot_boundary_ms"][0]

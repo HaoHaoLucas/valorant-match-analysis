@@ -110,10 +110,6 @@ def _changes(images, times, event_ms, diameter, side):
             ]
             if len(support) < 3:
                 continue
-            # A later cross cannot turn a separate portrait departure (for
-            # example a relocation before the killfeed) into a death.
-            if times[support[0]] - times[i + 1] > 250:
-                continue
             middle = max(support[1:-1], key=lambda k: shapes[k][cy, cx])
             witness = [support[0], middle, support[-1]]
             yield dict(
@@ -167,6 +163,13 @@ def _center(image, x, y, diameter, hint):
 def _verify(candidate, images, times, diameter, hint):
     i = candidate["i"]
     u, v, rim = _center(images[i], candidate["x"], candidate["y"], diameter, hint)
+    # A cross may take time to become distinct over the departing portrait.
+    # A delayed glyph outside that portrait's footprint cannot corroborate it.
+    if (
+        candidate["witnesses"][0] - times[i + 1] > 250
+        and math.dist((u, v), candidate["glyph"]) > diameter / 2
+    ):
+        return None
     radius = max(3, round(diameter * 0.34))
     patch = visual._patch(images[i], u, v, radius)
     if patch is None:
