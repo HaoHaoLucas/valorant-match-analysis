@@ -541,13 +541,14 @@ def test_last_seen_cannot_inherit_an_opposing_death_marker(other_team, other_ms,
 
 
 @pytest.mark.parametrize(
-    "kind", ["verified", "wrong_team", "ambiguous", "persistent", "cut", "claimed_by_transition"]
+    "kind", ["verified", "wrong_team", "ambiguous", "persistent", "cut", "claimed_by_transition", "new_life"]
 )
 def test_unattributed_marker_requires_a_named_native_portrait_that_disappears(kind):
     route = scene()
     frames = route["frames"]
     event = dict(
         player_uid="victim", round_uid="r", dead_from_ms=1000,
+        search_from_ms=800 if kind == "new_life" else 0,
         location_source="unknown", predeath_departure={"after_ms": 500},
     )
     marker = dict(

@@ -831,9 +831,10 @@ def _native_marker_witness(event, marker, observations, snapshots, team, diamete
     """Verify a named portrait immediately before a new cross in the same pixels."""
     uid = event["player_uid"]
     onset = marker["first_seen_ms"]
+    start = max(event["search_from_ms"], onset - 700)
     recent = [
         o for o in observations
-        if onset - 700 <= o["video_ms"] <= marker["confirmed_ms"]
+        if start <= o["video_ms"] <= marker["confirmed_ms"]
     ]
     if not recent or any(
         o["round_uid"] != event["round_uid"] or not o["view_valid"] or o.get("cut")
