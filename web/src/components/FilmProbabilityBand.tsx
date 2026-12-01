@@ -21,6 +21,7 @@ type FilmProbabilityBandProps = {
   events: ReplayEvent[];
   showCasts: boolean;
   aliveSeries: AliveSnapshot[];
+  loading?: boolean;
   onSeek: (ms: number) => void;
   onSeekCommit?: () => void;
   onPauseForScrub?: () => void;
@@ -51,6 +52,7 @@ export function FilmProbabilityBand({
   events,
   showCasts,
   aliveSeries,
+  loading = false,
   onSeek,
   onSeekCommit,
   onPauseForScrub,
@@ -121,15 +123,18 @@ export function FilmProbabilityBand({
     }
   }
 
-  const sourceText = !samples.length
-    ? "本回合缺少模型快照"
-    : !activeSample
-      ? "等待首个快照"
-      : stale
-        ? "此处缺少模型快照"
-        : activeSample[2]
-          ? `回合结果 · ${perspective === "atk" ? "攻方" : "守方"}${activeSample[1] >= 0.5 ? "获胜" : "落败"}`
-          : `快照 · ${formatClock(activeSample[0])}`;
+  const sourceText =
+    loading && !samples.length
+      ? "正在读取胜率快照…"
+      : !samples.length
+        ? "本回合缺少模型快照"
+        : !activeSample
+          ? "等待首个快照"
+          : stale
+            ? "此处缺少模型快照"
+            : activeSample[2]
+              ? `回合结果 · ${perspective === "atk" ? "攻方" : "守方"}${activeSample[1] >= 0.5 ? "获胜" : "落败"}`
+              : `快照 · ${formatClock(activeSample[0])}`;
 
   const posPct = Math.min(100, Math.max(0, (100 * currentMs) / safeDuration));
   const showDot = Boolean(activeSample && !stale && !(activeSample[2] && currentMs > activeSample[0]));

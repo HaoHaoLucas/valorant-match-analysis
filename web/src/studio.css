@@ -1596,6 +1596,19 @@ kbd {
 .ts-film-rounds .ts-round-ribbon::-webkit-scrollbar {
   display: none;
 }
+.ts-ribbon-skeleton {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  overflow: hidden;
+}
+.ts-ribbon-skeleton > span {
+  width: 24px;
+  height: 22px;
+  border-radius: var(--r-xs);
+  flex-shrink: 0;
+}
 
 .ts-film-stage {
   display: grid;
@@ -1923,8 +1936,13 @@ kbd {
 }
 .ts-event-line .ev-d {
   font-size: var(--fs-label);
-  line-height: 1.35;
-  overflow-wrap: anywhere;
+  line-height: 1.38;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.ts-event-line .ev-wp {
+  white-space: nowrap;
+  color: var(--ink-3);
 }
 .ts-event-line .ev-tag {
   font: 500 10.5px/1.35 var(--mono);
@@ -2447,6 +2465,12 @@ kbd {
   color: var(--ink-2);
   font-size: var(--fs-body);
 }
+.ts-form label.ts-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+}
 .ts-form .pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2552,6 +2576,108 @@ kbd {
   color: var(--ink-3);
 }
 
+/* Lightweight Editorial Histogram Grid (2x2 desktop, 1x4 mobile) */
+.ts-hist-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 24px;
+}
+.ts-hist-card {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  min-width: 0;
+}
+.ts-hist-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.ts-hist-head h3 {
+  margin: 0;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--ink);
+}
+.ts-hist-readout {
+  font: 500 var(--fs-micro) / 1 var(--mono);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.ts-hist-plot {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 6px;
+  align-items: stretch;
+}
+.ts-hist-yaxis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: right;
+  font: 400 10px / 1 var(--mono);
+  color: var(--ink-3);
+  padding: 2px 0 18px;
+}
+.ts-hist-bars-wrap {
+  position: relative;
+  min-width: 0;
+}
+.ts-hist-gridlines {
+  position: absolute;
+  inset: 0 0 18px 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.ts-hist-gridlines i {
+  display: block;
+  width: 100%;
+  border-top: 1px solid var(--chart-grid);
+}
+.ts-hist-bars {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 104px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.ts-hist-col {
+  flex: 1 1 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  padding: 0 1px;
+  cursor: default;
+  transition: background var(--dur) var(--ease);
+}
+.ts-hist-col:hover,
+.ts-hist-col.active {
+  background: var(--hover);
+}
+.ts-hist-bar {
+  display: block;
+  width: 100%;
+  background: var(--bar);
+  border-radius: 1px 1px 0 0;
+  min-height: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+.ts-hist-col.active .ts-hist-bar {
+  background: var(--ink);
+}
+.ts-hist-xaxis {
+  display: flex;
+  justify-content: space-between;
+  font: 400 10px / 1 var(--mono);
+  color: var(--ink-3);
+  padding-top: 6px;
+}
+
 /* Harmonize preserved sub-modules (HeatmapExplorer, EventExplorer, PlayerStats, EnrichmentPanel) */
 .ts-pane-pad {
   padding: 16px 0 28px;
@@ -2607,20 +2733,13 @@ kbd {
 }
 
 @media (max-width: 1080px) {
-  .ts-editorial-grid,
-  .ts-cluster-grid,
-  .ts-player-split {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .ts-ed-col-left,
   .ts-cluster-stage-col {
-    padding-right: 0;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
+    padding-right: 18px;
   }
   .ts-ed-col-right,
   .ts-cluster-list-col {
-    padding-left: 0;
+    padding-left: 18px;
   }
   .ts-headline-strip {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2639,6 +2758,24 @@ kbd {
   }
   .ts-small-pane-switch {
     display: inline-flex !important;
+  }
+}
+
+@media (max-width: 900px) {
+  .ts-editorial-grid,
+  .ts-cluster-grid,
+  .ts-player-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ts-ed-col-left,
+  .ts-cluster-stage-col {
+    padding-right: 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .ts-ed-col-right,
+  .ts-cluster-list-col {
+    padding-left: 0;
   }
 }
 
@@ -2668,6 +2805,8 @@ kbd {
   .ts-film {
     height: auto;
     min-height: 100dvh;
+    max-width: 100vw;
+    overflow-x: hidden;
     display: flex;
     flex-direction: column;
   }
@@ -2676,6 +2815,11 @@ kbd {
     padding: 6px 10px;
     height: auto;
     flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .ts-film-head .ts-group {
+    flex-wrap: wrap;
+    max-width: 100%;
   }
   .ts-film-rounds {
     order: 2;
@@ -2693,6 +2837,18 @@ kbd {
   }
   .ts-timeline {
     order: 4;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .ts-transport {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .ts-transport .ts-group {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
   }
   .ts-film-map {
     height: min(80vw, 340px);
@@ -2796,26 +2952,55 @@ kbd {
   .ts-film {
     min-height: calc(100dvh - 54px);
   }
+  .ts-film-head h1 {
+    font-size: var(--fs-body);
+  }
+  .ts-film-score-pill {
+    padding-left: 6px;
+    font-size: 11px;
+  }
   .ts-film-map {
     height: min(74vw, 286px);
     grid-template-rows: auto minmax(0, 1fr);
   }
+  .ts-transport {
+    gap: 6px;
+  }
+  .ts-transport .ts-group {
+    gap: 5px;
+  }
+  .ts-transport .ts-transport-select.wide {
+    min-width: 92px;
+  }
+  .ts-film-clock {
+    font-size: 12.5px;
+  }
   .ts-probability {
-    grid-template-columns: 44px minmax(0, 1fr);
+    grid-template-columns: 36px minmax(0, 1fr);
     gap: 4px 6px;
+    min-width: 0;
   }
   .ts-prob-readout {
     grid-column: 1 / -1;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
     padding: 0 0 5px;
+    min-width: 0;
+  }
+  .ts-prob-title-row {
+    width: auto;
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: flex-start;
   }
   .ts-prob-readout output {
-    font-size: 24px;
+    font-size: 22px;
     margin: 0;
+    flex-shrink: 0;
   }
   .ts-prob-readout small {
     display: none;
@@ -2824,6 +3009,10 @@ kbd {
     grid-template-columns: 54px minmax(0, 1fr);
     gap: 6px;
     font-size: 10.5px;
+    min-width: 0;
+  }
+  .ts-hist-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
   .ts-cluster-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -274,18 +274,35 @@ const ABILITIES: Record<string, string> = {
   "guided-salvo": "齐射",
   "stealth-drone": "隐形机",
   "special-delivery": "专递",
+  "hot-hands": "火热手感",
+  blaze: "火冒三丈",
+  bladestorm: "飓刃",
+  "blade-storm": "飓刃",
+  showstopper: "晚安焰火",
+  "hunters-fury": "狂猎之怒",
+  "orbital-strike": "天基光束",
 };
+
+function normalizeSlug(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[\s_]+/g, "-");
+}
 
 export function weaponName(weapon: string | null | undefined): string {
   const clean = (weapon || "").trim().toLowerCase();
   if (!clean) return "";
-  return WEAPONS[clean] || weapon || "";
+  const slug = normalizeSlug(clean);
+  return WEAPONS[clean] || WEAPONS[slug] || ABILITIES[clean] || ABILITIES[slug] || weapon || "";
 }
 
 export function abilityName(ability: string | null | undefined): string {
   const clean = (ability || "").trim().toLowerCase();
   if (!clean) return "";
-  return ABILITIES[clean] || clean.replace(/-/g, " ");
+  const slug = normalizeSlug(clean);
+  return ABILITIES[clean] || ABILITIES[slug] || clean.replace(/-/g, " ");
 }
 
 export function formatCredits(value: number | null | undefined): string {

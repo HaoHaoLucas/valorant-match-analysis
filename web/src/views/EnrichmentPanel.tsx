@@ -9,6 +9,7 @@ import {
 } from '../lib/enrichment';
 import { agentName } from '../lib/display';
 import { EnrichmentSkills } from './EnrichmentSkills';
+import { EnrichmentReviewQueue } from './EnrichmentReviewQueue';
 import { OmenFlightDetail } from './OmenFlightDetail';
 import { SmokeTimingSummary, SmokeTimingDetail } from './SmokeTiming';
 import { SmokePositions } from './SmokePositions';
@@ -18,7 +19,6 @@ import { SmokeLocations } from './SmokeLocations';
 import './EnrichmentPanel.css';
 
 const EnrichmentReview = lazy(() => import('./EnrichmentReview'));
-const EnrichmentReviewQueue = lazy(() => import('./EnrichmentReviewQueue').then(module => ({ default: module.EnrichmentReviewQueue })));
 const EnrichmentReferences = lazy(() => import('./EnrichmentReferences').then(module => ({ default: module.EnrichmentReferences })));
 const EnrichmentAlignmentReview = lazy(() => import('./EnrichmentAlignmentReview').then(module => ({ default: module.EnrichmentAlignmentReview })));
 

@@ -37,7 +37,7 @@ export function AgentAvatar({
           src={url!}
           alt={decorative ? "" : label}
           draggable={false}
-          loading="lazy"
+          decoding="async"
           onError={() => setFailedUrl(url)}
         />
       ) : (

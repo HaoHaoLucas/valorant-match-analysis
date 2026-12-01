@@ -8,15 +8,6 @@ import {
   Play,
   SlidersHorizontal,
 } from "lucide-react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 
 import {
   api,
@@ -258,35 +249,70 @@ function DeviationCell({
 }
 
 function HistPanel({ title, bins, unit = "回合" }: { title: string; bins: HistBin[]; unit?: string }) {
-  const data = bins.map(b => ({ t: b.start_s, n: b.n, raw: b.raw }));
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const span = bins[0] ? bins[0].end_s - bins[0].start_s : 5;
-  const hasRaw = bins.some(b => b.raw != null);
+  const maxVal = useMemo(() => Math.max(1, ...bins.map(b => b.n || 0)), [bins]);
+  const midVal = Math.round(maxVal / 2);
+  const hovered = hoveredIdx != null ? bins[hoveredIdx] : null;
+  const total = useMemo(() => bins.reduce((acc, b) => acc + (b.raw ?? b.n ?? 0), 0), [bins]);
+  const xTicks = useMemo(() => {
+    if (!bins.length) return [];
+    const last = bins[bins.length - 1];
+    const step = Math.max(1, Math.floor((bins.length - 1) / 4));
+    const labels: string[] = [];
+    for (let i = 0; i < bins.length; i += step) {
+      labels.push(`${bins[i].start_s}s`);
+    }
+    const endLabel = `${last.start_s}s`;
+    if (labels[labels.length - 1] !== endLabel) labels.push(endLabel);
+    return labels;
+  }, [bins]);
+
+  const activeText = hovered
+    ? `${span <= 1 ? `${hovered.start_s}s` : `${hovered.start_s}–${hovered.start_s + span}s`} · ${hovered.raw ?? hovered.n} ${unit}`
+    : `${total} ${unit}`;
+
   return (
-    <div style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}>
-      <h3 style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink)", margin: "0 0 8px" }}>{title}</h3>
-      <ResponsiveContainer width="100%" height={132}>
-        <BarChart data={data} margin={{ top: 4, right: 6, left: -22, bottom: 0 }}>
-          <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
-          <XAxis dataKey="t" stroke="var(--chart-axis)" tickFormatter={(v: number) => `${v}s`} tickLine={false} fontSize={11} />
-          <YAxis stroke="var(--chart-axis)" allowDecimals={!hasRaw} tickLine={false} axisLine={false} fontSize={11} />
-          <Tooltip
-            cursor={{ fill: "var(--hover)" }}
-            formatter={(value: number, _name: string, item: { payload?: { raw?: number } }) => [
-              item.payload?.raw ?? value,
-              unit,
-            ]}
-            labelFormatter={(label: number) => (span <= 1 ? `${label}s` : `${label}–${Number(label) + span}s`)}
-            contentStyle={{
-              background: "var(--bg)",
-              color: "var(--ink)",
-              border: "1px solid var(--line-strong)",
-              borderRadius: 4,
-              fontSize: 12,
-            }}
-          />
-          <Bar isAnimationActive={false} dataKey="n" fill="var(--bar)" radius={[1, 1, 0, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
+    <div className="ts-hist-card">
+      <div className="ts-hist-head">
+        <h3>{title}</h3>
+        <span className="ts-hist-readout">{activeText}</span>
+      </div>
+      <div className="ts-hist-plot">
+        <div className="ts-hist-yaxis" aria-hidden="true">
+          <span>{maxVal}</span>
+          <span>{midVal > 0 && midVal < maxVal ? midVal : ""}</span>
+          <span>0</span>
+        </div>
+        <div className="ts-hist-bars-wrap" onMouseLeave={() => setHoveredIdx(null)}>
+          <div className="ts-hist-gridlines" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </div>
+          <div className="ts-hist-bars" role="img" aria-label={`${title}时间分布直方图`}>
+            {bins.map((b, idx) => {
+              const pct = b.n > 0 ? Math.max(3, Math.round((b.n / maxVal) * 100)) : 0;
+              const rangeLabel = span <= 1 ? `${b.start_s}s` : `${b.start_s}–${b.start_s + span}s`;
+              return (
+                <div
+                  key={`${b.start_s}-${idx}`}
+                  className={`ts-hist-col ${hoveredIdx === idx ? "active" : ""}`}
+                  title={`${rangeLabel}: ${b.raw ?? b.n} ${unit}`}
+                  onMouseEnter={() => setHoveredIdx(idx)}
+                >
+                  {pct > 0 && <span className="ts-hist-bar" style={{ height: `${pct}%` }} />}
+                </div>
+              );
+            })}
+          </div>
+          <div className="ts-hist-xaxis" aria-hidden="true">
+            {xTicks.map((t, i) => (
+              <span key={`${t}-${i}`}>{t}</span>
+            ))}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -1767,13 +1793,7 @@ export function TeamAnalysis({
                   );
                 })}
               </div>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-                  gap: 18,
-                }}
-              >
+              <div className="ts-hist-grid">
                 <HistPanel title="首次接触" bins={attack.histograms.first_contact} />
                 <HistPanel title="首次击杀" bins={attack.histograms.first_kill} />
                 <HistPanel title="下包时间" bins={attack.histograms.plant} />
@@ -1868,12 +1888,6 @@ export function TeamAnalysis({
                   <ListVideo />
                   进入回放 ({samplePicks.length})
                 </button>
-              )}
-              {query && (
-                <a className="ts-text-btn" href={api.analysisExportUrl(query)}>
-                  <Download />
-                  导出 CSV
-                </a>
               )}
             </div>
           </div>

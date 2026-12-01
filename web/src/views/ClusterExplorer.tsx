@@ -3,6 +3,7 @@ import { ChevronRight, ListVideo, Play, RotateCcw } from "lucide-react";
 import { api, type AnalysisQuery, type StanceRound, type StancesPayload } from "../api";
 import { AgentAvatar } from "../components/AgentAvatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
+import { Skeleton } from "../components/ui/skeleton";
 import { computeFormationClusters, type ClusterGroup } from "../lib/clusters";
 import {
   agentName,
@@ -283,8 +284,22 @@ export function ClusterExplorer({
 
   if (loading || !query) {
     return (
-      <div className="ts-cluster-empty" role="status">
-        <p>正在读取当前研究样本的 1 Hz 站位并计算阵型聚类…</p>
+      <div className="ts-clusters-view" role="status" aria-label="正在读取阵型聚类数据">
+        <div className="ts-cluster-controls">
+          <Skeleton className="h-8 w-72" />
+          <Skeleton className="h-8 w-56" />
+        </div>
+        <div className="ts-cluster-grid" style={{ paddingTop: 14 }}>
+          <div className="ts-cluster-stage-col" style={{ display: "grid", gap: 12 }}>
+            <Skeleton className="h-[380px] w-full" />
+            <Skeleton className="h-14 w-full" />
+          </div>
+          <div className="ts-cluster-list-col" style={{ display: "grid", gap: 10, alignContent: "start" }}>
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+          </div>
+        </div>
       </div>
     );
   }

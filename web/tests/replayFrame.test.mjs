@@ -37,7 +37,7 @@ const {
   DEFAULT_VIEWPORT,
 } = await import(replayFrameUrl);
 
-const { agentInitials, agentKey, agentPortraitUrl, agentTint } = await import(displayUrl);
+const { agentInitials, agentKey, agentPortraitUrl, agentTint, weaponName } = await import(displayUrl);
 const { ApiError, isBackendStartingError } = await import(apiUrl);
 
 const sampleReplay = {
@@ -154,6 +154,10 @@ test("agentInitials and agentPortraitUrl normalize agent keys cleanly", () => {
   assert.equal(agentPortraitUrl("Jett"), "/agents/jett.png");
   assert.equal(agentPortraitUrl(""), null);
   assert.ok(agentTint("viper").startsWith("#"));
+  assert.equal(weaponName("bandit"), "经典");
+  assert.equal(weaponName("Paint Shells"), "彩雷");
+  assert.equal(weaponName("Shock Bolt"), "电击箭");
+  assert.equal(weaponName("Hunter's Fury"), "狂猎之怒");
 });
 
 test("posAt skips interpolation across >2600ms gaps, stateAt clamps dead HP to 0, abilitiesAt returns empty before first snapshot", () => {

@@ -20,6 +20,7 @@ import {
   SourcesModal,
 } from "./components/StudioDialogs";
 import { SegmentedControl } from "./components/ui/segmented";
+import { Skeleton } from "./components/ui/skeleton";
 import { mapName } from "./lib/display";
 import {
   addObservation,
@@ -636,8 +637,14 @@ export default function App() {
 
           <Suspense
             fallback={
-              <div role="status" className="ts-sheet ts-pane-pad ts-tiny">
-                加载中…
+              <div role="status" aria-label="正在加载页面" className="ts-sheet ts-pane-pad" style={{ display: "grid", gap: 16 }}>
+                <Skeleton className="h-10 w-64" />
+                <div className="ts-headline-strip cols-3">
+                  <div className="ts-headline-cell"><Skeleton className="h-12 w-full" /></div>
+                  <div className="ts-headline-cell"><Skeleton className="h-12 w-full" /></div>
+                  <div className="ts-headline-cell"><Skeleton className="h-12 w-full" /></div>
+                </div>
+                <Skeleton className="h-64 w-full" />
               </div>
             }
           >
@@ -765,6 +772,7 @@ export default function App() {
             navigate({ view: "player", source: "rib", player: pid }, true)
           }
           onOpenReplay={(mapId, rn) => openReplay(mapId, rn)}
+          onNavigate={q => navigate(q, true)}
           onClose={() => setSearchOpen(false)}
         />
       )}

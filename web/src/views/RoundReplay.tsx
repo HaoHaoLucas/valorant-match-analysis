@@ -240,6 +240,7 @@ export function RoundReplay({
   const [mapDetail, setMapDetail] = useState<MapDetail | null>(null);
   const [replay, setReplay] = useState<RoundReplayPayload | null>(null);
   const [curve, setCurve] = useState<RoundCurve | null>(null);
+  const [loadingCurve, setLoadingCurve] = useState(false);
   const [loadingReplay, setLoadingReplay] = useState(false);
   const [error, setError] = useState("");
 
@@ -550,8 +551,12 @@ export function RoundReplay({
   // Fetch win-probability curve
   useEffect(() => {
     setCurve(null);
-    if (!mapId || roundNum == null || !modelId) return;
+    if (!mapId || roundNum == null || !modelId) {
+      setLoadingCurve(false);
+      return;
+    }
     let cancelled = false;
+    setLoadingCurve(true);
     api
       .curve(mapId, roundNum, modelId)
       .then(c => {
@@ -559,6 +564,9 @@ export function RoundReplay({
       })
       .catch(() => {
         if (!cancelled) setCurve(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCurve(false);
       });
     return () => {
       cancelled = true;
@@ -1244,10 +1252,10 @@ export function RoundReplay({
               setViewMode(m => (m === "split" ? "map" : "split"));
               setSmallPane("video");
             }}
-            title="切换纯地图与本机视频并排看片 (V)"
+            title="切换本机视频并排看片 (V)"
           >
             <Columns2 />
-            <span className="ts-desktop-only">{viewMode === "split" ? "纯地图" : "并排看片"}</span>
+            <span className="ts-desktop-only">并排看片</span>
           </button>
 
           <button
@@ -1319,7 +1327,11 @@ export function RoundReplay({
             onSelect={rn => selectRound(rn, 0)}
           />
         ) : (
-          <span className="ts-tiny ts-mono">正在加载回合条…</span>
+          <div className="ts-ribbon-skeleton" role="status" aria-label="正在加载回合条">
+            {Array.from({ length: 12 }, (_, idx) => (
+              <span key={idx} className="skeleton-shimmer" />
+            ))}
+          </div>
         )}
       </div>
 
@@ -1711,7 +1723,17 @@ export function RoundReplay({
                     }}
                   >
                     <span className="ev-t">{formatClock(ev.action_ms)}</span>
-                    <span className="ev-d">{formatEventText(ev, replay?.players || {})}</span>
+                    <span className="ev-d">
+                      {ev.type === "kill" ? (
+                        <>
+                          {replay?.players?.[ev.actor_id]?.name || ev.actor_id || "未知"} →{" "}
+                          {replay?.players?.[ev.target_id]?.name || ev.target_id || "对手"}
+                          {ev.weapon && <span className="ev-wp"> ({weaponName(ev.weapon)})</span>}
+                        </>
+                      ) : (
+                        formatEventText(ev, replay?.players || {})
+                      )}
+                    </span>
                     <span
                       className={`ev-tag ${
                         ev.type === "ability" ? "cast" : ev.type !== "kill" ? "key" : ""
@@ -1886,15 +1908,17 @@ export function RoundReplay({
                 {localVideoName && <span className="ts-tiny ts-mono">{localVideoName}</span>}
               </div>
               <div className="ts-group">
-                <button
-                  type="button"
-                  className="ts-ghost"
-                  style={{ minHeight: 24, padding: "2px 7px", fontSize: 11.5 }}
-                  onClick={() => localFileInputRef.current?.click()}
-                >
-                  <FolderOpen size={13} />
-                  选择文件
-                </button>
+                {localVideoUrl && (
+                  <button
+                    type="button"
+                    className="ts-ghost"
+                    style={{ minHeight: 24, padding: "2px 7px", fontSize: 11.5 }}
+                    onClick={() => localFileInputRef.current?.click()}
+                  >
+                    <FolderOpen size={13} />
+                    更换文件
+                  </button>
+                )}
                 {localVideoUrl && (
                   <button
                     type="button"
@@ -2116,6 +2140,7 @@ export function RoundReplay({
           events={replay?.events || []}
           showCasts={showCasts}
           aliveSeries={aliveSeries}
+          loading={loadingCurve || loadingReplay || !modelId}
           onPauseForScrub={() => setPlaying(false)}
           onSeek={nextMs => syncMs(nextMs)}
           onSeekCommit={() => saveResume(msRef.current)}
