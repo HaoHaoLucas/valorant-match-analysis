@@ -18,6 +18,27 @@ def test_isolated_low_quality_portrait_needs_independent_support(nearby_anchor, 
         assert set(track.support["a"]) == {"named", "weak"}
 
 
+@pytest.mark.parametrize(("source", "support", "team_b", "expires"), [
+    ("tracked", ["box"], "A", True),
+    ("tracked", ["box", "second"], "A", False),
+    ("group_shared", ["box", "second"], "B", True),
+    ("group_shared", ["box", "second"], "A", False),
+])
+def test_one_sided_hold_is_bounded_in_both_directions(source, support, team_b, expires):
+    root = dict(position=[12, 15], position_source=source, method="v2_track_assignment",
+                identity_status="ambiguous", identity_candidates=["a", "b"],
+                observation_ids=["box"], identity_support_ids=support)
+    prior = dict(position=[12, 15], position_source="prior_only", method="v2_last_or_next_location",
+                 support_ids=["box"], observation_ids=[], uncertainty={"radius_percent": 9})
+    frames = [dict(video_ms=t, players=[dict(root if t == 1000 else prior, player_uid="a")])
+              for t in (649, 650, 1000, 1350, 1351)]
+    routes = dict(frames=frames, roster=[dict(player_uid="a", team_uid="A"), dict(player_uid="b", team_uid=team_b)])
+    assert v2.withhold_unsupported_priors(routes) == (2 if expires else 0)
+    assert all(frames[i]["players"][0]["position"] == [12, 15] for i in (1, 2, 3))
+    assert all((frames[i]["players"][0]["position"] is None) == expires for i in (0, 4))
+    assert v2.withhold_unsupported_priors(routes) == 0
+
+
 def test_cutting_tracks_cannot_collect_an_extra_anchor_reward():
     samples = [
         v2.Sample(

@@ -659,6 +659,38 @@ def _unknown_position():
     return dict(position=None, position_source=None, identity_status="unassigned", observation_ids=[])
 
 
+def withhold_unsupported_priors(routes):
+    """Expire one-sided identity hypotheses after team paths and movement evidence have had their turn."""
+    teams = {p["player_uid"]: p.get("team_uid") for p in routes.get("roster", ())}
+    weak = {}
+    pending = []
+    frames = routes["frames"]
+    for i, frame in enumerate(frames):
+        for slot, p in enumerate(frame["players"]):
+            method = p.get("method")
+            if method == "v2_last_or_next_location" and p["position_source"] == "prior_only":
+                pending.append((i, slot, p))
+            if method != "v2_track_assignment" or len(p["observation_ids"]) != 1:
+                continue
+            alone = p["position_source"] == "tracked" and p.get("identity_support_ids") == p["observation_ids"]
+            sides = {teams.get(uid) for uid in p.get("identity_candidates", ())} - {None}
+            if alone or (p["identity_status"] == "ambiguous" and len(sides) > 1):
+                weak[slot, p["observation_ids"][0]] = frame["video_ms"]
+    count = 0
+    for i, slot, p in pending:
+        ids = p.get("support_ids", ())
+        time = weak.get((slot, ids[0])) if len(ids) == 1 else None
+        if time is None or abs(frames[i]["video_ms"] - time) <= MAX_SAMPLE_GAP:
+            continue
+        p.update(_unknown_position(), method="unsupported_identity_prior", break_before=True)
+        p.pop("uncertainty", None)
+        p.pop("conditional_alive", None)
+        if i + 1 < len(frames):
+            frames[i + 1]["players"][slot]["break_before"] = True
+        count += 1
+    return count
+
+
 def dense_state(i, times, bridge_cache, indices, points, epoch, surface, *, max_prior_ms=None):
     if epoch is None or not indices:
         return _unknown_position()
@@ -988,6 +1020,7 @@ def main():
             raw.setdefault("avatar_diameter_px", source["avatar_diameter_px"])
         surface = load(source, raw["frames"])
     routes = recover(raw, surface, scoring=args.scoring, speed_window=args.speed_window)
+    withhold_unsupported_priors(routes)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=args.output.parent, delete=False) as f:
         tmp = Path(f.name)
