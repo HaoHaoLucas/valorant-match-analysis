@@ -110,6 +110,10 @@ def _changes(images, times, event_ms, diameter, side):
             ]
             if len(support) < 3:
                 continue
+            # A later cross cannot turn a separate portrait departure (for
+            # example a relocation before the killfeed) into a death.
+            if times[support[0]] - times[i + 1] > 250:
+                continue
             middle = max(support[1:-1], key=lambda k: shapes[k][cy, cx])
             witness = [support[0], middle, support[-1]]
             yield dict(

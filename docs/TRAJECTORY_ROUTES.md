@@ -241,6 +241,8 @@ life IDs bound that search.
   the search region. The exporter checks preceding portrait matches, subsequent
   disappearance and the emergence of a team-coloured casualty glyph. The
   `transition` object records both pixel centers and the witness timestamps.
+  The first of the persistent cross readings must follow the portrait loss
+  within 250 ms, including across a registered shot boundary.
   Competing locations can leave the result unresolved. Each side of a broadcast
   cut is examined separately. When both shots retain the registered minimap,
   matching map edges in three surrounding quadrants and a persistent new glyph

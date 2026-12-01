@@ -360,6 +360,8 @@ def test_killfeed_mask_cannot_supply_its_own_hud_witness():
         "return",
         "cut",
         "registered_cut",
+        "delayed_cross",
+        "delayed_cross_cut",
         "missing_identity",
         "corroborated",
     ],
@@ -381,7 +383,7 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
         for state in f["players"]:
             if kind == "missing_identity":
                 state.update(position=None, position_source=None)
-        if kind in ("cut", "registered_cut") and t == 891:
+        if kind in ("cut", "registered_cut", "delayed_cross_cut") and t == 891:
             f["validity"] = {
                 "cut": True,
                 "layout_valid": True,
@@ -410,9 +412,10 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
     def crops(path, rect, times):
         for t in sorted(times):
             im = np.full((100, 100, 3), 70, np.uint8)
-            if kind == "registered_cut":
+            if kind in ("registered_cut", "delayed_cross_cut"):
                 cv2.rectangle(im, (15, 15), (85, 85), (180, 180, 180), 1)
-            if t >= 891:
+            cross_ms = 1320 if kind.startswith("delayed_cross") else 891
+            if t >= cross_ms:
                 mark(im)
             if (
                 t < 891
