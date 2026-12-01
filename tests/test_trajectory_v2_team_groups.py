@@ -106,6 +106,19 @@ def test_seedless_track_follows_actual_boxes_and_retains_its_witnesses():
         assert frame["players"][1:] == before["frames"][i]["players"][1:]
 
 
+def test_peer_interpolation_splits_a_track_even_between_two_witness_pairs():
+    raw, routes, source = seedless_example()
+    for i, frame in enumerate(routes["frames"]):
+        peer = frame["players"][1]
+        peer["identity_status"] = "assigned"
+        if i in (3, 4, 5):
+            peer.update(position_source="interpolated", observation_ids=[])
+    apply_team_groups(raw, routes, source)
+    points = [f["players"][0] for f in routes["frames"]]
+    assert [p["position"] is not None for p in points] == [True] * 3 + [False] * 3 + [True] * 3
+    assert points[6]["break_before"]
+
+
 def test_independently_reacquired_native_tracks_keep_a_break():
     raw, routes, source = seedless_example()
     for frame in routes["frames"]:

@@ -43,7 +43,8 @@ def last_slot_choices(uid, team, sequence, diameter, native, teammates, decoys):
         if player["life_state"] != "alive" or player.get("position") is not None or uid in decoys:
             continue
         peers = [players[u] for u in teammates if u != uid and players[u]["life_state"] != "dead"]
-        if not peers or any(p["position"] is None for p in peers):
+        if not peers or any(p["position"] is None or p["position_source"] not in ("observed", "tracked")
+                            for p in peers):
             continue
         claims = {did for p in players.values() for did in p.get("observation_ids", ())}
         current = {d["detection_id"]: d for d in detections.get(time, ())}
@@ -70,8 +71,7 @@ def last_slot_choices(uid, team, sequence, diameter, native, teammates, decoys):
                 continue
             sole = len(free) == 1 and free[0]["detection_id"] == did
             witnesses = witness_ids if sole and fully_accounted and det["detector_score"] >= 0.8 else ()
-            can_follow = all(p["position_source"] in ("observed", "tracked") for p in peers)
-            runs[by_id[did]].append((j, did, xy, witnesses, can_follow))
+            runs[by_id[did]].append((j, did, xy, witnesses))
     choices = {}
     for track in runs.values():
         for _, consecutive in groupby(enumerate(track), lambda item: item[1][0] - item[0]):
@@ -81,10 +81,6 @@ def last_slot_choices(uid, team, sequence, diameter, native, teammates, decoys):
                 continue
             first, last = seeds[0] - 1, seeds[-1]
             supports = (run[first][1], *run[first][3], run[last][1], *run[last][3])
-            while first > 0 and run[first - 1][4]:
-                first -= 1
-            while last + 1 < len(run) and run[last + 1][4]:
-                last += 1
-            for j, did, xy, _, _ in run[first:last + 1]:
+            for j, did, xy, _ in run:
                 choices.setdefault(j, []).append(((did,), xy, set(), supports, diameter))
     return choices
