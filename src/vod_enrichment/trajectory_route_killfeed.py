@@ -8,9 +8,11 @@ from importlib.util import find_spec
 import hashlib
 import json
 from pathlib import Path
+import re
 import unicodedata
 
 
+from .alignment import nonlive_frame
 from .media import frames
 from .trajectory_route_appearance import valid
 
@@ -311,6 +313,23 @@ def _unresolved_aliases(readings, samples, native, replay_barriers, bound_events
     return sorted(unresolved, key=lambda r: r['video_ms'])
 
 
+def _live_action_clock(image, recognizer, round_uid):
+    # The centered scoreboard clock remains visible in live overview cameras.
+    # Limit OCR to the scoreboard so time-like strings elsewhere cannot qualify.
+    height, width = image.shape[:2]
+    clock = image[:round(.09 * height), round(.46 * width):round(.54 * width)]
+    tokens, _ = recognizer(clock, use_cls=False)
+    labels = {label.upper().replace(" ", "") for _, label, confidence in tokens or () if confidence >= .90}
+    round_number = re.search(r"-r(\d+)$", round_uid)
+    if not round_number or f"ROUND{int(round_number[1])}" not in labels:
+        return False
+    for label in labels:
+        clock = re.fullmatch(r"([01]):([0-5][0-9])", label)
+        if clock and 0 < 60 * int(clock[1]) + int(clock[2]) <= 100:
+            return True
+    return False
+
+
 def _scan_readings(native, path, roster, recognizer, samples=None, read_frames=None,
                    replay_intervals=(), badge_samples=None, aliases=None, **geometry):
     read_frames = read_frames or frames
@@ -324,10 +343,21 @@ def _scan_readings(native, path, roster, recognizer, samples=None, read_frames=N
     for t, image in read_frames(path, times[0], times[-1]+.001, fps=4):
         i = bisect_left(times, t)
         j = min((k for k in (i-1, i) if 0 <= k < len(times)), key=lambda k: abs(times[k]-t))
-        if (abs(times[j]-t) > 50 or not valid(native[j])
+        native_frame = native[j]
+        if (abs(times[j]-t) > 50 or nonlive_frame(native_frame)
+                or native_frame.get('validity', {}).get('cut')
                 or any(a <= t < b for a, b in replay_intervals)):
             continue
-        readings.extend(read(t, image))
+        if valid(native_frame):
+            readings.extend(read(t, image))
+            continue
+        # Repeated named banners and a live action clock can establish
+        # a casualty independently of coordinate registration.
+        rows = read(t, image)
+        if (any(r['player_uid'] for r in rows)
+                and not any(r.get('replay_label_score') is not None for r in rows)
+                and _live_action_clock(image, recognizer, native_frame.get('round_uid', ''))):
+            readings.extend(dict(r, live_without_minimap=True) for r in rows if r['player_uid'])
     if valid(native[-1]):
         # A round can close on the first frame of its final elimination banner.
         # Post-window frames may confirm only names already visible on that frame.
@@ -450,7 +480,7 @@ def scan(bundle, source, *, decode_threads=0):
     module = Path(find_spec('rapidocr_onnxruntime').origin).parent
     replay_barriers = sorted({a for a, _ in replay_intervals}
                              | {f['video_ms'] for f in native
-                                if f.get('validity', {}).get('broadcast_replay')})
+                                if nonlive_frame(f) or f.get('validity', {}).get('cut')})
     named = [r for r in readings if r['player_uid']]
     events = [e for e in _events(named, replay_barriers)
               if e['video_ms'] - native[0]['video_ms'] > 850]

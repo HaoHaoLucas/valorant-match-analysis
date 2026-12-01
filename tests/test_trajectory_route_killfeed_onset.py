@@ -213,3 +213,46 @@ def test_vertical_overlay_shift_can_hide_the_sixth_row_from_stock_reader():
     frame[y-12:y+13, 1720:1830, 2] = 140
     assert list(feed._banner_parts(frame)) == []
     assert [row for row, *_ in feed._banner_parts(frame, rect)] == [5]
+
+
+@pytest.mark.parametrize(
+    "flags, clock, replay_label, detected",
+    [
+        ({}, True, False, True),
+        ({}, False, False, False),
+        ({}, True, True, False),
+        ({"broadcast_replay": True}, True, False, False),
+        ({"clock_span_kind": "missing"}, True, False, False),
+        ({"cut": True}, True, False, False),
+    ],
+)
+def test_live_killfeed_without_a_registered_minimap(monkeypatch, flags, clock, replay_label, detected):
+    native = [
+        dict(video_ms=t, view_valid=False, validity=dict(layout_valid=False, registration_valid=False, **flags))
+        for t in (1000, 1250, 1500)
+    ]
+    reads = event("frzgod", 1250)["readings"]
+
+    def read(t, image, roster, recognizer, samples):
+        return [dict(r, replay_label_score=.99 if replay_label else None) for r in reads if r["video_ms"] == t]
+
+    monkeypatch.setattr(feed, "_read_frame", read)
+    monkeypatch.setattr(feed, "_live_action_clock", lambda image, recognizer, round_uid: clock)
+    result = feed._scan_readings(
+        native, "video", [], None,
+        read_frames=lambda path, start, end, fps: ((f["video_ms"], None) for f in native),
+    )
+    assert bool(feed._events(result)) == detected
+
+
+@pytest.mark.parametrize(
+    "round_label, clock, expected",
+    [("ROUND 10", "1:32", True), ("ROUND 9", "1:32", False), ("ROUND 10", "0:00", False)],
+)
+def test_live_action_clock_matches_the_round(round_label, clock, expected):
+    image = np.zeros((160, 240, 3), dtype=np.uint8)
+
+    def recognize(crop, use_cls):
+        return [(None, round_label, .99), (None, clock, .99)], None
+
+    assert feed._live_action_clock(image, recognize, "98-m1-r010") is expected
