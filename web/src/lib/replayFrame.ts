@@ -142,7 +142,20 @@ export function computeMapFrame(
     if (ev.type === "ability" && !options.showCasts) continue;
     const dt = ms - ev.action_ms;
     const isObjective = ev.type === "plant" || ev.type === "defuse" || ev.type === "explode";
-    const show = isObjective ? dt >= 0 && dt <= 60000 : dt >= -250 && dt <= 2200;
+    const resolvedAfterPlant =
+      ev.type === "plant" &&
+      replay.events.some(
+        other =>
+          (other.type === "defuse" || other.type === "explode") &&
+          other.action_ms >= ev.action_ms &&
+          ms >= other.action_ms,
+      );
+    const show =
+      ev.type === "plant"
+        ? dt >= 0 && dt <= 60000 && !resolvedAfterPlant
+        : isObjective
+          ? dt >= 0 && dt <= 60000
+          : dt >= -250 && dt <= 2200;
     if (!show) continue;
     const raw = ev.target_pos || ev.pos;
     if (!raw) continue;

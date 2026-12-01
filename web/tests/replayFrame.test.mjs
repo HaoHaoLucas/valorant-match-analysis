@@ -183,3 +183,38 @@ test("isBackendStartingError identifies 5xx and network errors but not 4xx clien
   assert.equal(isBackendStartingError(new ApiError("Not Found", 404)), false);
   assert.equal(isBackendStartingError(new ApiError("Bad Request", 400)), false);
 });
+
+test("computeMapFrame hides plant countdown mark once defuse or explode occurs", () => {
+  const defusedReplay = {
+    ...sampleReplay,
+    events: [
+      { t_ms: 40000, action_ms: 10000, type: "plant", actor_id: "p1", target_id: "", weapon: null, ability: null, pos: [250, 100], target_pos: null },
+      { t_ms: 60000, action_ms: 30000, type: "defuse", actor_id: "p2", target_id: "", weapon: null, ability: null, pos: [250, 100], target_pos: null },
+    ],
+  };
+  const midPlant = computeMapFrame(defusedReplay, 20000, { showTrails: false, showCasts: false });
+  assert.deepEqual(
+    midPlant.marks.map(m => m.kind),
+    ["plant"],
+  );
+  assert.equal(midPlant.marks[0].elapsedMs, 10000);
+
+  const afterDefuse = computeMapFrame(defusedReplay, 30000, { showTrails: false, showCasts: false });
+  assert.deepEqual(
+    afterDefuse.marks.map(m => m.kind),
+    ["defuse"],
+  );
+
+  const explodedReplay = {
+    ...sampleReplay,
+    events: [
+      { t_ms: 40000, action_ms: 10000, type: "plant", actor_id: "p1", target_id: "", weapon: null, ability: null, pos: [250, 100], target_pos: null },
+      { t_ms: 85000, action_ms: 55000, type: "explode", actor_id: "p1", target_id: "", weapon: null, ability: null, pos: [250, 100], target_pos: null },
+    ],
+  };
+  const afterExplode = computeMapFrame(explodedReplay, 55000, { showTrails: false, showCasts: false });
+  assert.deepEqual(
+    afterExplode.marks.map(m => m.kind),
+    ["explode"],
+  );
+});
