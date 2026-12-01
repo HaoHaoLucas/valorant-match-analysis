@@ -37,7 +37,7 @@ const {
   DEFAULT_VIEWPORT,
 } = await import(replayFrameUrl);
 
-const { agentInitials, agentKey, agentPortraitUrl, agentTint } = await import(displayUrl);
+const { agentInitials, agentKey, agentPortraitUrl, agentTint, weaponName } = await import(displayUrl);
 const { ApiError, isBackendStartingError } = await import(apiUrl);
 
 const sampleReplay = {
@@ -105,6 +105,8 @@ test("computeMapFrame interpolates positions, carries agent id, and filters cast
 
   assert.equal(frame.marks.length, 1);
   assert.equal(frame.marks[0].kind, "kill");
+  assert.equal(frame.marks[0].age, 0);
+  assert.ok(typeof frame.marks[0].fromX === "number" && typeof frame.marks[0].fromY === "number");
 
   const withCasts = computeMapFrame(sampleReplay, 1500, { showTrails: false, showCasts: true });
   assert.equal(withCasts.marks.length, 2);
@@ -152,6 +154,10 @@ test("agentInitials and agentPortraitUrl normalize agent keys cleanly", () => {
   assert.equal(agentPortraitUrl("Jett"), "/agents/jett.png");
   assert.equal(agentPortraitUrl(""), null);
   assert.ok(agentTint("viper").startsWith("#"));
+  assert.equal(weaponName("bandit"), "经典");
+  assert.equal(weaponName("Paint Shells"), "彩雷");
+  assert.equal(weaponName("Shock Bolt"), "电击箭");
+  assert.equal(weaponName("Hunter's Fury"), "狂猎之怒");
 });
 
 test("posAt skips interpolation across >2600ms gaps, stateAt clamps dead HP to 0, abilitiesAt returns empty before first snapshot", () => {

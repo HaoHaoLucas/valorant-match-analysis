@@ -21,6 +21,7 @@ type FilmProbabilityBandProps = {
   events: ReplayEvent[];
   showCasts: boolean;
   aliveSeries: AliveSnapshot[];
+  loading?: boolean;
   onSeek: (ms: number) => void;
   onSeekCommit?: () => void;
   onPauseForScrub?: () => void;
@@ -51,6 +52,7 @@ export function FilmProbabilityBand({
   events,
   showCasts,
   aliveSeries,
+  loading = false,
   onSeek,
   onSeekCommit,
   onPauseForScrub,
@@ -121,15 +123,18 @@ export function FilmProbabilityBand({
     }
   }
 
-  const sourceText = !samples.length
-    ? "本回合缺少模型快照"
-    : !activeSample
-      ? "等待首个快照"
-      : stale
-        ? "此处缺少模型快照"
-        : activeSample[2]
-          ? `回合结果 · ${perspective === "atk" ? "攻方" : "守方"}${activeSample[1] >= 0.5 ? "获胜" : "落败"}`
-          : `快照 · ${formatClock(activeSample[0])}`;
+  const sourceText =
+    loading && !samples.length
+      ? "正在读取胜率快照…"
+      : !samples.length
+        ? "本回合缺少模型快照"
+        : !activeSample
+          ? "等待首个快照"
+          : stale
+            ? "此处缺少模型快照"
+            : activeSample[2]
+              ? `回合结果 · ${perspective === "atk" ? "攻方" : "守方"}${activeSample[1] >= 0.5 ? "获胜" : "落败"}`
+              : `快照 · ${formatClock(activeSample[0])}`;
 
   const posPct = Math.min(100, Math.max(0, (100 * currentMs) / safeDuration));
   const showDot = Boolean(activeSample && !stale && !(activeSample[2] && currentMs > activeSample[0]));
@@ -160,10 +165,10 @@ export function FilmProbabilityBand({
 
     // Time ruler ticks
     const stepMs = safeDuration > 70000 ? 15000 : 10000;
-    g.strokeStyle = "rgba(255, 255, 255, 0.045)";
+    g.strokeStyle = "rgba(255, 255, 255, 0.05)";
     g.lineWidth = 1;
     g.font = "500 9.5px Cascadia Mono, Consolas, monospace";
-    g.fillStyle = "rgba(156, 163, 175, 0.72)";
+    g.fillStyle = "rgba(165, 173, 184, 0.82)";
     for (let t = stepMs; t < safeDuration - 2500; t += stepMs) {
       const gx = Math.round(x(t)) + 0.5;
       g.beginPath();
@@ -199,7 +204,7 @@ export function FilmProbabilityBand({
     for (const ev of keyEvents) {
       const ex = Math.round(x(ev.action_ms)) + 0.5;
       const isObj = ev.type !== "kill";
-      g.strokeStyle = isObj ? "rgba(229, 180, 91, 0.45)" : "rgba(242, 239, 233, 0.13)";
+      g.strokeStyle = isObj ? "rgba(229, 180, 91, 0.45)" : "rgba(241, 243, 245, 0.14)";
       g.lineWidth = 1;
       g.beginPath();
       g.moveTo(ex, padTop);
@@ -257,10 +262,10 @@ export function FilmProbabilityBand({
       return path;
     };
 
-    const topColor = perspective === "atk" ? "#ec8e72" : "#59cdc0";
-    const topFill = perspective === "atk" ? "rgba(232, 130, 100, 0.22)" : "rgba(79, 196, 182, 0.20)";
-    const botColor = perspective === "atk" ? "#59cdc0" : "#ec8e72";
-    const botFill = perspective === "atk" ? "rgba(79, 196, 182, 0.20)" : "rgba(232, 130, 100, 0.22)";
+    const topColor = perspective === "atk" ? "#e05a52" : "#34b3a0";
+    const topFill = perspective === "atk" ? "rgba(224, 90, 82, 0.22)" : "rgba(52, 179, 160, 0.20)";
+    const botColor = perspective === "atk" ? "#34b3a0" : "#e05a52";
+    const botFill = perspective === "atk" ? "rgba(52, 179, 160, 0.20)" : "rgba(224, 90, 82, 0.22)";
 
     for (const seg of segments) {
       if (seg.length === 1) {
@@ -305,7 +310,7 @@ export function FilmProbabilityBand({
       const prevPt = lastSeg?.[lastSeg.length - 1];
       if (prevPt && terminalPt[0] - prevPt[0] <= 1500) {
         g.save();
-        g.strokeStyle = "rgba(242, 239, 233, 0.48)";
+        g.strokeStyle = "rgba(241, 243, 245, 0.48)";
         g.lineWidth = 1.25;
         g.setLineDash([2, 2]);
         g.beginPath();
@@ -318,8 +323,8 @@ export function FilmProbabilityBand({
       g.save();
       g.translate(tx, ty);
       g.rotate(Math.PI / 4);
-      g.fillStyle = "#f2efe9";
-      g.strokeStyle = "#08090b";
+      g.fillStyle = "#f1f3f5";
+      g.strokeStyle = "#121519";
       g.lineWidth = 1.5;
       g.fillRect(-3.5, -3.5, 7, 7);
       g.strokeRect(-3.5, -3.5, 7, 7);
@@ -339,7 +344,7 @@ export function FilmProbabilityBand({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = "#08090b";
+    ctx.fillStyle = "#121519";
     ctx.fillRect(0, 0, w, h);
 
     const mid = h / 2;
@@ -349,12 +354,12 @@ export function FilmProbabilityBand({
       const nextT = i + 1 < aliveSeries.length ? aliveSeries[i + 1].tMs : safeDuration;
       const x = (w * cur.tMs) / safeDuration;
       const sz = Math.max(1, (w * (nextT - cur.tMs)) / safeDuration + 0.3);
-      ctx.fillStyle = "rgba(232, 130, 100, 0.72)";
+      ctx.fillStyle = "rgba(224, 90, 82, 0.78)";
       ctx.fillRect(x, mid - cur.atk * unit, sz, cur.atk * unit);
-      ctx.fillStyle = "rgba(79, 196, 182, 0.72)";
+      ctx.fillStyle = "rgba(52, 179, 160, 0.78)";
       ctx.fillRect(x, mid + 0.5, sz, cur.def * unit);
     }
-    ctx.strokeStyle = "#2b3038";
+    ctx.strokeStyle = "#23272f";
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, Math.round(mid) + 0.5);

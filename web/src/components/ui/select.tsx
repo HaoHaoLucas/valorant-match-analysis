@@ -25,7 +25,7 @@ function SelectTrigger({
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        "flex h-[var(--control-height)] w-full items-center justify-between gap-2 rounded-[4px] border border-[var(--line-strong)] bg-[var(--bg)] px-2.5 text-[13px] text-[var(--ink)] whitespace-nowrap transition-colors cursor-pointer",
+        "flex h-[var(--control-height)] w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-[var(--r-sm)] border border-[var(--line-strong)] bg-[var(--bg)] px-2.5 text-[var(--fs-body)] text-[var(--ink)] whitespace-nowrap transition-colors cursor-pointer [&>span]:truncate",
         "hover:bg-[var(--surface)] focus:outline-2 focus:outline-[var(--ink)] focus:outline-offset-1",
         "disabled:cursor-not-allowed disabled:opacity-45 data-[placeholder]:text-[var(--ink-3)]",
         "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:text-[var(--ink-3)]",
@@ -82,7 +82,7 @@ function SelectContent({
       <SelectPrimitive.Content
         data-slot="select-content"
         className={cn(
-          "fw-select-menu relative z-50 min-w-[8rem] overflow-hidden rounded-[5px] border border-[var(--line-strong)] bg-[var(--bg)] text-[var(--ink)] shadow-[var(--shadow-float)]",
+          "fw-select-menu relative z-[75] min-w-[8rem] max-w-[min(92vw,36rem)] overflow-hidden rounded-[var(--r-md)] border border-[var(--line-strong)] bg-[var(--bg)] text-[var(--ink)] shadow-[var(--shadow-float)]",
           "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
           position === "popper" &&
             "data-[side=bottom]:translate-y-1 data-[side=top]:-translate-y-1",

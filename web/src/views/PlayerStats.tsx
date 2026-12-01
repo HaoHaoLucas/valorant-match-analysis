@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Crosshair, ExternalLink, RotateCcw, Search, SlidersHorizontal, Users } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Crosshair, ExternalLink, RotateCcw, Search, Users } from "lucide-react";
 import { playerStatsApi, type StatsAgent, type StatsFilters, type StatsMatch, type StatsProfile, type StatsSort, type StatsSummary } from "../playerStatsApi";
 import { Tabs, tabPanelProps } from "../components/Tabs";
 import { agentName, mapName } from "../lib/display";
@@ -83,7 +83,7 @@ function AgentTable({ rows, onSelect, global = false }: { rows: StatsAgent[]; on
 function MatchCard({ match }: { match: StatsMatch }) {
   return <details className="ps-match">
     <summary><div className="ps-match-date"><time dateTime={match.played_at || undefined}>{date(match.played_at)}</time><span>{match.maps} 张地图</span></div><div className="ps-match-heading"><small>{match.event_name}{match.stage ? ` · ${match.stage}` : ""}</small><div><span>{match.team_a}</span><b>{score(match.score_a, match.score_b)}</b><span>{match.team_b}</span></div><small>代表 {match.team || "未知战队"} · {match.agents.map(agentName).join(" / ") || "特工未知"}</small></div><div className="ps-match-stat"><strong>{number(match.acs, 1)}</strong><small>ACS</small></div><div className="ps-match-stat"><strong>{number(match.kills)} / {number(match.deaths)}</strong><small>K / D</small></div><ChevronDown className="ps-disclosure" size={17}/></summary>
-    <div className="ps-match-body"><div className="ps-table-scroll" tabIndex={0} aria-label="逐图比赛数据，可横向滚动"><table className="ps-table"><thead><tr><th>地图</th><th>特工</th><th>比分</th><th>K / D / A</th><th>ACS</th><th>ADR</th><th>KAST</th></tr></thead><tbody>{match.map_results.map(map => <tr key={map.game_id}><td><span className="ps-map-number">{map.map_number.toString().padStart(2, "0")}</span><span className="ps-map-name">{map.map_name ? mapName(map.map_name) : "未知地图"}</span></td><td>{map.agent ? agentName(map.agent) : "—"}</td><td>{score(map.score_a, map.score_b)}</td><td>{number(map.kills)} / {number(map.deaths)} / {number(map.assists)}</td><td className="ps-stat-emphasis">{number(map.acs, 1)}</td><td>{number(map.adr, 1)}</td><td>{percent(map.kast)}</td></tr>)}</tbody></table></div><div className="ps-match-foot"><span>比分顺序：{match.team_a} / {match.team_b}。逐图仅展示当前筛选范围。</span><a href={`https://www.vlr.gg/${match.vlr_match_id}`} target="_blank" rel="noreferrer">VLR 比赛详情<ExternalLink size={13}/></a></div></div>
+    <div className="ps-match-body"><div className="ps-table-scroll" tabIndex={0} aria-label="逐图比赛数据，可横向滚动"><table className="ps-table"><thead><tr><th>地图</th><th>特工</th><th>比分</th><th>K / D / A</th><th>ACS</th><th>ADR</th><th>KAST</th></tr></thead><tbody>{match.map_results.map(map => <tr key={map.game_id}><td><span className="ps-map-number">{map.map_number.toString().padStart(2, "0")}</span><span className="ps-map-name">{map.map_name ? mapName(map.map_name) : "未知地图"}</span></td><td>{map.agent ? agentName(map.agent) : "—"}</td><td>{score(map.score_a, map.score_b)}</td><td>{number(map.kills)} / {number(map.deaths)} / {number(map.assists)}</td><td className="ps-stat-emphasis">{number(map.acs, 1)}</td><td>{number(map.adr, 1)}</td><td>{percent(map.kast)}</td></tr>)}</tbody></table></div><div className="ps-match-foot"><span>比分顺序：{match.team_a} / {match.team_b}。逐图仅展示当前筛选范围。</span><a href={`https://www.vlr.gg/${match.vlr_match_id}`} target="_blank" rel="noreferrer">比赛详情<ExternalLink size={13}/></a></div></div>
   </details>;
 }
 
@@ -111,32 +111,36 @@ function Profile({
   onSectionChange: (value: "recent" | "agents") => void;
 }) {
   return <>
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
-      <label className="ts-field" style={{ maxWidth: 260, width: "100%" }}>
-        <span>同范围对比 VLR 选手</span>
-        <select
-          aria-label="对比 VLR 选手"
-          value={compareId}
-          onChange={e => onCompareChange(e.target.value)}
+    <div className="ps-compare-bar">
+      <div className="ps-compare-field">
+        <span>同范围对比选手</span>
+        <Select
+          value={compareId || "__none__"}
+          onValueChange={v => onCompareChange(v === "__none__" ? "" : v)}
         >
-          <option value="">不对比</option>
-          {compareCandidates
-            .filter(c => String(c.player_id) !== String(profile.player.player_id))
-            .map(c => (
-              <option key={c.player_id} value={String(c.player_id)}>
-                {c.player_name} ({c.team || "—"})
-              </option>
-            ))}
-        </select>
-      </label>
+          <SelectTrigger aria-label="对比选手">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none__">不对比</SelectItem>
+            {compareCandidates
+              .filter(c => String(c.player_id) !== String(profile.player.player_id))
+              .map(c => (
+                <SelectItem key={c.player_id} value={String(c.player_id)}>
+                  {c.player_name} ({c.team || "—"})
+                </SelectItem>
+              ))}
+          </SelectContent>
+        </Select>
+      </div>
       {compareProfile && (
         <span className="ts-tiny ts-mono">
-          {profile.player.player_name} ({profile.summary.maps}图) vs {compareProfile.player.player_name} ({compareProfile.summary.maps}图)
+          {profile.player.player_name} ({profile.summary.maps} 图) vs {compareProfile.player.player_name} ({compareProfile.summary.maps} 图)
         </span>
       )}
     </div>
     {compareProfile && compareProfile.summary.maps > 0 && (
-      <section className="ts-compare-band" style={{ border: "1px solid var(--line)", borderRadius: 4, marginBottom: 14 }} aria-label="VLR 选手指标对比">
+      <section className="ts-compare-band" style={{ border: "1px solid var(--line)", borderRadius: 4, marginBottom: 14 }} aria-label="选手指标对比">
         {(
           [
             { label: "ACS", a: profile.summary.acs ?? 0, b: compareProfile.summary.acs ?? 0, fmtA: number(profile.summary.acs, 1), fmtB: number(compareProfile.summary.acs, 1) },
@@ -284,12 +288,12 @@ export function PlayerStats({ initial, onQueryChange }: { initial: Record<string
   const researchSummary = detail.data ? `${detail.data.summary.maps} 张地图 · ${detail.data.summary.matches} 场比赛` : currentEvent?.name || "全部赛事";
   return <div className="ps-page ts-pane-pad" data-research-title={researchTitle} data-research-summary={researchSummary}>
     {playerId && <button className="ps-back" onClick={returnToDirectory}><ArrowLeft size={15}/>返回选手目录<span>恢复目录筛选与位置</span></button>}
-    <header className="ps-page-header"><div>{playerId ? <div className="ps-player-identity"><div className="ps-monogram" aria-hidden="true">{playerIdentity?.player_name.slice(0, 2) || "…"}</div><div><span className="ps-kicker">选手主页 · 比赛表现</span><h2 className="ps-title">{playerIdentity?.player_name || (detail.error ? "选手主页" : "正在读取选手…")}</h2><p>{playerIdentity?.team || "—"}<span>最近记录的所属战队</span></p></div>{playerIdentity && <a className="ps-button" href={`https://www.vlr.gg/player/${playerIdentity.player_id}`} target="_blank" rel="noreferrer">VLR 主页<ExternalLink size={13}/></a>}</div> : <><span className="ps-kicker">比赛表现 / VCT 2026</span><h2 className="ps-title">选手比赛表现</h2><p>按赛事、时间与特工筛选，了解选手表现和比赛近况。</p></>}</div><div className="ps-coverage"><span className="ps-live-dot"/><div><strong>来源：VLR 比赛记分板</strong><small>{data ? `${number(data.players)} 位选手 · ${number(data.maps)} 张地图 · ${data.events.filter(event => event.maps > 0).length} 个有样本赛事` : "正在读取数据覆盖"}</small>{data?.date_max && <small>比赛记录截至 {date(data.date_max)}</small>}</div></div></header>
+    <header className="ps-page-header"><div>{playerId ? <div className="ps-player-identity"><div className="ps-monogram" aria-hidden="true">{playerIdentity?.player_name.slice(0, 2) || "…"}</div><div><span className="ps-kicker">选手主页 · 比赛表现</span><h2 className="ps-title">{playerIdentity?.player_name || (detail.error ? "选手主页" : "正在读取选手…")}</h2><p>{playerIdentity?.team || "—"}<span>最近记录的所属战队</span></p></div>{playerIdentity && <a className="ps-button" href={`https://www.vlr.gg/player/${playerIdentity.player_id}`} target="_blank" rel="noreferrer">赛事主页<ExternalLink size={13}/></a>}</div> : <><span className="ps-kicker">比赛表现 / VCT 2026</span><h2 className="ps-title">选手比赛表现</h2><p>按赛事、时间与特工筛选，了解选手表现和比赛近况。</p></>}</div><div className="ps-coverage"><span className="ps-live-dot"/><div><strong>比赛记分板统计</strong><small>{data ? `${number(data.players)} 位选手 · ${number(data.maps)} 张地图 · ${data.events.filter(event => event.maps > 0).length} 个有样本赛事` : "正在读取数据覆盖"}</small>{data?.date_max && <small>比赛记录截至 {date(data.date_max)}</small>}</div></div></header>
     {playerId && <p className="ps-identity-sample">{detail.data ? `当前样本：${number(detail.data.summary.maps)} 张地图 · ${number(detail.data.summary.matches)} 场比赛 · ${date(detail.data.summary.first_date)} — ${date(detail.data.summary.last_date)}` : "正在更新当前范围的样本…"}</p>}
     {metadata.error && <Status loading={false} error={metadata.error} retry={metadata.retry}/>}
-    <section className="ps-filters" aria-label="统计范围筛选"><div className="ps-filter-heading"><strong><SlidersHorizontal size={15}/>统计范围</strong><span>同时应用于选手、特工和比赛近况</span><button onClick={reset} disabled={!filterCount && !search && minimumMaps === 1}><RotateCcw size={13}/>重置</button></div>
+    <section className="ps-filters" aria-label="统计范围筛选">
       <div className="ps-filter-fields"><label className="ps-event-filter">赛事<Select value={scope.event_id || "__all__"} onValueChange={value => changeScope({ event_id: value === "__all__" ? "" : value })}><SelectTrigger aria-label="赛事"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="__all__">全部赛事</SelectItem>{scope.event_id && !currentEvent && <SelectItem value={scope.event_id}>赛事 #{scope.event_id}</SelectItem>}{data?.events.map(event => <SelectItem key={event.event_id} value={String(event.event_id)}>{event.name}{event.maps === 0 ? "（暂无比赛统计）" : ""}</SelectItem>)}</SelectContent></Select></label><div className="ps-date-field"><span>开始日期</span><DateInput ariaLabel="开始日期" value={scope.date_from || ""} max={scope.date_to || undefined} onChange={next => changeScope({ date_from: next })}/></div><div className="ps-date-field"><span>结束日期</span><DateInput ariaLabel="结束日期" value={scope.date_to || ""} min={scope.date_from || undefined} onChange={next => changeScope({ date_to: next })}/></div><label>战队<Select value={scope.team || "__all__"} onValueChange={value => changeScope({ team: value === "__all__" ? "" : value })}><SelectTrigger aria-label="战队"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="__all__">全部战队</SelectItem>{scope.team && !data?.teams.includes(scope.team) && <SelectItem value={scope.team}>{scope.team}</SelectItem>}{data?.teams.map(team => <SelectItem key={team} value={team}>{team}</SelectItem>)}</SelectContent></Select></label><label>特工<Select value={scope.agent || "__all__"} onValueChange={value => changeScope({ agent: value === "__all__" ? "" : value })}><SelectTrigger aria-label="特工"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="__all__">全部特工</SelectItem>{scope.agent && !data?.agents.includes(scope.agent) && <SelectItem value={scope.agent}>{agentName(scope.agent)}</SelectItem>}{data?.agents.map(agent => <SelectItem key={agent} value={agent}>{agentName(agent)}</SelectItem>)}</SelectContent></Select></label></div>
-      <div className="ps-date-shortcuts"><CalendarDays size={13}/><span>快捷时间</span><button onClick={() => dateShortcut(null)} aria-pressed={!scope.date_from && !scope.date_to}>全部</button><button onClick={() => dateShortcut(30)}>近 30 天</button><button onClick={() => dateShortcut(90)}>近 90 天</button><small>以最新比赛记录日期为终点 · 含起止日期</small></div>
+      <div className="ps-date-shortcuts"><CalendarDays size={13}/><span>快捷时间</span><button onClick={() => dateShortcut(null)} aria-pressed={!scope.date_from && !scope.date_to}>全部</button><button onClick={() => dateShortcut(30)}>近 30 天</button><button onClick={() => dateShortcut(90)}>近 90 天</button><small>以最新比赛记录日期为终点 · 含起止日期</small><button className="ps-reset-btn" onClick={reset} disabled={!filterCount && !search && minimumMaps === 1}><RotateCcw size={12}/>重置</button></div>
       {!validDates && <p className="ps-date-error" role="alert">开始日期不能晚于结束日期。</p>}
     </section>
 
@@ -302,6 +306,6 @@ export function PlayerStats({ initial, onQueryChange }: { initial: Record<string
         {directory.data && (directory.data.players.length ? <><div className="ps-table-scroll ps-directory-scroll" tabIndex={0} aria-label="选手目录，可横向滚动"><table className="ps-table ps-directory-table"><thead><tr><th className="ps-rank-column">#</th><th><button onClick={() => { setSort("name"); setPage(1); }}>选手 {sort === "name" && <ArrowDown size={12}/>}</button></th><th>特工</th>{([{ key: "maps", label: "地图" }, { key: "acs", label: "ACS" }, { key: "adr", label: "ADR" }, { key: "kd", label: "K/D" }, { key: "kast", label: "KAST" }] as const).map(item => <th key={item.key} aria-sort={sort === item.key ? "descending" : "none"}><button onClick={() => { setSort(item.key); setPage(1); }}>{item.label}{sort === item.key && <ArrowDown size={12}/>}</button></th>)}<th>最近出场</th><th><span className="ps-sr-only">查看主页</span></th></tr></thead><tbody>{directory.data.players.map((player, index) => <tr key={player.player_id}><td className="ps-rank-column">{number((directory.data!.page - 1) * PAGE_SIZE + index + 1)}</td><td><button className="ps-player-link" data-player-key={player.player_id} onClick={() => selectPlayer(player.player_id)}><strong>{player.player_name}</strong><small>{player.team || "未知战队"}{player.teams.length > 1 ? ` · 曾代表 ${player.teams.length} 队` : ""}</small></button></td><td><div className="ps-agent-tags" title={player.agents.map(agentName).join("、")}>{player.agents.slice(0, 2).map(agent => <span key={agent}>{agentName(agent)}</span>)}{player.agents.length > 2 && <small>+{player.agents.length - 2}</small>}</div></td><td>{number(player.maps)}</td><td className="ps-stat-emphasis">{number(player.acs, 1)}</td><td>{number(player.adr, 1)}</td><td>{number(player.kd, 2)}</td><td>{percent(player.kast)}</td><td className="ps-date-cell">{date(player.last_date)}</td><td><button className="ps-open-player" data-player-key={player.player_id} onClick={() => selectPlayer(player.player_id)} aria-label={`打开 ${player.player_name} 的主页`}><ArrowRight size={16}/></button></td></tr>)}</tbody></table></div><Pagination page={directory.data.page} pages={directory.data.total_pages} total={directory.data.total} noun="位选手" onChange={setPage}/></> : <Empty title="当前条件没有匹配的选手" reset={reset}>尝试减少最少出场地图数、清空搜索，或扩大赛事和时间范围。</Empty>)}
       </>}</div><div {...tabPanelProps("研究对象", "agents", tab)}>{tab === "agents" && <><p className="ps-subtitle">按出场人次排列 · 点击特工查看使用该特工的选手。同一地图双方使用相同特工分别计数。</p><Status loading={agents.loading} error={agents.error} retry={agents.retry} label="正在读取特工数据…"/>{agents.data && (agents.data.agents.length ? <AgentTable rows={[...agents.data.agents].sort((a, b) => b.maps - a.maps)} onSelect={selectAgent} global/> : <Empty title="当前范围没有特工数据" reset={reset}>调整赛事或时间范围，查看更多比赛。</Empty>)}</>}</div>
     </>}
-    <details className="ps-method"><summary>数据来源与统计口径<ChevronDown size={13}/></summary><p>数据来自 VLR.gg 比赛统计。ACS、ADR、KAST 按有效地图回合数加权，K/D 为总击杀除以总死亡；HS 为单图百分比均值，不等同于全样本命中头部比例。缺失统计显示「—」，不计作 0。最少出场与搜索仅筛选目录，不改变选手主页样本。</p><p>比赛近况显示双方名称和原始比分。特工总览按选手出场统计，同一地图双方选用同一特工时分别计数。</p></details>
+    <details className="ps-method"><summary>统计口径说明<ChevronDown size={13}/></summary><p>数据来自赛事比赛记分板统计。ACS、ADR、KAST 按有效地图回合数加权，K/D 为总击杀除以总死亡；HS 为单图百分比均值，不等同于全样本命中头部比例。缺失统计显示「—」，不计作 0。最少出场与搜索仅筛选目录，不改变选手主页样本。</p><p>比赛近况显示双方名称和原始比分。特工总览按选手出场统计，同一地图双方选用同一特工时分别计数。</p></details>
   </div>;
 }

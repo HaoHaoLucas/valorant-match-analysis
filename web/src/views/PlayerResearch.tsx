@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { tabPanelProps } from "../components/Tabs";
+import { Skeleton } from "../components/ui/skeleton";
 import type { EvidenceDrawerReturn, FilmClipRef, ObservationSnapshot } from "../lib/studioStore";
 import {
   readQuery,
@@ -97,7 +98,7 @@ export function PlayerResearch({
       <header className="ts-ed-head">
         <div>
           <div className="ts-ed-meta">
-            <span>{source === "vlr" ? "VLR.gg" : "rib.gg"}</span>
+            <span>{source === "vlr" ? "比赛记分板" : "二维回放"}</span>
           </div>
           <div className="ts-ed-title-row">
             <h1>选手</h1>
@@ -114,7 +115,7 @@ export function PlayerResearch({
             aria-selected={source === "vlr"}
             onClick={() => switchSource("vlr")}
           >
-            比赛表现 · VLR
+            比赛表现
           </button>
           <button
             type="button"
@@ -123,12 +124,19 @@ export function PlayerResearch({
             aria-selected={source === "rib"}
             onClick={() => switchSource("rib")}
           >
-            回合影响 · RIB
+            回合影响
           </button>
         </div>
       </div>
 
-      <Suspense fallback={<div className="ts-pane-pad ts-tiny" role="status">加载中…</div>}>
+      <Suspense
+        fallback={
+          <div className="ts-pane-pad" role="status" aria-label="正在加载选手数据" style={{ display: "grid", gap: 14 }}>
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-56 w-full" />
+          </div>
+        }
+      >
         <div {...tabPanelProps("选手研究方式", "vlr", source)}>
           {source === "vlr" && <PlayerStats initial={queries.vlr || {}} onQueryChange={changed} />}
         </div>

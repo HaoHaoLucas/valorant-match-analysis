@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bookmark, Clapperboard, MapPin, Play, Search, Trash2, Users, X } from "lucide-react";
+import { Bookmark, Clapperboard, Clock, MapPin, Play, Search, Trash2, Users, X } from "lucide-react";
 import { api, type TeamRow } from "../api";
 import { formatClock, formatRoundNum, mapName } from "../lib/display";
 import type { FilmClipRef, ObservationNote, ObservationSnapshot } from "../lib/studioStore";
+import { readRecent, type ResearchQuery } from "../lib/workspace";
 
 function ModalFrame({
   title,
@@ -370,24 +371,35 @@ export function GlobalSearchModal({
   onSelectTeam,
   onSelectPlayer,
   onOpenReplay,
+  onNavigate,
   onClose,
 }: {
   onSelectTeam: (team: string, map?: string) => void;
   onSelectPlayer: (playerId: string) => void;
   onOpenReplay: (mapId: string, roundNum: number) => void;
+  onNavigate?: (q: ResearchQuery) => void;
   onClose: () => void;
 }) {
   const [q, setQ] = useState("");
   const [teams, setTeams] = useState<TeamRow[]>([]);
+  const [loadingTeams, setLoadingTeams] = useState(true);
   const [players, setPlayers] = useState<{ player_id: string; name: string; team: string }[]>([]);
+  const [loadingPlayers, setLoadingPlayers] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
+  const recent = useMemo(() => readRecent(), []);
 
   useEffect(() => {
     const ctrl = new AbortController();
+    setLoadingTeams(true);
     api
       .teams(ctrl.signal)
-      .then(setTeams)
-      .catch(() => {});
+      .then(rows => {
+        if (!ctrl.signal.aborted) setTeams(rows);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!ctrl.signal.aborted) setLoadingTeams(false);
+      });
     return () => ctrl.abort();
   }, []);
 
@@ -395,14 +407,21 @@ export function GlobalSearchModal({
     const needle = q.trim();
     if (needle.length < 2) {
       setPlayers([]);
+      setLoadingPlayers(false);
       return;
     }
     const ctrl = new AbortController();
+    setLoadingPlayers(true);
     const timer = window.setTimeout(() => {
       api
         .players({ tier: "all", q: needle }, ctrl.signal)
-        .then(res => setPlayers(res.players.slice(0, 8)))
-        .catch(() => {});
+        .then(res => {
+          if (!ctrl.signal.aborted) setPlayers(res.players.slice(0, 8));
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!ctrl.signal.aborted) setLoadingPlayers(false);
+        });
     }, 180);
     return () => {
       window.clearTimeout(timer);
@@ -418,12 +437,27 @@ export function GlobalSearchModal({
     const directMatch = q.trim().match(/^(\d+-m\d+)(?:\s+[rR]?(\d+))?$/);
     const list: {
       key: string;
-      kind: "replay" | "team" | "player";
+      kind: "recent" | "replay" | "team" | "player";
       title: string;
       subtitle?: string;
       badge: string;
       action: () => void;
     }[] = [];
+    if (!needle && onNavigate) {
+      for (const r of recent.slice(0, 3)) {
+        list.push({
+          key: `recent-${r.at}`,
+          kind: "recent",
+          title: r.title || r.query.team || (r.query.view === "player" ? "选手" : "回放"),
+          subtitle: r.summary || "继续上次研究",
+          badge: "最近",
+          action: () => {
+            onNavigate(r.query);
+            onClose();
+          },
+        });
+      }
+    }
     if (directMatch) {
       const round = Number(directMatch[2] || 1);
       list.push({
@@ -465,7 +499,7 @@ export function GlobalSearchModal({
       });
     }
     return list;
-  }, [q, teams, players, onOpenReplay, onSelectTeam, onSelectPlayer, onClose]);
+  }, [q, teams, players, recent, onNavigate, onOpenReplay, onSelectTeam, onSelectPlayer, onClose]);
 
   useEffect(() => {
     setActiveIdx(0);
@@ -536,7 +570,9 @@ export function GlobalSearchModal({
             onMouseEnter={() => setActiveIdx(idx)}
             onClick={item.action}
           >
-            {item.kind === "replay" ? (
+            {item.kind === "recent" ? (
+              <Clock size={15} style={{ color: "var(--ink-3)" }} />
+            ) : item.kind === "replay" ? (
               <Clapperboard size={15} />
             ) : item.kind === "team" ? (
               <MapPin size={15} style={{ color: "var(--ink-3)" }} />
@@ -550,7 +586,15 @@ export function GlobalSearchModal({
             <span className="ts-tiny ts-mono">{item.badge}</span>
           </button>
         ))}
-        {items.length === 0 && <p className="ts-empty">无匹配结果</p>}
+        {items.length === 0 && (
+          <p className="ts-empty" role={loadingTeams || loadingPlayers ? "status" : undefined}>
+            {loadingTeams || loadingPlayers
+              ? "正在加载战队与选手索引…"
+              : q.trim()
+                ? "无匹配结果，可尝试战队名、选手名或 360-m1 R11"
+                : "输入战队名、选手名，或直接输入地图回合如 360-m1 R11"}
+          </p>
+        )}
       </div>
     </ModalFrame>
   );
@@ -588,15 +632,15 @@ export function SourcesModal({ onClose }: { onClose: () => void }) {
     <ModalFrame title="数据口径" wide onClose={onClose}>
       <div style={{ display: "grid", gap: 14, fontSize: 13 }}>
         <div>
-          <b>二维回放（rib.gg）</b>
+          <b>二维回放</b>
           <p className="ts-subline" style={{ whiteSpace: "normal" }}>
             VCT / VCL 2026 二维回放（~1 Hz 位置、生命、武器、击杀、安拆包、施放点）。不含 3D 高度、伤害量与爆头标记。
           </p>
         </div>
         <div>
-          <b>选手比赛表现（VLR.gg）</b>
+          <b>选手比赛表现</b>
           <p className="ts-subline" style={{ whiteSpace: "normal" }}>
-            独立记分板统计（ACS、ADR、KAST、K/D、首杀/首死）。VLR 与 RIB 选手 ID 独立保存。
+            独立记分板统计（ACS、ADR、KAST、K/D、首杀/首死）；与二维回放选手编号各自独立保存。
           </p>
         </div>
         <div>

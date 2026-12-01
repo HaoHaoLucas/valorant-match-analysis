@@ -182,6 +182,108 @@ function formatEventText(ev: ReplayEvent, players: Record<string, ReplayPlayer>)
   return `${actor} ${eventTypeLabel(ev.type)}`;
 }
 
+function ShieldGlyph({ heavy }: { heavy: boolean }) {
+  return (
+    <svg
+      className={`ts-shield-icon ${heavy ? "heavy" : "light"}`}
+      viewBox="0 0 14 14"
+      width="11"
+      height="11"
+      aria-hidden="true"
+    >
+      <path
+        d="M7 1.3 12 3.1v3.7c0 3.1-2.1 5.1-5 6-2.9-.9-5-2.9-5-6V3.1L7 1.3Z"
+        fill={heavy ? "currentColor" : "none"}
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinejoin="round"
+      />
+      {!heavy && (
+        <path
+          d="M7 1.9v10.2c-2.5-.8-4.3-2.5-4.3-5.3V3.5L7 1.9Z"
+          fill="currentColor"
+          opacity="0.88"
+        />
+      )}
+    </svg>
+  );
+}
+
+function SpikeGlyph({ label = "持有爆能器" }: { label?: string }) {
+  return (
+    <span className="ts-spike-badge" title={label} aria-label={label}>
+      <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+        <path
+          d="M8 1.2 9.4 4.2 12.6 5.2 10.6 8.2 12.2 12.2 8 10.5 3.8 12.2 5.4 8.2 3.4 5.2 6.6 4.2Z"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.25"
+          strokeLinejoin="round"
+        />
+        <polygon points="8,4.6 10.2,7.8 8,10.6 5.8,7.8" fill="currentColor" />
+        <line x1="8" y1="11.2" x2="8" y2="14.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+      </svg>
+    </span>
+  );
+}
+
+function RosterVitals({
+  alive,
+  hp,
+  armor,
+  weapon,
+}: {
+  alive: boolean;
+  hp: number | null;
+  armor: number | null;
+  weapon: string | null;
+}) {
+  if (!alive) {
+    return (
+      <span className="ts-roster-meta">
+        <small className="ts-vitals-dead">阵亡</small>
+        <span className="ts-hp-bar" aria-hidden="true">
+          <span className="ts-hp-seg"><i style={{ width: "0%" }} /></span>
+          <span className="ts-sh-seg"><i style={{ width: "0%" }} /></span>
+        </span>
+      </span>
+    );
+  }
+  const safeHp = Math.max(0, Math.min(100, hp ?? 100));
+  const safeArmor = Math.max(0, Math.min(50, armor ?? 0));
+  const hasSpike = (weapon || "").trim().toLowerCase() === "spike";
+  const gun = weapon && !hasSpike ? weaponName(weapon) : "";
+  const lowHp = safeHp <= 30;
+  return (
+    <span className="ts-roster-meta">
+      <span className="ts-vitals-row">
+        {hasSpike && <SpikeGlyph />}
+        {gun && <span className="ts-weapon-tag">{gun}</span>}
+        <span className={`ts-hp-num ${lowHp ? "low" : ""}`} title={`生命值 ${safeHp}`}>
+          {safeHp}
+        </span>
+        {safeArmor > 0 && (
+          <span className="ts-sh-num" title={`护盾 ${safeArmor}（${safeArmor > 25 ? "重甲" : "轻甲"}）`}>
+            <ShieldGlyph heavy={safeArmor > 25} />
+            {safeArmor}
+          </span>
+        )}
+      </span>
+      <span
+        className="ts-hp-bar"
+        aria-label={`生命 ${safeHp}${safeArmor > 0 ? `，护盾 ${safeArmor}` : ""}`}
+      >
+        <span className="ts-hp-seg">
+          <i className={lowHp ? "low" : ""} style={{ width: `${safeHp}%` }} />
+        </span>
+        <span className="ts-sh-seg">
+          <i style={{ width: `${Math.round((safeArmor / 50) * 100)}%` }} />
+        </span>
+      </span>
+    </span>
+  );
+}
+
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
@@ -240,6 +342,7 @@ export function RoundReplay({
   const [mapDetail, setMapDetail] = useState<MapDetail | null>(null);
   const [replay, setReplay] = useState<RoundReplayPayload | null>(null);
   const [curve, setCurve] = useState<RoundCurve | null>(null);
+  const [loadingCurve, setLoadingCurve] = useState(false);
   const [loadingReplay, setLoadingReplay] = useState(false);
   const [error, setError] = useState("");
 
@@ -550,8 +653,12 @@ export function RoundReplay({
   // Fetch win-probability curve
   useEffect(() => {
     setCurve(null);
-    if (!mapId || roundNum == null || !modelId) return;
+    if (!mapId || roundNum == null || !modelId) {
+      setLoadingCurve(false);
+      return;
+    }
     let cancelled = false;
+    setLoadingCurve(true);
     api
       .curve(mapId, roundNum, modelId)
       .then(c => {
@@ -559,6 +666,9 @@ export function RoundReplay({
       })
       .catch(() => {
         if (!cancelled) setCurve(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCurve(false);
       });
     return () => {
       cancelled = true;
@@ -746,13 +856,19 @@ export function RoundReplay({
 
   // Map data & sites
   const sites = useMemo<StudioMapSite[]>(() => {
-    const letters = replay?.geometry?.site_letters;
-    if (letters && letters.length) {
-      return letters.map(s => ({ label: s.letter, x: s.x / 100, y: s.y / 100 }));
-    }
-    const rawSites = replay?.geometry?.sites || [];
     const bounds = replay?.geometry?.bounds;
-    if (!rawSites.length || !bounds || !replay) return [];
+    if (!bounds || !replay) return [];
+    const letters = replay.geometry.site_letters;
+    if (letters && letters.length) {
+      return letters
+        .filter(s => Number.isFinite(s.x) && Number.isFinite(s.y))
+        .map(s => {
+          const [ux, uy] = ribToUnit(s.x, s.y, bounds, replay.map_name);
+          return { label: s.letter, x: ux, y: uy };
+        });
+    }
+    const rawSites = replay.geometry.sites || [];
+    if (!rawSites.length) return [];
     return rawSites.map((pt, i) => {
       const [ux, uy] = ribToUnit(pt[0], pt[1], bounds, replay.map_name);
       return { label: String.fromCharCode(65 + i), x: ux, y: uy };
@@ -1238,10 +1354,10 @@ export function RoundReplay({
               setViewMode(m => (m === "split" ? "map" : "split"));
               setSmallPane("video");
             }}
-            title="切换纯地图与本机视频并排看片 (V)"
+            title="切换本机视频并排看片 (V)"
           >
             <Columns2 />
-            <span className="ts-desktop-only">{viewMode === "split" ? "纯地图" : "并排看片"}</span>
+            <span className="ts-desktop-only">并排看片</span>
           </button>
 
           <button
@@ -1313,7 +1429,11 @@ export function RoundReplay({
             onSelect={rn => selectRound(rn, 0)}
           />
         ) : (
-          <span className="ts-tiny ts-mono">正在加载回合条…</span>
+          <div className="ts-ribbon-skeleton" role="status" aria-label="正在加载回合条">
+            {Array.from({ length: 12 }, (_, idx) => (
+              <span key={idx} className="skeleton-shimmer" />
+            ))}
+          </div>
         )}
       </div>
 
@@ -1351,16 +1471,7 @@ export function RoundReplay({
                     <div className="ts-roster-main">
                       <AgentAvatar agent={p.agent} side="atk" />
                       <b>{p.name}</b>
-                      <span className="ts-roster-meta">
-                        <small>
-                          {p.alive
-                            ? `${p.hp ?? 100}${p.armor ? `+${p.armor}` : ""}${p.weapon ? ` · ${weaponName(p.weapon)}` : ""}`
-                            : "阵亡"}
-                        </small>
-                        <span className="ts-hp-bar">
-                          <i style={{ width: `${p.alive ? Math.max(0, Math.min(100, p.hp ?? 100)) : 0}%` }} />
-                        </span>
-                      </span>
+                      <RosterVitals alive={p.alive} hp={p.hp} armor={p.armor} weapon={p.weapon} />
                     </div>
                     {(p.money != null || p.loadout != null || p.abilities.length > 0 || p.ult) && (
                       <div className="ts-roster-sub">
@@ -1401,16 +1512,7 @@ export function RoundReplay({
                     <div className="ts-roster-main">
                       <AgentAvatar agent={p.agent} side="def" />
                       <b>{p.name}</b>
-                      <span className="ts-roster-meta">
-                        <small>
-                          {p.alive
-                            ? `${p.hp ?? 100}${p.armor ? `+${p.armor}` : ""}${p.weapon ? ` · ${weaponName(p.weapon)}` : ""}`
-                            : "阵亡"}
-                        </small>
-                        <span className="ts-hp-bar">
-                          <i style={{ width: `${p.alive ? Math.max(0, Math.min(100, p.hp ?? 100)) : 0}%` }} />
-                        </span>
-                      </span>
+                      <RosterVitals alive={p.alive} hp={p.hp} armor={p.armor} weapon={p.weapon} />
                     </div>
                     {(p.money != null || p.loadout != null || p.abilities.length > 0 || p.ult) && (
                       <div className="ts-roster-sub">
@@ -1705,7 +1807,17 @@ export function RoundReplay({
                     }}
                   >
                     <span className="ev-t">{formatClock(ev.action_ms)}</span>
-                    <span className="ev-d">{formatEventText(ev, replay?.players || {})}</span>
+                    <span className="ev-d">
+                      {ev.type === "kill" ? (
+                        <>
+                          {replay?.players?.[ev.actor_id]?.name || ev.actor_id || "未知"} →{" "}
+                          {replay?.players?.[ev.target_id]?.name || ev.target_id || "对手"}
+                          {ev.weapon && <span className="ev-wp"> ({weaponName(ev.weapon)})</span>}
+                        </>
+                      ) : (
+                        formatEventText(ev, replay?.players || {})
+                      )}
+                    </span>
                     <span
                       className={`ev-tag ${
                         ev.type === "ability" ? "cast" : ev.type !== "kill" ? "key" : ""
@@ -1880,15 +1992,17 @@ export function RoundReplay({
                 {localVideoName && <span className="ts-tiny ts-mono">{localVideoName}</span>}
               </div>
               <div className="ts-group">
-                <button
-                  type="button"
-                  className="ts-ghost"
-                  style={{ minHeight: 24, padding: "2px 7px", fontSize: 11.5 }}
-                  onClick={() => localFileInputRef.current?.click()}
-                >
-                  <FolderOpen size={13} />
-                  选择文件
-                </button>
+                {localVideoUrl && (
+                  <button
+                    type="button"
+                    className="ts-ghost"
+                    style={{ minHeight: 24, padding: "2px 7px", fontSize: 11.5 }}
+                    onClick={() => localFileInputRef.current?.click()}
+                  >
+                    <FolderOpen size={13} />
+                    更换文件
+                  </button>
+                )}
                 {localVideoUrl && (
                   <button
                     type="button"
@@ -2110,6 +2224,7 @@ export function RoundReplay({
           events={replay?.events || []}
           showCasts={showCasts}
           aliveSeries={aliveSeries}
+          loading={loadingCurve || loadingReplay || !modelId}
           onPauseForScrub={() => setPlaying(false)}
           onSeek={nextMs => syncMs(nextMs)}
           onSeekCommit={() => saveResume(msRef.current)}
@@ -2154,43 +2269,46 @@ export function RoundReplay({
               </div>
 
               <div className="ts-form">
-                <label>
-                  赛事
-                  <select
-                    className="ts-select"
-                    value={eventId === "" ? "" : String(eventId)}
-                    onChange={e => setEventId(e.target.value ? Number(e.target.value) : "")}
+                <div className="ts-field">
+                  <span>赛事</span>
+                  <Select
+                    value={eventId === "" ? undefined : String(eventId)}
+                    onValueChange={v => setEventId(v ? Number(v) : "")}
                   >
-                    {filteredEvents.map(ev => (
-                      <option key={ev.event_id} value={String(ev.event_id)}>
-                        {ev.event_name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    <SelectTrigger aria-label="赛事">
+                      <SelectValue placeholder="选择赛事" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {filteredEvents.map(ev => (
+                        <SelectItem key={ev.event_id} value={String(ev.event_id)}>
+                          {ev.event_name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-                <label>
-                  比赛系列赛
-                  <select
-                    className="ts-select"
-                    value={seriesId}
-                    onChange={e => setSeriesId(e.target.value)}
-                  >
-                    {seriesList.map(s => (
-                      <option key={String(s.series_id)} value={String(s.series_id)}>
-                        {s.start_date || "—"} · {s.match_name} ({s.stage || "—"})
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="ts-field">
+                  <span>比赛系列赛</span>
+                  <Select value={seriesId || undefined} onValueChange={setSeriesId}>
+                    <SelectTrigger aria-label="比赛系列赛">
+                      <SelectValue placeholder="选择系列赛" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {seriesList.map(s => (
+                        <SelectItem key={String(s.series_id)} value={String(s.series_id)}>
+                          {s.start_date || "—"} · {s.match_name} ({s.stage || "—"})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-                <label>
-                  地图
-                  <select
-                    className="ts-select"
-                    value={mapId}
-                    onChange={e => {
-                      const nextMap = e.target.value;
+                <div className="ts-field">
+                  <span>地图</span>
+                  <Select
+                    value={mapId || undefined}
+                    onValueChange={nextMap => {
                       setMapId(nextMap);
                       setRoundNum(1);
                       setQueue([]);
@@ -2199,32 +2317,41 @@ export function RoundReplay({
                       pendingSeekMsRef.current = 0;
                     }}
                   >
-                    {(series?.maps || []).map(m => (
-                      <option key={m.map_id} value={m.map_id}>
-                        地图 {m.map_number} · {mapName(m.map_name)} ({m.rounds} 回合)
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    <SelectTrigger aria-label="地图">
+                      <SelectValue placeholder="选择地图" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(series?.maps || []).map(m => (
+                        <SelectItem key={m.map_id} value={m.map_id}>
+                          地图 {m.map_number} · {mapName(m.map_name)} ({m.rounds} 回合)
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
                 {models.length > 0 && (
-                  <label>
-                    胜率模型
-                    <select
-                      className="ts-select"
-                      value={modelId}
-                      onChange={e => {
+                  <div className="ts-field">
+                    <span>胜率模型</span>
+                    <Select
+                      value={modelId || undefined}
+                      onValueChange={v => {
                         setUserPickedModel(true);
-                        setModelId(e.target.value);
+                        setModelId(v);
                       }}
                     >
-                      {models.map(m => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      <SelectTrigger aria-label="胜率模型">
+                        <SelectValue placeholder="选择模型" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {models.map(m => (
+                          <SelectItem key={m.id} value={m.id}>
+                            {m.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 )}
               </div>
             </div>
@@ -2357,7 +2484,7 @@ export function RoundReplay({
                         {r.plant_s != null ? `${r.plant_s.toFixed(1)}s` : "—"}
                       </span>
                     </span>
-                    <span className={`ts-result ${r.won ? "win" : "loss"}`}>{r.won ? "赢" : "输"}</span>
+                    <span className={`ts-result ${r.won ? "win" : "loss"}`}>{r.won ? "胜" : "负"}</span>
                   </button>
                 ))
               )}
@@ -2385,42 +2512,40 @@ export function RoundReplay({
               </button>
             </div>
             <div className="ts-dialog-body" style={{ padding: 0 }}>
-              <div className="ts-roster-head atk">
-                <span>{attackerTag} · 进攻</span>
-                <span>{atkAlive} / 5</span>
-              </div>
-              {atkPlayers.map(p => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={`ts-roster-row ${!p.alive ? "dead" : ""} ${selectedPlayerId === p.id ? "chosen" : ""}`}
-                  onClick={() => {
-                    setSelectedPlayerId(cur => (cur === p.id ? null : p.id));
-                    setLineupModalOpen(false);
-                  }}
-                >
-                  <div className="ts-roster-main">
-                    <AgentAvatar agent={p.agent} side="atk" />
-                    <b>{p.name}</b>
-                    <small>
-                      {p.alive
-                        ? `${p.hp ?? 100}${p.armor ? `+${p.armor}` : ""} · ${weaponName(p.weapon) || "—"}`
-                        : "阵亡"}
-                    </small>
-                  </div>
-                  {(p.money != null || p.loadout != null || p.abilities.length > 0) && (
-                    <div className="ts-roster-sub">
-                      {p.money != null && <span>剩 {formatCredits(p.money)}</span>}
-                      {p.loadout != null && <span>装 {formatCredits(p.loadout)}</span>}
-                      {p.abilities.map(([aid, chg]) => (
-                        <span key={aid} className={`ts-ab-pill ${chg === 0 ? "empty" : ""}`}>
-                          {abilityName(aid)} {chg}
-                        </span>
-                      ))}
+              <div className="ts-roster-group is-atk">
+                <div className="ts-roster-head atk">
+                  <span>{attackerTag} · 进攻</span>
+                  <span>{atkAlive} / 5</span>
+                </div>
+                {atkPlayers.map(p => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`ts-roster-row ${!p.alive ? "dead" : ""} ${selectedPlayerId === p.id ? "chosen" : ""}`}
+                    onClick={() => {
+                      setSelectedPlayerId(cur => (cur === p.id ? null : p.id));
+                      setLineupModalOpen(false);
+                    }}
+                  >
+                    <div className="ts-roster-main">
+                      <AgentAvatar agent={p.agent} side="atk" />
+                      <b>{p.name}</b>
+                      <RosterVitals alive={p.alive} hp={p.hp} armor={p.armor} weapon={p.weapon} />
                     </div>
-                  )}
-                </button>
-              ))}
+                    {(p.money != null || p.loadout != null || p.abilities.length > 0) && (
+                      <div className="ts-roster-sub">
+                        {p.money != null && <span>剩 {formatCredits(p.money)}</span>}
+                        {p.loadout != null && <span>装 {formatCredits(p.loadout)}</span>}
+                        {p.abilities.map(([aid, chg]) => (
+                          <span key={aid} className={`ts-ab-pill ${chg === 0 ? "empty" : ""}`}>
+                            {abilityName(aid)} {chg}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </button>
+                ))}
+              </div>
               <div className="ts-roster-head">
                 <span>{defenderTag} · 防守</span>
                 <span>{defAlive} / 5</span>
@@ -2438,11 +2563,7 @@ export function RoundReplay({
                   <div className="ts-roster-main">
                     <AgentAvatar agent={p.agent} side="def" />
                     <b>{p.name}</b>
-                    <small>
-                      {p.alive
-                        ? `${p.hp ?? 100}${p.armor ? `+${p.armor}` : ""} · ${weaponName(p.weapon) || "—"}`
-                        : "阵亡"}
-                    </small>
+                    <RosterVitals alive={p.alive} hp={p.hp} armor={p.armor} weapon={p.weapon} />
                   </div>
                   {(p.money != null || p.loadout != null || p.abilities.length > 0) && (
                     <div className="ts-roster-sub">
