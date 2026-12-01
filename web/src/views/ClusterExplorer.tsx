@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, ListVideo, Play, RotateCcw } from "lucide-react";
 import { api, type AnalysisQuery, type StanceRound, type StancesPayload } from "../api";
 import { AgentAvatar } from "../components/AgentAvatar";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { computeFormationClusters, type ClusterGroup } from "../lib/clusters";
 import {
   agentName,
@@ -338,26 +339,31 @@ export function ClusterExplorer({
 
         <div className="ts-cluster-k-ctl">
           {payload.lineups.length > 1 && activeLineup && (
-            <label className="ts-group" style={{ gap: 6 }}>
+            <div className="ts-group" style={{ gap: 6 }}>
               <span className="ts-tiny">可比阵容</span>
-              <select
-                className="ts-select"
-                style={{ width: "auto", maxWidth: 260, padding: "4px 8px", fontSize: 12 }}
-                aria-label="选择可比较五人阵容"
+              <Select
                 value={activeLineup.id}
-                onChange={e => {
-                  setLineupId(e.target.value);
+                onValueChange={v => {
+                  setLineupId(v);
                   setPickedKey("");
                 }}
               >
-                {payload.lineups.map((l, i) => (
-                  <option key={l.id} value={l.id}>
-                    阵容 {i + 1} · {l.n_maps}图/{l.n_rounds}局 ·{" "}
-                    {l.player_ids.map(pid => payload.players[pid]?.name).join("/")}
-                  </option>
-                ))}
-              </select>
-            </label>
+                <SelectTrigger
+                  aria-label="选择可比较五人阵容"
+                  className="h-[28px] w-auto max-w-[270px] text-[12px]"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {payload.lineups.map((l, i) => (
+                    <SelectItem key={l.id} value={l.id}>
+                      阵容 {i + 1} · {l.n_maps}图/{l.n_rounds}局 ·{" "}
+                      {l.player_ids.map(pid => payload.players[pid]?.name).join("/")}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           )}
           <span className="ts-tiny">目标簇数</span>
           <div className="ts-k-seg" role="group" aria-label="目标簇数">

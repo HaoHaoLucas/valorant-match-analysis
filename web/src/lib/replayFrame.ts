@@ -140,15 +140,26 @@ export function computeMapFrame(
     const ev = replay.events[i];
     if (ev.type === "ability" && !options.showCasts) continue;
     const dt = ms - ev.action_ms;
-    const show =
-      ev.type === "plant" || ev.type === "defuse" || ev.type === "explode"
-        ? dt >= 0 && dt <= 60000
-        : dt >= -250 && dt <= 2200;
+    const isObjective = ev.type === "plant" || ev.type === "defuse" || ev.type === "explode";
+    const show = isObjective ? dt >= 0 && dt <= 60000 : dt >= -250 && dt <= 2200;
     if (!show) continue;
     const raw = ev.target_pos || ev.pos;
     if (!raw) continue;
     const [ux, uy] = ribToUnit(raw[0], raw[1], bounds, replay.map_name);
-    marks.push({ x: ux, y: uy, kind: ev.type });
+    const mark: StudioMapMark = { x: ux, y: uy, kind: ev.type };
+    if (ev.type === "kill") {
+      mark.age = Math.max(0, Math.min(1, dt / 2200));
+      if (ev.pos && ev.target_pos) {
+        const [fx, fy] = ribToUnit(ev.pos[0], ev.pos[1], bounds, replay.map_name);
+        mark.fromX = fx;
+        mark.fromY = fy;
+      }
+    } else if (ev.type === "ability") {
+      mark.age = Math.max(0, Math.min(1, dt / 2200));
+    } else if (ev.type === "plant") {
+      mark.elapsedMs = Math.max(0, dt);
+    }
+    marks.push(mark);
   }
 
   return { players, marks };

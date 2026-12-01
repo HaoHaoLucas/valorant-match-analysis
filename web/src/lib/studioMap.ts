@@ -29,6 +29,10 @@ export type StudioMapMark = {
   x: number; // unit [0, 1]
   y: number; // unit [0, 1]
   kind: "kill" | "plant" | "defuse" | "explode" | "ability";
+  fromX?: number; // optional origin unit [0, 1] (e.g. killer position)
+  fromY?: number;
+  age?: number; // normalized [0, 1] freshness for fading micro-feedback
+  elapsedMs?: number; // elapsed ms since objective trigger (e.g. spike plant)
 };
 
 export type StudioMapHit = {
@@ -443,17 +447,22 @@ function getOrBuildStaticLayer(
 
   if (sites && sites.length) {
     octx.save();
-    octx.font = `700 ${logicalSide < 220 ? 11 : 15}px "Inter Variable", Inter, sans-serif`;
+    const badgeR = logicalSide < 220 ? 9 : 11.5;
+    octx.font = `700 ${logicalSide < 220 ? 10.5 : 12.5}px "Inter Variable", Inter, sans-serif`;
     octx.textAlign = "center";
     octx.textBaseline = "middle";
-    octx.fillStyle = "rgba(229, 180, 91, 0.9)";
-    octx.strokeStyle = COLORS.halo;
-    octx.lineWidth = 3;
     for (const site of sites) {
       const sx = site.x * logicalSide;
       const sy = site.y * logicalSide;
-      octx.strokeText(site.label, sx, sy);
-      octx.fillText(site.label, sx, sy);
+      octx.beginPath();
+      octx.arc(sx, sy, badgeR, 0, Math.PI * 2);
+      octx.fillStyle = "rgba(16, 18, 21, 0.84)";
+      octx.fill();
+      octx.lineWidth = 1;
+      octx.strokeStyle = "rgba(229, 180, 91, 0.44)";
+      octx.stroke();
+      octx.fillStyle = "rgba(229, 180, 91, 0.96)";
+      octx.fillText(site.label, sx, sy + 0.5);
     }
     octx.restore();
   }
@@ -487,6 +496,39 @@ function drawMarks(
     const r = 5.5 * scale;
     ctx.save();
     if (m.kind === "kill") {
+      const age = m.age ?? 0.35;
+      const fade = Math.max(0, 1 - age);
+      if (
+        fade > 0.12 &&
+        typeof m.fromX === "number" &&
+        typeof m.fromY === "number" &&
+        Number.isFinite(m.fromX) &&
+        Number.isFinite(m.fromY)
+      ) {
+        const fx = ox + m.fromX * side;
+        const fy = oy + m.fromY * side;
+        if (Math.hypot(x - fx, y - fy) > 8) {
+          const lineGrad = ctx.createLinearGradient(fx, fy, x, y);
+          lineGrad.addColorStop(0, `rgba(224, 90, 82, ${(0.08 * fade).toFixed(3)})`);
+          lineGrad.addColorStop(1, `rgba(224, 90, 82, ${(0.56 * fade).toFixed(3)})`);
+          ctx.strokeStyle = lineGrad;
+          ctx.lineWidth = 1.4 * scale;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(fx, fy);
+          ctx.lineTo(x, y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+      if (fade > 0.15) {
+        const pulseR = r * (1.25 + age * 2.1);
+        ctx.strokeStyle = `rgba(224, 90, 82, ${(0.52 * fade).toFixed(3)})`;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.arc(x, y, pulseR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.lineCap = "round";
       ctx.strokeStyle = COLORS.halo;
       ctx.lineWidth = 3.6;
@@ -506,12 +548,29 @@ function drawMarks(
       ctx.lineTo(x - r, y + r);
       ctx.stroke();
     } else if (m.kind === "ability") {
+      const fade = Math.max(0.25, 1 - (m.age ?? 0.25) * 0.75);
       ctx.strokeStyle = COLORS.ability;
+      ctx.globalAlpha = fade;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.arc(x, y, r + 1.5, 0, Math.PI * 2);
       ctx.stroke();
     } else if (m.kind === "plant" || m.kind === "explode") {
+      if (m.kind === "plant" && typeof m.elapsedMs === "number" && m.elapsedMs >= 0 && m.elapsedMs <= 46000) {
+        const progress = Math.min(1, m.elapsedMs / 45000);
+        const arcR = r * 2.1;
+        ctx.strokeStyle = "rgba(229, 180, 91, 0.22)";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(x, y, arcR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = progress > 0.84 ? COLORS.atk : COLORS.spike;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(x, y, arcR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - progress));
+        ctx.stroke();
+      }
       if (m.kind === "explode") {
         ctx.strokeStyle = COLORS.atk;
         ctx.lineWidth = 1.35;
@@ -700,6 +759,102 @@ function drawLabels(
   }
 }
 
+type ResolvedMarker = {
+  p: StudioMapPlayer;
+  trueX: number;
+  trueY: number;
+  cx: number;
+  cy: number;
+};
+
+function hashAngle(seed: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % 360) * (Math.PI / 180);
+}
+
+/**
+ * Deterministic screen-space declustering so stacked living agent portraits fan out
+ * cleanly with subtle ground-truth anchor tethers rather than obscuring one another.
+ */
+function resolveMarkerPositions(
+  players: StudioMapPlayer[],
+  ox: number,
+  oy: number,
+  side: number,
+  cssW: number,
+  cssH: number,
+  rBase: number,
+  useRichBadge: boolean,
+): ResolvedMarker[] {
+  const resolved: ResolvedMarker[] = [];
+  for (const p of players) {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+    const trueX = ox + p.x * side;
+    const trueY = oy + p.y * side;
+    if (trueX < -32 || trueX > cssW + 32 || trueY < -32 || trueY > cssH + 32) continue;
+    resolved.push({ p, trueX, trueY, cx: trueX, cy: trueY });
+  }
+
+  if (!useRichBadge) return resolved;
+
+  const living = resolved.filter(m => m.p.alive);
+  if (living.length < 2) return resolved;
+
+  const minDist = rBase * 2.02;
+  const maxDrift = rBase * 2.35;
+  const minX = ox + rBase + 2;
+  const maxX = ox + side - rBase - 2;
+  const minY = oy + rBase + 2;
+  const maxY = oy + side - rBase - 2;
+
+  for (let iter = 0; iter < 10; iter++) {
+    let moved = false;
+    for (let i = 0; i < living.length; i++) {
+      for (let j = i + 1; j < living.length; j++) {
+        const a = living[i];
+        const b = living[j];
+        let dx = b.cx - a.cx;
+        let dy = b.cy - a.cy;
+        let dist = Math.hypot(dx, dy);
+        if (dist >= minDist) continue;
+        moved = true;
+        if (dist < 0.01) {
+          const ang = hashAngle(`${a.p.id}:${b.p.id}`);
+          dx = Math.cos(ang);
+          dy = Math.sin(ang);
+          dist = 1;
+        } else {
+          dx /= dist;
+          dy /= dist;
+        }
+        const push = (minDist - dist) * 0.52;
+        a.cx -= dx * push;
+        a.cy -= dy * push;
+        b.cx += dx * push;
+        b.cy += dy * push;
+      }
+    }
+    for (const m of living) {
+      const driftX = m.cx - m.trueX;
+      const driftY = m.cy - m.trueY;
+      const drift = Math.hypot(driftX, driftY);
+      if (drift > maxDrift) {
+        m.cx = m.trueX + (driftX / drift) * maxDrift;
+        m.cy = m.trueY + (driftY / drift) * maxDrift;
+      }
+      if (maxX > minX) m.cx = Math.max(minX, Math.min(maxX, m.cx));
+      if (maxY > minY) m.cy = Math.max(minY, Math.min(maxY, m.cy));
+    }
+    if (!moved) break;
+  }
+
+  return resolved;
+}
+
 export function drawStudioMap(canvas: HTMLCanvasElement | null, options: StudioMapOptions): StudioMapHit[] {
   if (!canvas) return [];
   const cssW = canvas.clientWidth || Math.round(canvas.getBoundingClientRect().width);
@@ -783,17 +938,45 @@ export function drawStudioMap(canvas: HTMLCanvasElement | null, options: StudioM
   const hits: StudioMapHit[] = [];
   const occupied: Rect[] = [];
   const labels: LabelItem[] = [];
-  const useRichBadge = !isCover && baseSide >= 240;
+  const useRichBadge = baseSide >= 210;
   const rBase = useRichBadge
-    ? 11.2 * scale * zoomMarkerBoost
-    : (isCover && baseSide < 240 ? 4.6 : 6.0) * scale;
+    ? (isCover ? 9.8 : 11.2) * scale * zoomMarkerBoost
+    : (isCover && baseSide < 210 ? 4.6 : 6.0) * scale;
 
-  for (const p of players) {
-    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
-    const cx = ox + p.x * side;
-    const cy = oy + p.y * side;
-    // Skip markers far outside visible viewport when zoomed
-    if (cx < -32 || cx > cssW + 32 || cy < -32 || cy > cssH + 32) continue;
+  const markers = resolveMarkerPositions(players, ox, oy, side, cssW, cssH, rBase, useRichBadge);
+  markers.sort((a, b) => {
+    const pa = (a.p.id === hovered ? 4 : a.p.id === selected ? 3 : a.p.alive ? 1 : 0);
+    const pb = (b.p.id === hovered ? 4 : b.p.id === selected ? 3 : b.p.alive ? 1 : 0);
+    return pa - pb;
+  });
+
+  // Draw subtle ground-truth anchor tethers beneath declustered portraits
+  for (const m of markers) {
+    if (!m.p.alive) continue;
+    const offsetDist = Math.hypot(m.cx - m.trueX, m.cy - m.trueY);
+    if (offsetDist <= 4) continue;
+    const color = m.p.team === atk ? COLORS.atk : COLORS.def;
+    ctx.save();
+    ctx.strokeStyle = "rgba(241, 243, 245, 0.34)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(m.trueX, m.trueY);
+    ctx.lineTo(m.cx, m.cy);
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.strokeStyle = COLORS.halo;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(m.trueX, m.trueY, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  for (const m of markers) {
+    const p = m.p;
+    const cx = m.cx;
+    const cy = m.cy;
 
     const isAtk = p.team === atk;
     const isSel = p.id === selected;

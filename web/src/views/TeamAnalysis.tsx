@@ -632,11 +632,12 @@ export function TeamAnalysis({
     let players: StudioMapPlayer[] = [];
     if (previewReplay) {
       const bounds = previewReplay.geometry.bounds;
-      sites = (previewReplay.geometry.site_letters || []).map(s => ({
-        label: s.letter,
-        x: s.x / 100,
-        y: s.y / 100,
-      }));
+      sites = (previewReplay.geometry.site_letters || [])
+        .filter(s => Number.isFinite(s.x) && Number.isFinite(s.y))
+        .map(s => {
+          const [ux, uy] = ribToUnit(s.x, s.y, bounds, previewReplay.map_name);
+          return { label: s.letter, x: ux, y: uy };
+        });
       players = Object.values(previewReplay.players)
         .map(p => {
           const track = previewReplay.tracks[p.id];
@@ -677,6 +678,7 @@ export function TeamAnalysis({
       labels: "selected",
       trails: showTrails,
       facing: showCones,
+      onAssetReady: () => setBasemapTick(t => t + 1),
     });
   }, [previewReplay, previewMs, mapName, showTrails, showCones]);
 
@@ -1712,7 +1714,7 @@ export function TeamAnalysis({
                     {FK_BANDS.map((band, i) => {
                       const list = row.buckets[i];
                       const n = list.length;
-                      const alpha = n ? (0.12 + 0.3 * (n / fkMatrix.maxCount)).toFixed(2) : "0";
+                      const pct = n ? Math.round(12 + 30 * (n / fkMatrix.maxCount)) : 0;
                       return (
                         <td key={band.label}>
                           <button
@@ -1722,8 +1724,8 @@ export function TeamAnalysis({
                               n
                                 ? {
                                     background: row.mine
-                                      ? `rgba(15, 118, 110, ${alpha})`
-                                      : `rgba(200, 50, 50, ${alpha})`,
+                                      ? `color-mix(in srgb, var(--pos) ${pct}%, transparent)`
+                                      : `color-mix(in srgb, var(--neg) ${pct}%, transparent)`,
                                     borderColor: row.mine ? "var(--pos-line)" : "var(--neg-line)",
                                   }
                                 : undefined

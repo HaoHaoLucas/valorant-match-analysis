@@ -4,7 +4,7 @@
 @import "tw-animate-css";
 
 :root {
-  --fs-micro: 12px;
+  --fs-micro: 11px;
   --fs-label: 12px;
   --fs-body: 13.5px;
   --fs-sub: 15px;
@@ -13,7 +13,7 @@
   --control-height: 32px;
   --r-xs: 2px;
   --r-sm: 4px;
-  --r-md: 5px;
+  --r-md: 6px;
   --r-lg: 6px;
   --dur: 0.14s;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -66,8 +66,8 @@
   --line-bright: #4b5563;
 
   --ink: #f1f3f5;
-  --ink-2: #9ca3af;
-  --ink-3: #6b7280;
+  --ink-2: #a5adb8;
+  --ink-3: #868f9c;
 
   --active-bg: #f1f3f5;
   --active-ink: #101215;
@@ -75,6 +75,9 @@
   --ivory-ink: #101215;
 
   --signal: #e5484d;
+  --obj: #e5b45b;
+  --obj-soft: rgba(229, 180, 91, 0.14);
+  --obj-line: rgba(229, 180, 91, 0.36);
   --pos: #34b3a0;
   --pos-soft: rgba(52, 179, 160, 0.13);
   --pos-line: rgba(52, 179, 160, 0.34);
@@ -163,6 +166,9 @@
   --ivory-ink: #ffffff;
 
   --signal: #d9383a;
+  --obj: #b45309;
+  --obj-soft: rgba(180, 83, 9, 0.09);
+  --obj-line: rgba(180, 83, 9, 0.3);
   --pos: #0f766e;
   --pos-soft: rgba(15, 118, 110, 0.09);
   --pos-line: rgba(15, 118, 110, 0.3);
@@ -271,7 +277,7 @@
   --font-body: var(--body);
 
   --radius-sm: 4px;
-  --radius-md: 5px;
+  --radius-md: 6px;
   --radius-lg: 6px;
   --ease-tactical: cubic-bezier(0.2, 0.7, 0.2, 1);
 }

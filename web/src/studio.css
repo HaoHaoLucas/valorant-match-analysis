@@ -126,7 +126,7 @@ kbd {
   border: 0;
   background: transparent;
   color: var(--ink);
-  font-weight: 650;
+  font-weight: 700;
   font-size: 14px;
   letter-spacing: -0.015em;
   white-space: nowrap;
@@ -235,7 +235,7 @@ kbd {
   background: var(--active-bg);
   color: var(--active-ink);
   font-size: var(--fs-body);
-  font-weight: 550;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -686,6 +686,60 @@ kbd {
   background: var(--ink);
 }
 
+/* Unified Editorial Tablist for shared <Tabs /> component */
+.fw-tabs {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.fw-tabs::-webkit-scrollbar {
+  display: none;
+}
+.fw-tabs button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: var(--fs-body);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color var(--dur) var(--ease);
+}
+.fw-tabs button:hover {
+  color: var(--ink);
+}
+.fw-tabs button[aria-selected="true"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.fw-tabs button[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--ink);
+}
+.fw-tabs button > span {
+  font: 500 var(--fs-micro) / 1 var(--mono);
+  padding: 2px 6px;
+  border-radius: var(--r-xs);
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+.fw-tabs button[aria-selected="true"] > span {
+  color: var(--ink);
+}
+
 /* Typographic Headline Strip — NO card boxes, NO progress bars */
 .ts-headline-strip {
   display: grid;
@@ -891,7 +945,7 @@ kbd {
 .ts-mainline {
   display: block;
   font-size: var(--fs-body);
-  font-weight: 550;
+  font-weight: 600;
   color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1791,7 +1845,7 @@ kbd {
   background: var(--hover);
 }
 .ts-roster-row b {
-  font-weight: 550;
+  font-weight: 600;
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
@@ -2026,7 +2080,7 @@ kbd {
 }
 .ts-film-clock {
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--ink);
   margin-left: 4px;
 }
@@ -2190,17 +2244,17 @@ kbd {
   transform: translateX(-50%);
   height: 6px;
   width: 2.5px;
-  background: #e05a52;
+  background: var(--atk);
 }
 .ts-track-body i.key {
-  background: #f1f3f5;
+  background: var(--obj);
   width: 6px;
   height: 6px;
   top: 3px;
   transform: translateX(-50%) rotate(45deg);
 }
 .ts-track-body i.cast {
-  background: #a78bfa;
+  background: var(--cast);
   top: 7px;
   height: 4px;
   width: 2px;
@@ -2359,6 +2413,34 @@ kbd {
   display: grid;
   gap: 12px;
 }
+.ts-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.ts-filters button {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+  font-weight: 500;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.ts-filters button:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+.ts-filters button.active {
+  background: var(--active-bg);
+  color: var(--active-ink);
+  border-color: var(--active-bg);
+  font-weight: 600;
+}
 .ts-form label {
   display: grid;
   gap: 5px;
@@ -2493,31 +2575,6 @@ kbd {
 .tactical-map__site text,
 .tactical-map__player-label {
   fill: #f1f3f5;
-}
-.heatmap-explorer {
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-}
-.hm-map-toolbar,
-.hm-filters,
-.hm-formations,
-.hm-timeline,
-.hm-map-legend {
-  background: var(--surface);
-}
-.hm-play {
-  background: var(--active-bg) !important;
-  color: var(--active-ink) !important;
-}
-.hm-badge,
-.hm-player.is-selected,
-.hm-formations button.is-active,
-.hm-counts button[aria-pressed="true"],
-.hm-segment button[aria-pressed="true"] {
-  background: var(--surface-2);
-  color: var(--ink);
-  border-color: var(--ink);
 }
 .fw-dialog {
   margin: auto;

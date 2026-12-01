@@ -105,6 +105,8 @@ test("computeMapFrame interpolates positions, carries agent id, and filters cast
 
   assert.equal(frame.marks.length, 1);
   assert.equal(frame.marks[0].kind, "kill");
+  assert.equal(frame.marks[0].age, 0);
+  assert.ok(typeof frame.marks[0].fromX === "number" && typeof frame.marks[0].fromY === "number");
 
   const withCasts = computeMapFrame(sampleReplay, 1500, { showTrails: false, showCasts: true });
   assert.equal(withCasts.marks.length, 2);

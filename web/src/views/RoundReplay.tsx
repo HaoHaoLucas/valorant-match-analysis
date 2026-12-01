@@ -746,13 +746,19 @@ export function RoundReplay({
 
   // Map data & sites
   const sites = useMemo<StudioMapSite[]>(() => {
-    const letters = replay?.geometry?.site_letters;
-    if (letters && letters.length) {
-      return letters.map(s => ({ label: s.letter, x: s.x / 100, y: s.y / 100 }));
-    }
-    const rawSites = replay?.geometry?.sites || [];
     const bounds = replay?.geometry?.bounds;
-    if (!rawSites.length || !bounds || !replay) return [];
+    if (!bounds || !replay) return [];
+    const letters = replay.geometry.site_letters;
+    if (letters && letters.length) {
+      return letters
+        .filter(s => Number.isFinite(s.x) && Number.isFinite(s.y))
+        .map(s => {
+          const [ux, uy] = ribToUnit(s.x, s.y, bounds, replay.map_name);
+          return { label: s.letter, x: ux, y: uy };
+        });
+    }
+    const rawSites = replay.geometry.sites || [];
+    if (!rawSites.length) return [];
     return rawSites.map((pt, i) => {
       const [ux, uy] = ribToUnit(pt[0], pt[1], bounds, replay.map_name);
       return { label: String.fromCharCode(65 + i), x: ux, y: uy };
@@ -2154,43 +2160,46 @@ export function RoundReplay({
               </div>
 
               <div className="ts-form">
-                <label>
-                  赛事
-                  <select
-                    className="ts-select"
-                    value={eventId === "" ? "" : String(eventId)}
-                    onChange={e => setEventId(e.target.value ? Number(e.target.value) : "")}
+                <div className="ts-field">
+                  <span>赛事</span>
+                  <Select
+                    value={eventId === "" ? undefined : String(eventId)}
+                    onValueChange={v => setEventId(v ? Number(v) : "")}
                   >
-                    {filteredEvents.map(ev => (
-                      <option key={ev.event_id} value={String(ev.event_id)}>
-                        {ev.event_name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    <SelectTrigger aria-label="赛事">
+                      <SelectValue placeholder="选择赛事" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {filteredEvents.map(ev => (
+                        <SelectItem key={ev.event_id} value={String(ev.event_id)}>
+                          {ev.event_name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-                <label>
-                  比赛系列赛
-                  <select
-                    className="ts-select"
-                    value={seriesId}
-                    onChange={e => setSeriesId(e.target.value)}
-                  >
-                    {seriesList.map(s => (
-                      <option key={String(s.series_id)} value={String(s.series_id)}>
-                        {s.start_date || "—"} · {s.match_name} ({s.stage || "—"})
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="ts-field">
+                  <span>比赛系列赛</span>
+                  <Select value={seriesId || undefined} onValueChange={setSeriesId}>
+                    <SelectTrigger aria-label="比赛系列赛">
+                      <SelectValue placeholder="选择系列赛" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {seriesList.map(s => (
+                        <SelectItem key={String(s.series_id)} value={String(s.series_id)}>
+                          {s.start_date || "—"} · {s.match_name} ({s.stage || "—"})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-                <label>
-                  地图
-                  <select
-                    className="ts-select"
-                    value={mapId}
-                    onChange={e => {
-                      const nextMap = e.target.value;
+                <div className="ts-field">
+                  <span>地图</span>
+                  <Select
+                    value={mapId || undefined}
+                    onValueChange={nextMap => {
                       setMapId(nextMap);
                       setRoundNum(1);
                       setQueue([]);
@@ -2199,32 +2208,41 @@ export function RoundReplay({
                       pendingSeekMsRef.current = 0;
                     }}
                   >
-                    {(series?.maps || []).map(m => (
-                      <option key={m.map_id} value={m.map_id}>
-                        地图 {m.map_number} · {mapName(m.map_name)} ({m.rounds} 回合)
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    <SelectTrigger aria-label="地图">
+                      <SelectValue placeholder="选择地图" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(series?.maps || []).map(m => (
+                        <SelectItem key={m.map_id} value={m.map_id}>
+                          地图 {m.map_number} · {mapName(m.map_name)} ({m.rounds} 回合)
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
                 {models.length > 0 && (
-                  <label>
-                    胜率模型
-                    <select
-                      className="ts-select"
-                      value={modelId}
-                      onChange={e => {
+                  <div className="ts-field">
+                    <span>胜率模型</span>
+                    <Select
+                      value={modelId || undefined}
+                      onValueChange={v => {
                         setUserPickedModel(true);
-                        setModelId(e.target.value);
+                        setModelId(v);
                       }}
                     >
-                      {models.map(m => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      <SelectTrigger aria-label="胜率模型">
+                        <SelectValue placeholder="选择模型" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {models.map(m => (
+                          <SelectItem key={m.id} value={m.id}>
+                            {m.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 )}
               </div>
             </div>

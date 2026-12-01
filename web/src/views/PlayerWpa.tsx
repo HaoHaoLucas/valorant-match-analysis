@@ -19,8 +19,10 @@ import {
   type PlayerQuery,
   type ReviewRound,
 } from "../api";
+import { DateInput } from "../components/DateInput";
 import { EvidenceDrawer, type EvidenceRow } from "../components/EvidenceDrawer";
 import { EmptyState } from "@/components/EmptyState";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatRoundNum, mapName } from "../lib/display";
 import {
@@ -501,61 +503,88 @@ export function PlayerWpa({
           className="ts-filter-grid"
           style={{ gridTemplateColumns: "repeat(auto-fit, minmax(132px, 1fr))" }}
         >
-          <label className="ts-field">
+          <div className="ts-field">
             <span>赛区</span>
-            <select aria-label="赛区" value={region} onChange={e => setRegion(e.target.value)}>
-              <option value="">全部赛区</option>
-              {regionOpts.map(row => (
-                <option key={row.id} value={row.id}>
-                  {row.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="ts-field">
+            <Select value={region || "__all__"} onValueChange={v => setRegion(v === "__all__" ? "" : v)}>
+              <SelectTrigger aria-label="赛区">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">全部赛区</SelectItem>
+                {regionOpts.map(row => (
+                  <SelectItem key={row.id} value={row.id}>
+                    {row.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="ts-field">
             <span>赛事级别</span>
-            <select aria-label="比赛类型" value={tier} onChange={e => setTier(e.target.value)}>
-              <option value="VCT">仅 VCT</option>
-              <option value="VCL">仅 VCL</option>
-              <option value="all">全部级别</option>
-            </select>
-          </label>
-          <label className="ts-field">
+            <Select value={tier} onValueChange={setTier}>
+              <SelectTrigger aria-label="比赛类型">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="VCT">仅 VCT</SelectItem>
+                <SelectItem value="VCL">仅 VCL</SelectItem>
+                <SelectItem value="all">全部级别</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="ts-field">
             <span>阶段</span>
-            <select aria-label="阶段" value={stageClass} onChange={e => setStageClass(e.target.value)}>
-              <option value="">全部阶段</option>
-              {(filters?.stage_classes || []).map(row => (
-                <option key={row.id} value={row.id}>
-                  {row.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="ts-field">
+            <Select
+              value={stageClass || "__all__"}
+              onValueChange={v => setStageClass(v === "__all__" ? "" : v)}
+            >
+              <SelectTrigger aria-label="阶段">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">全部阶段</SelectItem>
+                {(filters?.stage_classes || []).map(row => (
+                  <SelectItem key={row.id} value={row.id}>
+                    {row.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="ts-field">
             <span>开始日期</span>
-            <input aria-label="开始日期" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
-          </label>
-          <label className="ts-field">
+            <DateInput
+              ariaLabel="开始日期"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={setDateFrom}
+            />
+          </div>
+          <div className="ts-field">
             <span>结束日期</span>
-            <input
-              aria-label="结束日期"
-              type="date"
+            <DateInput
+              ariaLabel="结束日期"
               value={dateTo}
               min={dateFrom || undefined}
-              onChange={e => setDateTo(e.target.value)}
+              onChange={setDateTo}
             />
-          </label>
-          <label className="ts-field">
+          </div>
+          <div className="ts-field">
             <span>战队</span>
-            <select aria-label="战队" value={team} onChange={e => setTeam(e.target.value)}>
-              <option value="">全部战队</option>
-              {(filters?.teams || []).map(name => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
+            <Select value={team || "__all__"} onValueChange={v => setTeam(v === "__all__" ? "" : v)}>
+              <SelectTrigger aria-label="战队">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">全部战队</SelectItem>
+                {(filters?.teams || []).map(name => (
+                  <SelectItem key={name} value={name}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <label className="ts-field">
             <span>搜索选手</span>
             <input
@@ -694,24 +723,28 @@ export function PlayerWpa({
                   </p>
                 </div>
 
-                <label className="ts-field" style={{ minWidth: 200 }}>
+                <div className="ts-field" style={{ minWidth: 210, maxWidth: 280 }}>
                   <span>同范围对比选手</span>
-                  <select
-                    aria-label="对比选手"
-                    value={compareId}
-                    onChange={e => setCompareId(e.target.value)}
+                  <Select
+                    value={compareId || "__none__"}
+                    onValueChange={v => setCompareId(v === "__none__" ? "" : v)}
                   >
-                    <option value="">不对比</option>
-                    {(list?.players || [])
-                      .filter(p => p.player_id !== detail.player.player_id)
-                      .slice(0, 80)
-                      .map(p => (
-                        <option key={p.player_id} value={p.player_id}>
-                          {p.name} ({p.team || "—"}) · {fmtPp(p.wpa_per_round)}
-                        </option>
-                      ))}
-                  </select>
-                </label>
+                    <SelectTrigger aria-label="对比选手">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">不对比</SelectItem>
+                      {(list?.players || [])
+                        .filter(p => p.player_id !== detail.player.player_id)
+                        .slice(0, 80)
+                        .map(p => (
+                          <SelectItem key={p.player_id} value={p.player_id}>
+                            {p.name} ({p.team || "—"}) · {fmtPp(p.wpa_per_round)}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
 
               {/* Dual-Bar Player Comparison Band */}
