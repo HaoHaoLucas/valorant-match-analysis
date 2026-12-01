@@ -1516,7 +1516,7 @@ export function TeamAnalysis({
               <div className="ts-preview-card">
                 <div className="ts-preview-head">
                   <div className="ts-group">
-                    <span className="ts-mono cell-strong">
+                    <span className="ts-mono ts-preview-rnum">
                       {previewTarget ? formatRoundNum(previewTarget.round_num) : "—"}
                     </span>
                     <span className="ts-tiny">

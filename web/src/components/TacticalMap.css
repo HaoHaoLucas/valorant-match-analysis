@@ -104,7 +104,7 @@
 .tactical-map__missing {
   top: 14px;
   bottom: auto;
-  color: var(--ink-2);
+  color: rgba(241, 243, 245, 0.84);
 }
 
 .tactical-map--compact .tactical-map__surface {

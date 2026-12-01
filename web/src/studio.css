@@ -799,11 +799,17 @@ kbd {
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
 }
 .ts-ed-col-left {
+  display: grid;
+  gap: 28px;
+  align-content: start;
   padding: 20px 28px 24px 0;
   border-right: 1px solid var(--line);
   min-width: 0;
 }
 .ts-ed-col-right {
+  display: grid;
+  gap: 18px;
+  align-content: start;
   padding: 20px 0 24px 28px;
   min-width: 0;
 }
@@ -904,7 +910,7 @@ kbd {
 .ts-dev-val {
   font-size: 12px;
   font-weight: 500;
-  min-width: 48px;
+  min-width: 52px;
   text-align: right;
 }
 
@@ -921,16 +927,6 @@ kbd {
   color: var(--ink-3);
 }
 
-.ts-ed-col-left {
-  display: grid;
-  gap: 28px;
-  align-content: start;
-}
-.ts-ed-col-right {
-  display: grid;
-  gap: 18px;
-  align-content: start;
-}
 .ts-ed-divider {
   padding-top: 22px;
   border-top: 1px solid var(--line);
@@ -1018,6 +1014,9 @@ kbd {
   justify-content: space-between;
   gap: 8px;
 }
+.ts-preview-rnum {
+  font-weight: 600;
+}
 .ts-preview-scrubber {
   display: flex;
   align-items: center;
@@ -1100,27 +1099,8 @@ kbd {
 .ts-ico-danger {
   color: var(--atk);
 }
-.ts-video-empty-pad {
-  margin: auto;
-  padding-top: 48px;
-}
-.ts-video-empty-icon {
-  margin: 0 auto;
-  color: var(--ink-3);
-}
-.ts-video-empty-title {
-  margin-top: 10px;
-  font-size: 15px;
-  color: var(--ink);
-}
 .ts-group-center {
   justify-content: center;
-}
-.ts-dialog-body.flush {
-  padding: 0;
-}
-.ts-dialog.drawer-wide {
-  width: min(620px, 100vw);
 }
 
 .ts-section-bar {
@@ -2320,6 +2300,19 @@ kbd {
   margin: 8px 0 14px;
   color: var(--ink-2);
 }
+.ts-video-empty.ts-video-empty-pad {
+  margin: auto;
+  padding-top: 48px;
+}
+.ts-video-empty-icon {
+  margin: 0 auto;
+  color: var(--ink-3);
+}
+.ts-video-empty-title {
+  margin-top: 10px;
+  font-size: 15px;
+  color: var(--ink);
+}
 .ts-vod-notice {
   flex-shrink: 0;
   display: flex;
@@ -2662,6 +2655,9 @@ kbd {
   border-radius: 0;
   border-width: 0 0 0 1px;
 }
+.ts-dialog.drawer.drawer-wide {
+  width: min(620px, 100vw);
+}
 .ts-dialog-head,
 .ts-dialog-foot {
   display: flex;
@@ -2689,6 +2685,9 @@ kbd {
   overflow: auto;
   min-height: 0;
   flex: 1;
+}
+.ts-dialog-body.flush {
+  padding: 0;
 }
 .ts-frozen {
   padding: 12px 14px;
