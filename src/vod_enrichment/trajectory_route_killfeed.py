@@ -48,18 +48,94 @@ def _aliases(data=None):
     return {_normalized(alias): _normalized(spec['canonical']) for alias, spec in entries.items()}
 
 
-def _victim(text, roster, aliases=None):
-    label = _normalized(text)
+def _roster_names(roster, aliases):
     if aliases is None:
         aliases = _aliases()
-    candidates = []
-    for p in roster:
-        name = _normalized(p.get('name') or '')
+    for player in roster:
+        name = _normalized(player.get('name') or '')
         canonical = aliases.get(name, name)
         names = {canonical} | {a for a, target in aliases.items() if target == canonical}
-        if any(n and label.endswith(n) and 2 <= len(label)-len(n) <= 6 for n in names):
-            candidates.append(p['player_uid'])
-    return candidates[0] if len(candidates) == 1 else None
+        for spelling in names:
+            if spelling:
+                yield spelling, player['player_uid']
+
+
+def _victim(text, roster, aliases=None):
+    label = _normalized(text)
+    candidates = {uid for name, uid in _roster_names(roster, aliases)
+                  if label.endswith(name) and 2 <= len(label) - len(name) <= 6}
+    return next(iter(candidates)) if len(candidates) == 1 else None
+
+
+def _ocr_spellings(name):
+    # Only use these shapes to request an optical reread of the original pixels.
+    for i, char in enumerate(name):
+        other = {'o': '0', '0': 'o', 'f': '1', '1': 'f'}.get(char)
+        if other is not None:
+            yield name[:i] + other + name[i+1:]
+        if i and char == name[i-1]:
+            yield name[:i] + name[i+1:]
+
+
+def _reread_victim(text, crop, roster, aliases, recognizer):
+    import cv2
+    import numpy as np
+
+    label = _normalized(text)
+    parts = text.split(maxsplit=1)
+    visible_tag = _normalized(parts[0]) if len(parts) == 2 else None
+    candidates = set()
+    for name, uid in _roster_names(roster, aliases):
+        if label.endswith(name) and 2 <= len(label) - len(name) <= 6:
+            return None  # An ambiguous exact reading must stay unresolved.
+        for spelling in _ocr_spellings(name):
+            tag = label[:-len(spelling)]
+            if (label.endswith(spelling) and 2 <= len(tag) <= 6
+                    and (visible_tag is None or visible_tag == tag)):
+                candidates.add((tag, name, uid))
+    if len(candidates) != 1:
+        return None
+    tag, name, uid = candidates.pop()
+
+    ink = crop.min(axis=2)
+
+    def mask(pixels, level):
+        return cv2.cvtColor((pixels >= level).astype(np.uint8) * 255, cv2.COLOR_GRAY2BGR)
+
+    # Read the full label at different contrasts. When there is a clear word
+    # gap, also read both sides separately so the team tag cannot bias the name.
+    variants = [cv2.resize(crop, None, fx=2, fy=2),
+                cv2.resize(crop, None, fx=1, fy=2, interpolation=cv2.INTER_CUBIC)]
+    variants.extend(mask(ink, level) for level in (135, 145, 155, 170))
+    whole_count = len(variants)
+    columns = np.flatnonzero(ink[4:-4].max(axis=0) >= 160)
+    gaps = [(b-a, (a+b+1)//2) for a, b in zip(columns, columns[1:])
+            if a >= 12 and b <= crop.shape[1]-12 and b-a >= 4]
+    if gaps:
+        _, split = max(gaps)
+        variants.extend([crop[:, :split], crop[:, split:], mask(ink[:, split:], 152)])
+    reads, _ = recognizer.text_rec(variants)
+    tagged_reads = list(reads[:whole_count])
+    if gaps:
+        prefix, tag_score = reads[whole_count]
+        if _normalized(prefix) == tag and tag_score >= .80:
+            tagged_reads.extend((f'{prefix} {reading}', score)
+                                for reading, score in reads[whole_count+1:])
+
+    witnesses = []
+    for reading, score in tagged_reads:
+        if score < .84:
+            continue
+        matched = _victim(reading, roster, aliases)
+        if matched is not None and matched != uid:
+            return None
+        words = reading.split(maxsplit=1)
+        if (matched == uid and _normalized(reading) == tag + name
+                and (len(words) == 1 or _normalized(words[0]) == tag)):
+            witnesses.append((reading, score))
+    if witnesses:
+        reading, score = max(witnesses, key=lambda match: match[1])
+        return uid, dict(text=reading, ocr_score=round(float(score), 4))
 
 
 @lru_cache(maxsize=1)
@@ -120,6 +196,10 @@ def _banner_parts(image, strip_rect=_DEFAULT_STRIP):
             continue
         boundary = int(opposing[-1]) + 12
         if not 180 <= boundary <= 330 or np.mean(signed[boundary+5:360] > 18) < .72:
+            continue
+        # A portrait at the left edge of a same-team banner can carry the
+        # opposite hue. Require support across the attacker's banner as well.
+        if np.count_nonzero(signed[boundary-80:boundary] < -23) < 44:
             continue
         yield (row, strip[y-11:y+12, boundary+2:365], polarity,
                _ability_badge(strip, y, boundary), strip[y-13:y+14, 377:423])
@@ -239,13 +319,21 @@ def _read_frame(t, image, roster, recognizer, samples=None, badge_samples=None, 
         return []
     labels, _ = recognizer.text_rec([crop for _, crop, _, _, _ in crops])
     readings = []
-    for (row, _, sign, badge, _), (text, confidence) in zip(crops, labels):
+    for (row, crop, sign, badge, _), (text, confidence) in zip(crops, labels):
         uid = _victim(text, roster, aliases)
+        correction = None
+        if not uid and not badge and confidence >= .84 and crop is not None:
+            correction = _reread_victim(text, crop, roster, aliases, recognizer)
+            if correction:
+                uid, witness = correction
         if (uid and confidence >= .84) or (
                 not uid and confidence >= .90 and not badge and 3 <= len(_normalized(text)) <= 32):
-            readings.append(dict(player_uid=uid, video_ms=t, row=row, text=text,
-                                 color='red' if sign > 0 else 'teal', victim_status_badge=badge,
-                                 ocr_score=round(float(confidence), 4)))
+            reading = dict(player_uid=uid, video_ms=t, row=row, text=text,
+                           color='red' if sign > 0 else 'teal', victim_status_badge=badge,
+                           ocr_score=round(float(confidence), 4))
+            if correction:
+                reading['ocr_reread'] = witness
+            readings.append(reading)
     if readings:
         score = _replay_label(image, recognizer)
         if score is not None:
@@ -281,6 +369,10 @@ def _unresolved_aliases(readings, samples, native, replay_barriers, bound_events
 
     for row in sorted(readings, key=lambda r: r['video_ms']):
         t = row['video_ms']
+        # Retain the original unknown as review evidence until a repeated
+        # named event or a matching special/replay banner accounts for it.
+        if row.get('ocr_reread') and row['ocr_score'] >= .90:
+            row = dict(row, player_uid=None)
         if (row['player_uid'] or row['victim_status_badge'] or t - first <= 850
                 or row.get('replay_label_score') is not None):
             continue

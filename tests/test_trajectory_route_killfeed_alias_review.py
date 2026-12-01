@@ -96,3 +96,56 @@ def test_end_of_round_frames_can_only_confirm_visible_unknowns(monkeypatch):
     assert [(r["text"], r["video_ms"], r["last_seen_ms"]) for r in unresolved] == [
         ("ENVYkeznitdeuS", 1500, 1750),
     ]
+
+
+@pytest.mark.parametrize(("raw", "tag", "name"), [
+    ("AG14ngeer", "AG", "f4ngeer"),
+    ("C90XY", "C9", "OXY"),
+    ("LOUD Virty", "LOUD", "Virtyy"),
+])
+def test_reread_records_optical_witness_for_unique_roster_name(raw, tag, name, monkeypatch):
+    crop = np.zeros((23, 80, 3), dtype=np.uint8)
+    crop[:, 8:28] = crop[:, 34:72] = 255
+    monkeypatch.setattr(feed, "_banner_parts", lambda image: [(0, crop, 1, False, None)])
+    monkeypatch.setattr(feed, "_replay_label", lambda *args: None)
+
+    def recognize(images):
+        if len(images) == 1:
+            return [(raw, .95)], None
+        return [(raw, .95)] * (len(images) - 3) + [(tag, .97), (name, .96), (name, .91)], None
+
+    row, = feed._read_frame(1000, None, [dict(name=name, player_uid="p")],
+                            SimpleNamespace(text_rec=recognize), aliases={})
+    assert (row["player_uid"], row["text"]) == ("p", raw)
+    assert row["ocr_reread"] == {"text": f"{tag} {name}", "ocr_score": .96}
+
+
+@pytest.mark.parametrize(("raw", "names", "rereads"), [
+    ("C90XY", ["OXY"], ["C90XY"]),
+    ("C90XY", ["OXY", "oxyy"], ["C9 OXY", "C9 oxyy"]),
+    ("AG14ngeer", ["f4ngeer", "14nggeer"], ["AG f4ngeer"]),
+    ("AG14ngeer", ["14ngeer", "4ngeer", "f4ngeer"], ["AG f4ngeer"]),
+    ("C90 XY", ["OXY"], ["C9 OXY"]),
+    ("LOUD Virt", ["Virtyy"], ["LOUD Virtyy"]),
+])
+def test_unwitnessed_or_conflicting_rereads_stay_unbound(raw, names, rereads):
+    roster = [dict(name=name, player_uid=name) for name in names]
+    crop = np.zeros((23, 80, 3), dtype=np.uint8)
+    recognizer = SimpleNamespace(text_rec=lambda images: ([(s, .98) for s in rereads], None))
+    assert feed._reread_victim(raw, crop, roster, {}, recognizer) is None
+
+
+def test_opposite_portrait_hue_on_same_team_banner_is_insufficient():
+    frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    strip = frame[90:330, 1470:]
+    strip[11:36, 190:360, 1] = 150
+    strip[11:36, 190:210] = (0, 0, 150)
+    assert list(feed._banner_parts(frame)) == []
+
+
+def test_isolated_optical_correction_preserves_persistent_unknown():
+    witness = {"text": "C9 OXY", "ocr_score": .96}
+    first = reading(1000, "C90XY", player_uid="p", ocr_reread=witness)
+    second = reading(1250, "C90XY")
+    assert [r["text"] for r in analyze([first, second])] == ["C90XY"]
+    assert analyze([first, dict(second, player_uid="p", ocr_reread=witness)]) == []
