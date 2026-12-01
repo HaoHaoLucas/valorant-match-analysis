@@ -838,6 +838,8 @@ def measure(routes, source, life, surface=None):
         transitions.recover_shared_portraits(routes, source, events, surface, teams)
     for event, markers in zip(events, candidates, strict=True):
         _occluded_area(event, markers, routes, times, teams, reg, dia)
+        if markers and event["location_source"] == "unknown":
+            event["unattributed_marker_candidates"] = markers
         reading = event.get("transition") or event["marker"]
         if reading:
             x, y = reading["center_px"]

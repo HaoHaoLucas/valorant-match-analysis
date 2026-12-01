@@ -286,6 +286,8 @@ def test_killfeed_and_cross_color_cannot_locate_unnamed_portrait(monkeypatch, co
     assert event["position_basis"] == "unknown" and event["anchored_frames"] == 0
     assert event["position"] is None and event["last_seen"] is None
     assert event["time_source"] == "named_opponent_killfeed"
+    assert event["marker"] is None
+    assert len(event["unattributed_marker_candidates"]) == count
 
 
 @pytest.mark.parametrize("cut", [False, True])
