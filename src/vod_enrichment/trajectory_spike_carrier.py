@@ -65,6 +65,13 @@ def minimap_spike(roi, diameter):
         ys, xs = np.nonzero(mask)
         if len(xs) < .025 * diameter**2:
             continue
+        points = np.column_stack((xs, ys)).astype(np.float32)
+        (cx, cy), enclosing_radius = cv2.minEnclosingCircle(points)
+        radii = np.hypot(xs - cx, ys - cy)
+        angles = np.arctan2(ys - cy, xs - cx)
+        octants = ((angles + np.pi) * 4 / np.pi).astype(int) % 8
+        if len(np.unique(octants)) == 8 and np.mean(radii > .55 * enclosing_radius) >= .90:
+            continue
         # The broadcast marker has dark cut-outs within its yellow outline.
         interior = roi[y + 2:y + h - 2, x + 2:x + w - 2]
         dark = (interior.max(axis=2) < 125).mean()
@@ -101,16 +108,28 @@ def apply_regions(routes, samples, scope=None):
     count = 0
     previous = None
     previous_round = None
+    teams = {p["player_uid"]: p["team_uid"] for p in routes["roster"]}
+    roots = {}
     for frame in routes["frames"]:
         time = frame["video_ms"]
         player_by_uid = {player["player_uid"]: player for player in frame["players"]}
         sample = samples.get(time)
         if frame["round_uid"] != previous_round:
             previous = None
+            roots.clear()
         previous_round = frame["round_uid"]
         if not valid(frame) or frame.get("validity", {}).get("broadcast_replay"):
             previous = None
+            roots.clear()
             continue
+        for player in frame["players"]:
+            uid = player["player_uid"]
+            if player["life_state"] != "alive" or player.get("verified_displacement"):
+                roots.pop(uid, None)
+            elif (player.get("position_source") == "observed"
+                  and player.get("identity_status") == "assigned"
+                  and player.get("observation_ids") and player.get("position") is not None):
+                roots[uid] = (time, player)
         if previous:
             old_player = player_by_uid[previous["player_uid"]]
             if (old_player["life_state"] != "alive" or old_player.get("verified_displacement")
@@ -122,13 +141,31 @@ def apply_regions(routes, samples, scope=None):
             continue
         uid = sample["player_uid"]
         player = player_by_uid[uid]
-        candidate = player["life_state"] == "alive" and (scope is None or uid in scope)
+        nearby = []
+        max_distance = sample["radius_percent"] * 1.5
+        for peer, (seen, root) in roots.items():
+            if (peer != uid and teams[peer] == teams[uid] and time - seen <= 100
+                    and root.get("life_segment_id") == player_by_uid[peer].get("life_segment_id")):
+                distance = math.dist(root["position"], sample["center"])
+                if distance <= max_distance:
+                    nearby.append((distance, peer, seen, root["observation_ids"]))
+        candidate = (bool(nearby) and player["life_state"] == "alive"
+                     and (scope is None or uid in scope))
+        if candidate:
+            distance, peer, seen, ids = min(nearby)
+            sample = dict(sample, nearby_teammate=dict(
+                player_uid=peer, video_ms=seen, observation_ids=ids,
+                distance_percent=distance, limit_percent=max_distance,
+                source="assigned_observed_minimap_portrait",
+            ))
         if candidate and previous and previous["player_uid"] == uid:
             elapsed = time - previous["video_ms"]
             if (0 < elapsed <= 250 and math.dist(previous["center"], sample["center"])
                     <= 2 + .018 * elapsed and player["position"] is None):
                 player["position_region"] = dict(
-                    sample, support_ids=previous["evidence_ids"],
+                    sample, support_ids=sorted(set(previous["evidence_ids"]
+                        + previous["nearby_teammate"]["observation_ids"]
+                        + sample["nearby_teammate"]["observation_ids"])),
                     radius_basis="one_detected_portrait_diameter",
                 )
                 count += 1
