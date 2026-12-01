@@ -292,12 +292,11 @@ def _apply_changes(frames, changes, *, repaired_paths=False):
                         p["break_before"] = True
                     elif (repaired_paths and dt <= MAX_SAMPLE_GAP
                           and valid(f) and valid(frames[i - 1])
-                          and p.get("boundary_reason") in (None, "unsupported_prior_reacquisition")
+                          and p.get("boundary_reason") == "unsupported_prior_reacquisition"
                           and not p.get("verified_displacement")):
                         # The replacement now joins the original observation on camera.
                         p.pop("boundary_reason", None)
-                        if p.get("break_before"):
-                            p["break_before"] = False
+                        p["break_before"] = False
     return len(changes)
 
 def isolated_brackets(frames, slot, teams):

@@ -683,6 +683,7 @@ def withhold_unsupported_priors(routes):
         if time is None or abs(frames[i]["video_ms"] - time) <= MAX_SAMPLE_GAP:
             continue
         p.update(_unknown_position(), method="unsupported_identity_prior", break_before=True)
+        p.pop("support_ids", None)
         p.pop("uncertainty", None)
         p.pop("conditional_alive", None)
         if i + 1 < len(frames):

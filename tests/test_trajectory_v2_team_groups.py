@@ -251,12 +251,14 @@ def test_contested_run_requires_a_contradictory_team_path_at_every_root(variant)
     if variant == "movement_boundary":
         routes["frames"][5]["players"][0]["boundary_reason"] = "native_teleport_timing_unconfirmed"
     routes["frames"][4]["players"][0].update(break_before=True, boundary_reason="unsupported_prior_reacquisition")
+    routes["frames"][3]["players"][0]["break_before"] = True
     before = copy.deepcopy(routes)
     count = repair_isolated_brackets(raw, routes, source)
     if variant == "opponent":
         assert count == 7
         assert not routes["frames"][4]["players"][0]["break_before"]
         assert "boundary_reason" not in routes["frames"][4]["players"][0]
+        assert routes["frames"][3]["players"][0]["break_before"]
         for i in range(1, 8):
             frame = routes["frames"][i]
             assert frame["players"][0]["position"] == [10 + i, 15]

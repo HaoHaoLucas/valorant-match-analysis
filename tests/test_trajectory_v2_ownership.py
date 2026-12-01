@@ -36,6 +36,7 @@ def test_one_sided_hold_is_bounded_in_both_directions(source, support, team_b, e
     assert v2.withhold_unsupported_priors(routes) == (2 if expires else 0)
     assert all(frames[i]["players"][0]["position"] == [12, 15] for i in (1, 2, 3))
     assert all((frames[i]["players"][0]["position"] is None) == expires for i in (0, 4))
+    assert all(("support_ids" not in frames[i]["players"][0]) == expires for i in (0, 4))
     assert v2.withhold_unsupported_priors(routes) == 0
 
 
