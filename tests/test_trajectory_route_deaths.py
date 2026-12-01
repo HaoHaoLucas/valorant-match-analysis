@@ -483,8 +483,12 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
         assert event["location_source"] == "unknown"
 
 
-@pytest.mark.parametrize("fresh_hud,expected", [(True, "unknown"), (False, "last_seen_estimate")])
-def test_departed_victim_still_alive_cannot_use_old_position(monkeypatch, fresh_hud, expected):
+@pytest.mark.parametrize(
+    "boundary,expected",
+    [("none", "unknown"), ("stale", "last_seen_estimate"), ("gap", "last_seen_estimate"),
+     ("return", "last_seen_estimate"), ("displacement", "last_seen_estimate")],
+)
+def test_departed_victim_still_alive_cannot_use_old_position(monkeypatch, boundary, expected):
     route = scene()
     event = dict(
         player_uid="victim", dead_from_ms=1000,
@@ -494,17 +498,46 @@ def test_departed_victim_still_alive_cannot_use_old_position(monkeypatch, fresh_
     monkeypatch.setattr(
         deaths.transitions, "_read_options", lambda *_: {id(event): [departure]}
     )
-    if fresh_hud:
+    if boundary != "stale":
         for i in (7, 9):
             route["frames"][i]["players"][0]["life_observed_at_ms"] = route["frames"][i]["video_ms"]
+    if boundary == "return":
+        route["frames"][8]["players"][0]["verified_life_return"] = "new-life"
+    if boundary == "displacement":
+        route["frames"][8]["players"][0]["verified_displacement"] = {"evidence_id": "teleport"}
+    if boundary == "gap":
+        route["frames"] = route["frames"][:8] + route["frames"][11:]
+        route["frames"][8]["players"][0].update(life_state="alive", life_observed_at_ms=1100)
+        event["dead_from_ms"] = 1200
 
     deaths.transitions.recover(route, SOURCE, [event], None)
     assert event["location_source"] == expected
-    if fresh_hud:
+    if expected == "unknown":
         assert event["position"] is None
         assert event["predeath_departure"]["living_hud_ms"] == [700, 900]
     else:
         assert event["position"] == [48, 50]
+
+
+@pytest.mark.parametrize(
+    "other_team,other_ms,marker_x,expected",
+    [("b", 750, 53, "unknown"), ("a", 750, 53, "last_seen_estimate"),
+     ("b", 1050, 53, "last_seen_estimate"), ("b", 750, 70, "last_seen_estimate")],
+)
+def test_last_seen_cannot_inherit_an_opposing_death_marker(other_team, other_ms, marker_x, expected):
+    victim = dict(
+        player_uid="victim", video_ms=1100, position=[50, 50],
+        location_source="last_seen_estimate", last_seen=dict(video_ms=900, position=[50, 50]),
+    )
+    other = dict(
+        player_uid="other", video_ms=other_ms, location_source="observed_death_marker",
+        marker=dict(center_px=[marker_x, 50], first_seen_ms=980),
+    )
+    deaths._withhold_opposing_marker_overlap([victim, other], {"victim": "a", "other": other_team}, REG, 18)
+    assert victim["location_source"] == expected
+    if expected == "unknown":
+        assert victim["position"] is None
+        assert victim["opposing_marker_overlap"]["player_uid"] == "other"
 
 
 def test_marker_transition_collision_demotes_both_events_in_any_order():

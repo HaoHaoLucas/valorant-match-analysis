@@ -268,6 +268,8 @@ life IDs bound that search.
   When a portrait departure precedes separate living HUD readings and a later
   glyph cannot be tied to that departure, the origin is retained as evidence
   without a death estimate. New markers remain available for review.
+  A last-seen estimate is also withheld when it overlaps a nearby-in-time
+  marker already attributed to an opponent.
   An unresolved event has
   `location_source: unknown` and a null position.
 

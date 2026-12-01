@@ -796,6 +796,37 @@ def _survivor(routes, event, times, teams):
     return resolved
 
 
+def _withhold_opposing_marker_overlap(events, teams, registration, diameter):
+    """A last-seen estimate cannot inherit an independently attributed corpse."""
+    inverse = np.linalg.inv(registration["homography"])
+    origin = registration["rect"][:2]
+    marked = [e for e in events if e["location_source"] == "observed_death_marker"]
+    for event in events:
+        if event["location_source"] != "last_seen_estimate":
+            continue
+        seen = event["last_seen"]
+        center = np.subtract(visual.project(inverse, seen["position"]), origin)
+        for other in marked:
+            marker = other["marker"]
+            if (
+                teams[event["player_uid"]] != teams[other["player_uid"]]
+                and other["video_ms"] <= seen["video_ms"]
+                and marker["first_seen_ms"] <= event["video_ms"]
+                and abs(marker["first_seen_ms"] - seen["video_ms"]) <= MAX_NATIVE_GAP
+                and math.dist(center, marker["center_px"]) <= diameter / 2
+            ):
+                event.update(
+                    position=None,
+                    location_source="unknown",
+                    opposing_marker_overlap=dict(
+                        player_uid=other["player_uid"],
+                        first_seen_ms=marker["first_seen_ms"],
+                        center_px=marker["center_px"],
+                    ),
+                )
+                break
+
+
 def measure(routes, source, life, surface=None):
     """Read casualty evidence without changing player positions."""
     from .trajectory_v2 import minimap_players
@@ -833,6 +864,7 @@ def measure(routes, source, life, surface=None):
             _revealed_cross(event, events, teams, frames, times, source)
         transitions.resolve_shared_claims(events, dia, teams)
         transitions.recover_shared_portraits(routes, source, events, surface, teams)
+        _withhold_opposing_marker_overlap(events, teams, reg, dia)
     for event, markers in zip(events, candidates, strict=True):
         _occluded_area(event, markers, routes, times, teams, reg, dia)
         if markers and event["location_source"] == "unknown":

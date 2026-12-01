@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 
 from . import trajectory_route_appearance as visual
-from .trajectory_routes import SPEED
+from .trajectory_routes import MAX_NATIVE_GAP, SPEED
 
 
 @lru_cache(maxsize=12)
@@ -551,15 +551,28 @@ def _withhold_departed_position(routes, event, options):
         if not departure.get("unlinked_glyph") or departure["score"] < 3:
             continue
         first, last = None, None
+        previous = departure["after_ms"]
+        life_segment = None
         for frame in routes["frames"]:
             t = frame["video_ms"]
             if t <= departure["after_ms"]:
                 continue
-            if t >= event["dead_from_ms"]:
+            if t >= event["dead_from_ms"] or t - previous > MAX_NATIVE_GAP:
                 break
             if not visual.valid(frame):
                 break
             state = next(p for p in frame["players"] if p["player_uid"] == event["player_uid"])
+            segment = state.get("life_segment_id")
+            if (
+                state.get("verified_displacement")
+                or state.get("verified_life_return")
+                or state.get("boundary_reason")
+                or state["life_state"] == "dead"
+                or (life_segment and segment and life_segment != segment)
+            ):
+                break
+            life_segment = segment or life_segment
+            previous = t
             if state["life_state"] == "alive" and state.get("life_observed_at_ms") == t:
                 first = t if first is None else first
                 last = t
