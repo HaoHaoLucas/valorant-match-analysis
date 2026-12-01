@@ -60,7 +60,7 @@ function fmtPp(delta: number | null | undefined): string {
 
 function fmtWins(n: number | null | undefined): string {
   if (n == null || Number.isNaN(n)) return "—";
-  return `${n > 0 ? "+" : ""}${n.toFixed(2)} 局`;
+  return `${n > 0 ? "+" : ""}${n.toFixed(2)} 回合`;
 }
 
 function toneClass(delta: number | null | undefined): string {
@@ -140,8 +140,8 @@ const EMPTY_DRAWER: DrawerState = {
   key: "",
   title: "",
   desc: "",
-  hitLabel: "赢局",
-  otherLabel: "丢局",
+  hitLabel: "胜局",
+  otherLabel: "负局",
   single: false,
   rows: [],
   hitCount: 0,
@@ -361,7 +361,7 @@ export function PlayerWpa({
   }, [compareId, playerId, query, validDates, retry]);
 
   const scopeLabel = useMemo(() => {
-    if (!detail) return "RIB 回合影响";
+    if (!detail) return "回合影响";
     return `${detail.player.name} (${detail.player.team || "—"}) · ${detail.sample.maps} 图 · ${detail.sample.rounds} 回合`;
   }, [detail]);
 
@@ -379,9 +379,9 @@ export function PlayerWpa({
           vsFilter == null
             ? `${detail.player.name} · 全部 1vX 残局`
             : `${detail.player.name} · 1v${vsFilter} 残局`,
-        desc: "点击任意残局直接进入该回合残局起点，可跨赢局/丢局勾选组成复盘队列。",
-        hitLabel: "残局赢",
-        otherLabel: "残局输",
+        desc: "点击任意残局直接进入该回合残局起点，可跨胜负回合勾选组成复盘队列。",
+        hitLabel: "残局胜",
+        otherLabel: "残局负",
         single: false,
         rows,
         hitCount: wins,
@@ -494,7 +494,7 @@ export function PlayerWpa({
         playerId ? `${detail?.player.name || selectedName.current} · 回合影响` : "选手回合影响"
       }
       data-research-summary={
-        list ? `${list.sample.maps} 张地图 · ${list.sample.rounds} 回合` : "rib.gg 回放"
+        list ? `${list.sample.maps} 张地图 · ${list.sample.rounds} 回合` : "二维回放"
       }
     >
       {/* Compact Scope Filter Bar */}
@@ -612,7 +612,7 @@ export function PlayerWpa({
               <CalendarRange size={13} style={{ marginRight: 4, verticalAlign: "-2px" }} />
               {list.sample.date_from || "—"} 至 {list.sample.date_to || "—"}
             </span>
-            <span className="ts-tiny">来源：rib.gg 二维回放（独立 ID，未与 VLR 混用）</span>
+            <span className="ts-tiny">口径：二维回放统计（独立选手编号，与记分板分表统计）</span>
             {loading && <span className="ts-mono">加载中…</span>}
           </div>
         )}
@@ -859,7 +859,7 @@ export function PlayerWpa({
                     {fmtPp(detail.wpa.plant + detail.wpa.defuse)}
                   </b>
                   <span>
-                    安包 {fmtPp(detail.wpa.plant)} · 拆包 {fmtPp(detail.wpa.defuse)}
+                    下包 {fmtPp(detail.wpa.plant)} · 拆包 {fmtPp(detail.wpa.defuse)}
                   </span>
                 </div>
                 <div>
@@ -867,7 +867,7 @@ export function PlayerWpa({
                     {fmtWins(detail.clutch.overperform)}
                   </b>
                   <span>
-                    残局超额 · {detail.clutch.wins} / {detail.clutch.n} 赢
+                    残局超额 · {detail.clutch.wins} / {detail.clutch.n} 胜
                   </span>
                 </div>
               </section>

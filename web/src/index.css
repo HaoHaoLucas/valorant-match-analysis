@@ -78,6 +78,8 @@
   --obj: #e5b45b;
   --obj-soft: rgba(229, 180, 91, 0.14);
   --obj-line: rgba(229, 180, 91, 0.36);
+  --shield: #94a3b8;
+  --shield-fill: #cbd5e1;
   --pos: #34b3a0;
   --pos-soft: rgba(52, 179, 160, 0.13);
   --pos-line: rgba(52, 179, 160, 0.34);
@@ -169,6 +171,8 @@
   --obj: #b45309;
   --obj-soft: rgba(180, 83, 9, 0.09);
   --obj-line: rgba(180, 83, 9, 0.3);
+  --shield: #64748b;
+  --shield-fill: #475569;
   --pos: #0f766e;
   --pos-soft: rgba(15, 118, 110, 0.09);
   --pos-line: rgba(15, 118, 110, 0.3);

@@ -130,6 +130,7 @@ export function computeMapFrame(
       x: ux,
       y: uy,
       alive: st.alive,
+      hasSpike: st.alive && st.weapon === "spike",
       heading,
       trail,
     });

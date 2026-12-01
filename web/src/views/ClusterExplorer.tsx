@@ -372,7 +372,7 @@ export function ClusterExplorer({
                 <SelectContent>
                   {payload.lineups.map((l, i) => (
                     <SelectItem key={l.id} value={l.id}>
-                      阵容 {i + 1} · {l.n_maps}图/{l.n_rounds}局 ·{" "}
+                      阵容 {i + 1} · {l.n_maps} 图 / {l.n_rounds} 回合 ·{" "}
                       {l.player_ids.map(pid => payload.players[pid]?.name).join("/")}
                     </SelectItem>
                   ))}
@@ -411,7 +411,7 @@ export function ClusterExplorer({
           <p>
             在行动时刻 <b>T+{formatClock(clampedSec * 1000, 0)}</b>，当前{" "}
             <b>{clusterResult.total}</b> 个同阵容样本回合中没有满足「五人完整存活且有新鲜位置」的合格回合（已排除{" "}
-            {clusterResult.excluded} 局）。
+            {clusterResult.excluded} 回合）。
           </p>
           <button
             type="button"
@@ -439,7 +439,7 @@ export function ClusterExplorer({
               </span>
               {payload.lineups.length > 1 && activeLineup && (
                 <span className="ts-chip">
-                  {activeLineup.n_maps} 图 · {activeLineup.n_rounds} 局
+                  {activeLineup.n_maps} 图 · {activeLineup.n_rounds} 回合
                 </span>
               )}
             </div>
@@ -450,11 +450,9 @@ export function ClusterExplorer({
               <div className="ts-section-bar">
                 <div className="ts-group">
                   <span className={`ts-chip ${activeCluster.side}`}>
-                    {activeCluster.side === "atk" ? "ATK" : "DEF"}
+                    {activeCluster.side === "atk" ? "进攻" : "防守"}
                   </span>
-                  <h2>
-                    {activeCluster.side === "atk" ? "进攻" : "防守"} · 簇 {activeCluster.rank} 代表阵型
-                  </h2>
+                  <h2>簇 {activeCluster.rank} 代表阵型</h2>
                   <span className="ts-chip amber">
                     {formatRoundNum(activeCluster.representative.round_num)}
                   </span>
@@ -508,7 +506,7 @@ export function ClusterExplorer({
                 </div>
                 <div>
                   <b>{activeCluster.dispersion.toFixed(3)}</b>
-                  <span>平均离散度{activeCluster.members.length === 1 ? " · 单局" : ""}</span>
+                  <span>平均离散度{activeCluster.members.length === 1 ? " · 单回合" : ""}</span>
                 </div>
               </div>
 
@@ -516,7 +514,7 @@ export function ClusterExplorer({
                 <span className="ts-tiny">
                   {activeCluster.members.length > 1
                     ? "代表五人（浅底为同簇成员分布）："
-                    : "单回合样本（仅 1 局，无多局簇散度）："}
+                    : "单回合样本（仅 1 回合，无多回合簇散度）："}
                 </span>
                 <div className="ts-group">
                   {activeCluster.points.map(pt => (
@@ -542,8 +540,8 @@ export function ClusterExplorer({
                   const sideTotal = list.reduce((sum, g) => sum + g.members.length, 0);
                   const capNote =
                     sideTotal < k
-                      ? `合格仅 ${sideTotal} 局，形成 ${list.length} 簇`
-                      : `${sideTotal} 合格局 · ${list.length} 簇`;
+                      ? `合格仅 ${sideTotal} 回合，形成 ${list.length} 簇`
+                      : `${sideTotal} 合格回合 · ${list.length} 簇`;
                   return (
                     <div key={side} className="ts-cluster-side-group">
                       <div className="ts-section-bar">
@@ -568,7 +566,7 @@ export function ClusterExplorer({
                               <div className="ts-cluster-card-top">
                                 <div className="ts-group">
                                   <span className={`ts-chip ${side}`}>
-                                    {side === "atk" ? "ATK" : "DEF"}
+                                    {side === "atk" ? "进攻" : "防守"}
                                   </span>
                                   <strong>簇 {item.rank}</strong>
                                   <span className="ts-chip amber">
@@ -576,7 +574,7 @@ export function ClusterExplorer({
                                   </span>
                                 </div>
                                 <span className="ts-mono ts-cluster-den">
-                                  {item.members.length} / {sideTotal} 局
+                                  {item.members.length} / {sideTotal} 回合
                                 </span>
                               </div>
                               <div className="ts-cluster-share-bar" aria-hidden="true">

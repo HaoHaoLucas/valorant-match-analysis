@@ -123,8 +123,8 @@ function rememberCurrent(query: ResearchQuery) {
       ? panels.find(p => p.id === query.panel)?.label
       : query.view === "player"
         ? query.source === "rib"
-          ? "回合影响 · rib.gg"
-          : "比赛表现 · VLR.gg"
+          ? "回合影响"
+          : "比赛表现"
         : "回放",
     query.view === "team" && query.map ? mapName(query.map) : "",
     query.date_from || query.date_to

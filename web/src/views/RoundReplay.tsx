@@ -182,6 +182,108 @@ function formatEventText(ev: ReplayEvent, players: Record<string, ReplayPlayer>)
   return `${actor} ${eventTypeLabel(ev.type)}`;
 }
 
+function ShieldGlyph({ heavy }: { heavy: boolean }) {
+  return (
+    <svg
+      className={`ts-shield-icon ${heavy ? "heavy" : "light"}`}
+      viewBox="0 0 14 14"
+      width="11"
+      height="11"
+      aria-hidden="true"
+    >
+      <path
+        d="M7 1.3 12 3.1v3.7c0 3.1-2.1 5.1-5 6-2.9-.9-5-2.9-5-6V3.1L7 1.3Z"
+        fill={heavy ? "currentColor" : "none"}
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinejoin="round"
+      />
+      {!heavy && (
+        <path
+          d="M7 1.9v10.2c-2.5-.8-4.3-2.5-4.3-5.3V3.5L7 1.9Z"
+          fill="currentColor"
+          opacity="0.88"
+        />
+      )}
+    </svg>
+  );
+}
+
+function SpikeGlyph({ label = "持有爆能器" }: { label?: string }) {
+  return (
+    <span className="ts-spike-badge" title={label} aria-label={label}>
+      <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+        <path
+          d="M8 1.2 9.4 4.2 12.6 5.2 10.6 8.2 12.2 12.2 8 10.5 3.8 12.2 5.4 8.2 3.4 5.2 6.6 4.2Z"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.25"
+          strokeLinejoin="round"
+        />
+        <polygon points="8,4.6 10.2,7.8 8,10.6 5.8,7.8" fill="currentColor" />
+        <line x1="8" y1="11.2" x2="8" y2="14.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+      </svg>
+    </span>
+  );
+}
+
+function RosterVitals({
+  alive,
+  hp,
+  armor,
+  weapon,
+}: {
+  alive: boolean;
+  hp: number | null;
+  armor: number | null;
+  weapon: string | null;
+}) {
+  if (!alive) {
+    return (
+      <span className="ts-roster-meta">
+        <small className="ts-vitals-dead">阵亡</small>
+        <span className="ts-hp-bar" aria-hidden="true">
+          <span className="ts-hp-seg"><i style={{ width: "0%" }} /></span>
+          <span className="ts-sh-seg"><i style={{ width: "0%" }} /></span>
+        </span>
+      </span>
+    );
+  }
+  const safeHp = Math.max(0, Math.min(100, hp ?? 100));
+  const safeArmor = Math.max(0, Math.min(50, armor ?? 0));
+  const hasSpike = (weapon || "").trim().toLowerCase() === "spike";
+  const gun = weapon && !hasSpike ? weaponName(weapon) : "";
+  const lowHp = safeHp <= 30;
+  return (
+    <span className="ts-roster-meta">
+      <span className="ts-vitals-row">
+        {hasSpike && <SpikeGlyph />}
+        {gun && <span className="ts-weapon-tag">{gun}</span>}
+        <span className={`ts-hp-num ${lowHp ? "low" : ""}`} title={`生命值 ${safeHp}`}>
+          {safeHp}
+        </span>
+        {safeArmor > 0 && (
+          <span className="ts-sh-num" title={`护盾 ${safeArmor}（${safeArmor > 25 ? "重甲" : "轻甲"}）`}>
+            <ShieldGlyph heavy={safeArmor > 25} />
+            {safeArmor}
+          </span>
+        )}
+      </span>
+      <span
+        className="ts-hp-bar"
+        aria-label={`生命 ${safeHp}${safeArmor > 0 ? `，护盾 ${safeArmor}` : ""}`}
+      >
+        <span className="ts-hp-seg">
+          <i className={lowHp ? "low" : ""} style={{ width: `${safeHp}%` }} />
+        </span>
+        <span className="ts-sh-seg">
+          <i style={{ width: `${Math.round((safeArmor / 50) * 100)}%` }} />
+        </span>
+      </span>
+    </span>
+  );
+}
+
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
@@ -1369,16 +1471,7 @@ export function RoundReplay({
                     <div className="ts-roster-main">
                       <AgentAvatar agent={p.agent} side="atk" />
                       <b>{p.name}</b>
-                      <span className="ts-roster-meta">
-                        <small>
-                          {p.alive
-                            ? `${p.hp ?? 100}${p.armor ? `+${p.armor}` : ""}${p.weapon ? ` · ${weaponName(p.weapon)}` : ""}`
-                            : "阵亡"}
-                        </small>
-                        <span className="ts-hp-bar">
-                          <i style={{ width: `${p.alive ? Math.max(0, Math.min(100, p.hp ?? 100)) : 0}%` }} />
-                        </span>
-                      </span>
+                      <RosterVitals alive={p.alive} hp={p.hp} armor={p.armor} weapon={p.weapon} />
                     </div>
                     {(p.money != null || p.loadout != null || p.abilities.length > 0 || p.ult) && (
                       <div className="ts-roster-sub">
@@ -1419,16 +1512,7 @@ export function RoundReplay({
                     <div className="ts-roster-main">
                       <AgentAvatar agent={p.agent} side="def" />
                       <b>{p.name}</b>
-                      <span className="ts-roster-meta">
-                        <small>
-                          {p.alive
-                            ? `${p.hp ?? 100}${p.armor ? `+${p.armor}` : ""}${p.weapon ? ` · ${weaponName(p.weapon)}` : ""}`
-                            : "阵亡"}
-                        </small>
-                        <span className="ts-hp-bar">
-                          <i style={{ width: `${p.alive ? Math.max(0, Math.min(100, p.hp ?? 100)) : 0}%` }} />
-                        </span>
-                      </span>
+                      <RosterVitals alive={p.alive} hp={p.hp} armor={p.armor} weapon={p.weapon} />
                     </div>
                     {(p.money != null || p.loadout != null || p.abilities.length > 0 || p.ult) && (
                       <div className="ts-roster-sub">
@@ -2400,7 +2484,7 @@ export function RoundReplay({
                         {r.plant_s != null ? `${r.plant_s.toFixed(1)}s` : "—"}
                       </span>
                     </span>
-                    <span className={`ts-result ${r.won ? "win" : "loss"}`}>{r.won ? "赢" : "输"}</span>
+                    <span className={`ts-result ${r.won ? "win" : "loss"}`}>{r.won ? "胜" : "负"}</span>
                   </button>
                 ))
               )}
@@ -2428,42 +2512,40 @@ export function RoundReplay({
               </button>
             </div>
             <div className="ts-dialog-body" style={{ padding: 0 }}>
-              <div className="ts-roster-head atk">
-                <span>{attackerTag} · 进攻</span>
-                <span>{atkAlive} / 5</span>
-              </div>
-              {atkPlayers.map(p => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={`ts-roster-row ${!p.alive ? "dead" : ""} ${selectedPlayerId === p.id ? "chosen" : ""}`}
-                  onClick={() => {
-                    setSelectedPlayerId(cur => (cur === p.id ? null : p.id));
-                    setLineupModalOpen(false);
-                  }}
-                >
-                  <div className="ts-roster-main">
-                    <AgentAvatar agent={p.agent} side="atk" />
-                    <b>{p.name}</b>
-                    <small>
-                      {p.alive
-                        ? `${p.hp ?? 100}${p.armor ? `+${p.armor}` : ""} · ${weaponName(p.weapon) || "—"}`
-                        : "阵亡"}
-                    </small>
-                  </div>
-                  {(p.money != null || p.loadout != null || p.abilities.length > 0) && (
-                    <div className="ts-roster-sub">
-                      {p.money != null && <span>剩 {formatCredits(p.money)}</span>}
-                      {p.loadout != null && <span>装 {formatCredits(p.loadout)}</span>}
-                      {p.abilities.map(([aid, chg]) => (
-                        <span key={aid} className={`ts-ab-pill ${chg === 0 ? "empty" : ""}`}>
-                          {abilityName(aid)} {chg}
-                        </span>
-                      ))}
+              <div className="ts-roster-group is-atk">
+                <div className="ts-roster-head atk">
+                  <span>{attackerTag} · 进攻</span>
+                  <span>{atkAlive} / 5</span>
+                </div>
+                {atkPlayers.map(p => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`ts-roster-row ${!p.alive ? "dead" : ""} ${selectedPlayerId === p.id ? "chosen" : ""}`}
+                    onClick={() => {
+                      setSelectedPlayerId(cur => (cur === p.id ? null : p.id));
+                      setLineupModalOpen(false);
+                    }}
+                  >
+                    <div className="ts-roster-main">
+                      <AgentAvatar agent={p.agent} side="atk" />
+                      <b>{p.name}</b>
+                      <RosterVitals alive={p.alive} hp={p.hp} armor={p.armor} weapon={p.weapon} />
                     </div>
-                  )}
-                </button>
-              ))}
+                    {(p.money != null || p.loadout != null || p.abilities.length > 0) && (
+                      <div className="ts-roster-sub">
+                        {p.money != null && <span>剩 {formatCredits(p.money)}</span>}
+                        {p.loadout != null && <span>装 {formatCredits(p.loadout)}</span>}
+                        {p.abilities.map(([aid, chg]) => (
+                          <span key={aid} className={`ts-ab-pill ${chg === 0 ? "empty" : ""}`}>
+                            {abilityName(aid)} {chg}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </button>
+                ))}
+              </div>
               <div className="ts-roster-head">
                 <span>{defenderTag} · 防守</span>
                 <span>{defAlive} / 5</span>
@@ -2481,11 +2563,7 @@ export function RoundReplay({
                   <div className="ts-roster-main">
                     <AgentAvatar agent={p.agent} side="def" />
                     <b>{p.name}</b>
-                    <small>
-                      {p.alive
-                        ? `${p.hp ?? 100}${p.armor ? `+${p.armor}` : ""} · ${weaponName(p.weapon) || "—"}`
-                        : "阵亡"}
-                    </small>
+                    <RosterVitals alive={p.alive} hp={p.hp} armor={p.armor} weapon={p.weapon} />
                   </div>
                   {(p.money != null || p.loadout != null || p.abilities.length > 0) && (
                     <div className="ts-roster-sub">

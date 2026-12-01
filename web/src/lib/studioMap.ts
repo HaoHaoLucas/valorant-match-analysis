@@ -21,6 +21,7 @@ export type StudioMapPlayer = {
   x: number; // unit [0, 1]
   y: number; // unit [0, 1]
   alive: boolean;
+  hasSpike?: boolean;
   heading?: number | null; // radians in canvas space
   trail?: [number, number][]; // unit [0, 1] points
 };
@@ -1145,6 +1146,21 @@ export function drawStudioMap(canvas: HTMLCanvasElement | null, options: StudioM
         ctx.beginPath();
         ctx.arc(nx, ny, 2.0 * scale, 0, Math.PI * 2);
         ctx.fill();
+      }
+
+      if (p.hasSpike && useRichBadge) {
+        const sx = cx + rBase * 0.78;
+        const sy = cy - rBase * 0.78;
+        const sr = Math.max(3.6, 4.2 * scale);
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = COLORS.spike;
+        ctx.strokeStyle = COLORS.halo;
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(-sr * 0.72, -sr * 0.72, sr * 1.44, sr * 1.44);
+        ctx.strokeRect(-sr * 0.72, -sr * 0.72, sr * 1.44, sr * 1.44);
+        ctx.restore();
       }
     }
 

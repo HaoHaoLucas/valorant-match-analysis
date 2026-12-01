@@ -632,15 +632,15 @@ export function SourcesModal({ onClose }: { onClose: () => void }) {
     <ModalFrame title="数据口径" wide onClose={onClose}>
       <div style={{ display: "grid", gap: 14, fontSize: 13 }}>
         <div>
-          <b>二维回放（rib.gg）</b>
+          <b>二维回放</b>
           <p className="ts-subline" style={{ whiteSpace: "normal" }}>
             VCT / VCL 2026 二维回放（~1 Hz 位置、生命、武器、击杀、安拆包、施放点）。不含 3D 高度、伤害量与爆头标记。
           </p>
         </div>
         <div>
-          <b>选手比赛表现（VLR.gg）</b>
+          <b>选手比赛表现</b>
           <p className="ts-subline" style={{ whiteSpace: "normal" }}>
-            独立记分板统计（ACS、ADR、KAST、K/D、首杀/首死）。VLR 与 RIB 选手 ID 独立保存。
+            独立记分板统计（ACS、ADR、KAST、K/D、首杀/首死）；与二维回放选手编号各自独立保存。
           </p>
         </div>
         <div>

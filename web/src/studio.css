@@ -1868,7 +1868,7 @@ kbd {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 2px;
+  gap: 3px;
   flex-shrink: 0;
 }
 .ts-roster-row small {
@@ -1876,19 +1876,94 @@ kbd {
   color: var(--ink-2);
   white-space: nowrap;
 }
-.ts-hp-bar {
-  width: 44px;
-  height: 3px;
-  background: var(--surface-2);
-  overflow: hidden;
+.ts-vitals-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 500 11px / 1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.ts-hp-bar i {
+.ts-vitals-dead {
+  color: var(--ink-3);
+}
+.ts-weapon-tag {
+  font: 500 10.5px / 1 var(--body);
+  color: var(--ink-3);
+}
+.ts-hp-num {
+  font-weight: 600;
+  color: var(--ink);
+}
+.ts-hp-num.low {
+  color: var(--signal);
+}
+.ts-sh-num {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--shield-fill);
+  font-weight: 500;
+}
+.ts-shield-icon {
+  display: block;
+  flex-shrink: 0;
+  color: var(--shield);
+}
+.ts-shield-icon.heavy {
+  color: var(--shield-fill);
+}
+.ts-spike-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 16px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--obj-line);
+  background: var(--obj-soft);
+  color: var(--obj);
+  flex-shrink: 0;
+}
+.ts-hp-bar {
+  width: 68px;
+  height: 4px;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+.ts-hp-seg,
+.ts-sh-seg {
   display: block;
   height: 100%;
+  background: var(--surface-2);
+  border-radius: 1px;
+  overflow: hidden;
+}
+.ts-hp-seg {
+  flex: 2 1 0;
+}
+.ts-sh-seg {
+  flex: 1 1 0;
+}
+.ts-hp-seg i,
+.ts-sh-seg i {
+  display: block;
+  height: 100%;
+  transition: width var(--dur) var(--ease);
+}
+.ts-hp-seg i {
   background: var(--pos);
 }
-.ts-roster-group.is-atk .ts-hp-bar i {
-  background: var(--neg);
+.ts-roster-group.is-atk .ts-hp-seg i {
+  background: var(--atk);
+}
+.ts-hp-seg i.low,
+.ts-roster-group.is-atk .ts-hp-seg i.low {
+  background: var(--signal);
+}
+.ts-sh-seg i {
+  background: var(--shield-fill);
 }
 .ts-roster-row.dead {
   opacity: 0.42;
