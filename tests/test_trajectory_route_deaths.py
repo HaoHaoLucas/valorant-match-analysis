@@ -483,6 +483,30 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
         assert event["location_source"] == "unknown"
 
 
+@pytest.mark.parametrize("fresh_hud,expected", [(True, "unknown"), (False, "last_seen_estimate")])
+def test_departed_victim_still_alive_cannot_use_old_position(monkeypatch, fresh_hud, expected):
+    route = scene()
+    event = dict(
+        player_uid="victim", dead_from_ms=1000,
+        position=[48, 50], location_source="last_seen_estimate",
+    )
+    departure = dict(unlinked_glyph=True, score=5, after_ms=650)
+    monkeypatch.setattr(
+        deaths.transitions, "_read_options", lambda *_: {id(event): [departure]}
+    )
+    if fresh_hud:
+        for i in (7, 9):
+            route["frames"][i]["players"][0]["life_observed_at_ms"] = route["frames"][i]["video_ms"]
+
+    deaths.transitions.recover(route, SOURCE, [event], None)
+    assert event["location_source"] == expected
+    if fresh_hud:
+        assert event["position"] is None
+        assert event["predeath_departure"]["living_hud_ms"] == [700, 900]
+    else:
+        assert event["position"] == [48, 50]
+
+
 def test_marker_transition_collision_demotes_both_events_in_any_order():
     from src.vod_enrichment import trajectory_route_death_transitions as transitions
 

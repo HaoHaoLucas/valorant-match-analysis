@@ -265,6 +265,9 @@ life IDs bound that search.
   position from the trajectory solved before adding any casualty observations. A
   terminal track that jumps beyond reach from the recent named living portrait
   yields to that earlier observation, including across a registered shot cut.
+  When a portrait departure precedes separate living HUD readings and a later
+  glyph cannot be tied to that departure, the origin is retained as evidence
+  without a death estimate. New markers remain available for review.
   An unresolved event has
   `location_source: unknown` and a null position.
 
