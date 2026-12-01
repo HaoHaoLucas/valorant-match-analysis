@@ -11,6 +11,44 @@ from . import trajectory_route_appearance as visual
 from .trajectory_routes import SPEED
 
 
+@lru_cache(maxsize=12)
+def _cross_template(radius):
+    n = 2 * radius + 5
+    kernel = np.zeros((n, n), np.float32)
+    width = max(1, round(radius * 0.42))
+    cv2.line(kernel, (2, 2), (n - 3, n - 3), 1, width)
+    cv2.line(kernel, (2, n - 3), (n - 3, 2), 1, width)
+    return cv2.GaussianBlur(kernel, (3, 3), 0.7)
+
+
+def _crosses(roi, diameter):
+    blue, green, red = cv2.split(roi.astype(np.float32))
+    channels = {"red": red - (blue + green) / 2, "teal": blue - red}
+    peaks = []
+    for color, chroma in channels.items():
+        hits = []
+        for radius in sorted({max(2, round(diameter * f)) for f in (0.21, 0.29)}):
+            template = _cross_template(radius)
+            if min(chroma.shape) < len(template):
+                continue
+            corr = cv2.matchTemplate(chroma, template, cv2.TM_CCOEFF_NORMED)
+            pad = len(template) // 2
+            middle = chroma[pad : pad + corr.shape[0], pad : pad + corr.shape[1]]
+            maxima = (
+                (corr >= 0.56)
+                & (corr >= cv2.dilate(corr, np.ones((5, 5), np.uint8)))
+                & (middle > 24)
+            )
+            for y, x in zip(*np.nonzero(maxima)):
+                hits.append((float(corr[y, x]), int(x + pad), int(y + pad)))
+        selected = []
+        for score, x, y in sorted(hits, reverse=True):
+            if all(math.hypot(x - a, y - b) > diameter * 0.38 for a, b in selected):
+                selected.append((x, y))
+                peaks.append((color, x, y, score))
+    return peaks
+
+
 @lru_cache(maxsize=32)
 def _disk(radius):
     return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * radius + 1,) * 2)
@@ -217,7 +255,7 @@ def _verify(candidate, images, times, diameter, hint):
     )
 
 
-def _options(event, samples, origin, hint, diameter, registration, surface):
+def _options(event, samples, origin, hint, diameter, registration, surface, prior_samples):
     times = sorted(samples)
     if len(times) < 8 or any(b - a > 125 for a, b in zip(times, times[1:])):
         return []
@@ -237,10 +275,25 @@ def _options(event, samples, origin, hint, diameter, registration, surface):
             candidates.append(c)
     verified = []
     x0, y0 = registration["rect"][:2]
+    prior_crosses = {}
     for c in sorted(candidates, key=lambda c: -c["score"])[:50]:
         p = _verify(c, images, times, diameter, local if strong else None)
         if p is None:
             continue
+        if not strong:
+            earlier = []
+            for t in sorted(prior_samples):
+                if t >= p["before_ms"] - 150:
+                    break
+                if t not in prior_crosses:
+                    prior_crosses[t] = _crosses(prior_samples[t], diameter)
+                if any(
+                    side == p["color"] and math.dist((x, y), p["glyph_center_px"]) <= diameter * 0.45
+                    for side, x, y, _ in prior_crosses[t]
+                ):
+                    earlier.append(t)
+            if earlier and earlier[-1] - earlier[0] >= 100:
+                continue
         for key in ("center_px", "glyph_center_px"):
             p[key] = [int(a + b) for a, b in zip(p[key], origin)]
         x, y = p["center_px"]
@@ -270,6 +323,9 @@ def _hint(event, frames, times, index, inverse, origin):
                 break
             if not visual.valid(frames[i]) or p.get("position") is None:
                 continue
+            if age <= 1100 and unique_named_observation(p, players):
+                pos = p["position"]
+                break
             # A recent named pixel location is more informative than a later
             # motion prior, which can jump to a group at the loss boundary.
             measured = p.get("position_source") in (
@@ -395,9 +451,12 @@ def _read_options(routes, source, pending, surface):
         for samples, x, y, w, h in requests[t]:
             samples[t] = roi[y : y + h, x : x + w].copy()
     options = {}
+    prior_samples = {}
+    for event, samples, _, _ in groups:
+        prior_samples.setdefault(id(event), {}).update(samples)
     for event, samples, origin, hint in groups:
         options.setdefault(id(event), []).extend(
-            _options(event, samples, origin, hint, dia, reg, surface)
+            _options(event, samples, origin, hint, dia, reg, surface, prior_samples[id(event)])
         )
     for event, before, after, origin, hint in shot_boundaries:
         if len(before) < 3 or len(after) < 4:
@@ -409,7 +468,9 @@ def _read_options(routes, source, pending, surface):
         center = np.subtract(hint, origin)
         if not _same_overlay(before[left], after[right], center, dia):
             continue
-        for p in _options(event, {**before, **after}, origin, hint, dia, reg, surface):
+        for p in _options(
+            event, {**before, **after}, origin, hint, dia, reg, surface, prior_samples[id(event)]
+        ):
             if (
                 p["before_ms"] <= left
                 and p["after_ms"] >= right

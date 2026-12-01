@@ -2,7 +2,6 @@
 
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
-from functools import lru_cache
 import math
 
 import cv2
@@ -10,6 +9,7 @@ import numpy as np
 
 from . import trajectory_route_appearance as visual
 from . import trajectory_route_death_transitions as transitions
+from .trajectory_route_death_transitions import _crosses
 from .trajectory_routes import MAX_NATIVE_GAP, SPEED, _estimate
 
 _LAST_SEEN_MS = 1100
@@ -160,44 +160,6 @@ def _episodes(routes, life):
             )
             events.append(event)
     return sorted(events, key=lambda e: (e["video_ms"], e["player_uid"]))
-
-
-@lru_cache(maxsize=12)
-def _cross_template(radius):
-    n = 2 * radius + 5
-    kernel = np.zeros((n, n), np.float32)
-    width = max(1, round(radius * 0.42))
-    cv2.line(kernel, (2, 2), (n - 3, n - 3), 1, width)
-    cv2.line(kernel, (2, n - 3), (n - 3, 2), 1, width)
-    return cv2.GaussianBlur(kernel, (3, 3), 0.7)
-
-
-def _crosses(roi, diameter):
-    blue, green, red = cv2.split(roi.astype(np.float32))
-    channels = {"red": red - (blue + green) / 2, "teal": blue - red}
-    peaks = []
-    for color, chroma in channels.items():
-        hits = []
-        for radius in sorted({max(2, round(diameter * f)) for f in (0.21, 0.29)}):
-            template = _cross_template(radius)
-            if min(chroma.shape) < len(template):
-                continue
-            corr = cv2.matchTemplate(chroma, template, cv2.TM_CCOEFF_NORMED)
-            pad = len(template) // 2
-            middle = chroma[pad : pad + corr.shape[0], pad : pad + corr.shape[1]]
-            maxima = (
-                (corr >= 0.56)
-                & (corr >= cv2.dilate(corr, np.ones((5, 5), np.uint8)))
-                & (middle > 24)
-            )
-            for y, x in zip(*np.nonzero(maxima)):
-                hits.append((float(corr[y, x]), int(x + pad), int(y + pad)))
-        selected = []
-        for score, x, y in sorted(hits, reverse=True):
-            if all(math.hypot(x - a, y - b) > diameter * 0.38 for a, b in selected):
-                selected.append((x, y))
-                peaks.append((color, x, y, score))
-    return peaks
 
 
 _OFFSETS = (-950, -650, -400, -300, -200, -100, 0, 100, 200, 300, 400, 650, 900)

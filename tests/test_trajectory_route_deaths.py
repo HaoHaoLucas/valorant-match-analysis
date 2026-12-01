@@ -364,6 +364,7 @@ def test_killfeed_mask_cannot_supply_its_own_hud_witness():
         "delayed_cross_cut",
         "delayed_centered_cross",
         "early_transient_unbound_cross",
+        "reappearing_old_cross",
         "missing_identity",
         "corroborated",
     ],
@@ -420,7 +421,7 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
             if t >= cross_ms and (kind != "early_transient_unbound_cross" or t < 1056):
                 mark(im, x=62 if kind.startswith("delayed_cross") else 50)
             if (
-                t < 891
+                (t < 891 and not (kind == "reappearing_old_cross" and 250 <= t <= 575))
                 or kind == "walk"
                 or (kind == "return" and t >= 1056)
             ):
@@ -429,6 +430,8 @@ def test_native_portrait_transition_keeps_identity_and_cut_boundaries(
                 cv2.circle(im, (x, 50), 8, (210, 198, 190), 1)
                 cv2.circle(im, (x - 2, 48), 3, (65, 85, 120), -1)
                 cv2.line(im, (x - 3, 52), (x + 4, 54), (220, 220, 220), 2)
+            if kind == "reappearing_old_cross" and 250 <= t <= 575:
+                mark(im)
             yield t, im
 
     monkeypatch.setattr(deaths.visual, "_crops_at", crops)

@@ -245,7 +245,7 @@ life IDs bound that search.
   departing portrait's footprint, including across a registered shot boundary.
   A candidate must be reachable from the independently assigned player position.
   When the search starts from a weaker location hint, the cross must persist
-  through the death timestamp.
+  through the death timestamp and lack earlier repeated appearances at that site.
   Competing locations can leave the result unresolved. Each side of a broadcast
   cut is examined separately. When both shots retain the registered minimap,
   matching map edges in three surrounding quadrants and a persistent new glyph
