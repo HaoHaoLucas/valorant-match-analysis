@@ -38,6 +38,8 @@ from .trajectory_v2_omen import (
     resolve_teleport_gaps,
 )
 from .trajectory_v2_relocations import portrait_relocations
+from . import trajectory_spike_carrier
+from .hud_candidates import card_rect
 from .trajectory_v2_team_groups import apply_team_groups, repair_isolated_brackets
 
 
@@ -117,6 +119,9 @@ def timeline(source, number, digest, hud=None, hud_options=None):
     prev = None
     prev_visible = False
     reader = RoundHUD(source, hud_options or {})
+    spike_samples = {}
+    last_spike_sample = None
+    card_rects = [card_rect(reader.layout, i) for i in range(len(roster))] if (hud_options or {}).get("read_spike_carrier") and reader.templates else []
     live = source.get("live_spans_ms", {}).get(str(number), [[start, end]])
     replay = source.get("broadcast_replay_intervals_ms", {}).get(str(number), [])
     clock_rows = source.get("clock_segments", {}).get(str(number))
@@ -215,6 +220,13 @@ def timeline(source, number, digest, hud=None, hud_options=None):
                 ],
             )
         )
+        if not result[-1]["view_valid"]:
+            last_spike_sample = None
+        elif card_rects and (last_spike_sample is None or t - last_spike_sample >= 99.999):
+            last_spike_sample = t
+            spike_samples[t] = trajectory_spike_carrier.observe(
+                full, roi, roster, reader.templates, card_rects, source, rid, t
+            )
         if observer and result[-1]["view_valid"]:
             uid, votes = observer.read(full, t)
             if uid:
@@ -241,6 +253,7 @@ def timeline(source, number, digest, hud=None, hud_options=None):
         broadcast_replay_intervals_ms=sorted(excluded_replays),
         route_hud=hud.get("route_hud", []) if hud else reader.slots,
         return_cards=reader.return_cards if (hud_options or {}).get("observe_returns") else {},
+        spike_carrier_samples=spike_samples,
         hud_mapping=mapping,
         provenance=dict(
             media_sha256=digest,
@@ -513,6 +526,7 @@ def run(
     if source.get("hud_layout"):
         hud_options["layout"] = str((Path(config).parent / source["hud_layout"]).resolve())
     hud_options["read_replay_title"] = pipeline == "v2"
+    hud_options["read_spike_carrier"] = pipeline == "v2"
     hud_options["observe_returns"] = pipeline == "v2" and deaths
     hud_bundle = read(hud) if hud else None
     bundle = timeline(
@@ -711,6 +725,7 @@ def run(
         raw["visual_relocations"].extend(confirmed)
         raw["possible_visual_relocations"] = possible
         unsupported_brackets = withhold_unsupported_brackets(routes, source, raw)
+        spike_regions = trajectory_spike_carrier.apply_regions(routes, bundle["spike_carrier_samples"], scope)
         receipt = dict(
             pipeline="v2",
             minimap_team_uid=raw.get("minimap_team_uid"),
@@ -733,6 +748,7 @@ def run(
             visible_team_group_points=group_points,
             repaired_bracket_points=bracket_points,
             unsupported_bracket_points_withheld=unsupported_brackets,
+            spike_carrier_regions=spike_regions,
             round_uid=rid,
             media_sha256=digest,
             models_sha256=sha(models),
