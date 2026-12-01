@@ -104,25 +104,6 @@
   --bar-2: #525965;
   --shadow-float: 0 20px 44px -10px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.09);
 
-  /* Compatibility tokens for shared sub-views (HeatmapExplorer, EventExplorer, PlayerStats, EnrichmentPanel) */
-  --bg-0: var(--bg);
-  --bg-1: var(--desk);
-  --bg-2: var(--lift);
-  --bg-3: var(--hover);
-  --line-2: var(--line-strong);
-  --text-0: var(--ink);
-  --text-1: var(--ink-2);
-  --text-2: var(--ink-3);
-  --brand: #f1f3f5;
-  --brand-2: #d1d5db;
-  --brand-deep: #9ca3af;
-  --brand-hot: #ffffff;
-  --brand-soft: rgba(241, 243, 245, 0.08);
-  --brand-line: rgba(241, 243, 245, 0.26);
-  --good: var(--pos);
-  --bad: var(--neg);
-  --warn: #d97706;
-
   /* Constant-dark neutral graphite tactical maps */
   --heat-0: #16242b;
   --heat-1: #234c56;
@@ -196,24 +177,6 @@
   --bar-2: #9ca3af;
   --shadow-float: 0 12px 32px -8px rgba(17, 19, 24, 0.14), 0 0 0 1px rgba(17, 19, 24, 0.08);
 
-  --bg-0: var(--bg);
-  --bg-1: var(--surface);
-  --bg-2: var(--surface-2);
-  --bg-3: var(--hover);
-  --line-2: var(--line-strong);
-  --text-0: var(--ink);
-  --text-1: var(--ink-2);
-  --text-2: var(--ink-3);
-  --brand: #111318;
-  --brand-2: #374151;
-  --brand-deep: #111318;
-  --brand-hot: #000000;
-  --brand-soft: rgba(17, 19, 24, 0.06);
-  --brand-line: rgba(17, 19, 24, 0.22);
-  --good: var(--pos);
-  --bad: var(--neg);
-  --warn: #b45309;
-
   /* Constant-dark tactical maps stay dark even in light mode */
   --heat-0: #16242b;
   --heat-1: #234c56;
@@ -256,26 +219,9 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --color-bg-0: var(--bg-0);
-  --color-bg-1: var(--bg-1);
-  --color-bg-2: var(--bg-2);
-  --color-bg-3: var(--bg-3);
   --color-line: var(--line);
-  --color-line-2: var(--line-2);
-  --color-text-0: var(--text-0);
-  --color-text-1: var(--text-1);
-  --color-text-2: var(--text-2);
-  --color-brand: var(--brand);
-  --color-brand-2: var(--brand-2);
-  --color-brand-deep: var(--brand-deep);
-  --color-brand-hot: var(--brand-hot);
-  --color-brand-soft: var(--brand-soft);
-  --color-brand-line: var(--brand-line);
   --color-atk: var(--atk);
   --color-def: var(--def);
-  --color-good: var(--good);
-  --color-warn: var(--warn);
-  --color-bad: var(--bad);
 
   --font-display: var(--display);
   --font-body: var(--body);

@@ -27,7 +27,7 @@ export function EnrichmentAlignmentReview({data,onData}:{data:EnrichmentPayload;
       {selected && <><label>片段类型<select value={selected.kind} onChange={e=>change('kind',e.target.value)}><option value="live">直播</option><option value="pause">暂停</option><option value="replay">插播／重播</option><option value="missing">不可读</option></select></label>
         {([['video_start_ms','视频起点'],['video_end_ms','视频终点'],['action_start_ms','行动起点'],['action_end_ms','行动终点']] as const).map(([key,label])=><label key={key}>{label}（秒）<input type="number" step=".001" value={selected[key]/1000} onChange={e=>change(key,Number(e.target.value)*1000)}/></label>)}
         <label>对齐误差上限（ms）<input type="number" min="0" value={selected.error_ms} onChange={e=>change('error_ms',Number(e.target.value))}/></label></>}
-      <label className="ve-wide">独立锚点与误差依据<textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="记录实际核对的事件、视频帧和 RIB 行动时间"/></label>
+      <label className="ve-wide">独立锚点与误差依据<textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="记录实际核对的事件、视频帧和回放行动时间"/></label>
     </div><div className="ve-actions"><button disabled={!evidence || !note.trim() || busy} onClick={save}>保存分段对齐修正</button><button onClick={()=>{setSegments(structuredClone(data.alignment || []));setNote('');}}>撤销未保存映射</button></div>
     {message && <p role="status">{message}</p>}
   </details>;

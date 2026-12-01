@@ -81,7 +81,7 @@ export function EnrichmentSkills({data,time,onTime}:{data:EnrichmentPayload;time
   const markerId=`skill-direction-${data.map_id}-${data.round_num}`;
 
   return <section className="ve-ability-observations" aria-label="其他技能释放对齐">
-    <header><div><h3>其他技能释放对齐</h3><p>{observations.length} 条 RIB 技能记录。视觉位置与路径单独显示，施放源点和快照方向保留各自来源。</p></div></header>
+    <header><div><h3>其他技能释放对齐</h3><p>{observations.length} 条回放技能记录。视觉位置与路径单独显示，施放源点和快照方向保留各自来源。</p></div></header>
     <div className="ve-ability-filters">
       <label>选手<select aria-label="技能选手筛选" value={player} onChange={e=>setPlayer(e.target.value)}><option value="">全部选手</option>{data.players.map(p=><option key={p.player_id} value={p.player_id}>{p.name} · {agentName(p.agent)}</option>)}</select></label>
       <label>技能类型<select aria-label="技能类型筛选" value={family} onChange={e=>setFamily(e.target.value)}><option value="">全部类型</option>{Object.entries(familyText).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label>
@@ -99,14 +99,14 @@ export function EnrichmentSkills({data,time,onTime}:{data:EnrichmentPayload;time
     <div className="ve-actions ve-ability-pages"><button disabled={!currentPage} onClick={()=>setPage(currentPage-1)}>上一页技能</button><span>{filtered.length?currentPage*pageSize+1:0}–{Math.min((currentPage+1)*pageSize,filtered.length)} / {filtered.length}{unique?' 组':' 条'}</span><button disabled={currentPage+1>=pageCount} onClick={()=>setPage(currentPage+1)}>下一页技能</button></div>
     {selected && <div className="ve-detail ve-ability-detail" aria-label="技能空间证据详情">
       <header><div><h3>{owner?.name || selected.player_id} · {agentName(selected.agent || owner?.agent || '')} · {selected.ability_id}</h3><p>{familyText[selected.family]} · {abilitySpatialText[abilitySpatialState(selected)]}</p></div><button onClick={()=>{setSelectedId(null);setEvidence(null);}}>关闭技能详情</button></header>
-      <div className="ve-ability-facts"><p>RIB 施放时间<strong>{seconds(selected.cast_action_ms)}</strong></p><p>原视频时间窗<strong>{selected.cast_video_window_ms?boundaryText(selected.cast_video_window_ms):seconds(selected.cast_video_ms)}</strong></p><p>视频对齐误差<strong>{selected.alignment_error_ms==null?'未知':`± ${selected.alignment_error_ms.toFixed(1)} ms`}</strong></p></div>
+      <div className="ve-ability-facts"><p>回放施放时间<strong>{seconds(selected.cast_action_ms)}</strong></p><p>原视频时间窗<strong>{selected.cast_video_window_ms?boundaryText(selected.cast_video_window_ms):seconds(selected.cast_video_ms)}</strong></p><p>视频对齐误差<strong>{selected.alignment_error_ms==null?'未知':`± ${selected.alignment_error_ms.toFixed(1)} ms`}</strong></p></div>
       <div className="ve-actions ve-spatial-tabs">{(selected.visual_spatial || []).map((row,i)=><button key={row.id} aria-pressed={row.id===spatial?.id} onClick={()=>{setSpatialId(row.id);const ev=abilityEvidence(selected,row);if(ev)seek(ev);}}>{kindText[row.kind]} {i+1} · {attributionText[row.association.status]}</button>)}</div>
       <div className="ve-ability-spatial">
         <div><div className="ve-map">
           <TacticalMap geometry={data.geometry} points={dots} compact showSites={false}/>
           <svg className="ve-overlay ve-ability-overlay" viewBox="0 0 100 100" aria-label="技能空间证据地图">
             <defs><marker id={markerId} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke"/></marker></defs>
-            {origin && <g className="ve-ability-source"><title>RIB 施放源点</title><path d={`M ${origin[0]-1.2} ${origin[1]} h 2.4 M ${origin[0]} ${origin[1]-1.2} v 2.4`}/></g>}
+            {origin && <g className="ve-ability-source"><title>回放施放源点</title><path d={`M ${origin[0]-1.2} ${origin[1]} h 2.4 M ${origin[0]} ${origin[1]-1.2} v 2.4`}/></g>}
             {origin && facingTip && <line className="ve-ability-facing" x1={origin[0]} y1={origin[1]} x2={facingTip[0]} y2={facingTip[1]} markerEnd={`url(#${markerId})`}><title>附近快照推断方向，箭头长度无距离含义</title></line>}
             {spatial && <g className={`ve-ability-visual${linked?'':' is-ambiguous'}${spatial.quality.status==='confirmed'?' is-confirmed':''}`}>
               {spatial.kind==='path' && samples.length>1 && <polyline points={samples.map(s=>s.point.join(',')).join(' ')}><title>连接视频中的采样位置；采样间的连续路径未确认</title></polyline>}
@@ -114,13 +114,13 @@ export function EnrichmentSkills({data,time,onTime}:{data:EnrichmentPayload;time
               {samples.map((sample,i)=><circle key={`${sample.video_ms}-${i}`} cx={sample.point[0]} cy={sample.point[1]} r={Math.abs(sample.video_ms-(videoAt ?? -Infinity))<100?1.1:.7} role="button" tabIndex={0} aria-label={`空间采样 ${i+1}，视频 ${seconds(sample.video_ms)}`} onClick={()=>spatial.evidence[0] && seek({...spatial.evidence[0],video_ms:sample.video_ms})} onKeyDown={e=>{if((e.key==='Enter' || e.key===' ') && spatial.evidence[0]){e.preventDefault();seek({...spatial.evidence[0],video_ms:sample.video_ms});}}}><title>{percentPoint(sample.point)} · 源 PTS {seconds(sample.video_ms)}</title></circle>)}
             </g>}
           </svg>
-        </div><p className="ve-legend"><span>十字：RIB 施放源点</span><span>虚线箭头：快照推断方向</span><span>圆点：画面采样</span></p><small>本图展示所选记录的观测点，玩家站位随回合游标同步。路径连线仅连接采样点；不延续未知缺口、不代表当前生效。</small></div>
+        </div><p className="ve-legend"><span>十字：回放施放源点</span><span>虚线箭头：快照推断方向</span><span>圆点：画面采样</span></p><small>本图展示所选记录的观测点，玩家站位随回合游标同步。路径连线仅连接采样点；不延续未知缺口、不代表当前生效。</small></div>
         <div className="ve-spatial-description">
           {spatial ? <><h4>{kindText[spatial.kind]} · {linked?'已有施放关联':'视觉候选，尚未确定属于此技能'}</h4><p>{attributionText[spatial.association.status]}：{spatial.association.reason}</p><p>位置来源：{spatial.quality.method==='manual'?'人工视频标注':spatial.quality.method==='observed'?'视频观测':'推算候选'} · {spatial.quality.status==='confirmed'?'研究精度达标':spatial.quality.status==='unknown'?'无法判断':'精度待验收'}</p><p>空间误差：{spatial.quality.spatial_error_percent==null?'未测定':`${spatial.quality.spatial_error_percent}% 底图宽度`}<br/>坐标：plot_percent · {spatial.map_asset_version}</p><small>位置观测本身不自动表示落点或命中点。{spatial.kind==='path'?'路径采样也不等于完整投射过程。':''}</small>
             <details><summary>{samples.length} 个空间采样与时间误差</summary><ol className="ve-spatial-samples">{samples.map((sample,i)=><li key={i}><button onClick={()=>spatial.evidence[0] && seek({...spatial.evidence[0],video_ms:sample.video_ms})}>{percentPoint(sample.point)} · 视频 {seconds(sample.video_ms)}</button><small>回合 {seconds(sample.action_ms)} · 对齐误差 {sample.alignment_error_ms==null?'未知':`${sample.alignment_error_ms} ms`} · 观测误差 {sample.observation_error_ms==null?'未知':`${sample.observation_error_ms} ms`}</small></li>)}</ol></details>
-          </> : <><h4>真实位置与路径尚无视觉证据</h4><p>当前可用的是 RIB 施放源点{vector?'及附近快照的朝向':''}。落点、命中位置和实际路径保持未知。</p></>}
-          {point && <p>施放源点（RIB）：({point.x.toFixed(1)}, {point.y.toFixed(1)})</p>}
-          {vector && <p>推断方向（RIB）：({vector.dx.toFixed(3)}, {vector.dy.toFixed(3)})<small>{vector.snapshot_dt_ms==null?'快照与施放的时间差未知':`快照相对施放 ${vector.snapshot_dt_ms>=0?'+':''}${vector.snapshot_dt_ms.toFixed(1)} ms`}；箭头只表示方向。</small></p>}
+          </> : <><h4>真实位置与路径尚无视觉证据</h4><p>当前可用的是回放施放源点{vector?'及附近快照的朝向':''}。落点、命中位置和实际路径保持未知。</p></>}
+          {point && <p>施放源点（回放）：({point.x.toFixed(1)}, {point.y.toFixed(1)})</p>}
+          {vector && <p>推断方向（回放）：({vector.dx.toFixed(3)}, {vector.dy.toFixed(3)})<small>{vector.snapshot_dt_ms==null?'快照与施放的时间差未知':`快照相对施放 ${vector.snapshot_dt_ms>=0?'+':''}${vector.snapshot_dt_ms.toFixed(1)} ms`}；箭头只表示方向。</small></p>}
           <details><summary>数据来源与关联理由</summary><p>{selected.reason}</p>{spatial && <p>保留候选施放：{spatial.association.candidate_cast_ids.join('、') || '无'}</p>}<small>施放记录 {selected.cast_id} · 对齐版本 {selected.alignment_version || '未知'}</small></details>
         </div>
       </div>
@@ -133,7 +133,7 @@ export function EnrichmentSkills({data,time,onTime}:{data:EnrichmentPayload;time
           if(action!=null && Math.abs(action-time*1000)>.5)onTime(action/1000);
         }} onError={()=>setVideoError('该证据视频暂时无法播放；空间记录仍可查看。')}/><div className="ve-actions"><button aria-label="技能证据上一原生帧" onClick={()=>step(-1)}>← 上一帧</button><button aria-label="技能证据下一原生帧" onClick={()=>step(1)}>下一帧 →</button><output>源 PTS {seconds(videoAt ?? evidence.video_ms)}</output><button onClick={()=>{const ev=abilityEvidence(selected,spatial);if(ev)seek(ev);}}>回到证据时间</button></div><small>原生帧间隔 {evidence.frame_ms.toFixed(3)} ms。回合时间只在已标定直播段内同步。</small></> : <p>该记录没有可定位的原视频证据，未生成虚构的视频时间。</p>}
         {videoError && <p role="alert">{videoError}</p>}
-        <div className="ve-actions">{evidenceRows.map((ev,i)=><button key={`${ev.asset_id}-${ev.video_ms}`} onClick={()=>seek(ev)}>视频证据 {i+1} · {seconds(ev.video_ms)}</button>)}<button onClick={()=>onTime(selected.cast_action_ms/1000)}>回合定位至 RIB 施放</button><a href={abilityHref(data.map_id,data.round_num,selected)}>此技能深链接</a></div>
+        <div className="ve-actions">{evidenceRows.map((ev,i)=><button key={`${ev.asset_id}-${ev.video_ms}`} onClick={()=>seek(ev)}>视频证据 {i+1} · {seconds(ev.video_ms)}</button>)}<button onClick={()=>onTime(selected.cast_action_ms/1000)}>回合定位至回放施放</button><a href={abilityHref(data.map_id,data.round_num,selected)}>此技能深链接</a></div>
       </div>
     </div>}
   </section>;

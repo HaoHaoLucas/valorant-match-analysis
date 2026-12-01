@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ChevronRight,
@@ -53,9 +53,10 @@ import {
   type FilmClipRef,
   type ObservationSnapshot,
 } from "../lib/studioStore";
-import { ClusterExplorer } from "./ClusterExplorer";
 import { TempoEvidence } from "./EventExplorer";
 import { HeatmapExplorer } from "./HeatmapExplorer";
+
+const ClusterExplorer = lazy(() => import("./ClusterExplorer").then(m => ({ default: m.ClusterExplorer })));
 
 export type TeamAnalysisQuery = {
   team?: string;
@@ -240,7 +241,7 @@ function DeviationCell({
           }}
         />
       </span>
-      <span className="ts-mono" style={{ fontSize: 12, fontWeight: 500, color: col, minWidth: 54, textAlign: "right" }}>
+      <span className="ts-mono ts-dev-val" style={{ color: col }}>
         {diff >= 0 ? "+" : ""}
         {diff.toFixed(1)}%
       </span>
@@ -1371,8 +1372,8 @@ export function TeamAnalysis({
           {/* Single-Map Broadcast Round Tape */}
           {singleMapRibbon && singleMapDetail && (
             <section className="ts-tape-band">
-              <div className="ts-group" style={{ gap: 10 }}>
-                <strong style={{ fontSize: 12.5 }}>{singleMapDetail.match_name}</strong>
+              <div className="ts-group">
+                <strong className="ts-tape-title">{singleMapDetail.match_name}</strong>
                 <span className="ts-mono ts-tiny">{singleMapRibbon.score}</span>
               </div>
               <RoundRibbon
@@ -1397,7 +1398,7 @@ export function TeamAnalysis({
           {/* Main 2-Column Editorial Grid */}
           <section className="ts-editorial-grid">
             {/* Left 7 Cols: Comparative Metrics Table + First-Kill Timing Chart */}
-            <div className="ts-ed-col-left" style={{ display: "grid", gap: 28, alignContent: "start" }}>
+            <div className="ts-ed-col-left">
               <div>
                 <div className="ts-ed-section-head">
                   <h2>核心指标与同图均值</h2>
@@ -1430,14 +1431,14 @@ export function TeamAnalysis({
                               className={`clickable ${small ? "low-sample" : ""}`}
                               onClick={() => !isPendingMapRecord && row.d > 0 && openEvidence(row.id, row.label)}
                             >
-                              <td style={{ fontWeight: 500 }}>{row.label}</td>
-                              <td className="right ts-mono" style={{ color: "var(--ink-2)" }}>
+                              <td className="cell-label">{row.label}</td>
+                              <td className="right ts-mono cell-muted">
                                 {isPendingMapRecord ? "…" : `${row.n} / ${row.d}`}
                               </td>
-                              <td className="right ts-mono" style={{ fontWeight: 600 }}>
+                              <td className="right ts-mono cell-strong">
                                 {isPendingMapRecord ? "…" : small ? "—" : fmtPct(row.pct)}
                               </td>
-                              <td className="right ts-mono ts-desktop-only" style={{ color: "var(--ink-3)" }}>
+                              <td className="right ts-mono ts-desktop-only cell-faint">
                                 {row.id === "map_record" ? "—" : fmtPct(row.bench_pct)}
                               </td>
                               <td className="right">
@@ -1457,32 +1458,22 @@ export function TeamAnalysis({
               </div>
 
               {/* Minimalist Monochrome First-Kill Histogram */}
-              <div style={{ paddingTop: 22, borderTop: "1px solid var(--line)" }}>
+              <div className="ts-ed-divider">
                 <div className="ts-ed-section-head">
                   <h2>首杀时段分布</h2>
-                  <div className="ts-group" style={{ gap: 14, fontSize: 11.5, color: "var(--ink-3)" }}>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                      <i style={{ width: 9, height: 9, background: "var(--bar)", display: "inline-block" }} />
+                  <div className="ts-ed-legend">
+                    <span className="ts-ed-legend-item">
+                      <i className="ts-ed-swatch" />
                       本队
                     </span>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                      <i style={{ width: 9, height: 9, background: "var(--bar-2)", display: "inline-block" }} />
+                    <span className="ts-ed-legend-item">
+                      <i className="ts-ed-swatch alt" />
                       对手
                     </span>
                   </div>
                 </div>
 
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
-                    gap: 14,
-                    alignItems: "end",
-                    height: 124,
-                    paddingTop: 8,
-                    position: "relative",
-                  }}
-                >
+                <div className="ts-fk-bars">
                   {FK_BANDS.map((band, i) => {
                     const teamCount = fkMatrix.mine[i].length;
                     const oppCount = fkMatrix.opp[i].length;
@@ -1495,42 +1486,22 @@ export function TeamAnalysis({
                         key={band.label}
                         type="button"
                         disabled={!total}
+                        className="ts-fk-col"
                         onClick={() =>
                           openEvidence(`tempo_fk|${i}|all`, `${band.label} 首杀`, {
                             customRows: bandRounds.map(r => roundToEvidenceRow(r, Boolean(r.got_fk))),
                             single: true,
                           })
                         }
-                        style={{
-                          border: 0,
-                          background: "transparent",
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "center",
-                          justifyContent: "flex-end",
-                          height: "100%",
-                          gap: 6,
-                          padding: 0,
-                        }}
                       >
-                        <span className="ts-mono ts-tiny" style={{ color: "var(--ink-2)" }}>
+                        <span className="ts-mono ts-tiny ts-fk-count">
                           {total || ""}
                         </span>
-                        <span
-                          style={{
-                            width: 30,
-                            height: 76,
-                            display: "flex",
-                            flexDirection: "column",
-                            justifyContent: "flex-end",
-                            gap: 1,
-                            borderBottom: "1px solid var(--line-strong)",
-                          }}
-                        >
-                          {oppCount > 0 && <i style={{ display: "block", width: "100%", height: oH, background: "var(--bar-2)" }} />}
-                          {teamCount > 0 && <i style={{ display: "block", width: "100%", height: tH, background: "var(--bar)" }} />}
+                        <span className="ts-fk-stack">
+                          {oppCount > 0 && <i className="ts-fk-bar opp" style={{ height: oH }} />}
+                          {teamCount > 0 && <i className="ts-fk-bar" style={{ height: tH }} />}
                         </span>
-                        <span className="ts-mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>
+                        <span className="ts-mono ts-fk-label">
                           {band.label}
                         </span>
                       </button>
@@ -1541,11 +1512,11 @@ export function TeamAnalysis({
             </div>
 
             {/* Right 5 Cols: Constant-Dark Live 2D Tactical Map + Unconverted FK Rounds */}
-            <aside className="ts-ed-col-right" style={{ display: "grid", gap: 18, alignContent: "start" }}>
-              <div style={{ display: "grid", gap: 10 }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                  <div className="ts-group" style={{ gap: 8 }}>
-                    <span className="ts-mono" style={{ fontWeight: 600 }}>
+            <aside className="ts-ed-col-right">
+              <div className="ts-preview-card">
+                <div className="ts-preview-head">
+                  <div className="ts-group">
+                    <span className="ts-mono cell-strong">
                       {previewTarget ? formatRoundNum(previewTarget.round_num) : "—"}
                     </span>
                     <span className="ts-tiny">
@@ -1554,25 +1525,17 @@ export function TeamAnalysis({
                         : displayMapName(mapName)}
                     </span>
                   </div>
-                  <div className="ts-group" style={{ gap: 10, fontSize: 12 }}>
+                  <div className="ts-group">
                     <button
                       type="button"
-                      className="ts-text-btn"
-                      style={{
-                        color: showTrails ? "var(--ink)" : "var(--ink-3)",
-                        textDecoration: showTrails ? "underline" : "none",
-                      }}
+                      className={`ts-text-btn ts-toggle-link ${showTrails ? "active" : ""}`}
                       onClick={() => setShowTrails(v => !v)}
                     >
                       轨迹
                     </button>
                     <button
                       type="button"
-                      className="ts-text-btn"
-                      style={{
-                        color: showCones ? "var(--ink)" : "var(--ink-3)",
-                        textDecoration: showCones ? "underline" : "none",
-                      }}
+                      className={`ts-text-btn ts-toggle-link ${showCones ? "active" : ""}`}
                       onClick={() => setShowCones(v => !v)}
                     >
                       朝向
@@ -1594,7 +1557,7 @@ export function TeamAnalysis({
                   )}
                 </div>
 
-                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <div className="ts-preview-scrubber">
                   <input
                     type="range"
                     min={0}
@@ -1603,7 +1566,7 @@ export function TeamAnalysis({
                     value={Math.min(previewMs, previewDurMs)}
                     onChange={e => setPreviewMs(Number(e.target.value))}
                     aria-label="预览时间轴"
-                    style={{ flex: 1, accentColor: "var(--ink)" }}
+                    className="ts-preview-range"
                   />
                   <button
                     type="button"
@@ -1621,7 +1584,7 @@ export function TeamAnalysis({
               </div>
 
               {/* Unconverted First-Kill Rounds */}
-              <div style={{ paddingTop: 14, borderTop: "1px solid var(--line)" }}>
+              <div className="ts-ed-divider-sm">
                 <div className="ts-ed-section-head">
                   <h3>首杀未转化回合</h3>
                   <button
@@ -1633,7 +1596,7 @@ export function TeamAnalysis({
                   </button>
                 </div>
                 {fkMissedRounds.length === 0 ? (
-                  <p className="ts-empty" style={{ padding: "10px 0" }}>
+                  <p className="ts-empty compact">
                     暂无未转化回合
                   </p>
                 ) : (
@@ -1651,20 +1614,17 @@ export function TeamAnalysis({
                             setPreviewMs(r.first_kill_s != null ? Math.round(r.first_kill_s * 1000) : 15_000);
                           }}
                         >
-                          <span
-                            className="ts-rnum"
-                            style={{ color: activeRow ? "var(--signal)" : "var(--ink)" }}
-                          >
+                          <span className={`ts-rnum ${activeRow ? "is-active" : ""}`}>
                             {formatRoundNum(r.round_num)}
                           </span>
                           <span className="ts-mono ts-tiny">
                             {r.first_kill_s != null ? `T+${formatClock(r.first_kill_s * 1000)}` : "—"}
                           </span>
-                          <span className="ts-grow ts-tiny" style={{ color: "var(--ink-2)" }}>
+                          <span className="ts-grow ts-tiny ts-row-meta">
                             vs {r.opponent}
                             {r.win_type ? ` · ${winTypeLabel(r.win_type)}` : ""}
                           </span>
-                          <ChevronRight size={14} style={{ color: "var(--ink-3)" }} />
+                          <ChevronRight size={14} className="ts-row-chev" />
                         </button>
                       );
                     })}
@@ -1704,19 +1664,21 @@ export function TeamAnalysis({
 
       {/* ================= TAB 3: CLUSTERS ================= */}
       {panel === "clusters" && (
-        <ClusterExplorer
-          query={query}
-          initial={spaceQuery}
-          active={active && panel === "clusters"}
-          scopeLabel={scopeLabel}
-          onStateChange={q => setSpaceQuery(prev => ({ ...prev, ...q }))}
-          onLaunchFilm={onLaunchFilm}
-        />
+        <Suspense fallback={<div className="ts-pane-pad"><Skeleton className="h-64" /></div>}>
+          <ClusterExplorer
+            query={query}
+            initial={spaceQuery}
+            active={active && panel === "clusters"}
+            scopeLabel={scopeLabel}
+            onStateChange={q => setSpaceQuery(prev => ({ ...prev, ...q }))}
+            onLaunchFilm={onLaunchFilm}
+          />
+        </Suspense>
       )}
 
       {/* ================= TAB 4: TEMPO ================= */}
       {panel === "tempo" && (
-        <div className="ts-pane-pad" style={{ display: "grid", gap: 24 }}>
+        <div className="ts-pane-pad ts-tempo-pane">
           <section>
             <div className="ts-ed-section-head">
               <h2>首杀时段矩阵</h2>
@@ -1775,8 +1737,8 @@ export function TeamAnalysis({
           </section>
 
           {attack && (
-            <section style={{ paddingTop: 18, borderTop: "1px solid var(--line)", display: "grid", gap: 18 }}>
-              <div className="ts-headline-strip cols-3" style={{ paddingTop: 0 }}>
+            <section className="ts-tempo-section">
+              <div className="ts-headline-strip cols-3 flush">
                 {(["fast", "mid", "slow"] as const).map(key => {
                   const row = attack.tempo[key];
                   if (!row) return null;
@@ -1833,14 +1795,14 @@ export function TeamAnalysis({
                     className={`clickable ${row.d > 0 && row.d < 5 ? "low-sample" : ""}`}
                     onClick={() => row.d > 0 && openEvidence(row.id, row.label)}
                   >
-                    <td style={{ fontWeight: 500 }}>{row.label}</td>
-                    <td className="right ts-mono" style={{ color: "var(--ink-2)" }}>
+                    <td className="cell-label">{row.label}</td>
+                    <td className="right ts-mono cell-muted">
                       {row.n} / {row.d}
                     </td>
-                    <td className="right ts-mono" style={{ fontWeight: 600 }}>
+                    <td className="right ts-mono cell-strong">
                       {row.d < 5 ? "—" : fmtPct(row.pct)}
                     </td>
-                    <td className="right ts-mono ts-desktop-only" style={{ color: "var(--ink-3)" }}>
+                    <td className="right ts-mono ts-desktop-only cell-faint">
                       {fmtPct(row.bench_pct)}
                     </td>
                     <td className="right">
@@ -1863,7 +1825,7 @@ export function TeamAnalysis({
       {/* ================= TAB 6: SAMPLES ================= */}
       {panel === "samples" && (
         <section id="source-rounds" className="ts-pane-pad">
-          <div className="ts-section-bar" style={{ paddingTop: 0 }}>
+          <div className="ts-section-bar flush">
             <div className="ts-group">
               <h2>
                 {drawerTitle} ({rounds.length})
@@ -1910,7 +1872,7 @@ export function TeamAnalysis({
                       checked={checked}
                       onChange={() => toggleSamplePick(row)}
                       aria-label={`勾选 ${displayMapName(row.map_name)} R${row.round_num}`}
-                      style={{ accentColor: "var(--ink)", width: 14, height: 14 }}
+                      className="ts-check-sm"
                     />
                     <span className="ts-rnum">{formatRoundNum(row.round_num)}</span>
                     <span className="ts-grow">
