@@ -72,6 +72,84 @@ def test_moving_group_preserves_peer_and_both_original_measurements():
             assert a["uncertainty"]["radius_percent"] >= 3
 
 
+def seedless_example():
+    raw, routes, source = example()
+    for i, (frame, tick) in enumerate(zip(routes["frames"], raw["observations"])):
+        subject, peer, rival = frame["players"]
+        subject.update(position=None, position_source=None, identity_status="unassigned", observation_ids=[])
+        peer["position"] = [55, 60]
+        tick["roi_px"] = [0, 0, 100, 100]
+        tick["detections"] = [
+            dict(detection_id=f"free-{i}", center_plot=[20, 30], center_px=[20, 30],
+                 visual_team_uid="A", detector_score=0.92, visual_identity_scores={"b": 0.94}),
+            *[dict(detection_id=p["observation_ids"][0], center_plot=p["position"], center_px=p["position"],
+                   visual_team_uid=p["team_uid"], detector_score=0.95)
+              for p in (peer, rival)],
+        ]
+        # Continuity can carry an identity, but only these two ticks can start it.
+        if i not in (3, 4):
+            peer["identity_status"] = "ambiguous"
+    return raw, routes, source
+
+
+def test_seedless_track_follows_actual_boxes_and_retains_its_witnesses():
+    raw, routes, source = seedless_example()
+    before = copy.deepcopy(routes)
+    assert apply_team_groups(raw, routes, source) == 9
+    for i, frame in enumerate(routes["frames"]):
+        p = frame["players"][0]
+        assert p["position"] == [20, 30]
+        assert p["method"] == "v2_last_team_slot" and p["identity_status"] == "ambiguous"
+        assert p["observation_ids"] == [f"free-{i}"]
+        assert set(p["support_ids"]) == {"free-3", "b-3", "free-4", "b-4"}
+        assert p["break_before"] == (i == 0)
+        assert frame["players"][1:] == before["frames"][i]["players"][1:]
+
+
+@pytest.mark.parametrize("reason", ["one_tick", "other_box", "unknown_peer", "overlap", "decoy", "missing_yoru", "weak"])
+def test_seedless_track_rejects_insufficient_or_competing_evidence(reason):
+    raw, routes, source = seedless_example()
+    for i, (frame, tick) in enumerate(zip(routes["frames"], raw["observations"])):
+        if reason == "one_tick" and i == 4:
+            frame["players"][1]["identity_status"] = "ambiguous"
+        elif reason == "other_box":
+            tick["detections"].append(dict(detection_id=f"extra-{i}", center_plot=[70, 20], center_px=[70, 20]))
+        elif reason == "unknown_peer":
+            frame["players"][1]["life_state"] = "unknown"
+        elif reason == "overlap":
+            frame["players"][1]["position"] = [21, 30]
+            tick["detections"][1].update(center_plot=[21, 30], center_px=[21, 30])
+        elif reason == "weak":
+            tick["detections"][0]["detector_score"] = 0.3
+    if reason in ("decoy", "missing_yoru"):
+        raw["roster"][1 if reason == "decoy" else 0]["agent"] = "Yoru"
+    apply_team_groups(raw, routes, source)
+    assert all(f["players"][0]["position"] is None for f in routes["frames"])
+
+
+@pytest.mark.parametrize("barrier", ["fork", "cut", "unknown", "death", "conflict", "transit"])
+def test_seedless_identity_stops_at_barriers_even_between_detector_ticks(barrier):
+    raw, routes, source = seedless_example()
+    if barrier == "fork":
+        raw["observations"][6]["detections"].append(dict(detection_id="fork", center_plot=[20.3, 30],
+                                                        center_px=[20.3, 30]))
+    else:
+        middle = copy.deepcopy(routes["frames"][5])
+        middle["video_ms"] = 550
+        routes["frames"].insert(6, middle)
+        if barrier == "cut":
+            middle["validity"]["cut"] = True
+        elif barrier in ("unknown", "death"):
+            middle["players"][0]["life_state"] = "unknown" if barrier == "unknown" else "dead"
+        elif barrier == "conflict":
+            middle["players"][0]["identity_conflict"] = True
+        else:
+            raw["possible_visual_relocations"] = [dict(player_uid="a", previous_video_ms=500, video_ms=600)]
+    apply_team_groups(raw, routes, source)
+    for f in routes["frames"]:
+        assert (f["players"][0]["position"] is not None) == (f["video_ms"] <= 500)
+
+
 @pytest.mark.parametrize("barrier", ["dead", "replay", "cut", "relocation", "new_life"])
 def test_no_group_can_seed_an_unanchored_island_across_barriers(barrier):
     raw, routes, src = example()
