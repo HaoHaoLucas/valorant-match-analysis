@@ -228,3 +228,39 @@ def test_isolated_bracket_requires_two_portraits_and_an_incompatible_singleton(v
         assert mid["position"] == [14, 15] and mid["identity_status"] == "ambiguous"
         assert routes["frames"][0] == before["frames"][0]
         assert routes["frames"][-1] == before["frames"][-1]
+
+
+@pytest.mark.parametrize("variant", ["opponent", "genuine_overlap", "movement_boundary", "same_team"])
+def test_contested_run_requires_a_contradictory_team_path_at_every_root(variant):
+    from src.vod_enrichment.trajectory_v2_team_groups import repair_isolated_brackets
+
+    raw, routes, source = example()
+    for i, (frame, tick) in enumerate(zip(routes["frames"], raw["observations"])):
+        frame["video_ms"] = tick["video_ms"] = 200 * i
+        p = frame["players"][0]
+        if i in (0, 8):
+            p.update(position_source="tracked", identity_candidates=["a"])
+        elif i in (3, 4):
+            xy = [14, 15] if i == 4 and variant == "genuine_overlap" else [70, 15]
+            p.update(method="v2_track_assignment", position=xy, position_source="group_shared",
+                     identity_status="ambiguous", identity_candidates=["a", "b" if variant == "same_team" else "c"],
+                     observation_ids=[f"disputed-{i}"])
+            tick["detections"].append(dict(detection_id=f"disputed-{i}", center_plot=xy))
+        else:
+            p.update(method="v2_last_or_next_location")
+    if variant == "movement_boundary":
+        routes["frames"][5]["players"][0]["boundary_reason"] = "native_teleport_timing_unconfirmed"
+    routes["frames"][4]["players"][0].update(break_before=True, boundary_reason="unsupported_prior_reacquisition")
+    before = copy.deepcopy(routes)
+    count = repair_isolated_brackets(raw, routes, source)
+    if variant == "opponent":
+        assert count == 7
+        assert not routes["frames"][4]["players"][0]["break_before"]
+        assert "boundary_reason" not in routes["frames"][4]["players"][0]
+        for i in range(1, 8):
+            frame = routes["frames"][i]
+            assert frame["players"][0]["position"] == [10 + i, 15]
+            assert frame["players"][1:] == before["frames"][i]["players"][1:]
+        assert [routes["frames"][i] for i in (0, 8)] == [before["frames"][i] for i in (0, 8)]
+    else:
+        assert count == 0 and routes == before

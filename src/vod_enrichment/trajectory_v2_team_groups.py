@@ -274,7 +274,7 @@ def apply_team_groups(raw, routes, source):
     return _apply_changes(frames, changes)
 
 
-def _apply_changes(frames, changes):
+def _apply_changes(frames, changes, *, repaired_paths=False):
     for i, f in enumerate(frames):
         for slot, p in enumerate(f["players"]):
             uid = p["player_uid"]
@@ -290,11 +290,44 @@ def _apply_changes(frames, changes):
                     dt = f["video_ms"] - frames[i - 1]["video_ms"]
                     if math.dist(prev, p["position"]) > 1 + SPEED * dt:
                         p["break_before"] = True
+                    elif (repaired_paths and dt <= MAX_SAMPLE_GAP
+                          and valid(f) and valid(frames[i - 1])
+                          and p.get("boundary_reason") in (None, "unsupported_prior_reacquisition")
+                          and not p.get("verified_displacement")):
+                        # The replacement now joins the original observation on camera.
+                        p.pop("boundary_reason", None)
+                        if p.get("break_before"):
+                            p["break_before"] = False
     return len(changes)
 
-def isolated_brackets(frames, slot):
-    """Find a single weak root between two measured portraits, after all normal recovery."""
+def isolated_brackets(frames, slot, teams):
+    """Find weak roots that can be independently checked against team-colored paths."""
     roots = [i for i, f in enumerate(frames) if f["players"][slot]["position_source"] in MEASURED]
+
+    def contested(i):
+        p = frames[i]["players"][slot]
+        return (p.get("method") == "v2_track_assignment" and p["identity_status"] == "ambiguous"
+                and len({teams[u] for u in p.get("identity_candidates", ()) if u in teams}) > 1)
+
+    def individual(i):
+        p = frames[i]["players"][slot]
+        return (p["position_source"] in ("observed", "tracked")
+                and (p["identity_status"] == "assigned" or p.get("identity_candidates") == [p["player_uid"]]))
+
+    for mixed, items in groupby(enumerate(roots), key=lambda item: contested(item[1])):
+        if not mixed:
+            continue
+        run = list(items)
+        start, end = run[0][0], run[-1][0]
+        if start == 0 or end + 1 == len(roots):
+            continue
+        a, b = roots[start - 1], roots[end + 1]
+        if individual(a) and individual(b) and all(
+            frames[k]["players"][slot].get("method") in ("v2_track_assignment", "v2_bracket", "v2_last_or_next_location")
+            for k in range(a + 1, b)
+        ):
+            yield a, tuple(i for _, i in run), b
+
     for a, mid, b in zip(roots, roots[1:], roots[2:]):
         times = [frames[i]["video_ms"] for i in (a, mid, b)]
         if min(times[1]-times[0], times[2]-times[1]) <= MAX_SAMPLE_GAP:
@@ -309,14 +342,15 @@ def isolated_brackets(frames, slot):
             continue
         if all(i == mid or frames[i]["players"][slot].get("method") == "v2_bracket"
                for i in range(a+1, b)):
-            yield a, mid, b
+            yield a, (mid,), b
 
 
 def repair_isolated_brackets(raw, routes, source):
     frames = routes["frames"]
     if not frames:
         return 0
-    cases = [(slot, p["player_uid"], list(isolated_brackets(frames, slot)))
+    roster_teams = {p["player_uid"]: p["team_uid"] for p in raw["roster"]}
+    cases = [(slot, p["player_uid"], list(isolated_brackets(frames, slot, roster_teams)))
              for slot, p in enumerate(frames[0]["players"])]
     if not any(brackets for _, _, brackets in cases):
         return 0
@@ -324,4 +358,4 @@ def repair_isolated_brackets(raw, routes, source):
     changes = {}
     for slot, uid, brackets in cases:
         bracket_team_paths(frames, ticks, uid, teams[uid], slot, diameter, changes, brackets)
-    return _apply_changes(frames, changes)
+    return _apply_changes(frames, changes, repaired_paths=True)

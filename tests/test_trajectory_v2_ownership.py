@@ -5,6 +5,19 @@ import pytest
 from src.vod_enrichment import trajectory_v2 as v2
 
 
+@pytest.mark.parametrize(("nearby_anchor", "admitted"), [(False, False), (True, True)])
+def test_isolated_low_quality_portrait_needs_independent_support(nearby_anchor, admitted):
+    sample = v2.Sample(1, 67, (10, 10), "weak", {"a": 0.56}, (), quality=0.23)
+    anchor = v2.Sample(0, 0, (10 if nearby_anchor else 60, 10), "named", {"a": 1.0}, ())
+    track = v2.Track([sample])
+    candidates = v2.frame_candidates(
+        [track], ["a"], {"a": [0, 0]}, {("a", 0): [anchor]}, additive=True, weighted=True
+    )
+    assert bool(candidates) == admitted
+    if admitted:
+        assert set(track.support["a"]) == {"named", "weak"}
+
+
 def test_cutting_tracks_cannot_collect_an_extra_anchor_reward():
     samples = [
         v2.Sample(

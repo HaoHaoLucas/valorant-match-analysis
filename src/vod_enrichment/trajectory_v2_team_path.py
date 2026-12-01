@@ -48,7 +48,7 @@ def bracket_team_paths(frames, ticks, uid, team, slot, diameter, changes, bracke
     if brackets is None:
         roots = [i for i in samples if ticks[i][2][uid]["position_source"] in ("observed", "tracked", "group_shared")]
         brackets = ((a, None, b) for a, b in pairwise(roots))
-    for a, suspect, b in brackets:
+    for a, suspects, b in brackets:
         ta, tb = frames[a]["video_ms"], frames[b]["video_ms"]
         if tb - ta <= 1000:
             continue
@@ -57,13 +57,15 @@ def bracket_team_paths(frames, ticks, uid, team, slot, diameter, changes, bracke
         if (any("native_neighbor_ids" in p for p in (states[0], states[-1]))
                 or any(p.get("identity_conflict") for p in states)):
             continue
-        if suspect is None and not any(p["position_source"] == "prior_only" for p in states):
+        if suspects is None and not any(p["position_source"] == "prior_only" for p in states):
             continue
         if not any(p["identity_status"] == "assigned" for p in (states[0], states[-1])):
             continue
         if len({p["life_segment_id"] for p in states if p.get("life_segment_id")}) > 1:
             continue
-        if any(p["life_state"] == "dead" or p.get("verified_displacement") for p in states[1:]):
+        if any(p["life_state"] == "dead" or p.get("verified_displacement")
+               or p.get("boundary_reason") not in (None, "unsupported_prior_reacquisition")
+               for p in states[1:]):
             continue
         if any(f.get("validity", {}).get("broadcast_replay") or
                (not valid(f) and not f.get("validity", {}).get("cut")) for f in gap):
@@ -91,17 +93,21 @@ def bracket_team_paths(frames, ticks, uid, team, slot, diameter, changes, bracke
         if not forward:
             continue
         backward = _reachable(layers[::-1])
-        if suspect is not None:
-            if suspect not in nodes:
-                continue
-            n = nodes.index(suspect)
-            reachable = forward[n].keys() & backward[len(nodes)-1-n].keys()
-            point = ticks[suspect][2][uid]
-            # Revise the isolated measurement only if every complete path
-            # passes elsewhere and agrees within a portrait at this instant.
-            centers = [layers[n][1][j][0] for j in reachable]
-            if (not centers or any(math.dist(point["position"], xy) <= diameter for xy in centers)
-                    or any(math.dist(x, y) > diameter for x in centers for y in centers)):
+        if suspects:
+            indices = {i: n for n, i in enumerate(nodes)}
+            # Every disputed measurement must be contradicted by every complete
+            # team path. A genuine cross-team overlap can otherwise look identical.
+            def contradicted(i):
+                if i not in indices:
+                    return False
+                n = indices[i]
+                reachable = forward[n].keys() & backward[len(nodes)-1-n].keys()
+                centers = [layers[n][1][j][0] for j in reachable]
+                xy = ticks[i][2][uid]["position"]
+                return (bool(centers) and all(math.dist(xy, c) > diameter for c in centers)
+                        and all(math.dist(x, y) <= diameter for x in centers for y in centers))
+
+            if not all(contradicted(i) for i in suspects):
                 continue
         j = 0
         selected = []
@@ -111,6 +117,8 @@ def bracket_team_paths(frames, ticks, uid, team, slot, diameter, changes, bracke
             spread = max(math.dist(xy, layers[n][1][k][0]) for k in possible)
             selected.append((nodes[n], xy, ids, owners, diameter + spread, spread <= diameter))
             j = forward[n][j][1]
+        if suspects and not all(step[-1] for step in selected):
+            continue
         if any(step[-1] for step in selected[1:-1]):
             # Both endpoints remain original measurements. Missing camera frames
             # stay empty, including any cut between the supporting observations.
