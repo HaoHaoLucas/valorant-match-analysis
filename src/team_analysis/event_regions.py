@@ -1,7 +1,8 @@
-"""Versioned conservative 2D callout polygons in the rib overview frame.
+"""Versioned 2D callout polygons in the rib.gg minimap overview frame.
 
-Overlaps, vertical callouts and uncovered pixels remain unknown. These
-boundaries describe analysis regions, not Riot navigation/control volumes.
+Each map partitions playable rooms, lanes, sites, and spawns into pairwise
+disjoint official/community callout polygons. Out-of-bounds, uncovered,
+overlapping, or height-ambiguous coordinates remain unknown.
 """
 from functools import lru_cache
 from pathlib import Path

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, type AnalysisQuery, type AnalysisEvent, type EventsPayload } from '../api';
 import { TacticalMap, ribToPlot } from '../components/TacticalMap';
-import { eventXY, eventRegion, filterCombat, inBin, medianTime, sourceRounds, timeBins, type EventPosition } from './eventModel';
+import { eventXY, eventRegion, filterCombat, inBin, medianTime, regionLabelAnchor, sourceRounds, timeBins, type EventPosition } from './eventModel';
 import './EventExplorer.css';
 import { CustomRegionEditor, useCustomRegions } from './CustomRegionEditor';
 import { customRegionAt, type CustomRegionSet } from '../lib/customRegions';
@@ -61,7 +61,7 @@ function EventList({data,events,onOpenReplay}: {data:EventsPayload;events:Analys
 }
 
 function RegionOverlay({data}: {data:EventsPayload}) {
-  return <svg className="ev-boundaries" viewBox="0 0 100 100" aria-label="具体地名区域边界">{data.regions.regions.map(r=><g key={r.id}><polygon points={r.polygon.map(p=>p.join(',')).join(' ')}><title>{r.name} · {r.original_name}</title></polygon>{r.group==='自定义' && <text x={r.polygon[0][0]+.6} y={r.polygon[0][1]+2.5}>{r.name}</text>}</g>)}{data.regions.ambiguous.map((p,i)=><polygon key={`a${i}`} className="ev-ambiguous" points={p.map(v=>v.join(',')).join(' ')}/> )}</svg>;
+  return <svg className="ev-boundaries" viewBox="0 0 100 100" aria-label="具体地名区域边界">{data.regions.regions.map(r=>{const [lx,ly]=regionLabelAnchor(r.polygon);return <g key={r.id}><polygon points={r.polygon.map(p=>p.join(',')).join(' ')}><title>{r.name} · {r.original_name}</title></polygon><text className={r.group==='自定义'?'ev-label-custom':'ev-label-system'} x={lx} y={ly}>{r.name}</text></g>;})}{data.regions.ambiguous.map((p,i)=><polygon key={`a${i}`} className="ev-ambiguous" points={p.map(v=>v.join(',')).join(' ')}/> )}</svg>;
 }
 
 export function CombatExplorer({query,lineup,players,initial,onStateChange,onOpenReplay,active}: {
@@ -94,7 +94,7 @@ export function CombatExplorer({query,lineup,players,initial,onStateChange,onOpe
       <label className="ev-slider">起点<input aria-label="交火范围起点" type="range" min={0} max={data.t_max} value={from} onChange={e=>setFrom(Math.min(end,Number(e.target.value)))}/></label><label className="ev-slider">终点<input aria-label="交火范围终点" type="range" min={0} max={data.t_max} value={end} onChange={e=>setTo(Math.max(from,Number(e.target.value)))}/></label>
       {mode==='heat' && <label className="ev-slider">平滑<input aria-label="交火热力平滑" type="range" min={1} max={5} step={.2} value={radius} onChange={e=>setRadius(Number(e.target.value))}/></label>}</div>
       <div className="ev-summary"><h3>交火样本</h3><dl><dt>击杀事件</dt><dd>{events.length}</dd><dt>涉及回合</dt><dd>{sourceRounds(data,events).length}</dd><dt>可定位事件</dt><dd>{plotted.length}</dd><dt>坐标缺失</dt><dd>{events.length-plotted.length}</dd><dt>未分区事件</dt><dd>{events.filter(e=>eventRegion(e,position)==='unknown').length}</dd></dl><p>选中 {players.length} 位我方选手。每次击杀计一次；敌方死亡位置始终对应所选选手完成的击杀。</p><p>热力颜色为当前样本相对密度，不表示击杀成功率。</p></div></div>
-      <p className="ev-note">{custom.mode==='custom'?'当前使用自定义二维区域；重叠与未覆盖位置记为未分区。':'区域为保守二维规则分区；虚线区域无法区分上下层，重叠与未覆盖位置记为未分区。'}{data.missing_rounds>0 && ` 有 ${data.missing_rounds} 个回合缺少可用事件数据。`}</p>
+      <p className="ev-note">{custom.mode==='custom'?'当前使用自定义二维区域；重叠与未覆盖位置记为未分区。':'默认按官方与社区常用报点划分二维区域；重叠、越界与未覆盖位置记为未分区。'}{data.missing_rounds>0 && ` 有 ${data.missing_rounds} 个回合缺少可用事件数据。`}</p>
       {nearby && <button className="ev-enlarge" onClick={()=>setNearby(null)}>查看全部事件（当前为附近 {nearby.length} 次）</button>}
       <EventList data={data} events={nearby?events.filter(e=>nearby.includes(e.id)):events} onOpenReplay={onOpenReplay}/></>}
   </div>;
@@ -134,7 +134,7 @@ export function TempoEvidence({query,initial,onStateChange,onOpenReplay}: {query
       <p className="ev-note">{kills.length} 次击杀 · {new Set(kills.map(e=>e.round_key)).size} 个回合 · {kills.filter(e=>eventRegion(e,position)==='unknown').length} 次未分区（含坐标缺失）。时间区间左闭右开；超过 180 秒的空时间箱省略，实际事件仍逐箱展示。</p>
       <div className="ev-scroll"><table className="ev-matrix"><thead><tr><th>区域 / 样本数</th>{bins.map(b=><th key={b}>{b}–{b+10}s</th>)}</tr></thead><tbody>{visibleRegions.map(r=>{const es=kills.filter(e=>eventRegion(e,position)===r.id);return <tr key={r.id}><th><button onClick={()=>{setRegion(r.id);setSite('');setBin(null);}}>{r.name} · {es.length}</button></th>{bins.map(b=>{const count=es.filter(e=>inBin(e,b)).length;return <td key={b}><button disabled={!count} className={count?'ev-cell-active':''} style={count?{background:`color-mix(in srgb, var(--brand) ${15+Math.round(count/es.length*35)}%, var(--bg-1))`}:undefined} aria-label={`${r.name} ${b} 到 ${b+10} 秒 ${count} 次击杀`} aria-pressed={region===r.id && bin===b} onClick={()=>{setRegion(r.id);setSite('');setBin(b);}}>{count?(percent?(count/es.length*100).toFixed(0)+'%':count):'—'}</button></td>;})}</tr>;})}</tbody></table></div>
       {!kills.length && <p className="ev-note">当前选手范围没有进攻击杀事件。</p>}
-      <details className="ev-region-detail"><summary>查看地图分区与口径 · {data.regions.version}</summary><p className="ev-note">{custom.mode==='custom'?'显示自定义区域。未覆盖、重叠或无坐标的事件保留为未分区。':'绿色边界是保守地名区域；虚线区域上下层难以区分。未覆盖、重叠或无坐标的事件不会强行归入最近地名。'}</p><MapSize><div className="ev-interactive-map"><TacticalMap geometry={data.geometry} points={[]} compact/><RegionOverlay data={data}/></div></MapSize></details>
+      <details className="ev-region-detail"><summary>查看地图分区与口径 · {data.regions.version}</summary><p className="ev-note">{custom.mode==='custom'?'显示自定义区域。未覆盖、重叠或无坐标的事件保留为未分区。':'绿色边界为默认官方/社区常用报点分区。未覆盖、重叠或无坐标的事件不会强行归入最近地名。'}</p><MapSize><div className="ev-interactive-map"><TacticalMap geometry={data.geometry} points={[]} compact/><RegionOverlay data={data}/></div></MapSize></details>
       {data.missing_rounds>0 && <p role="status">另有 {data.missing_rounds} 个回合缺少可用事件数据，未纳入上述分母。</p>}
       {(site||region) && <div className="ev-selected-evidence" ref={evidenceRef}><div className="ev-tools"><h3>{site?(site==='unknown'?'未归属包点':site+' 包点'):labels.find(r=>r.id===region)?.name} · {bin==null?'全部时间':`${bin}–${bin+10}s`}</h3><button onClick={()=>{setSite('');setRegion('');setBin(null);}}>关闭明细</button></div><EventList data={data} events={evidence} onOpenReplay={onOpenReplay}/></div>}
     </> : <p className="ev-status">当前筛选没有可用的进攻回合。请选择进攻或全部攻防，并确认比赛范围。</p>)}
