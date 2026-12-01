@@ -37,7 +37,9 @@ REG = dict(rect=[0, 0, 100, 100], homography=np.eye(3).tolist())
 SOURCE = dict(media_path="test", registration=REG, avatar_diameter_px=18)
 
 
-@pytest.mark.parametrize("boundary", ["unknown", "revived", "dead", "cut", "break"])
+@pytest.mark.parametrize(
+    "boundary", ["unknown", "revived", "dead", "cut", "break", "displacement"]
+)
 def test_recent_minimap_observation_survives_only_missing_life_ids(boundary):
     frames = scene()["frames"]
     states = [f["players"][0] for f in frames]
@@ -53,6 +55,8 @@ def test_recent_minimap_observation_survives_only_missing_life_ids(boundary):
         frames[8]["validity"] = dict(cut=True)
     elif boundary == "break":
         states[8]["break_before"] = True
+    elif boundary == "displacement":
+        states[8]["verified_displacement"] = {"evidence_id": "native-teleport"}
     reading = deaths._last_seen(frames, states, 10)
     if boundary == "unknown":
         assert reading == dict(video_ms=600, position=[48.0, 50.0], source="observed")

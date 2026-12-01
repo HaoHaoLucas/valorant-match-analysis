@@ -27,7 +27,10 @@ def _last_seen(frames, states, start):
             or frames[i + 1]["video_ms"] - t > 300
             or not visual.valid(frames[i])
             or state["life_state"] == "dead"
-            or (i + 1 < start and states[i + 1].get("break_before"))
+            or (
+                i + 1 < start
+                and (states[i + 1].get("break_before") or states[i + 1].get("verified_displacement"))
+            )
             or (segment and current_segment and current_segment != segment)
         ):
             break
