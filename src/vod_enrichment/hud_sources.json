@@ -13,6 +13,10 @@
     }
   },
   "name_aliases": {
+    "poppin": {
+      "canonical": "P0PPIN",
+      "evidence": "The ENVY broadcast killfeed shows ENVY POPPIN on Skye in 215-m2 rounds 1–3. The match roster lists P0PPIN on Skye."
+    },
     "cryo": {
       "canonical": "Cryocells",
       "evidence": "HUD 270-m1-frame-003 shows Cryo; both linked match rosters list Cryocells. Viper on Split and Cypher on Haven agree with the HUD."

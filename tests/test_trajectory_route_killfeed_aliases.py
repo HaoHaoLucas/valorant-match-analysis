@@ -4,6 +4,7 @@ from src.vod_enrichment.trajectory_route_killfeed import _victim
 
 
 @pytest.mark.parametrize(('banner', 'roster_name'), [
+    ('ENVY POPPIN', 'P0PPIN'),
     ('ENVY keznitdeuS', 'keznit'),
     ('ENVY keznit', 'keznitdeuS'),
     ('EG dgz', 'dgzin'),
