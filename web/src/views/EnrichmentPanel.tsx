@@ -135,7 +135,7 @@ export function EnrichmentPanel({ data, error, loading, time, onTime, onData, on
   };
   return <section className="ve-panel" aria-label="技能与大招补充数据">
     <header><div><h2>二维站位与视频证据</h2><p>{hasEnrichment ? '选择选手或烟墙记录查看来源视频，与上方回合时间同步。' : '本回合暂无视频补充数据，仍可查看回放中的选手站位。'}</p></div></header>
-    <p className="ve-data-note">站位来自 rib.gg 二维回放，约每秒采样，不包含高度。{hasEnrichment && '烟墙位置与大招观测来自视频补充，施放、画面可见和开始遮挡分别记录。'}</p>
+    <p className="ve-data-note">站位来自二维回放记录，约每秒采样，不包含高度。{hasEnrichment && '烟墙位置与大招观测来自视频补充，施放、画面可见和开始遮挡分别记录。'}</p>
     <SmokeLocations key={`smokes-${identity}`} data={data} onData={onData} onTime={onTime} onSelect={onSmokeSelect}/>
     <OmenLocations key={`locations-${identity}`} data={data} time={time} onTime={onTime} onSelect={onLocationSelect}/>
     <details open={!!selectedOmen}><summary>逐施放计时与旧版对照</summary>
@@ -177,7 +177,7 @@ export function EnrichmentPanel({ data, error, loading, time, onTime, onData, on
       </div>; })}</div>)}</div></div>
     {hasAbilityObservations && <EnrichmentSkills key={identity} data={data} time={time} onTime={onTime}/>}
     {hasUtility && <div className="ve-tracks"><h3>{ownershipView ? '烟墙归属与观测时间线' : '烟墙生效时间线'}</h3>{!data.utility_instances.some(item => item.active_intervals.length) && <p>本回合尚无已确定生效区间；归属结果可独立查看。</p>}
-      {trackGroups.map(({id,item,members,observedIntervals,activeIntervals,possibleIntervals}) => {const player=data.players.find(p=>p.player_id===item.player_id);return <div className="ve-track-row" key={id}><button onClick={() => openRecord('utility_instances',item)}>{player && <span>{player.name} · {agentName(player.agent)}<br/></span>}{item.ability_id || (item.category === 'wall' ? '待归属墙体' : '待归属烟')}<small>{!item.geometry_frames.length ? 'RIB 施放线索，未匹配画面' : attributionText[item.attribution?.status || 'unknown']}{members.length>1 ? ` · ${members.length} 个片段` : ''}{!activeIntervals.length ? ' · 生效未知' : ''}</small></button><div className="ve-track">
+      {trackGroups.map(({id,item,members,observedIntervals,activeIntervals,possibleIntervals}) => {const player=data.players.find(p=>p.player_id===item.player_id);return <div className="ve-track-row" key={id}><button onClick={() => openRecord('utility_instances',item)}>{player && <span>{player.name} · {agentName(player.agent)}<br/></span>}{item.ability_id || (item.category === 'wall' ? '待归属墙体' : '待归属烟')}<small>{!item.geometry_frames.length ? '回放施放线索，未匹配画面' : attributionText[item.attribution?.status || 'unknown']}{members.length>1 ? ` · ${members.length} 个片段` : ''}{!activeIntervals.length ? ' · 生效未知' : ''}</small></button><div className="ve-track">
         {ownershipView && observedIntervals.map((range,i) => <button key={`visible-${i}`} className="ve-visible" style={{left:`${Math.max(0,trackX(range.start_ms)*100)}%`,width:`${Math.max(.2,(range.end_ms-range.start_ms)/trackSpan*100)}%`}} title="画面可见，生效未确认" onClick={() => {const member=members.find(m=>observedGeometryAt(m,range.start_ms)) || item;onTime(range.start_ms/1000);openRecord('utility_instances',member,range.start_ms); }}/>) }
         {showPossible && possibleIntervals.map((range,i)=><button key={`possible-${i}`} className="ve-possible" style={{left:`${Math.max(0,trackX(range.start_ms)*100)}%`,width:`${Math.max(.2,(Math.min(data.action_end_ms,range.end_ms)-Math.max(trackStart,range.start_ms))/trackSpan*100)}%`}} title={`可能生效 ${(range.start_ms/1000).toFixed(3)}–${(range.end_ms/1000).toFixed(3)} s`} onClick={()=>{onTime(range.start_ms/1000);openRecord('utility_instances',item,range.start_ms);}}/>) }
         {activeIntervals.map((range,i) => <button key={i} className={item.category} style={{ left: `${Math.max(0,trackX(range.start_ms)*100)}%`, width: `${Math.max(.2,(Math.min(data.action_end_ms,range.end_ms)-Math.max(trackStart,range.start_ms))/trackSpan*100)}%` }} title={`确定生效 ${(range.start_ms/1000).toFixed(3)}–${(range.end_ms/1000).toFixed(3)}s`} onClick={() => { onTime(range.start_ms/1000); openRecord('utility_instances',item,range.start_ms); }}/>) }
@@ -196,7 +196,7 @@ export function EnrichmentPanel({ data, error, loading, time, onTime, onData, on
           <p>时间误差：{draft.quality.time_error_ms == null ? '未测定' : `${draft.quality.time_error_ms} ms`}<br/>空间误差：{draft.quality.spatial_error_percent == null ? '未测定' : `${draft.quality.spatial_error_percent}%`}</p>
           {utility && timing && <div aria-label="技能时序来源">
             {utility.attribution && <p>{attributionText[utility.attribution.status]} · {utility.attribution.reason}<br/>兼容的施放记录：{utility.attribution.candidates.length} 条</p>}
-            <p>RIB 施放：{timing.cast ? <button onClick={() => onTime(timing.cast!.action_ms/1000)}>{(timing.cast.action_ms/1000).toFixed(3)} s</button> : '未关联'}</p>
+            <p>回放施放：{timing.cast ? <button onClick={() => onTime(timing.cast!.action_ms/1000)}>{(timing.cast.action_ms/1000).toFixed(3)} s</button> : '未关联'}</p>
             <p>首次画面可见：{timing.firstVisibleMs == null ? '未知' : `${(timing.firstVisibleMs/1000).toFixed(3)} s`}<br/>部署：{utility.deployed_ms == null ? '未知' : `${(utility.deployed_ms/1000).toFixed(3)} s`}</p>
             {timing.activations.map((range, i) => <p key={i}>第 {i+1} 段可确认生效片段起点：{(range.start_ms/1000).toFixed(3)} s{range.sinceCastMs != null && <> · 距施放 {(range.sinceCastMs/1000).toFixed(3)} s</>}</p>)}
             <small>画面首次可见不代表生成或生效。距施放的差值可能包含飞行、展开、等待开启及视频对齐误差。完全展开须另行核对几何帧。</small>

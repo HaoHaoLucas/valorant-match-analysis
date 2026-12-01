@@ -1,5 +1,318 @@
-.cr-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:14px 0;font-size:12px}.cr-toolbar label{display:flex;align-items:center;gap:8px}.cr-toolbar select,.cr-toolbar button{border:1px solid var(--line);background:var(--bg-1);color:var(--text-0);padding:8px 10px;border-radius:3px}.cr-toolbar>button{color:var(--brand);border-color:var(--brand-line)}.cr-toolbar>span{color:var(--text-2)}.cr-dialog{width:min(1040px,96vw);max-height:94dvh;padding:24px}.cr-dialog h2{font-size:24px;margin-top:8px}.cr-dialog .cr-instructions{font-size:13px;margin:15px 0;line-height:1.8}.cr-layout{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:24px}.cr-map{position:relative;max-width:620px;margin:auto}.cr-draw{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;user-select:none}.cr-existing polygon{stroke:var(--brand);stroke-width:.3;fill:var(--brand);fill-opacity:.12}.cr-existing text{font-size:2.2px;fill:var(--text-0);stroke:var(--bg-1);stroke-width:.4;paint-order:stroke;pointer-events:none}.cr-existing.is-editing polygon{stroke-dasharray:1 .5;fill-opacity:.06}.cr-draft{fill:var(--brand);fill-opacity:.22;stroke:var(--brand);stroke-width:.55;stroke-dasharray:1.2 .6;pointer-events:none}.cr-layout aside{min-width:0;border-left:1px solid var(--line);padding-left:22px}.cr-layout h3{font-size:15px;font-weight:600;margin:0 0 14px}.cr-layout label{display:block;font-size:12px;color:var(--text-1)}.cr-layout input{width:100%;min-width:0;border:1px solid var(--line);background:var(--bg-0);color:var(--text-0);border-radius:3px;padding:10px;margin:7px 0 13px;font-size:14px}.cr-actions{display:flex;gap:9px;margin-bottom:20px}.cr-actions button{border:1px solid var(--line);font-size:12px;padding:9px;border-radius:3px}.cr-actions .cr-save{background:var(--brand);color:var(--primary-foreground);border-color:var(--brand)}.cr-error{color:var(--bad)!important;font-size:12px!important;line-height:1.8!important}.cr-message{color:var(--brand)!important;font-size:12px!important;line-height:1.8!important}.cr-list{padding:0;max-height:250px;overflow:auto;margin:12px 0 0;list-style:none}.cr-list li{padding:12px 0;border-top:1px solid var(--line)}.cr-list strong{font-size:13px;overflow-wrap:anywhere}.cr-list li>div{display:flex;justify-content:space-between;gap:10px;margin-top:9px}.cr-list button,.cr-undo{font-size:12px;color:var(--brand)}.cr-list button:last-child{color:var(--bad)}.cr-footnote{font-size:12px!important;color:var(--text-2)!important;line-height:1.8!important}.cr-coordinates{font-size:12px;margin:14px 0;color:var(--text-1)}.cr-coordinates summary{cursor:pointer}.cr-coordinates>div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding-top:12px}.cr-coordinates input{font-size:12px;padding:6px}.cr-undo{display:block;margin:10px 0 18px}
-@media(max-width:760px){.cr-dialog{padding:16px}.cr-layout{grid-template-columns:1fr;gap:16px}.cr-layout aside{border-left:0;border-top:1px solid var(--line);padding:18px 0 0}.cr-dialog h2{font-size:20px}.cr-list{max-height:180px}.cr-coordinates>div{grid-template-columns:repeat(2,minmax(0,1fr))}.cr-toolbar{gap:9px}.cr-toolbar>span{width:100%}}
-.fw-dialog.cr-dialog{width:min(1040px,96vw);max-height:94dvh;padding:24px}
-@media(max-width:760px){.fw-dialog.cr-dialog{padding:16px}}
-.cr-tools{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 16px;font-size:12px}.cr-tools label{display:flex;align-items:center;gap:8px}.cr-tools select,.cr-tools button,.cr-add-point{padding:8px 10px;border:1px solid var(--line);border-radius:3px;background:var(--bg-1);color:var(--text-0)}.cr-tools button:disabled,.cr-add-point:disabled{opacity:.45;cursor:default}.cr-tools>span{color:var(--text-2)}.cr-draft.cr-open{fill:none}.cr-vertex{fill:var(--bg-1);stroke:var(--brand);stroke-width:.4;pointer-events:none}.cr-vertex.cr-first{fill:var(--brand)}.cr-vertices{list-style:none;padding:0;max-height:240px;overflow:auto}.cr-vertices li{display:grid;grid-template-columns:40px 1fr 1fr;align-items:center;gap:10px}.cr-vertices input{margin:4px 0 10px}.cr-add-point{color:var(--brand)}
+.cr-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  margin: 14px 0;
+  font-size: var(--fs-label);
+}
+.cr-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+}
+.cr-toolbar select,
+.cr-toolbar button,
+.cr-tools select,
+.cr-tools button,
+.cr-add-point {
+  min-height: var(--control-height);
+  border: 1px solid var(--line-strong);
+  background-color: var(--bg);
+  color: var(--ink);
+  padding: 5px 10px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-label);
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.cr-toolbar select,
+.cr-tools select {
+  appearance: none;
+  padding-right: 26px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 12px 12px;
+  cursor: pointer;
+}
+.cr-toolbar button:hover:not(:disabled),
+.cr-tools button:hover:not(:disabled),
+.cr-add-point:hover:not(:disabled) {
+  background-color: var(--surface);
+  border-color: var(--line-bright);
+}
+.cr-toolbar > button {
+  color: var(--ink);
+  font-weight: 500;
+}
+.cr-toolbar > span,
+.cr-tools > span {
+  color: var(--ink-3);
+}
+.cr-dialog,
+.fw-dialog.cr-dialog {
+  width: min(1040px, 96vw);
+  max-height: 94dvh;
+  padding: 24px;
+}
+.cr-dialog h2 {
+  font-size: 20px;
+  font-weight: 600;
+  margin-top: 8px;
+  color: var(--ink);
+}
+.cr-dialog .cr-instructions {
+  font-size: var(--fs-body);
+  color: var(--ink-2);
+  margin: 12px 0 16px;
+  line-height: 1.7;
+}
+.cr-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 270px;
+  gap: 24px;
+}
+.cr-map {
+  position: relative;
+  max-width: 620px;
+  margin: auto;
+}
+.cr-draw {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+}
+.cr-existing polygon {
+  stroke: var(--map-label);
+  stroke-width: 0.3;
+  fill: var(--map-label);
+  fill-opacity: 0.12;
+}
+.cr-existing text {
+  font-size: 2.2px;
+  fill: var(--map-label);
+  stroke: var(--map-surface);
+  stroke-width: 0.45;
+  paint-order: stroke;
+  pointer-events: none;
+}
+.cr-existing.is-editing polygon {
+  stroke-dasharray: 1 0.5;
+  fill-opacity: 0.06;
+}
+.cr-draft {
+  fill: var(--obj);
+  fill-opacity: 0.2;
+  stroke: var(--obj);
+  stroke-width: 0.55;
+  stroke-dasharray: 1.2 0.6;
+  pointer-events: none;
+}
+.cr-draft.cr-open {
+  fill: none;
+}
+.cr-vertex {
+  fill: var(--map-surface);
+  stroke: var(--obj);
+  stroke-width: 0.4;
+  pointer-events: none;
+}
+.cr-vertex.cr-first {
+  fill: var(--obj);
+}
+.cr-layout aside {
+  min-width: 0;
+  border-left: 1px solid var(--line);
+  padding-left: 22px;
+}
+.cr-layout h3 {
+  font-size: var(--fs-sub);
+  font-weight: 600;
+  margin: 0 0 14px;
+  color: var(--ink);
+}
+.cr-layout label {
+  display: block;
+  font-size: var(--fs-label);
+  color: var(--ink-2);
+}
+.cr-layout input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: var(--r-sm);
+  padding: 8px 10px;
+  margin: 6px 0 12px;
+  font-size: var(--fs-body);
+}
+.cr-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.cr-actions button {
+  min-height: var(--control-height);
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: var(--fs-label);
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+}
+.cr-actions .cr-save {
+  background: var(--active-bg);
+  color: var(--active-ink);
+  border-color: var(--active-bg);
+  font-weight: 600;
+}
+.cr-error {
+  color: var(--neg) !important;
+  font-size: var(--fs-label) !important;
+  line-height: 1.7 !important;
+}
+.cr-message {
+  color: var(--pos) !important;
+  font-size: var(--fs-label) !important;
+  line-height: 1.7 !important;
+}
+.cr-list {
+  padding: 0;
+  max-height: 250px;
+  overflow: auto;
+  margin: 12px 0 0;
+  list-style: none;
+}
+.cr-list li {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.cr-list strong {
+  font-size: var(--fs-body);
+  overflow-wrap: anywhere;
+}
+.cr-list li > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+.cr-list button,
+.cr-undo {
+  font-size: var(--fs-label);
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  padding: 2px 0;
+  cursor: pointer;
+}
+.cr-list button:hover,
+.cr-undo:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cr-list button:last-child {
+  color: var(--neg);
+}
+.cr-footnote {
+  font-size: var(--fs-label) !important;
+  color: var(--ink-3) !important;
+  line-height: 1.7 !important;
+}
+.cr-coordinates {
+  font-size: var(--fs-label);
+  margin: 14px 0;
+  color: var(--ink-2);
+}
+.cr-coordinates summary {
+  cursor: pointer;
+}
+.cr-coordinates > div {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 12px;
+}
+.cr-coordinates input {
+  font-size: var(--fs-label);
+  padding: 6px;
+}
+.cr-undo {
+  display: block;
+  margin: 10px 0 18px;
+}
+.cr-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 16px;
+  font-size: var(--fs-label);
+}
+.cr-tools label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+}
+.cr-tools button:disabled,
+.cr-add-point:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.cr-vertices {
+  list-style: none;
+  padding: 0;
+  max-height: 240px;
+  overflow: auto;
+}
+.cr-vertices li {
+  display: grid;
+  grid-template-columns: 40px 1fr 1fr;
+  align-items: center;
+  gap: 10px;
+}
+.cr-vertices input {
+  margin: 4px 0 10px;
+}
+.cr-add-point {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+@media (max-width: 760px) {
+  .cr-dialog,
+  .fw-dialog.cr-dialog {
+    padding: 16px;
+  }
+  .cr-layout {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .cr-layout aside {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding: 18px 0 0;
+  }
+  .cr-dialog h2 {
+    font-size: 18px;
+  }
+  .cr-list {
+    max-height: 180px;
+  }
+  .cr-coordinates > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cr-toolbar {
+    gap: 9px;
+  }
+  .cr-toolbar > span {
+    width: 100%;
+  }
+}

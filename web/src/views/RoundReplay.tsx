@@ -1577,7 +1577,7 @@ export function RoundReplay({
                     onClick={() => setLineupModalOpen(true)}
                     title="查看 10 人状态"
                   >
-                    <Users size={12} style={{ marginRight: 3, verticalAlign: "-2px" }} />
+                    <Users size={12} className="ts-ico-lead" />
                     {atkAlive}v{defAlive}
                   </button>
                   <button
@@ -1636,15 +1636,15 @@ export function RoundReplay({
 
           <div className="ts-film-map-wrap">
             {error && !replay ? (
-              <div className="ts-video-empty" style={{ margin: "auto", paddingTop: 48 }}>
-                <AlertTriangle size={24} style={{ color: "var(--atk)" }} />
+              <div className="ts-video-empty ts-video-empty-pad">
+                <AlertTriangle size={24} className="ts-ico-danger" />
                 <p>{error}</p>
                 <button type="button" className="ts-ghost" onClick={() => setPickerOpen(true)}>
                   选择其他比赛
                 </button>
               </div>
             ) : loadingReplay && !replay ? (
-              <div className="ts-video-empty" style={{ margin: "auto", paddingTop: 64 }}>
+              <div className="ts-video-empty ts-video-empty-pad">
                 <p className="ts-mono">正在加载二维回放轨迹…</p>
               </div>
             ) : (
@@ -1844,7 +1844,7 @@ export function RoundReplay({
                 >
                   切回地图
                 </button>
-                <Tv size={14} style={{ color: "var(--amber)" }} />
+                <Tv size={14} className="ts-ico-accent" />
                 <span>真实赛事录像</span>
                 {broadcastBase && (
                   <span className="ts-tiny ts-mono">
@@ -1861,7 +1861,7 @@ export function RoundReplay({
                     rel="noreferrer"
                   >
                     B站原页
-                    <ExternalLink size={12} style={{ marginLeft: 3, verticalAlign: "-1px" }} />
+                    <ExternalLink size={12} className="ts-ico-trail" />
                   </a>
                 )}
                 {broadcastBase?.youtubeUrl && (
@@ -1872,14 +1872,13 @@ export function RoundReplay({
                     rel="noreferrer"
                   >
                     YouTube 备用
-                    <ExternalLink size={12} style={{ marginLeft: 3, verticalAlign: "-1px" }} />
+                    <ExternalLink size={12} className="ts-ico-trail" />
                   </a>
                 )}
                 <button
                   type="button"
-                  className="ts-ghost"
+                  className="ts-ghost ts-btn-xs"
                   onClick={() => setViewMode("split")}
-                  style={{ minHeight: 24, padding: "2px 7px", fontSize: 11.5 }}
                 >
                   本机录像
                 </button>
@@ -1923,7 +1922,7 @@ export function RoundReplay({
                       className="ts-text-btn ts-vod-sync-btn"
                       onClick={syncVodToMapClock}
                     >
-                      <RefreshCw size={12} style={{ marginRight: 4, verticalAlign: "-1px" }} />
+                      <RefreshCw size={12} className="ts-ico-lead" />
                       回到当前地图时刻（{broadcastBase.formattedTime}）
                     </button>
                   )}
@@ -1953,14 +1952,14 @@ export function RoundReplay({
             ) : (
               <div className="ts-video-body">
                 <div className="ts-video-empty">
-                  <Tv size={28} style={{ margin: "0 auto", color: "var(--ink-3)" }} />
-                  <h3 style={{ marginTop: 10, fontSize: 15, color: "var(--ink)" }}>
+                  <Tv size={28} className="ts-video-empty-icon" />
+                  <h3 className="ts-video-empty-title">
                     当前比赛暂无已登记的赛事录像
                   </h3>
                   <p>
                     项目只保存公开赛事来源链接、地图分 P 映射与已核实的时间锚点（当前已登记样例：360-m1 Sunset / 360-m2 Haven）。对于尚未登记转播的比赛，你可以载入本机视频文件手动对齐，或返回三栏地图回放。
                   </p>
-                  <div className="ts-group" style={{ justifyContent: "center" }}>
+                  <div className="ts-group ts-group-center">
                     <button type="button" className="ts-btn" onClick={() => setViewMode("split")}>
                       <FolderOpen />
                       载入本机录像
@@ -1987,7 +1986,7 @@ export function RoundReplay({
                 >
                   切回地图
                 </button>
-                <Film size={14} style={{ color: "var(--amber)" }} />
+                <Film size={14} className="ts-ico-accent" />
                 <span>本机录像并排看片</span>
                 {localVideoName && <span className="ts-tiny ts-mono">{localVideoName}</span>}
               </div>
@@ -1995,8 +1994,7 @@ export function RoundReplay({
                 {localVideoUrl && (
                   <button
                     type="button"
-                    className="ts-ghost"
-                    style={{ minHeight: 24, padding: "2px 7px", fontSize: 11.5 }}
+                    className="ts-ghost ts-btn-xs"
                     onClick={() => localFileInputRef.current?.click()}
                   >
                     <FolderOpen size={13} />
@@ -2006,8 +2004,7 @@ export function RoundReplay({
                 {localVideoUrl && (
                   <button
                     type="button"
-                    className="ts-ghost"
-                    style={{ minHeight: 24, padding: "2px 7px", fontSize: 11.5 }}
+                    className="ts-ghost ts-btn-xs"
                     onClick={() => {
                       const vid = localVideoRef.current;
                       if (!vid) return;
@@ -2021,8 +2018,7 @@ export function RoundReplay({
                 {localVideoOffset != null && (
                   <button
                     type="button"
-                    className="ts-ghost"
-                    style={{ minHeight: 24, padding: "2px 7px", fontSize: 11.5 }}
+                    className="ts-ghost ts-btn-xs"
                     onClick={() => setLocalVideoOffset(null)}
                   >
                     解除对齐
@@ -2059,14 +2055,14 @@ export function RoundReplay({
                 <video ref={localVideoRef} src={localVideoUrl} controls playsInline />
               ) : (
                 <div className="ts-video-empty">
-                  <Film size={28} style={{ margin: "0 auto", color: "var(--ink-3)" }} />
-                  <h3 style={{ marginTop: 10, fontSize: 15, color: "var(--ink)" }}>
+                  <Film size={28} className="ts-video-empty-icon" />
+                  <h3 className="ts-video-empty-title">
                     载入本机录像与二维地图对照
                   </h3>
                   <p>
                     视频仅在本浏览器本地读取，不上传服务器。载入后把视频停在任意已确认事件画面，点「对准当前时刻」即可联动跟随。
                   </p>
-                  <div className="ts-group" style={{ justifyContent: "center" }}>
+                  <div className="ts-group ts-group-center">
                     <button
                       type="button"
                       className="ts-btn"
@@ -2412,14 +2408,13 @@ export function RoundReplay({
                   <button
                     key={`${ev.action_ms}-${i}`}
                     type="button"
-                    className="ts-round-row"
-                    style={{ paddingInline: 8 }}
+                    className="ts-round-row inset"
                     onClick={() => {
                       syncMs(ev.action_ms);
                       setDeltaModalOpen(false);
                     }}
                   >
-                    <span className="ts-mono ts-tiny" style={{ minWidth: 50 }}>
+                    <span className="ts-mono ts-tiny ts-round-time">
                       {formatClock(ev.action_ms)}
                     </span>
                     <span className="ts-grow ts-mainline">
@@ -2448,7 +2443,7 @@ export function RoundReplay({
           <div className="ts-dialog wide" role="dialog" aria-modal="true" aria-label="同图同类回合">
             <div className="ts-dialog-head">
               <h2>
-                <ListFilter size={15} style={{ marginRight: 6, verticalAlign: "-2px" }} />
+                <ListFilter size={15} className="ts-ico-lead-md" />
                 同图进攻回合样本（{replay ? mapName(replay.map_name) : ""}）
               </h2>
               <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={() => setSimilarOpen(false)}>
@@ -2465,8 +2460,7 @@ export function RoundReplay({
                   <button
                     key={`${r.map_id}-${r.round_num}`}
                     type="button"
-                    className="ts-round-row"
-                    style={{ paddingInline: 8 }}
+                    className="ts-round-row inset"
                     onClick={() => {
                       setSimilarOpen(false);
                       pendingSeekMsRef.current = r.first_kill_s != null ? Math.max(0, (r.first_kill_s - 5) * 1000) : 0;
@@ -2511,7 +2505,7 @@ export function RoundReplay({
                 <X />
               </button>
             </div>
-            <div className="ts-dialog-body" style={{ padding: 0 }}>
+            <div className="ts-dialog-body flush">
               <div className="ts-roster-group is-atk">
                 <div className="ts-roster-head atk">
                   <span>{attackerTag} · 进攻</span>
@@ -2592,10 +2586,10 @@ export function RoundReplay({
             if (e.target === e.currentTarget) setEnrichmentOpen(false);
           }}
         >
-          <div className="ts-dialog drawer" style={{ width: "min(620px, 100vw)" }} role="dialog" aria-modal="true" aria-label="视频补充证据">
+          <div className="ts-dialog drawer drawer-wide" role="dialog" aria-modal="true" aria-label="视频补充证据">
             <div className="ts-dialog-head">
               <h2>
-                <Clapperboard size={16} style={{ marginRight: 6, verticalAlign: "-2px" }} />
+                <Clapperboard size={16} className="ts-ico-lead-md" />
                 视频补充数据（{mapId} {roundNum != null ? formatRoundNum(roundNum) : ""}）
               </h2>
               <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={() => setEnrichmentOpen(false)}>

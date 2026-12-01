@@ -6,7 +6,7 @@ const names:Record<string,string>={'dark-cover':'Omen · Dark Cover',cove:'Harbo
 const states:Record<string,string>={geometry_linked:'已关联烟位',ambiguous_geometry:'烟位归属有歧义',point_only:'已有位置候选，烟体轮廓未知',path_only:'仅观测到路径',no_supported_geometry:'缺少可靠烟位'};
 const reasons:Record<string,string>={mechanism_calibration_missing:'缺少经过核验的机制参数与标定',attribution_unresolved:'归属未确定',
   activation_event_missing:'缺少开启事件',match_patch_unverified:'比赛版本未核验',metric_scale_unverified:'地图距离单位未核验',
-  launch_semantics_unverified:'RIB 事件与发射阶段尚未核验',exact_cast_unresolved:'具体施放未确定',
+  launch_semantics_unverified:'回放事件与发射阶段尚未核验',exact_cast_unresolved:'具体施放未确定',
   height_uncertainty_unbounded:'高度或下落影响尚未确定',metric_distance_missing_or_stale:'距离标定缺失或几何已修改',
   calibration_alignment_changed:'对齐更新，标定需要重新核对',agent_ability_conflict:'特工与技能冲突',cast_identity_conflict:'施放归属冲突',
   independent_boundary_conflict:'机制推算与独立生效观测冲突，已停止填入推算时间'};
@@ -26,7 +26,7 @@ export function SmokeTimingSummary({data,onEvidence,onOpen}:{data:EnrichmentPayl
       const item=data.utility_instances.find(u=>instance?.utility_ids.includes(u.id));
       const observation=data.ability_observations?.find(o=>o.cast_id===c.cast_id);
       return <li key={c.cast_id}><strong>{data.players.find(p=>p.player_id===c.player_id)?.name} · {names[c.ability_id]}</strong>
-        <p>RIB {(c.action_ms/1000).toFixed(3)} s · {states[c.status] || c.status}</p>
+        <p>回放 {(c.action_ms/1000).toFixed(3)} s · {states[c.status] || c.status}</p>
         <div className="ve-actions">{item && <button onClick={()=>onOpen(item)}>查看烟位与时间</button>}
           {!!c.point_ids?.length && observation && <a href={abilityHref(data.map_id,data.round_num,observation)}>查看位置候选与证据</a>}
           {c.independent_position_ids?.map(id=><a key={id} href={`/?view=replay&map=${data.map_id}&round=${data.round_num}&smoke_position=${encodeURIComponent(id)}`}>查看独立烟位证据</a>)}
