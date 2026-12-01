@@ -87,6 +87,7 @@ def _follow(uid, team, sequence, anchor, step, diameter, result):
 
 
 def _fill_gap(uid, team, sequence, left, right, diameter, frames, choices=None):
+    seedless = left < 0 and right == len(sequence)
     if choices is None:
         choices = defaultdict(list)
     if left >= 0:
@@ -113,12 +114,14 @@ def _fill_gap(uid, team, sequence, left, right, diameter, frames, choices=None):
             position=list(xy),
             position_source=kind,
             identity_status="ambiguous",
-            method="v2_last_team_slot" if left < 0 and right == len(sequence) else "v2_visible_team_group",
+            method="v2_last_team_slot" if seedless else "v2_visible_team_group",
             observation_ids=list(ids),
             support_ids=sorted({d for _, _, _, root, _ in evidence for d in root}),
             identity_candidates=sorted({uid} | peers),
             uncertainty={"radius_percent": radius},
         )
+        if seedless:
+            update["break_before"] = True
         # Apply after collecting all players so inferred points cannot become new anchors.
         accepted[j] = (i, update)
     output = {i: point for i, point in accepted.values()}
@@ -136,6 +139,11 @@ def _fill_gap(uid, team, sequence, left, right, diameter, frames, choices=None):
             continue
         if j in accepted and j - 1 in accepted and prev["identity_candidates"] != point["identity_candidates"]:
             continue
+        if seedless:
+            # The witness detections identify one continuous run on one native track.
+            if prev["support_ids"] != point["support_ids"]:
+                continue
+            point["break_before"] = False
         estimate = point if j in accepted else prev
         for k in range(a + 1, i):
             alpha = (frames[k]["video_ms"] - frames[a]["video_ms"]) / dt
@@ -257,7 +265,6 @@ def apply_team_groups(raw, routes, source):
                     choices = last_slot_choices(uid, team, sequence, diameter, native, teammates, decoys)
                     proposed = _fill_gap(uid, team, sequence, -1, len(sequence), diameter, frames, choices)
                     for i, state in _joined_runs(proposed, frames, slot):
-                        state["break_before"] = i - 1 not in proposed
                         changes[i, uid] = state
             segment.clear()
 

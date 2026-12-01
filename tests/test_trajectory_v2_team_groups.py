@@ -106,6 +106,28 @@ def test_seedless_track_follows_actual_boxes_and_retains_its_witnesses():
         assert frame["players"][1:] == before["frames"][i]["players"][1:]
 
 
+def test_independently_reacquired_native_tracks_keep_a_break():
+    raw, routes, source = seedless_example()
+    for frame in routes["frames"]:
+        frame["players"][1]["identity_status"] = "assigned"
+    for tick in raw["observations"][5:]:
+        tick["roi_px"] = [1, 0, 100, 100]
+    for i in (4, 5):
+        middle = copy.deepcopy(routes["frames"][i])
+        middle["video_ms"] -= 50
+        for p in middle["players"][1:]:
+            p.update(position_source="interpolated", observation_ids=[])
+        routes["frames"].append(middle)
+    routes["frames"].sort(key=lambda f: f["video_ms"])
+    apply_team_groups(raw, routes, source)
+    points = {f["video_ms"]: f["players"][0] for f in routes["frames"]}
+    assert points[350]["position_source"] == "interpolated"
+    assert not points[350]["break_before"] and not points[400]["break_before"]
+    assert points[450]["position"] is None
+    assert points[500]["position"] == [20, 30] and points[500]["break_before"]
+    assert not points[600]["break_before"]
+
+
 @pytest.mark.parametrize("reason", ["one_tick", "other_box", "unknown_peer", "overlap", "decoy", "missing_yoru", "weak"])
 def test_seedless_track_rejects_insufficient_or_competing_evidence(reason):
     raw, routes, source = seedless_example()
