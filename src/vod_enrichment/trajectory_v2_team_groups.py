@@ -8,6 +8,7 @@ from .trajectory_route_appearance import valid
 from .trajectory_visual_trials import transform
 from .trajectory_v2 import MAX_SAMPLE_GAP, SPEED, minimap_players, pov_eligibility
 from .trajectory_v2_team_path import bracket_team_paths
+from .trajectory_v2_last_slot import confirmed_sequences, last_slot_choices, native_tracks
 
 
 MEASURED = {"observed", "tracked", "group_shared"}
@@ -85,8 +86,10 @@ def _follow(uid, team, sequence, anchor, step, diameter, result):
         result[j].append((ids, xy, claimed, support, radius))
 
 
-def _fill_gap(uid, team, sequence, left, right, diameter, frames):
-    choices = defaultdict(list)
+def _fill_gap(uid, team, sequence, left, right, diameter, frames, choices=None):
+    seedless = left < 0 and right == len(sequence)
+    if choices is None:
+        choices = defaultdict(list)
     if left >= 0:
         _follow(uid, team, sequence, left, 1, diameter, choices)
     if right < len(sequence):
@@ -111,12 +114,14 @@ def _fill_gap(uid, team, sequence, left, right, diameter, frames):
             position=list(xy),
             position_source=kind,
             identity_status="ambiguous",
-            method="v2_visible_team_group",
+            method="v2_last_team_slot" if seedless else "v2_visible_team_group",
             observation_ids=list(ids),
             support_ids=sorted({d for _, _, _, root, _ in evidence for d in root}),
             identity_candidates=sorted({uid} | peers),
             uncertainty={"radius_percent": radius},
         )
+        if seedless:
+            update["break_before"] = True
         # Apply after collecting all players so inferred points cannot become new anchors.
         accepted[j] = (i, update)
     output = {i: point for i, point in accepted.values()}
@@ -134,6 +139,11 @@ def _fill_gap(uid, team, sequence, left, right, diameter, frames):
             continue
         if j in accepted and j - 1 in accepted and prev["identity_candidates"] != point["identity_candidates"]:
             continue
+        if seedless:
+            # The witness detections identify one continuous run on one native track.
+            if prev["support_ids"] != point["support_ids"]:
+                continue
+            point["break_before"] = False
         estimate = point if j in accepted else prev
         for k in range(a + 1, i):
             alpha = (frames[k]["video_ms"] - frames[a]["video_ms"]) / dt
@@ -210,6 +220,13 @@ def apply_team_groups(raw, routes, source):
 
     changes = {}
     scope = minimap_players(raw)
+    native = None
+    decoys = {p["player_uid"] for p in raw["roster"] if (p.get("agent") or "").casefold() == "yoru"}
+    transits = defaultdict(list)
+    for kind in ("visual_relocations", "possible_visual_relocations"):
+        for event in raw.get(kind, ()):
+            if event.get("previous_video_ms") is not None:
+                transits[event["player_uid"]].append((event["previous_video_ms"], event["video_ms"]))
     for uid, team in teams.items():
         if scope is not None and uid not in scope:
             continue
@@ -217,6 +234,7 @@ def apply_team_groups(raw, routes, source):
         previous_time = known_life = None
 
         def finish():
+            nonlocal native
             roots = [
                 j
                 for j, tick in enumerate(segment)
@@ -239,6 +257,15 @@ def apply_team_groups(raw, routes, source):
                     )
                     for i, state in _joined_runs(proposed, frames, slot):
                         changes[i, uid] = state
+            elif len(segment) >= 2:
+                if native is None:
+                    native = native_tracks(raw, source["avatar_diameter_px"])
+                teammates = [u for u in teams if teams[u] == team]
+                for sequence in confirmed_sequences(segment, frames, slot, transits[uid]):
+                    choices = last_slot_choices(uid, team, sequence, diameter, native, teammates, decoys)
+                    proposed = _fill_gap(uid, team, sequence, -1, len(sequence), diameter, frames, choices)
+                    for i, state in _joined_runs(proposed, frames, slot):
+                        changes[i, uid] = state
             segment.clear()
 
         slot = next(
@@ -256,6 +283,7 @@ def apply_team_groups(raw, routes, source):
             if (
                 not visible
                 or p.get("verified_displacement")
+                or p.get("boundary_reason") == "native_teleport_timing_unconfirmed"
                 or (
                     previous_time is not None
                     and f["video_ms"] - previous_time > MAX_SAMPLE_GAP
