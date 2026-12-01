@@ -286,30 +286,26 @@ def _bind(events, candidates, diameter, teams, registration):
     claims = []
     for event, markers in zip(events, candidates):
         seen = event["last_seen"]
-        if seen:
-            event.update(
-                position=seen["position"], location_source="last_seen_estimate"
-            )
-        center = None
-        if seen and markers:
+        if not seen:
+            # Timing and team color cannot identify a cross elsewhere on the map.
+            # Keep the candidates available for independently witnessed overlap.
+            claims.append([])
+            continue
+        event.update(position=seen["position"], location_source="last_seen_estimate")
+        plausible = []
+        if markers:
             inv = np.linalg.inv(registration["homography"])
             sx, sy = visual.project(inv, seen["position"])
             center = (sx - registration["rect"][0], sy - registration["rect"][1])
-        plausible = []
-        for marker in markers:
-            if seen:
+            for marker in markers:
                 elapsed = abs(marker["first_seen_ms"] - seen["video_ms"])
                 # A nearby living portrait can also match the coloured X template.
-                # A cross outside the last observed avatar footprint needs another witness.
                 if (
-                    math.dist(center, marker["center_px"]) > diameter * 0.65
-                    or math.dist(seen["position"], marker["position"])
-                    > 1.5 + SPEED * elapsed
+                    math.dist(center, marker["center_px"]) <= diameter * 0.65
+                    and math.dist(seen["position"], marker["position"])
+                    <= 1.5 + SPEED * elapsed
                 ):
-                    continue
-            elif not event["victim_color"]:
-                continue
-            plausible.append(marker)
+                    plausible.append(marker)
         claims.append(plausible)
     for i, (event, options) in enumerate(zip(events, claims)):
         if len(options) != 1:
@@ -832,26 +828,6 @@ def measure(routes, source, life, surface=None):
         candidates = [
             _new_markers(e, ts, readings, reg, dia) for e, ts in zip(events, samples)
         ]
-    if any(
-        len(marks) == 1 and not e["last_seen"] for e, marks in zip(events, candidates)
-    ):
-        inverse = np.linalg.inv(reg["homography"])
-        slots = {p["player_uid"]: i for i, p in enumerate(frames[0]["players"])}
-        for event, marks in zip(events, candidates):
-            if len(marks) != 1 or event["last_seen"]:
-                continue
-            hint = transitions._hint(
-                event,
-                frames,
-                times,
-                slots[event["player_uid"]],
-                inverse,
-                reg["rect"][:2],
-            )
-            if hint is not None and math.dist(hint, marks[0]["center_px"]) > 2.4 * dia:
-                # A unique team-coloured X can be a distant map decoration. A
-                # conflicting minimap track requires an observed local transition.
-                marks.clear()
     teams = {p["player_uid"]: p["team_uid"] for p in routes["roster"]}
     _bind(events, candidates, dia or 0, teams, reg)
     if reg.get("rect") and reg.get("homography") and dia:
@@ -862,6 +838,8 @@ def measure(routes, source, life, surface=None):
         transitions.recover_shared_portraits(routes, source, events, surface, teams)
     for event, markers in zip(events, candidates, strict=True):
         _occluded_area(event, markers, routes, times, teams, reg, dia)
+        if markers and event["location_source"] == "unknown":
+            event["unattributed_marker_candidates"] = markers
         reading = event.get("transition") or event["marker"]
         if reading:
             x, y = reading["center_px"]

@@ -321,7 +321,6 @@ def _read_options(routes, source, pending, surface):
     inverse = np.linalg.inv(reg["homography"])
     groups = []
     requests = {}
-    disputed = {}
     shot_boundaries = []
     for event in pending:
         target = event["video_ms"]
@@ -331,12 +330,6 @@ def _read_options(routes, source, pending, surface):
         if hint is None:
             # Timing and team alone cannot name a disappearance anywhere on the map.
             continue
-        if event["location_source"] == "observed_death_marker":
-            # With no named observation a single global X may belong to a live
-            # portrait. Check a conflicting search region for a local death.
-            if math.dist(hint, event["marker"]["center_px"]) <= dia:
-                continue
-            disputed[id(event)] = hint
         radius = round(dia * 2.4)
         width, height = rect[2:]
         x = max(0, round(hint[0]) - radius)
@@ -416,7 +409,7 @@ def _read_options(routes, source, pending, surface):
             ):
                 p["shot_boundary_ms"] = [left, right]
                 options.setdefault(id(event), []).append(p)
-    return options, disputed
+    return options
 
 
 def recover(routes, source, events, surface):
@@ -424,11 +417,10 @@ def recover(routes, source, events, surface):
         e
         for e in events
         if e["location_source"] in ("unknown", "last_seen_estimate")
-        or (e["location_source"] == "observed_death_marker" and not e["last_seen"])
     ]
     if not pending:
         return
-    options, disputed = _read_options(routes, source, pending, surface)
+    options = _read_options(routes, source, pending, surface)
     proposals = []
     dia = source["avatar_diameter_px"]
     for event in pending:
@@ -446,15 +438,6 @@ def recover(routes, source, events, surface):
         )
         if chosen["score"] < 3 or (rival and rival["score"] > chosen["score"] * 0.82):
             continue
-        if id(event) in disputed:
-            hint = disputed[id(event)]
-            if (
-                math.dist(chosen["center_px"], hint) > dia / 2
-                or math.dist(chosen["center_px"], event["marker"]["center_px"]) <= dia
-            ):
-                continue
-            event["alternative_marker"] = event["marker"]
-            event["marker"] = None
         proposals.append((event, chosen))
     for event, reading in proposals:
         event.update(
@@ -654,7 +637,7 @@ def recover_shared_portraits(routes, source, events, surface, teams):
         ):
             continue
         group.sort(key=lambda e: e["killfeed_first_ms"])
-        options, _ = _read_options(routes, source, group, surface)
+        options = _read_options(routes, source, group, surface)
         readings = _named_departures(group, options, frames, times, source)
         if not readings:
             continue
