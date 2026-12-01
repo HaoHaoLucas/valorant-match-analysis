@@ -27,6 +27,7 @@ from .trajectory_replay_intervals import scan as scan_replay
 from .trajectory_replay_title import ReplayTitle
 from .trajectory_v2 import (
     add_assignment_options, minimap_detection_filter, minimap_players, recover, withhold_outside_minimap,
+    withhold_unsupported_priors,
 )
 from .trajectory_v2_evidence import death_observations, supplement
 from .trajectory_v2_bracket_portraits import withhold_unsupported_brackets
@@ -733,9 +734,11 @@ def run(
         raw["visual_relocations"].extend(confirmed)
         raw["possible_visual_relocations"] = possible
         unsupported_brackets = withhold_unsupported_brackets(routes, source, raw)
+        unsupported_priors = withhold_unsupported_priors(routes)
         spike_regions = trajectory_spike_carrier.apply_regions(routes, bundle["spike_carrier_samples"], scope)
         receipt = dict(
             pipeline="v2",
+            unsupported_prior_points_withheld=unsupported_priors,
             minimap_team_uid=raw.get("minimap_team_uid"),
             broadcast_replay_frames=sum(f["validity"].get("broadcast_replay", False) for f in bundle["frames"]),
             registration={key: source["registration"].get(key)

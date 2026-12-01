@@ -142,7 +142,7 @@ def test_map_export_preserves_both_teams_hud_on_disabled_killfeed(tmp_path, monk
 
     raw = raw_clip([[]])
     rid = "map-r001"
-    raw.update(map_uid="map", asset_id="clip", mode="video_only", route_hud=[],
+    raw.update(map_uid="map", asset_id="clip", mode="video_only", route_hud=[], spike_carrier_samples={},
                hud_mapping={"round_uid": rid, "intervals": []})
     raw["frames"][0].update(round_uid=rid, validity={})
     raw["observations"][0]["round_uid"] = rid

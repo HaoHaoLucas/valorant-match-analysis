@@ -466,10 +466,16 @@ def score_tracks(tracks, roster, epochs, anchors, *, weighted=False):
     return candidates
 
 
-def frame_evidence(sample, uid, sequence, times):
+def frame_evidence(sample, uid, sequence, times, *, single_detection=False):
     """A frame's support is independent of the boundaries of its track."""
     p = sample.scores.get(uid, 0.0)
     witnesses = [sample.did] if p > 0 else []
+    # An isolated detector box has no repeated measurement to corroborate
+    # a weak portrait. Let nearby independent anchors vote when it falls
+    # below the admission threshold after accounting for detection quality.
+    if (single_detection and not sample.members and sample.visual_method == "v2_track_assignment"
+            and p < 0.8 and p * sample.quality <= 0.22):
+        p *= sample.quality
     if sample.members or p >= 0.22 or max(sample.scores.values(), default=0.0) >= 0.8:
         return p, witnesses
     j = bisect_left(times, sample.time)
@@ -503,7 +509,8 @@ def frame_candidates(tracks, roster, epochs, anchors, *, additive, weighted):
             support = set(first.group_support)
             for sample in track.samples:
                 p, ids = frame_evidence(
-                    sample, uid, anchors.get(key, ()), clocks.get(key, ())
+                    sample, uid, anchors.get(key, ()), clocks.get(key, ()),
+                    single_detection=weighted and len(track.samples) == 1,
                 )
                 weight = sample.quality if weighted else 1.0
                 total += weight * (p - 0.22)
@@ -650,6 +657,39 @@ def measured_points(tracks, candidates, chosen):
 
 def _unknown_position():
     return dict(position=None, position_source=None, identity_status="unassigned", observation_ids=[])
+
+
+def withhold_unsupported_priors(routes):
+    """Expire one-sided identity hypotheses after team paths and movement evidence have had their turn."""
+    teams = {p["player_uid"]: p.get("team_uid") for p in routes.get("roster", ())}
+    weak = {}
+    pending = []
+    frames = routes["frames"]
+    for i, frame in enumerate(frames):
+        for slot, p in enumerate(frame["players"]):
+            method = p.get("method")
+            if method == "v2_last_or_next_location" and p["position_source"] == "prior_only":
+                pending.append((i, slot, p))
+            if method != "v2_track_assignment" or len(p["observation_ids"]) != 1:
+                continue
+            alone = p["position_source"] == "tracked" and p.get("identity_support_ids") == p["observation_ids"]
+            sides = {teams.get(uid) for uid in p.get("identity_candidates", ())} - {None}
+            if alone or (p["identity_status"] == "ambiguous" and len(sides) > 1):
+                weak[slot, p["observation_ids"][0]] = frame["video_ms"]
+    count = 0
+    for i, slot, p in pending:
+        ids = p.get("support_ids", ())
+        time = weak.get((slot, ids[0])) if len(ids) == 1 else None
+        if time is None or abs(frames[i]["video_ms"] - time) <= MAX_SAMPLE_GAP:
+            continue
+        p.update(_unknown_position(), method="unsupported_identity_prior", break_before=True)
+        p.pop("support_ids", None)
+        p.pop("uncertainty", None)
+        p.pop("conditional_alive", None)
+        if i + 1 < len(frames):
+            frames[i + 1]["players"][slot]["break_before"] = True
+        count += 1
+    return count
 
 
 def dense_state(i, times, bridge_cache, indices, points, epoch, surface, *, max_prior_ms=None):
@@ -981,6 +1021,7 @@ def main():
             raw.setdefault("avatar_diameter_px", source["avatar_diameter_px"])
         surface = load(source, raw["frames"])
     routes = recover(raw, surface, scoring=args.scoring, speed_window=args.speed_window)
+    withhold_unsupported_priors(routes)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=args.output.parent, delete=False) as f:
         tmp = Path(f.name)
