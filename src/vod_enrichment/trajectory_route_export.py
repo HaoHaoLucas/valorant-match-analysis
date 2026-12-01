@@ -120,6 +120,9 @@ def write_viewer(path, baseline, routes, source):
     page_data = dict(roster=routes['roster'], map_name=image.stem.title() if image else routes['map_uid'], round=routes['frames'][0]['round_uid'],
                      pts=[f['video_ms'] for f in routes['frames']], before=_viewer_frames(baseline, roster),
                      after=_viewer_frames(routes, roster), deaths=routes.get('death_events', []),
+                     spike_regions=[[i, roster.index(p['player_uid']), p['position_region']]
+                                    for i, frame in enumerate(routes['frames']) for p in frame['players']
+                                    if p.get('position_region')],
                      arcs=[[h['frame_index'], h['position'], h['candidate_uids']] for h in routes.get('overlap_arcs', [])],
                      mirrors=[[i, t['position'], t['identity_candidates'], t['color'], t['agent']]
                               for i, f in enumerate(routes['frames']) for t in f.get('unbound_tracks', ())],

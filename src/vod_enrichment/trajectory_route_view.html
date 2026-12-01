@@ -118,6 +118,7 @@ if(params.has('seconds')&&Number.isFinite(Number(params.get('seconds'))))i=idx(d
 function stamp(t){return (t/1000).toFixed(3)+' s';}
 function idx(t){let a=0,b=d.pts.length;while(a<b){const m=(a+b)>>1;if(d.pts[m]<=t)a=m+1;else b=m;}return Math.max(0,a-1);}
 function dash(s){return s==='prior_only'||s==='extrapolated'?[2,7]:s==='interpolated'||s==='group_shared'?[6,4]:[];}
+const spikeRegions=new Map((d.spike_regions||[]).map(([frame,player,region])=>[`${frame}:${player}`,region]));
 function draw(){
  drawCrop();
  const data=d[el('version').value],pick=Number(el('player').value),first=idx(d.pts[i]-Number(el('trail').value)*1000),scale=7.2;
@@ -129,8 +130,9 @@ function draw(){
  const labels=[],showConditional=el('conditional').checked;
  ctx.clearRect(0,0,720,720);if(img.naturalWidth)ctx.drawImage(img,0,0,720,720);ctx.lineJoin='round';
  for(let j=0;j<d.roster.length;j++){
-  const c=data[i][j],row=rows[j];row.className=j===pick?'selected':'';
+  const c=data[i][j],row=rows[j],spike=data===d.after&&spikeRegions.get(`${i}:${j}`);row.className=j===pick?'selected':'';
   row.cells[0].textContent=d.roster[j].name||d.roster[j].player_uid;row.cells[0].style.color=color[j];row.cells[1].textContent=c[7]?.startsWith('camera_gap_')?'切镜估计':sourceText(c,j);
+  if(spike)row.cells[1].textContent='持包区域';
   row.cells[2].textContent=identity[c[3]]||'未知';row.cells[3].textContent=c[7]==='named_opponent_killfeed'?'阵亡（击杀栏）':life[c[4]];if(pick>=0&&pick!==j)continue;
   ctx.strokeStyle=color[j];ctx.fillStyle=color[j];ctx.lineWidth=pick<0?2:3;
   // Keep the dash phase across many native segments so dotted priors remain visible.
@@ -154,6 +156,12 @@ function draw(){
     ctx.stroke();ctx.setLineDash([]);
     labels.push({x,y,color:color[j],name:(d.roster[j].name||d.roster[j].player_uid)+' ×'});
    }
+  }
+  if(spike){
+   const [x,y]=spike.center.map(v=>v*scale);
+   ctx.save();ctx.setLineDash([4,3]);ctx.beginPath();
+   ctx.arc(x,y,spike.radius_percent*scale,0,2*Math.PI);ctx.stroke();ctx.restore();
+   labels.push({x,y,color:color[j],name:(d.roster[j].name||d.roster[j].player_uid)+' 持包区域'});
   }
   if(c[0]===null||(!showConditional&&c[4]==='unknown'))continue;
   const x=c[0]*scale,y=c[1]*scale;ctx.setLineDash([]);
