@@ -280,20 +280,19 @@ def _options(event, samples, origin, hint, diameter, registration, surface, prio
         p = _verify(c, images, times, diameter, local if strong else None)
         if p is None:
             continue
-        if not strong:
-            earlier = []
-            for t in sorted(prior_samples):
-                if t >= p["before_ms"] - 150:
-                    break
-                if t not in prior_crosses:
-                    prior_crosses[t] = _crosses(prior_samples[t], diameter)
-                if any(
-                    side == p["color"] and math.dist((x, y), p["glyph_center_px"]) <= diameter * 0.45
-                    for side, x, y, _ in prior_crosses[t]
-                ):
-                    earlier.append(t)
-            if earlier and earlier[-1] - earlier[0] >= 100:
-                continue
+        earlier = []
+        for t in sorted(prior_samples):
+            if t >= p["before_ms"] - 150:
+                break
+            if t not in prior_crosses:
+                prior_crosses[t] = _crosses(prior_samples[t], diameter)
+            if any(
+                side == p["color"] and math.dist((x, y), p["glyph_center_px"]) <= diameter * 0.45
+                for side, x, y, _ in prior_crosses[t]
+            ):
+                earlier.append(t)
+        if earlier and earlier[-1] - earlier[0] >= 100:
+            continue
         for key in ("center_px", "glyph_center_px"):
             p[key] = [int(a + b) for a, b in zip(p[key], origin)]
         x, y = p["center_px"]

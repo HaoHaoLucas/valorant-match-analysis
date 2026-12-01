@@ -18,18 +18,37 @@ _LAST_SEEN_MS = 1100
 def _last_seen(frames, states, start):
     end = frames[start]["video_ms"]
     segment = None
+    terminal = None
     for i in range(start - 1, -1, -1):
         t = frames[i]["video_ms"]
         state = states[i]
         current_segment = state.get("life_segment_id")
+        valid = visual.valid(frames[i])
+        flags = frames[i].get("validity", {})
+        # A registered cut may separate a dubious terminal track from a
+        # recent named observation in the same plot coordinates.
+        registered_cut = (
+            terminal is not None
+            and flags.get("cut")
+            and flags.get("layout_valid") is True
+            and flags.get("registration_valid") is True
+            and visual.valid({
+                **frames[i], "view_valid": True, "validity": {**flags, "cut": False}
+            })
+        )
         if (
             end - t > _LAST_SEEN_MS
             or frames[i + 1]["video_ms"] - t > 300
-            or not visual.valid(frames[i])
+            or not (valid or registered_cut)
             or state["life_state"] == "dead"
             or (
                 i + 1 < start
-                and (states[i + 1].get("break_before") or states[i + 1].get("verified_displacement"))
+                and (
+                    states[i + 1].get("verified_displacement")
+                    or states[i + 1].get("verified_life_return")
+                    or states[i + 1].get("boundary_reason")
+                    or (terminal is None and states[i + 1].get("break_before"))
+                )
             )
             or (segment and current_segment and current_segment != segment)
         ):
@@ -38,14 +57,27 @@ def _last_seen(frames, states, start):
         # Keep the nearest known life on this side of any explicit boundary.
         segment = current_segment or segment
         if (
-            state.get("identity_status") == "assigned"
+            valid
+            and state.get("identity_status") == "assigned"
             and state.get("position") is not None
             and state.get("position_source") in ("observed", "tracked")
         ):
-            return dict(
+            reading = dict(
                 video_ms=t, position=state["position"], source=state["position_source"]
             )
-    return None
+            named_alive = state["life_state"] == "alive" and visual.named_root(state)
+            if terminal is None:
+                if named_alive or not state.get("method", "").startswith("v2_"):
+                    return reading
+                terminal = reading
+            elif named_alive:
+                elapsed = terminal["video_ms"] - t
+                # Reject the terminal track only when normal motion between
+                # its endpoint and the independent named observation is impossible.
+                if math.dist(terminal["position"], reading["position"]) > 1.5 + SPEED * elapsed:
+                    return reading
+                break
+    return terminal
 
 
 def _hud_boundary(frames, hud_states, times, start, stop):

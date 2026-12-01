@@ -64,6 +64,34 @@ def test_recent_minimap_observation_survives_only_missing_life_ids(boundary):
         assert reading is None
 
 
+@pytest.mark.parametrize(
+    "terminal_x,boundary,expected_x",
+    [(90, "gap", 48), (52, "gap", 52), (90, "teleport", 90),
+     (90, "registered_cut", 48), (90, "unregistered_cut", 90)],
+)
+def test_terminal_track_cannot_jump_from_named_living_portrait(
+    terminal_x, boundary, expected_x
+):
+    frames = scene()["frames"]
+    states = [f["players"][0] for f in frames]
+    states[7].update(position=None, break_before=True)
+    if boundary == "teleport":
+        states[8]["verified_displacement"] = {"evidence_id": "native-teleport"}
+    if boundary.endswith("_cut"):
+        frames[7].update(
+            view_valid=False,
+            validity=dict(cut=True, layout_valid=True, registration_valid=boundary == "registered_cut"),
+        )
+    for state in states[8:10]:
+        state.update(
+            life_state="unknown",
+            position=[terminal_x, 50],
+            position_source="tracked",
+            method="v2_track_assignment",
+        )
+    assert deaths._last_seen(frames, states, 10)["position"] == [expected_x, 50]
+
+
 @pytest.mark.parametrize("valid_end", [True, False])
 def test_final_frame_banner_requires_in_window_identity(monkeypatch, valid_end):
     from src.vod_enrichment import trajectory_route_killfeed as feed

@@ -244,8 +244,8 @@ life IDs bound that search.
   A cross first seen more than 250 ms after portrait loss must overlap the
   departing portrait's footprint, including across a registered shot boundary.
   A candidate must be reachable from the independently assigned player position.
-  When the search starts from a weaker location hint, the cross must persist
-  through the death timestamp and lack earlier repeated appearances at that site.
+  A cross must lack earlier repeated appearances at that site. When the search
+  starts from a weaker location hint, it must also persist through the death timestamp.
   Competing locations can leave the result unresolved. Each side of a broadcast
   cut is examined separately. When both shots retain the registered minimap,
   matching map edges in three surrounding quadrants and a persistent new glyph
@@ -262,7 +262,9 @@ life IDs bound that search.
   covering their footprints. This region is excluded from individual route anchoring.
 * `last_seen_estimate` preserves a recent assigned observed or tracked position, its
   original timestamp and a motion-based uncertainty radius. V2 reads the named
-  position from the trajectory solved before adding any casualty observations.
+  position from the trajectory solved before adding any casualty observations. A
+  terminal track that jumps beyond reach from the recent named living portrait
+  yields to that earlier observation, including across a registered shot cut.
   An unresolved event has
   `location_source: unknown` and a null position.
 
