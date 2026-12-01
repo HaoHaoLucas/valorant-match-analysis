@@ -896,6 +896,14 @@ def _bind_native_reappearance(events, candidates, frames, observations, teams, d
     if not observations:
         return
     snapshots = {f["video_ms"]: f for f in frames}
+    claimed = []
+    for event in events:
+        marker = event.get("marker")
+        transition = event.get("transition")
+        if marker:
+            claimed.append((event, marker["first_seen_ms"], marker["center_px"]))
+        if transition and transition.get("glyph_witness_ms") and transition.get("glyph_center_px"):
+            claimed.append((event, transition["glyph_witness_ms"][0], transition["glyph_center_px"]))
     proposals = []
     for event, markers in zip(events, candidates, strict=True):
         if event["location_source"] != "unknown" or not (
@@ -905,10 +913,10 @@ def _bind_native_reappearance(events, candidates, frames, observations, teams, d
         matches = []
         for marker in markers:
             if any(
-                other.get("marker")
-                and abs(other["marker"]["first_seen_ms"] - marker["first_seen_ms"]) <= 650
-                and math.dist(other["marker"]["center_px"], marker["center_px"]) <= diameter / 2
-                for other in events if other is not event
+                other is not event
+                and abs(t - marker["first_seen_ms"]) <= 650
+                and math.dist(center, marker["center_px"]) <= diameter / 2
+                for other, t, center in claimed
             ):
                 continue
             witness = _native_marker_witness(

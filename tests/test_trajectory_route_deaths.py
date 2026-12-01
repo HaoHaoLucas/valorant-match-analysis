@@ -540,7 +540,9 @@ def test_last_seen_cannot_inherit_an_opposing_death_marker(other_team, other_ms,
         assert victim["opposing_marker_overlap"]["player_uid"] == "other"
 
 
-@pytest.mark.parametrize("kind", ["verified", "wrong_team", "ambiguous", "persistent", "cut"])
+@pytest.mark.parametrize(
+    "kind", ["verified", "wrong_team", "ambiguous", "persistent", "cut", "claimed_by_transition"]
+)
 def test_unattributed_marker_requires_a_named_native_portrait_that_disappears(kind):
     route = scene()
     frames = route["frames"]
@@ -567,7 +569,14 @@ def test_unattributed_marker_requires_a_named_native_portrait_that_disappears(ki
             round_uid="r", video_ms=t, view_valid=True, cut=kind == "cut" and t == 800,
             detections=hits,
         ))
-    deaths._bind_native_reappearance([event], [[marker]], frames, observations, {"victim": "a"}, 18)
+    events, candidates = [event], [[marker]]
+    if kind == "claimed_by_transition":
+        events.append(dict(
+            player_uid="peer", location_source="observed_portrait_transition",
+            transition=dict(glyph_witness_ms=[1010, 1100], glyph_center_px=[73, 50]),
+        ))
+        candidates.append([])
+    deaths._bind_native_reappearance(events, candidates, frames, observations, {"victim": "a"}, 18)
     if kind == "verified":
         assert event["location_source"] == "observed_death_marker"
         assert event["position"] == [72, 50]
