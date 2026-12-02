@@ -30,6 +30,7 @@ from .trajectory_v2 import (
     withhold_unsupported_priors,
 )
 from .trajectory_v2_evidence import death_observations, supplement
+from .trajectory_v2_vacated import withhold_vacated_priors
 from .trajectory_v2_bracket_portraits import withhold_unsupported_brackets
 from .trajectory_v2_life import guard_unknown_positions
 from .trajectory_teleport import select_portal_switches
@@ -735,10 +736,12 @@ def run(
         raw["possible_visual_relocations"] = possible
         unsupported_brackets = withhold_unsupported_brackets(routes, source, raw)
         unsupported_priors = withhold_unsupported_priors(routes)
+        vacated_priors = withhold_vacated_priors(routes, raw, source)
         spike_regions = trajectory_spike_carrier.apply_regions(routes, bundle["spike_carrier_samples"], scope)
         receipt = dict(
             pipeline="v2",
             unsupported_prior_points_withheld=unsupported_priors,
+            vacated_prior_points_withheld=vacated_priors,
             minimap_team_uid=raw.get("minimap_team_uid"),
             broadcast_replay_frames=sum(f["validity"].get("broadcast_replay", False) for f in bundle["frames"]),
             registration={key: source["registration"].get(key)
