@@ -23,6 +23,18 @@ existing checkpoints retain their original label indices.
 
 On full-observer broadcasts, the exporter checks one-sided position estimates against the native video. It can withdraw a held coordinate when the anchor portrait has disappeared, consecutive detector samples leave its site clear, and the intervening frames show a plain map patch extending beyond both sides of the icon against a recognizable surround. The player remains alive. The receipt counts withdrawn player-frames in `vacated_prior_points_withheld`, and `rejected_prior_id` identifies the original anchor.
 
+In the full-observer V2 video export, `occluded_peer_prediction` can give a
+hidden teammate a single estimated coordinate. The candidate has to follow a
+continuously identified teammate and join every available measured endpoint
+within one live interval. One-sided prediction also needs independent carrier
+regions or a two-player group at the open end. Consecutive, separately resolved
+portrait centers can supply the offset direction. Otherwise the exporter uses
+the relative position at separation or entry. With coincident endpoints and no
+directional evidence it labels the small offset `display_separation`.
+The receipt counts predicted player-frames in `occluded_peer_prediction_points`.
+The coordinates retain ambiguous identity and carry `offset_source`,
+`predicted_peer_uid`, and `occlusion_anchors` for inspection in the route JSON.
+
 Calibrate the minimap and HUD against live frames from the specific
 broadcast. Check the killfeed on several occupied rows and inspect the
 minimap through spectator switches. Some streams cover the feed with a
