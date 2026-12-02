@@ -39,4 +39,3 @@ def test_video_entry_point_emits_one_edge_and_preserves_unknown(tmp_path, monkey
     event, = json.loads((out/'candidates.json').read_text())['events']
     assert (event['screen_slot'], event['video_interval_ms'], event['cast_count']) == (2, [500, 1000], None)
     assert all((out / f['card_path']).is_file() for f in event['evidence_frames'])
-

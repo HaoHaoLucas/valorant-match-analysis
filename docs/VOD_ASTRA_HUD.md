@@ -18,4 +18,3 @@ Read `candidates.json`. Match the source video (basename and size) and use `even
 An edge supports a possible smoke use. Its observable meaning is a transition to the dim availability icon. The number of casts inside a gray interval is unknown. Effect onset, position, duration and confidence require other evidence. Retain unknown attribution if multiple players or bodies fit, if the observer feed could be a replay, if clocks or identities cannot be reconciled, or if the other Astra card is unreadable and might also explain the body. A nearby unique timestamp alone does not prove ownership.
 
 `observations.json` records frame PTS, candidate Astra slots, card/ROI readings and scene cuts. Missing slots, null states and all observations on a flagged cut are unknown for event generation. The absence of an event cannot exclude a smoke.
-
