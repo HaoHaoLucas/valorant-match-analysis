@@ -89,7 +89,7 @@ el('jump').hidden=!events.length;
 el('jump').onclick=()=>{const e=events.find(e=>e.k>i)||events[0];el('player').value=e.j;el('version').value='after';seek(e.k);};
 const crowdEpisodes=[],lastCrowd=new Map();
 d.after.forEach((frame,k)=>frame.forEach((p,j)=>{
- if(!['occluded_portrait','crowded_teammate_position_prior'].includes(p[7]))return;
+ if(!['occluded_portrait','crowded_teammate_position_prior','occluded_peer_prediction'].includes(p[7]))return;
  if(!lastCrowd.has(j)||d.pts[k]-lastCrowd.get(j)>600)crowdEpisodes.push({k,j});
  lastCrowd.set(j,d.pts[k]);
 }));
@@ -123,6 +123,7 @@ function draw(){
  drawCrop();
  const data=d[el('version').value],pick=Number(el('player').value),first=idx(d.pts[i]-Number(el('trail').value)*1000),scale=7.2;
  function sourceText(p,j){
+  if(p[7]==='occluded_peer_prediction')return '遮挡预测';
   if(p[2])return source[p[2]];
   const count=data===d.after?(mirrorFrames.get(i)||[]).filter(h=>h.uids.includes(d.roster[j].player_uid)).length:0;
   return count?`候选位置（${count}）`:'无位置';
@@ -132,7 +133,7 @@ function draw(){
  for(let j=0;j<d.roster.length;j++){
   const c=data[i][j],row=rows[j],spike=data===d.after&&spikeRegions.get(`${i}:${j}`);row.className=j===pick?'selected':'';
   row.cells[0].textContent=d.roster[j].name||d.roster[j].player_uid;row.cells[0].style.color=color[j];row.cells[1].textContent=c[7]?.startsWith('camera_gap_')?'切镜估计':sourceText(c,j);
-  if(spike)row.cells[1].textContent='持包区域';
+  if(spike&&c[0]===null)row.cells[1].textContent='持包区域';
   row.cells[2].textContent=identity[c[3]]||'未知';row.cells[3].textContent=c[7]==='named_opponent_killfeed'?'阵亡（击杀栏）':life[c[4]];if(pick>=0&&pick!==j)continue;
   ctx.strokeStyle=color[j];ctx.fillStyle=color[j];ctx.lineWidth=pick<0?2:3;
   // Keep the dash phase across many native segments so dotted priors remain visible.
@@ -219,6 +220,10 @@ function draw(){
   if(p[7]==='stationary_icon_timing')parts.push('原片逐帧匹配到停留在该位置的图标');
   if(p[7]==='occluded_relocation_prior')parts.push('原图标已消失，按随后本人出现的队友重叠区域估计，抵达时刻待定');
   if(p[7]==='crowd_consensus_prior')parts.push('由两端身份观测双向追到同一串头像中心，重叠时按群组位置估计');
+  if(p[7]==='occluded_peer_prediction'){
+   const basis={native_centers:'两枚可区分的头像中心提供偏移方向',relative_motion:'根据可见时的相对位置估计偏移方向',display_separation:'遮挡方向未知，标记轻微错开以便查看'};
+   parts.push('遮挡期间的预测位置',basis[p[10]]);
+  }
   if(p[7]==='companion_region_prior')parts.push('前后都与同一名队友靠近，按其可见路线估计重叠区域');
   if(p[7]==='visible_team_region')parts.push('连续多帧的队友头像支持该区域，个人中心待定');
   if(p[7]==='compact_team_opening_prior')parts.push('从首次本人观测回溯到开局聚集的队友，个人中心待定');

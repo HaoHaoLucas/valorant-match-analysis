@@ -108,7 +108,9 @@ def _viewer_frames(bundle, roster):
                               display.get('method', 'input_reconstruction'),
                               [roster.index(u) for u in (display.get('identity_candidates', p.get('identity_candidates')) or []) if u in roster],
                               label if label != 'life_return' else None])
-            if display.get('motion_model'):
+            if display.get('method') == 'occluded_peer_prediction':
+                cells[-1].append(display['offset_source'])
+            elif display.get('motion_model'):
                 cells[-1].append(display['motion_model'])
         result.append(cells)
     return result
