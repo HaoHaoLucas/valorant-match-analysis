@@ -8,6 +8,7 @@ import numpy as np
 
 from .trajectory_route_appearance import named_root, valid
 from .trajectory_v2 import ANCHOR_WINDOW, MAX_SAMPLE_GAP, SPEED, pov_eligibility
+from .trajectory_v2_vacated import checked_core_radius
 from .trajectory_visual_trials import transform
 
 
@@ -194,6 +195,9 @@ def _offsets(frames, states, peer, ends, first, last, diameter, observations, ui
         if t not in observations:
             continue
         o = observations[t]
+        if not o["view_valid"] or o.get("cut"):
+            previous = None
+            continue
         owners = {
             did
             for state in frames[i]["players"]
@@ -208,7 +212,6 @@ def _offsets(frames, states, peer, ends, first, last, diameter, observations, ui
                 d.get("visual_team_uid") != teams[uid]
                 or d.get("detector_score") is None
                 or d.get("mirror_candidate")
-                or d["detection_id"] in owners
                 or uid not in pov.get(d["detection_id"], teams)
                 or d.get("shared_uids")
                 or scores.get(uid, 0) < 0.9
@@ -218,13 +221,17 @@ def _offsets(frames, states, peer, ends, first, last, diameter, observations, ui
             delta = np.subtract(d["center_plot"], peer[i]["position"])
             if np.linalg.norm(delta) > 1.5 * diameter:
                 return None
+            # Tentative ownership cannot explain away strong evidence elsewhere.
+            # A claimed box can contradict a path, but cannot locate a second center.
+            if d["detection_id"] in owners:
+                continue
             if (
                 peer[i].get("observation_ids")
                 and peer[i]["position_source"] in ("observed", "tracked")
                 and 0.1 * diameter <= np.linalg.norm(delta)
             ):
                 detections.append((delta, d["detection_id"], True))
-        if len(detections) != 1 or not o["view_valid"] or o.get("cut"):
+        if len(detections) != 1:
             previous = None
             continue
         point = detections[0]
@@ -312,6 +319,19 @@ def _predict(frames, states, peer, first, last, ends, diameter, knots, surface):
     return predictions
 
 
+def _avoids_empty_sites(path, states, sites, registration, radius):
+    for i, xy, _, _ in path:
+        if states[i].get("method") != "vacated_prior_site":
+            continue
+        site = sites.get(states[i].get("rejected_prior_id"))
+        if site is None:
+            return False
+        pixel = transform(xy, registration, inverse=True)
+        if all(abs(round(a) - round(b)) <= radius for a, b in zip(pixel, site)):
+            return False
+    return True
+
+
 def predict_occluded_positions(routes, raw, source, surface=None):
     frames = routes["frames"]
     if (
@@ -328,6 +348,16 @@ def predict_occluded_positions(routes, raw, source, surface=None):
     origin = transform((x, y), reg)
     diameter = max(math.dist(origin, transform(point, reg)) for point in ((x + size, y), (x, y + size)))
     observations = {o["video_ms"]: o for o in raw["observations"]}
+    rejected = {
+        p["rejected_prior_id"] for f in frames for p in f["players"] if p.get("rejected_prior_id")
+    }
+    empty_sites = {
+        d["detection_id"]: d.get("center_px")
+        for o in observations.values()
+        for d in o["detections"]
+        if d["detection_id"] in rejected
+    }
+    core_radius = checked_core_radius(size)
     teams = {p["player_uid"]: p["team_uid"] for p in raw["roster"]}
     columns = {uid: [] for uid in teams}
     for frame in frames:
@@ -397,7 +427,7 @@ def predict_occluded_positions(routes, raw, source, surface=None):
                 if not knots:
                     continue
                 path = _predict(frames, states, peer, first, last, ends, diameter, knots, surface)
-                if path:
+                if path and _avoids_empty_sites(path, states, empty_sites, reg, core_radius):
                     updates.append((uid, other, path, ends))
     count = 0
     for uid, other, path, ends in updates:

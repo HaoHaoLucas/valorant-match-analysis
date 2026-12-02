@@ -8,6 +8,10 @@ from .trajectory_route_appearance import _crops_at, _patch, valid
 from .trajectory_v2 import MAX_SAMPLE_GAP
 
 
+def checked_core_radius(diameter):
+    return max(2, round(diameter * .35))
+
+
 def _plain_ground(patch):
     # Player portraits have a textured core or a colored team rim. Be conservative
     # around names, effects, dark masks, and map edges.
@@ -97,7 +101,7 @@ def withhold_vacated_priors(routes, raw, source):
     if not requests:
         return 0
     patches = {}
-    radius = max(2, round(diameter * .35))
+    radius = checked_core_radius(diameter)
     outer = max(radius + 1, round(1.5 * diameter))
     # A stable, textured surround helps distinguish empty ground from a gray
     # overlay or an obscured minimap. Sample the annulus outside the portrait.

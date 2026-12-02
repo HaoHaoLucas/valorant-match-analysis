@@ -90,6 +90,7 @@ def test_bracket_and_native_separation_preserve_measurements():
         "allied",
         "distant_exit",
         "far_identity",
+        "tentatively_claimed_far_identity",
     ],
 )
 def test_conflicting_evidence_does_not_create_a_route(condition):
@@ -110,7 +111,7 @@ def test_conflicting_evidence_does_not_create_a_route(condition):
             f["players"].append(dict(f["players"][1], player_uid="other"))
     elif condition == "allied":
         raw["minimap_team_uid"] = "A"
-    elif condition == "far_identity":
+    elif condition in ("far_identity", "tentatively_claimed_far_identity"):
         raw["observations"][7]["detections"].append(
             dict(
                 center_plot=[80, 10],
@@ -120,6 +121,19 @@ def test_conflicting_evidence_does_not_create_a_route(condition):
                 detector_score=0.95,
             )
         )
+        if condition == "tentatively_claimed_far_identity":
+            raw["roster"].append(dict(player_uid="third", team_uid="A"))
+            for i, f in enumerate(frames):
+                f["players"].append(
+                    dict(
+                        peer,
+                        player_uid="third",
+                        identity_status="ambiguous",
+                        position_source="tracked",
+                        position=[80, 10],
+                        observation_ids=["other-site"] if i == 7 else [],
+                    )
+                )
     else:
         frames[-1]["players"][0]["position"] = [90, 90]
     before = deepcopy(frames)
@@ -160,3 +174,13 @@ def test_identical_anchor_centers_have_no_measured_bearing():
         p, peer = frame["players"]
         assert p["offset_source"] == "display_separation"
         assert 0 < math.dist(p["position"], peer["position"]) < 1
+
+
+def test_vacated_native_core_excludes_a_proposed_coordinate():
+    routes, raw, source = example()
+    state = routes["frames"][7]["players"][0]
+    state.update(method="vacated_prior_site", rejected_prior_id="target-0")
+    raw["observations"][0]["detections"].append(dict(detection_id="target-0", center_px=[20, 37]))
+    before = deepcopy(routes)
+    assert predict_occluded_positions(routes, raw, source) == 0
+    assert routes == before
