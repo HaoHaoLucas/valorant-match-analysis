@@ -25,6 +25,7 @@ def test_video_entry_point_emits_one_edge_and_preserves_unknown(tmp_path, monkey
         sequence = [(240, 180, True)]*2 + [(160, 180, True)]*4
         # Whole-card dimming and bright -> missing -> dim must abstain.
         sequence += [(240, 200, True)]*2 + [(160, 120, True)]*2
+        sequence += [(240, 136, True)]*2 + [(180, 102, True)]*2
         sequence += [(240, 180, True)]*2 + [(0, 0, False)] + [(160, 180, True)]*3
         for i, (peak, control, active) in enumerate(sequence):
             card[0, 0] = active

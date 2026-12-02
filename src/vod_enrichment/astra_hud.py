@@ -43,6 +43,21 @@ def scene_signature(frame):
     return cv2.normalize(hist, hist, norm_type=cv2.NORM_L1)
 
 
+def local_icon_drop(before, after):
+    """Require selective dimming under both additive and multiplicative changes."""
+    controls = np.asarray(before['neighbors_p80'])
+    current = np.asarray(after['neighbors_p80'])
+    drop = before['icon_p80'] - after['icon_p80']
+    excess_drop = drop - max(0., float(np.median(controls - current)))
+    # Compare only visible controls; an already dark neighbor gives an unstable ratio.
+    visible = controls >= 95
+    if not visible.any():
+        return False
+    neighbor_ratio = np.median(current[visible] / controls[visible])
+    target_ratio = after['icon_p80'] / before['icon_p80']
+    return excess_drop >= 25 and min(1., neighbor_ratio) - target_ratio >= .10
+
+
 def read_cards(reader, frame):
     found = {}
     for slot in reader.read(frame)['slots']:
@@ -60,8 +75,8 @@ def read_cards(reader, frame):
 
 
 def run(video, dependency, output, start, end, fps=2):
-    if not (0 <= start < end and math.isfinite(end) and 0 < fps <= 60):
-        raise ValueError('Expected a finite increasing interval and 0 < fps <= 60')
+    if not (0 <= start < end and math.isfinite(end) and 2 <= fps <= 60):
+        raise ValueError('Expected a finite increasing interval and 2 <= fps <= 60')
     info = media.probe(video)
     if info['width'] * 9 != info['height'] * 16 or info['height'] < 1080:
         raise ValueError('Requires a 16:9 broadcast at 1080p or higher')
@@ -97,9 +112,7 @@ def run(video, dependency, output, start, end, fps=2):
             if lo not in samples or hi not in samples:
                 continue
             before, after = samples[lo][0], samples[hi][0]
-            drop = before['icon_p80'] - after['icon_p80']
-            common_drop = np.median(np.subtract(before['neighbors_p80'], after['neighbors_p80']))
-            if drop - max(0., common_drop) < 25:
+            if not local_icon_drop(before, after):
                 continue
             paths = []
             for t in (lo, hi, pts):
