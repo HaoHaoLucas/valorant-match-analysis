@@ -19,6 +19,17 @@ def _plain_ground(patch):
                for axis in (0, 1))
 
 
+def _continuous_ground(core, strips):
+    """The core's pattern must extend beyond both sides of a possible local mask."""
+    for profile, strip in zip((core.mean(axis=0), core.mean(axis=1)), strips):
+        close = np.abs(strip - profile).max(axis=-1) <= 16
+        # Each line runs continuously from the core out into the checked surround.
+        # Require a majority of lines to match all the way across both margins.
+        if close.all(axis=0).mean() >= .5:
+            return True
+    return False
+
+
 def _same_surround(anchor, current):
     matched = np.abs(anchor - current).max(axis=1) <= 16
     return matched.mean() >= .2 and current[matched].mean(axis=1).std() >= 12
@@ -94,18 +105,24 @@ def withhold_vacated_priors(routes, raw, source):
     y, x = np.meshgrid(grid, grid, indexing="ij")
     ring = (x*x + y*y > diameter**2) & (x*x + y*y <= outer**2)
     dy, dx = y[ring], x[ring]
+    offsets = np.arange(radius + 1, round(diameter) + 1)
+    sides = outer + np.concatenate((-offsets, offsets))
+    width = slice(outer-radius, outer+radius+1)
     for t, image in _crops_at(source["media_path"], source["registration"]["rect"], requests):
         for site in requests[t]:
             pixels = _patch(image, *site, outer)
             if pixels is not None:
                 core = pixels[outer-radius:outer+radius+1, outer-radius:outer+radius+1]
-                patches[t, site] = core.copy(), pixels[outer+dy, outer+dx]
+                # Evaluate the strip while decoding, retaining only its result.
+                strips = pixels[sides, width], pixels[width, sides].transpose(1, 0, 2)
+                continuous = _plain_ground(core) and _continuous_ground(core, strips)
+                patches[t, site] = core.copy(), pixels[outer+dy, outer+dx], continuous
     removed = 0
     for slot, did, at, site, run in spans:
         anchor = patches.get((at, site))
         if anchor is None or _plain_ground(anchor[0]):
             continue
-        anchor_core, anchor_ring = (a.astype(np.float32) for a in anchor)
+        anchor_core, anchor_ring = (a.astype(np.float32) for a in anchor[:2])
         native = set(run)
         first_native = None
         checked = 0
@@ -116,7 +133,7 @@ def withhold_vacated_priors(routes, raw, source):
             pixels = patches.get((f["video_ms"], site))
             if (not valid(f) or player.get("method") != "v2_last_or_next_location"
                     or player.get("support_ids") != [did] or player["life_state"] != "alive"
-                    or pixels is None or not _plain_ground(pixels[0])
+                    or pixels is None or not pixels[2]
                     or np.abs(anchor_core - pixels[0]).mean() < 25
                     or not _same_surround(anchor_ring, pixels[1])):
                 checked = 0

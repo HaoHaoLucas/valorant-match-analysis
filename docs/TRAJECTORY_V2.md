@@ -21,7 +21,7 @@ observation stage checks the class order and missing training targets before
 assigning players. New compact training bundles can include Hush while
 existing checkpoints retain their original label indices.
 
-On full-observer broadcasts, the exporter checks one-sided position estimates against the native video. It can withdraw a held coordinate when the anchor portrait has disappeared, consecutive detector samples leave its site clear, and the intervening frames show a plain map patch. The player remains alive. The receipt counts withdrawn player-frames in `vacated_prior_points_withheld`, and `rejected_prior_id` identifies the original anchor.
+On full-observer broadcasts, the exporter checks one-sided position estimates against the native video. It can withdraw a held coordinate when the anchor portrait has disappeared, consecutive detector samples leave its site clear, and the intervening frames show a plain map patch extending beyond both sides of the icon against a recognizable surround. The player remains alive. The receipt counts withdrawn player-frames in `vacated_prior_points_withheld`, and `rejected_prior_id` identifies the original anchor.
 
 Calibrate the minimap and HUD against live frames from the specific
 broadcast. Check the killfeed on several occupied rows and inspect the

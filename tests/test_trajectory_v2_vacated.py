@@ -9,7 +9,7 @@ from src.vod_enrichment import trajectory_v2_vacated as vacated
 @pytest.mark.parametrize("future_anchor", [False, True])
 @pytest.mark.parametrize("condition,removed", [
     ("clear", 5), ("straight_wall", 5), ("stationary", 0), ("overlap", 0),
-    ("gray_overlay", 0), ("colored_overlay", 0), ("transient_overlay", 0), ("cut", 0),
+    ("gray_overlay", 0), ("local_gray_overlay", 0), ("colored_overlay", 0), ("transient_overlay", 0), ("cut", 0),
     ("allied", 0), ("empty_layout", 0), ("short_hold", 0),
 ])
 def test_visual_evidence_required_to_withdraw_a_prior(monkeypatch, future_anchor, condition, removed):
@@ -23,7 +23,7 @@ def test_visual_evidence_required_to_withdraw_a_prior(monkeypatch, future_anchor
     floor = portrait.copy()
     portrait[21:36, 21:36] = [50, 190, 90]
     if condition == "straight_wall":
-        floor[21:36, 21:28] = 46
+        floor[:, 21:28] = 46
     images = {}
     frames, observations = [], []
     for t in sorted([at, *times]):
@@ -35,6 +35,8 @@ def test_visual_evidence_required_to_withdraw_a_prior(monkeypatch, future_anchor
         frames.append(dict(video_ms=t, round_uid="r", players=[p], view_valid=True,
                            validity=dict(cut=condition == "cut" and t == times[1])))
         images[t] = portrait if root or condition == "stationary" else floor.copy()
+        if not root and condition == "local_gray_overlay":
+            images[t][18:39, 18:39] = 170
         if not root and condition == "gray_overlay":
             images[t][:] = 104
         if not root and (condition == "colored_overlay" or condition == "transient_overlay" and t == times[1]):
