@@ -28,6 +28,7 @@ from .agent_identity_bundle_loader import (
 
 NORMALIZATION = {'mean': [0.485, 0.456, 0.406], 'std': [0.229, 0.224, 0.225]}
 FORMAT = 'agent-identity-resnet18-rgb128-1'
+BACKGROUND_FORMAT = 'agent-identity-resnet18-rgb128-background-veto-2'
 
 
 def normalize(images):
@@ -37,7 +38,7 @@ def normalize(images):
 
 
 class BundleIdentityModel(nn.Module):
-    def __init__(self, classes, *, pretrained=False):
+    def __init__(self, classes, *, pretrained=False, background_specialists=False):
         super().__init__()
         self.classes = tuple(classes)
         if len(self.classes) < 2 or len(set(self.classes)) != len(self.classes) or self.classes[-1] != 'non_player':
@@ -46,10 +47,19 @@ class BundleIdentityModel(nn.Module):
         self.backbone.fc = nn.Identity()
         self.identity_head = nn.Linear(512, len(self.classes))
         self.readability_head = nn.Linear(512, 1)
+        self.background_heads = nn.Linear(512, 2) if background_specialists else None
 
     def forward(self, images):
         features = self.backbone(normalize(images))
-        return {'identity_logits': self.identity_head(features),
+        logits = self.identity_head(features)
+        if self.background_heads is not None:
+            # A specialist can reject a crop at P(non_player) >= 0.5. Below that
+            # threshold retain the primary classifier's probabilities for tracking.
+            specialist = self.background_heads(features).amax(dim=1, keepdim=True)
+            rejects = specialist >= torch.logsumexp(logits[:, :-1], dim=1, keepdim=True)
+            negative = torch.where(rejects, torch.maximum(logits[:, -1:], specialist), logits[:, -1:])
+            logits = torch.cat((logits[:, :-1], negative), dim=1)
+        return {'identity_logits': logits,
                 'readability_logits': self.readability_head(features).squeeze(-1)}
 
 
@@ -138,10 +148,10 @@ def load_package(checkpoint, *, expected_sha256=None, device='cpu'):
         raise ValueError('Checkpoint hash mismatch')
     payload = torch.load(checkpoint, map_location='cpu', weights_only=True)
     meta = payload['metadata']
-    if (meta['format'] != FORMAT or meta['preprocessing_contract'] != PREPROCESSING_CONTRACT
+    if (meta['format'] not in (FORMAT, BACKGROUND_FORMAT) or meta['preprocessing_contract'] != PREPROCESSING_CONTRACT
             or meta['normalization'] != NORMALIZATION):
         raise ValueError('Unsupported package contract')
-    model = BundleIdentityModel(meta['class_order']).to(device)
+    model = BundleIdentityModel(meta['class_order'], background_specialists=meta['format'] == BACKGROUND_FORMAT).to(device)
     model.load_state_dict(payload['model_state'])
     return BundlePredictor(model, meta, device)
 
