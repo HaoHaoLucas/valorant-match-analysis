@@ -4,7 +4,8 @@ import pytest
 
 from src.vod_enrichment.agent_identity_bundle_loader import PREPROCESSING_CONTRACT, file_sha256
 from src.vod_enrichment.agent_identity_bundle_train import (
-    BundleIdentityModel, FORMAT, NORMALIZATION, load_package, masked_losses, sampling_weights,
+    BACKGROUND_FORMAT, BundleIdentityModel, FORMAT, NORMALIZATION, load_package, masked_losses,
+    normalize, sampling_weights,
 )
 
 
@@ -45,12 +46,13 @@ def test_class_balancing_does_not_change_provenance():
     assert rows[0]['trust'] == 'public_weak'
 
 
-def test_dynamic_classes_checkpoint_reload_and_native_inference(tmp_path):
+@pytest.mark.parametrize('package_format', [FORMAT, BACKGROUND_FORMAT])
+def test_dynamic_classes_checkpoint_reload_and_native_inference(tmp_path, package_format):
     torch.set_num_threads(2)
     classes = ['chamber', 'omen', 'non_player']
-    model = BundleIdentityModel(classes).eval()
+    model = BundleIdentityModel(classes, background_specialists=package_format == BACKGROUND_FORMAT).eval()
     path = tmp_path / 'model.pt'
-    metadata = dict(format=FORMAT, class_order=classes, normalization=NORMALIZATION,
+    metadata = dict(format=package_format, class_order=classes, normalization=NORMALIZATION,
                     preprocessing_contract=PREPROCESSING_CONTRACT, missing_target_agents=['veto'])
     torch.save(dict(metadata=metadata, model_state=model.state_dict()), path)
     predictor = load_package(path, expected_sha256=file_sha256(path))
@@ -65,7 +67,15 @@ def test_dynamic_classes_checkpoint_reload_and_native_inference(tmp_path):
         predictor.predict(Image.new('RGB', (13, 15)))
     with torch.inference_mode():
         source = torch.rand(2, 3, 128, 128)
-        assert torch.equal(model(source)['identity_logits'], predictor.model(source)['identity_logits'])
+        output = predictor.model(source)
+        assert torch.equal(model(source)['identity_logits'], output['identity_logits'])
+        if model.background_heads is not None:
+            features = model.backbone(normalize(source))
+            original = model.identity_head(features)
+            assert torch.equal(output['identity_logits'][:, :-1], original[:, :-1])
+            assert torch.equal(output['readability_logits'], model.readability_head(features).squeeze(-1))
+            expected = torch.cat([original[:, -1:], model.background_heads(features)], dim=1).amax(dim=1)
+            assert torch.equal(output['identity_logits'][:, -1], expected)
 
 
 def test_resume_mismatch_preserves_existing_receipts(tmp_path, monkeypatch):
