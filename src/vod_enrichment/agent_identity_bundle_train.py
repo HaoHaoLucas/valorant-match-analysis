@@ -28,7 +28,7 @@ from .agent_identity_bundle_loader import (
 
 NORMALIZATION = {'mean': [0.485, 0.456, 0.406], 'std': [0.229, 0.224, 0.225]}
 FORMAT = 'agent-identity-resnet18-rgb128-1'
-BACKGROUND_FORMAT = 'agent-identity-resnet18-rgb128-background-2'
+BACKGROUND_FORMAT = 'agent-identity-resnet18-rgb128-background-veto-2'
 
 
 def normalize(images):
@@ -53,8 +53,11 @@ class BundleIdentityModel(nn.Module):
         features = self.backbone(normalize(images))
         logits = self.identity_head(features)
         if self.background_heads is not None:
-            # Devices and broadcast textures supply independent evidence for the last class.
-            negative = torch.maximum(logits[:, -1:], self.background_heads(features).amax(dim=1, keepdim=True))
+            # A specialist can reject a crop at P(non_player) >= 0.5. Below that
+            # threshold retain the primary classifier's probabilities for tracking.
+            specialist = self.background_heads(features).amax(dim=1, keepdim=True)
+            rejects = specialist >= torch.logsumexp(logits[:, :-1], dim=1, keepdim=True)
+            negative = torch.where(rejects, torch.maximum(logits[:, -1:], specialist), logits[:, -1:])
             logits = torch.cat((logits[:, :-1], negative), dim=1)
         return {'identity_logits': logits,
                 'readability_logits': self.readability_head(features).squeeze(-1)}

@@ -74,8 +74,12 @@ def test_dynamic_classes_checkpoint_reload_and_native_inference(tmp_path, packag
             original = model.identity_head(features)
             assert torch.equal(output['identity_logits'][:, :-1], original[:, :-1])
             assert torch.equal(output['readability_logits'], model.readability_head(features).squeeze(-1))
-            expected = torch.cat([original[:, -1:], model.background_heads(features)], dim=1).amax(dim=1)
-            assert torch.equal(output['identity_logits'][:, -1], expected)
+            threshold = torch.logsumexp(original[:, :-1], dim=1)
+            for weight in [threshold.min() - 1, threshold.max() + 1]:
+                predictor.model.background_heads.weight.zero_()
+                predictor.model.background_heads.bias.fill_(weight)
+                expected = torch.where(weight >= threshold, original[:, -1].clamp_min(weight), original[:, -1])
+                assert torch.equal(predictor.model(source)['identity_logits'][:, -1], expected)
 
 
 def test_resume_mismatch_preserves_existing_receipts(tmp_path, monkeypatch):
