@@ -49,7 +49,9 @@ python -m src.vod_enrichment.trajectory_reconstruction routes --reconstruction r
 ```
 
 Both V2 commands can also read the model manifest path from the per-map
-`sources[map_id].models` entry, relative to the configuration file. A
+`sources[map_id].models` entry, relative to the configuration file. Without
+either override they use `release/models.json` at the root of the installed
+checkout. An explicit `--models` takes precedence over the per-map entry. A
 multi-round export writes a map index. The native round UID `215-m2-r003` and
 the HUD adapter UID `215-m2:r3` both select round 3 of map `215-m2` with
 `--round-uid`. Historical reconstructions can also store Stage 0 video-scoped
