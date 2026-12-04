@@ -19,7 +19,7 @@ from . import trajectory_route_displacements as displacement
 from .trajectory_upstream import read, run as detect
 from .trajectory_reconstruction import map_image, sha
 from .trajectory_mirror_candidates import mirror_candidates
-from .trajectory_route_export import write_viewer
+from .trajectory_route_export import resolve_v2_models, write_viewer
 from .trajectory_route_appearance import nonlive_frame, valid
 from .trajectory_route_surface import load
 from .trajectory_video_hud import RoundHUD
@@ -506,8 +506,8 @@ def run(
                       pipeline="legacy", media_digests=media_digests)
     if pipeline not in ("v2", "legacy"):
         raise ValueError("Unknown route pipeline")
-    if pipeline == "v2" and models is None and source.get("models"):
-        models = Path(config).parent / source["models"]
+    if pipeline == "v2":
+        models = resolve_v2_models(models, config, source)
     if not models:
         raise ValueError("Native detection requires a broadcast model manifest (--models)")
     digest = media_sha256(video, media_digests)

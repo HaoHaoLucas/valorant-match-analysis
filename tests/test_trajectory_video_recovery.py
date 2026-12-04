@@ -6,6 +6,23 @@ from src.vod_enrichment.trajectory_video_recovery import constrain_life
 from test_trajectory_v2 import clip
 
 
+def test_model_manifest_precedence(tmp_path, monkeypatch):
+    from src.vod_enrichment import trajectory_route_export as export
+
+    installed = tmp_path / 'release' / 'models.json'
+    monkeypatch.setattr(export, 'INSTALLED_MODELS', installed)
+    config = tmp_path / 'maps' / 'input.json'
+    with pytest.raises(ValueError, match='--models'):
+        export.resolve_v2_models(None, config, {})
+    installed.parent.mkdir()
+    installed.write_text('{}')
+    assert export.resolve_v2_models(None, config, {}) == installed
+    source = {'models': 'pinned.json'}
+    assert export.resolve_v2_models(None, config, source) == config.parent / 'pinned.json'
+    explicit = tmp_path / 'experiment.json'
+    assert export.resolve_v2_models(explicit, config, source) == explicit
+
+
 def test_flash_bridges_visible_positions_and_preserves_real_cuts():
     raw = clip([[(10, {"a": 1})], [], [], [], [(12, {"a": 1})]])
     raw["frames"][2]["view_valid"] = False

@@ -32,6 +32,19 @@ def compact_json(path, value):
     path.write_text(json.dumps(value, separators=(',', ':'), ensure_ascii=False, allow_nan=False), encoding='utf-8')
 
 
+INSTALLED_MODELS = Path(__file__).resolve().parents[2] / 'release' / 'models.json'
+
+
+def resolve_v2_models(models, config, source):
+    if models is not None:
+        return Path(models)
+    if source.get('models'):
+        return Path(config).parent / source['models']
+    if INSTALLED_MODELS.is_file():
+        return INSTALLED_MODELS
+    raise ValueError('Production V2 requires a broadcast model manifest (--models)')
+
+
 def measure(bundle):
     counts = Counter(dict.fromkeys(('player_frames', 'located', 'nondead', 'dead', 'unknown_life',
                                     'identity_ambiguous_or_unassigned', 'steps_above_3', 'adjacent_finite_pairs',
@@ -174,10 +187,7 @@ def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
         if any((cached, observation_path, transitions_path, portrait_rounds, route_prior,
                 camera_models, native_positions is not None, center_recheck_models, overlap_arcs)):
             raise ValueError('Legacy route options require --pipeline legacy')
-        if models is None and source.get('models'):
-            models = config.parent / source['models']
-        if models is None:
-            raise ValueError('Production V2 requires a broadcast model manifest (--models)')
+        models = resolve_v2_models(models, config, source)
     prior = None
     if route_prior is not None:
         image = map_image(source)
