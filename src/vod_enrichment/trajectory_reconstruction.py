@@ -316,6 +316,11 @@ def main(argv=None):
     routes.add_argument('--pipeline', choices=('v2','legacy'), default='v2')
     routes.add_argument('--models', type=Path, help='V2 broadcast model manifest')
     routes.add_argument('--device', default='cpu')
+    score = sub.add_parser('score-routes', help='Score frozen V2 routes on reviewed native minimap centers')
+    score.add_argument('--run', required=True, type=Path, help='Round export containing routes.json and receipt.json')
+    score.add_argument('--config', required=True, type=Path, help='Original broadcast source configuration')
+    score.add_argument('--reference', required=True, type=Path, help='Reviewed native ROI frames for this round')
+    score.add_argument('--output', required=True, type=Path, help='New JSON report path')
     graph = sub.add_parser('associate-tracking', help='Build/solve an actual native candidate graph without GPU')
     graph.add_argument('--predictions', required=True, type=Path)
     graph.add_argument('--tracking', required=True, type=Path)
@@ -335,6 +340,13 @@ def main(argv=None):
                                portrait_rounds=args.portrait_round, round_uid=args.round_uid, route_prior=args.route_prior,
                                camera_models=args.camera_models, native_positions=args.native_positions,
                                center_recheck_models=args.center_recheck_models, overlap_arcs=args.overlap_arcs)
+    elif args.command == 'score-routes':
+        from .trajectory_route_scoring import evaluate
+        if args.output.exists():
+            raise FileExistsError(args.output)
+        report = evaluate(args.run, args.config, args.reference)
+        atomic_json(args.output, report)
+        result = {key: report[key] for key in ('geometry', 'identity')}
     elif args.command == 'prepare-initialization':
         result = prepare_initialization(args.predictions, args.output, anchor_set_path=args.anchor_set)
         if args.review_output:

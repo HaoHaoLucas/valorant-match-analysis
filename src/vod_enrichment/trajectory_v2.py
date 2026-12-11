@@ -24,6 +24,7 @@ from .trajectory_route_appearance import nonlive_frame, valid
 
 SPEED = 0.018  # plot units per millisecond, as in trajectory_routes.SPEED
 MAX_SAMPLE_GAP = 350
+MAX_OBSERVER_PRIOR_MS = 5000
 ANCHOR_WINDOW = 1200
 SPEED_EXCLUSION_WINDOW = 350
 SCORE_MODES = (
@@ -692,6 +693,43 @@ def withhold_unsupported_priors(routes):
     return count
 
 
+def withhold_expired_observer_priors(routes, raw):
+    """Apply the observer hold limit after video repairs have used the original route."""
+    if raw.get("minimap_team_uid") is not None:
+        return 0
+    # prepare only guarantees unique detection IDs for batches with a live epoch.
+    live_times = {
+        frame["video_ms"]
+        for frame in raw["frames"]
+        if valid(frame) and any(p["life_state"] != "dead" for p in frame["players"])
+    }
+    anchor_times = {
+        d["detection_id"]: observation["video_ms"]
+        for observation in raw["observations"]
+        if observation["video_ms"] in live_times and observation.get("view_valid") and not observation.get("cut")
+        for d in observation["detections"]
+    }
+    frames = routes["frames"]
+    count = 0
+    for i, frame in enumerate(frames):
+        for slot, p in enumerate(frame["players"]):
+            if p.get("method") != "v2_last_or_next_location" or p["position_source"] != "prior_only":
+                continue
+            # dense_state holds a single detector observation in either direction.
+            anchor_id, = p["support_ids"]
+            age = abs(frame["video_ms"] - anchor_times[anchor_id])
+            if age <= MAX_OBSERVER_PRIOR_MS:
+                continue
+            p.update(_unknown_position(), method="expired_observer_prior", break_before=True,
+                     rejected_prior_id=anchor_id)
+            for field in ("uncertainty", "conditional_alive", "support_ids"):
+                p.pop(field, None)
+            if i + 1 < len(frames):
+                frames[i + 1]["players"][slot]["break_before"] = True
+            count += 1
+    return count
+
+
 def dense_state(i, times, bridge_cache, indices, points, epoch, surface, *, max_prior_ms=None):
     if epoch is None or not indices:
         return _unknown_position()
@@ -1022,6 +1060,7 @@ def main():
         surface = load(source, raw["frames"])
     routes = recover(raw, surface, scoring=args.scoring, speed_window=args.speed_window)
     withhold_unsupported_priors(routes)
+    withhold_expired_observer_priors(routes, raw)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=args.output.parent, delete=False) as f:
         tmp = Path(f.name)
