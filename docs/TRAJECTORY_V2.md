@@ -97,6 +97,64 @@ It requires NumPy and SciPy with `optimize.milp`.
 python -m src.vod_enrichment.trajectory_v2 raw.json v2/routes.json --config input.json --viewer v2/routes.html
 ```
 
+## Evaluate native minimap centers
+
+For a completed single-round broadcast export, use the same source configuration
+that generated its `receipt.json` and `routes.json`. For a map export select the
+round subdirectory. The evaluator verifies both hashes before opening the
+reference. A standalone solver output needs its original broadcast registration
+and freeze receipt to use this command.
+
+```sh
+python -m src.vod_enrichment.trajectory_reconstruction score-routes \
+  --run output/round-1 --config match.json --reference reviewed-centers.json \
+  --output scores/round-1.json
+```
+
+Record the media SHA-256 of the reviewed video, native frame timestamps in
+milliseconds, and minimap pixel coordinates relative to the registered crop.
+Use the registration for the round being reviewed. Both the ROI and optional
+`ignore_boxes` use half-open `[left, top, right, bottom]` edges. For example,
+a review with one anonymous center and one independently identified player has
+this shape (replace the sample identifiers, digest, coordinates and PTS).
+
+```json
+{
+  "map_uid": "example-m1",
+  "round_uid": "example-m1-r001",
+  "media_sha256": "<reviewed video SHA-256>",
+  "frames": [{
+    "video_ms": 1200.5,
+    "roi_px": [20, 80, 100, 160],
+    "whole_chip_inventory": false,
+    "targets": [
+      {"minimap_xy": [47, 125]},
+      {"minimap_xy": [60, 132], "player_uid": "<roster UID>",
+       "independent_uid_evidence": "Reviewer linked a readable portrait and team to the roster"}
+    ]
+  }]
+}
+```
+
+Anonymous recall counts all positioned nondead route outputs in the ROI,
+including unknown life and ambiguous identity. Every reviewed center remains
+in the denominator. Each frame maximizes the number of distinct matches within
+4 native pixels, then minimizes distance. The alive-only comparison repeats
+the assignment on the same references using only confirmed-alive outputs.
+This measures route coordinates including held or interpolated positions.
+
+Set `whole_chip_inventory` to true only for an exhaustive review of the ROI.
+An empty target list then represents reviewed background. Unmatched predictions
+inside unreadable boxes are masked after matching. The report calculates
+confirmed extras and precision on the fully inventoried frames. On partial
+reviews, unmasked unmatched outputs are reported as unresolved.
+
+Only independently identified targets contribute to identity counts. Leave UID
+fields absent for anonymous centers and local slot labels. For named targets,
+the report distinguishes a missing center, an unassigned identity, competing
+centers within the radius, and a correct or wrong assigned UID. This frame
+metric does not assess identity continuity between the reviewed timestamps.
+
 ## Input from the baseline pipeline
 
 Use the existing round's `raw.json` for both the main exporter and V2. The supported native input
