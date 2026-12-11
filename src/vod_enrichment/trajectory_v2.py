@@ -697,10 +697,16 @@ def withhold_expired_observer_priors(routes, raw):
     """Apply the observer hold limit after video repairs have used the original route."""
     if raw.get("minimap_team_uid") is not None:
         return 0
+    # prepare only guarantees unique detection IDs for batches with a live epoch.
+    live_times = {
+        frame["video_ms"]
+        for frame in raw["frames"]
+        if valid(frame) and any(p["life_state"] != "dead" for p in frame["players"])
+    }
     anchor_times = {
         d["detection_id"]: observation["video_ms"]
         for observation in raw["observations"]
-        if observation.get("view_valid") and not observation.get("cut")
+        if observation["video_ms"] in live_times and observation.get("view_valid") and not observation.get("cut")
         for d in observation["detections"]
     }
     frames = routes["frames"]

@@ -3,7 +3,7 @@ import json
 import sys
 import unittest
 
-from src.vod_enrichment.trajectory_v2 import main, recover
+from src.vod_enrichment.trajectory_v2 import main, recover, withhold_expired_observer_priors
 
 
 def clip(detections):
@@ -75,6 +75,22 @@ def test_raw_export_expires_only_single_anchor_after_five_seconds(tmp_path, monk
         assert frames[i]["players"][0]["conditional_alive"]
     assert frames[51]["players"][0]["position_source"] == "observed"
     assert frames[51]["players"][1]["method"] == "v2_bracket"
+
+
+def test_ignored_frames_cannot_overwrite_a_prior_anchor_time():
+    detections = [[] for _ in range(104)]
+    detections[51] = [(10, {"a": 1})]
+    raw = clip(detections)
+    raw["frames"][102]["validity"] = {"broadcast_replay": True}
+    for player in raw["frames"][103]["players"]:
+        player["life_state"] = "dead"
+    for observation in raw["observations"][102:]:
+        observation["detections"] = [{"detection_id": "51-0"}]
+    routes = recover(raw)
+    assert withhold_expired_observer_priors(routes, raw) == 1
+    assert routes["frames"][0]["players"][0]["method"] == "expired_observer_prior"
+    assert routes["frames"][1]["players"][0]["position"] == [10, 20]
+    assert routes["frames"][101]["players"][0]["position"] == [10, 20]
 
 
 class RouteRecoveryV2Test(unittest.TestCase):
