@@ -27,7 +27,7 @@ from .trajectory_replay_intervals import scan as scan_replay
 from .trajectory_replay_title import ReplayTitle
 from .trajectory_v2 import (
     add_assignment_options, minimap_detection_filter, minimap_players, recover, withhold_outside_minimap,
-    withhold_unsupported_priors,
+    withhold_expired_observer_priors, withhold_unsupported_priors,
 )
 from .trajectory_v2_evidence import death_observations, supplement
 from .trajectory_occlusion import predict_occluded_positions
@@ -740,8 +740,10 @@ def run(
         vacated_priors = withhold_vacated_priors(routes, raw, source)
         spike_regions = trajectory_spike_carrier.apply_regions(routes, bundle["spike_carrier_samples"], scope)
         occluded_points = predict_occluded_positions(routes, raw, source, surface)
+        expired_priors = withhold_expired_observer_priors(routes, raw)
         receipt = dict(
             pipeline="v2",
+            expired_observer_prior_points_withheld=expired_priors,
             occluded_peer_prediction_points=occluded_points,
             unsupported_prior_points_withheld=unsupported_priors,
             vacated_prior_points_withheld=vacated_priors,

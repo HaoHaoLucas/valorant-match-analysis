@@ -131,6 +131,11 @@ One writer expands the selected observations onto the native frame grid. Output
 uses `observed`, `tracked`, `group_shared`, `interpolated`, and `prior_only`
 with a separate identity status. A one-sided estimate holds the nearest measured
 location within the same valid life/view interval, with an expanding radius.
+On a full-observer minimap the final export keeps this hold for at most 5,000 ms
+before or after its supporting detection. Beyond that age the position is null,
+with method `expired_observer_prior` and the original `rejected_prior_id`. The
+life state is preserved. The video receipt counts these player-frames in
+`expired_observer_prior_points_withheld`.
 An infeasible relocation starts a new route segment. A player with no supported
 location anywhere in an interval remains unlocated. Output preserves evidence
 IDs and input provenance. Life and respawns come from the supplied timeline.

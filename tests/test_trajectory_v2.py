@@ -1,7 +1,9 @@
 from copy import deepcopy
+import json
+import sys
 import unittest
 
-from src.vod_enrichment.trajectory_v2 import recover
+from src.vod_enrichment.trajectory_v2 import main, recover
 
 
 def clip(detections):
@@ -46,6 +48,31 @@ def clip(detections):
         coordinate_space="plot_percent",
         roster=[{"player_uid": "a"}, {"player_uid": "b"}],
     )
+
+
+def test_raw_export_expires_only_single_anchor_after_five_seconds(tmp_path, monkeypatch):
+    detections = [[] for _ in range(103)]
+    detections[0] = [(40, {"b": 1})]
+    detections[51] = [(10, {"a": 1})]
+    detections[-1] = [(42, {"b": 1})]
+    raw = clip(detections)
+    source, target = tmp_path / "raw.json", tmp_path / "routes.json"
+    source.write_text(json.dumps(raw))
+    monkeypatch.setattr(sys, "argv", ["trajectory_v2", str(source), str(target)])
+    main()
+    frames = json.loads(target.read_bytes())["frames"]
+    for i in (0, -1):
+        player = frames[i]["players"][0]
+        assert player["position"] is None and player["method"] == "expired_observer_prior"
+        assert player["life_state"] == "unknown" and player["rejected_prior_id"] == "51-0"
+        assert "uncertainty" not in player and "conditional_alive" not in player
+        assert "support_ids" not in player and player["break_before"]
+    assert frames[1]["players"][0]["break_before"]
+    for i in (1, -2):
+        assert frames[i]["players"][0]["method"] == "v2_last_or_next_location"
+        assert frames[i]["players"][0]["conditional_alive"]
+    assert frames[51]["players"][0]["position_source"] == "observed"
+    assert frames[51]["players"][1]["method"] == "v2_bracket"
 
 
 class RouteRecoveryV2Test(unittest.TestCase):
