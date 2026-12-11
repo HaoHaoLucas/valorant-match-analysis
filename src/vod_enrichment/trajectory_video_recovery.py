@@ -10,6 +10,7 @@ import tempfile
 import cv2
 from .media_digest import media_sha256
 from .alignment import segments_from
+from .trajectory_pipeline import Options, audit_log, freeze
 from .trajectory_v2_continuity import reconcile
 from . import media, smoke_layout
 from . import trajectory_route_deaths as casualties
@@ -458,6 +459,232 @@ def _resolve_deferred_portals(raw, routes, position_stats, direct, source, solve
             return routes, position_stats, [], gap_ids
     return solved, solved_stats, accepted, gap_ids
 
+def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, options, pins=None, audit=None):
+    """Run all post-detector stages on an isolated, mutable copy of a round."""
+    pins = dict(pins or {})
+    threads = pins.pop("killfeed_decode_threads", 1)
+    deaths, hud_only_deaths = options.deaths, options.hud_only_deaths
+    movements, team_groups = options.movements, options.team_groups
+    team_color_chain, lookback = options.team_color_chain, options.lookback
+    overlap_arcs, bridge_dropouts = options.overlap_arcs, options.bridge_dropouts
+    scoring, speed_window = options.scoring, options.speed_window
+    if scope is not None:
+        raw["minimap_team_uid"] = source["minimap_team_uid"]
+        rejected_ids = set()
+        admits = minimap_detection_filter(raw, scope)
+        for observation in raw["observations"]:
+            kept = []
+            for d in observation["detections"]:
+                if admits(d):
+                    kept.append(d)
+                else:
+                    rejected_ids.add(d["detection_id"])
+                    # An unbound native box can make a motion link ambiguous.
+                    observation.setdefault("excluded_native_centers", []).append({
+                        "detection_id": d["detection_id"], "center_px": d.get("center_px")
+                    })
+            observation["detections"] = kept
+        withhold_outside_minimap(raw["frames"], scope, rejected_ids)
+    if team_color_chain:
+        colors = raw["hud_mapping"]
+    events = (
+        displacement.find(
+            raw,
+            source,
+            raw["route_hud"],
+            special_banners=feed.get("special_banners", []),
+        )
+        if movements
+        else []
+    )
+    if scope is not None:
+        events = [e for e in events if e["player_uid"] in scope]
+    raw["visual_relocations"] = events + returns
+    surface = load(source, raw["frames"])
+
+    def solve(input_raw):
+        result = recover(input_raw, surface, bridge_dropouts=bridge_dropouts,
+                         scoring=scoring, speed_window=speed_window, audit=audit)
+        if audit:
+            audit.snapshot("solver", result)
+        return result
+
+    routes = solve(raw)
+    # Frame-local assignments can place a victim on a different portrait.
+    # Use the independently solved track before introducing casualty anchors.
+    death_events = (
+        casualties.measure(routes, source, feed, surface, observations=raw["observations"])
+        if deaths else []
+    )
+    anchors = death_observations(raw, death_events, source["avatar_diameter_px"])
+    if anchors:
+        routes = solve(raw)
+    counts = {}
+    if lookback or overlap_arcs:
+        counts = supplement(
+            raw,
+            routes,
+            source,
+            surface,
+            lookback=lookback,
+            overlap_arcs=overlap_arcs,
+            mapping=colors,
+        )
+        if any(
+            counts[k]
+            for k in ("lookback_added", "lookback_confirmed", "arcs_added")
+        ):
+            routes = solve(raw)
+    direct = (
+        portrait_relocations(
+            raw, source, raw["visual_relocations"], defer_portals=True, routes=routes
+        )
+        if movements else []
+    )
+    if scope is not None:
+        direct = [e for e in direct if e["player_uid"] in scope]
+    switches = [event for event in direct if not event.get("portal")]
+    deferred_portals = [event for event in direct if event.get("portal")]
+    if switches:
+        raw["visual_relocations"].extend(switches)
+        routes = solve(raw)
+
+    def finish_positions(input_raw, routes):
+        group_points = apply_team_groups(input_raw, routes, source) if team_groups else 0
+        if audit:
+            audit.snapshot("groups", routes)
+        withheld = guard_unknown_positions(routes) if deaths or hud_only_deaths else 0
+        if audit:
+            audit.snapshot("life", routes)
+        unbound_points = mirror_candidates(input_raw, routes) if team_color_chain and scope is None else 0
+        if audit:
+            audit.snapshot("mirror", routes)
+        withhold_outside_minimap(routes["frames"], scope)
+        if audit:
+            audit.snapshot("scope_before_reconcile", routes)
+        portals = reconcile(routes, source, surface, movements=movements)
+        if audit:
+            audit.snapshot("reconcile", routes)
+        if scope is not None:
+            portals = [e for e in portals if e["player_uid"] in scope]
+        bracket_points = repair_isolated_brackets(input_raw, routes, source) if team_groups else 0
+        if audit:
+            audit.snapshot("isolated_brackets", routes)
+        withhold_outside_minimap(routes["frames"], scope)
+        if audit:
+            audit.snapshot("scope_after_brackets", routes)
+        return portals, group_points, withheld, unbound_points, bracket_points
+
+    position_stats = finish_positions(raw, routes)
+    allowed_portal_ids = None
+    if deferred_portals:
+        routes, position_stats, accepted, allowed_portal_ids = _resolve_deferred_portals(
+            raw, routes, position_stats, deferred_portals, source, solve, finish_positions,
+        )
+        if audit:
+            audit.snapshot("portals_accepted" if accepted else "portals_rejected", routes)
+        switches.extend(accepted)
+        raw["visual_relocations"].extend(accepted)
+    portal_events, group_points, withheld, unbound_points, bracket_points = position_stats
+    raw["visual_relocations"].extend(portal_events)
+    gap_switches = (
+        resolve_teleport_gaps(routes, raw, source, allowed_portal_ids=allowed_portal_ids)
+        if movements else []
+    )
+    if scope is not None:
+        gap_switches = [e for e in gap_switches if e["player_uid"] in scope]
+        withhold_outside_minimap(routes["frames"], scope)
+    if audit:
+        audit.snapshot("teleports", routes)
+    confirmed = [e for e in gap_switches if e["verified"]]
+    possible = [e for e in gap_switches if not e["verified"]]
+    raw["visual_relocations"].extend(confirmed)
+    raw["possible_visual_relocations"] = possible
+    unsupported_brackets = withhold_unsupported_brackets(routes, source, raw)
+    if audit:
+        audit.snapshot("unsupported_brackets", routes)
+    unsupported_priors = withhold_unsupported_priors(routes)
+    if audit:
+        audit.snapshot("unsupported_priors", routes)
+    vacated_priors = withhold_vacated_priors(routes, raw, source)
+    if audit:
+        audit.snapshot("vacated_priors", routes)
+    spike_regions = trajectory_spike_carrier.apply_regions(routes, bundle["spike_carrier_samples"], scope)
+    if audit:
+        audit.snapshot("carrier_regions", routes)
+    occluded_points = predict_occluded_positions(routes, raw, source, surface)
+    if audit:
+        audit.snapshot("occluded", routes)
+    expired_priors = withhold_expired_observer_priors(routes, raw)
+    if audit:
+        audit.snapshot("expiry", routes)
+    receipt = dict(
+        pipeline="v2",
+        expired_observer_prior_points_withheld=expired_priors,
+        occluded_peer_prediction_points=occluded_points,
+        unsupported_prior_points_withheld=unsupported_priors,
+        vacated_prior_points_withheld=vacated_priors,
+        minimap_team_uid=raw.get("minimap_team_uid"),
+        broadcast_replay_frames=sum(f["validity"].get("broadcast_replay", False) for f in raw["frames"]),
+        registration={key: source["registration"].get(key)
+                      for key in ("overview_sha256", "method", "status", "landmark_p95_px")},
+        clock_span_frames=dict(Counter(f["validity"]["clock_span_kind"] for f in raw["frames"]
+                                       if "clock_span_kind" in f["validity"])),
+        reacquired_portals=len(portal_events),
+        unknown_positions_withheld=withheld,
+        portrait_switches=len(switches),
+        local_portrait_switches=sum(e["source"] == "local_native_portrait_switch" for e in switches),
+        omen_portrait_boundaries=sum(e["source"] == "native_omen_portrait_boundary" for e in confirmed),
+        teleport_portrait_boundaries=len(confirmed),
+        possible_visual_relocations=len(possible),
+        team_color_chain=team_color_chain,
+        team_color_chain_version=1 if team_color_chain else None,
+        unbound_track_points=unbound_points,
+        team_groups=team_groups,
+        visible_team_group_points=group_points,
+        repaired_bracket_points=bracket_points,
+        unsupported_bracket_points_withheld=unsupported_brackets,
+        spike_carrier_regions=spike_regions,
+        round_uid=raw["frames"][0]["round_uid"],
+        **pins,
+        native_frames=len(routes["frames"]),
+        visible_frames=sum(f["view_valid"] for f in raw["frames"]),
+        death_constraints=deaths,
+        hud_only_death_constraints=hud_only_deaths,
+        movements=movements,
+        killfeed_status=feed["status"],
+        killfeed_decode_threads=threads,
+        killfeed_events=len(feed["events"]),
+        named_pov_observations=sum("named_pov_evidence" in d for o in raw["observations"] for d in o["detections"]),
+        death_locations=sum(e["position"] is not None for e in death_events),
+        death_portrait_observations=anchors,
+        verified_relocations=len(events) + len(switches) + len(portal_events) + len(confirmed),
+        confirmed_life_returns=len(returns),
+        lookback=lookback,
+        overlap_arcs=overlap_arcs,
+        bridge_dropouts=bridge_dropouts,
+        scoring=scoring,
+        speed_window_ms=speed_window,
+        **counts,
+    )
+    return routes, death_events, receipt
+
+
+def _write_round(stage, raw, routes, source, feed, death_events, receipt, evidence_digest=None):
+    raw["killfeed_evidence"] = feed
+    routes["death_events"] = death_events
+    routes["provenance"]["video_recovery"] = receipt
+    dump(stage / "raw.json", raw)
+    dump(stage / "routes.json", routes)
+    receipt["routes_sha256"] = sha(stage / "routes.json")
+    if evidence_digest:
+        receipt["evidence_sha256"] = evidence_digest
+    if (stage / "decisions.jsonl.gz").exists():
+        receipt["decisions_sha256"] = sha(stage / "decisions.jsonl.gz")
+    dump(stage / "receipt.json", receipt)
+    write_viewer(stage / "routes.html", raw, routes, source)
+
+
 def run(
     video,
     config,
@@ -481,7 +708,10 @@ def run(
     scoring="weighted_sum",
     speed_window=2000,
     device="cpu",
+    capture_evidence=False,
 ):
+    if capture_evidence and pipeline != "v2":
+        raise ValueError("Evidence capture requires V2")
     output = Path(output)
     if output.exists():
         raise FileExistsError(output)
@@ -605,203 +835,27 @@ def run(
             evidence_only=pipeline == "v2",
             color_chain=team_color_chain,
             feed=feed if deaths or movements else color_feed,
+            **({"capture_native": True} if capture_evidence else {}),
         )
         if pipeline == "legacy":
             from .trajectory_route_export import run as export
             return export(stage / "raw.json", root / "source.json", output, pipeline="legacy",
                           media_digests=media_digests)
         raw = read(stage / "raw.json")
-        if scope is not None:
-            raw["minimap_team_uid"] = source["minimap_team_uid"]
-            rejected_ids = set()
-            admits = minimap_detection_filter(raw, scope)
-            for observation in raw["observations"]:
-                kept = []
-                for d in observation["detections"]:
-                    if admits(d):
-                        kept.append(d)
-                    else:
-                        rejected_ids.add(d["detection_id"])
-                        # An unbound native box can make a motion link ambiguous.
-                        observation.setdefault("excluded_native_centers", []).append({
-                            "detection_id": d["detection_id"], "center_px": d.get("center_px")
-                        })
-                observation["detections"] = kept
-            withhold_outside_minimap(raw["frames"], scope, rejected_ids)
-        if team_color_chain:
-            colors = raw["hud_mapping"]
-        events = (
-            displacement.find(
-                raw,
-                source,
-                raw["route_hud"],
-                special_banners=feed.get("special_banners", []),
+        options = Options(deaths, hud_only_deaths, movements, team_groups, team_color_chain,
+                          lookback, overlap_arcs, speed_window, scoring, bridge_dropouts)
+        pins = dict(media_sha256=digest, models_sha256=sha(models), config_sha256=sha(config),
+                    hud_sha256=sha(hud) if hud else None, mapping_sha256=sha(mapping) if mapping else None,
+                    killfeed_decode_threads=killfeed_decode_threads)
+        evidence_digest = None
+        if capture_evidence:
+            evidence_digest = freeze(stage, raw, options, source, colors, feed, returns, pins)
+        with audit_log(stage, raw, capture_evidence) as audit:
+            routes, death_events, receipt = recover_positions(
+                raw, source=source, scope=scope, colors=colors, feed=feed, returns=returns,
+                bundle=bundle, options=options, pins=pins, audit=audit,
             )
-            if movements
-            else []
-        )
-        if scope is not None:
-            events = [e for e in events if e["player_uid"] in scope]
-        raw["visual_relocations"] = events + returns
-        surface = load(source, raw["frames"])
-        routes = recover(
-            raw,
-            surface,
-            bridge_dropouts=bridge_dropouts,
-            scoring=scoring,
-            speed_window=speed_window,
-        )
-        # Frame-local assignments can place a victim on a different portrait.
-        # Use the independently solved track before introducing casualty anchors.
-        death_events = (
-            casualties.measure(routes, source, feed, surface, observations=raw["observations"])
-            if deaths else []
-        )
-        anchors = death_observations(raw, death_events, source["avatar_diameter_px"])
-        if anchors:
-            routes = recover(raw, surface, bridge_dropouts=bridge_dropouts,
-                             scoring=scoring, speed_window=speed_window)
-        counts = {}
-        if lookback or overlap_arcs:
-            counts = supplement(
-                raw,
-                routes,
-                source,
-                surface,
-                lookback=lookback,
-                overlap_arcs=overlap_arcs,
-                mapping=colors,
-            )
-            if any(
-                counts[k]
-                for k in ("lookback_added", "lookback_confirmed", "arcs_added")
-            ):
-                routes = recover(
-                    raw,
-                    surface,
-                    bridge_dropouts=bridge_dropouts,
-                    scoring=scoring,
-                    speed_window=speed_window,
-                )
-        direct = (
-            portrait_relocations(
-                raw, source, raw["visual_relocations"], defer_portals=True, routes=routes
-            )
-            if movements else []
-        )
-        if scope is not None:
-            direct = [e for e in direct if e["player_uid"] in scope]
-        switches = [event for event in direct if not event.get("portal")]
-        deferred_portals = [event for event in direct if event.get("portal")]
-        if switches:
-            raw["visual_relocations"].extend(switches)
-            routes = recover(raw, surface, bridge_dropouts=bridge_dropouts,
-                             scoring=scoring, speed_window=speed_window)
-
-        def finish_positions(input_raw, routes):
-            group_points = apply_team_groups(input_raw, routes, source) if team_groups else 0
-            withheld = guard_unknown_positions(routes) if deaths or hud_only_deaths else 0
-            unbound_points = mirror_candidates(input_raw, routes) if team_color_chain and scope is None else 0
-            withhold_outside_minimap(routes["frames"], scope)
-            portals = reconcile(routes, source, surface, movements=movements)
-            if scope is not None:
-                portals = [e for e in portals if e["player_uid"] in scope]
-            bracket_points = repair_isolated_brackets(input_raw, routes, source) if team_groups else 0
-            withhold_outside_minimap(routes["frames"], scope)
-            return portals, group_points, withheld, unbound_points, bracket_points
-
-        position_stats = finish_positions(raw, routes)
-        allowed_portal_ids = None
-        if deferred_portals:
-            def solve(input_raw):
-                return recover(input_raw, surface, bridge_dropouts=bridge_dropouts,
-                               scoring=scoring, speed_window=speed_window)
-
-            routes, position_stats, accepted, allowed_portal_ids = _resolve_deferred_portals(
-                raw, routes, position_stats, deferred_portals, source, solve, finish_positions,
-            )
-            switches.extend(accepted)
-            raw["visual_relocations"].extend(accepted)
-        portal_events, group_points, withheld, unbound_points, bracket_points = position_stats
-        raw["visual_relocations"].extend(portal_events)
-        gap_switches = (
-            resolve_teleport_gaps(routes, raw, source, allowed_portal_ids=allowed_portal_ids)
-            if movements else []
-        )
-        if scope is not None:
-            gap_switches = [e for e in gap_switches if e["player_uid"] in scope]
-            withhold_outside_minimap(routes["frames"], scope)
-        confirmed = [e for e in gap_switches if e["verified"]]
-        possible = [e for e in gap_switches if not e["verified"]]
-        raw["visual_relocations"].extend(confirmed)
-        raw["possible_visual_relocations"] = possible
-        unsupported_brackets = withhold_unsupported_brackets(routes, source, raw)
-        unsupported_priors = withhold_unsupported_priors(routes)
-        vacated_priors = withhold_vacated_priors(routes, raw, source)
-        spike_regions = trajectory_spike_carrier.apply_regions(routes, bundle["spike_carrier_samples"], scope)
-        occluded_points = predict_occluded_positions(routes, raw, source, surface)
-        expired_priors = withhold_expired_observer_priors(routes, raw)
-        receipt = dict(
-            pipeline="v2",
-            expired_observer_prior_points_withheld=expired_priors,
-            occluded_peer_prediction_points=occluded_points,
-            unsupported_prior_points_withheld=unsupported_priors,
-            vacated_prior_points_withheld=vacated_priors,
-            minimap_team_uid=raw.get("minimap_team_uid"),
-            broadcast_replay_frames=sum(f["validity"].get("broadcast_replay", False) for f in bundle["frames"]),
-            registration={key: source["registration"].get(key)
-                          for key in ("overview_sha256", "method", "status", "landmark_p95_px")},
-            clock_span_frames=dict(Counter(f["validity"]["clock_span_kind"] for f in bundle["frames"]
-                                           if "clock_span_kind" in f["validity"])),
-            reacquired_portals=len(portal_events),
-            unknown_positions_withheld=withheld,
-            portrait_switches=len(switches),
-            local_portrait_switches=sum(e["source"] == "local_native_portrait_switch" for e in switches),
-            omen_portrait_boundaries=sum(e["source"] == "native_omen_portrait_boundary" for e in confirmed),
-            teleport_portrait_boundaries=len(confirmed),
-            possible_visual_relocations=len(possible),
-            team_color_chain=team_color_chain,
-            team_color_chain_version=1 if team_color_chain else None,
-            unbound_track_points=unbound_points,
-            team_groups=team_groups,
-            visible_team_group_points=group_points,
-            repaired_bracket_points=bracket_points,
-            unsupported_bracket_points_withheld=unsupported_brackets,
-            spike_carrier_regions=spike_regions,
-            round_uid=rid,
-            media_sha256=digest,
-            models_sha256=sha(models),
-            config_sha256=sha(config),
-            hud_sha256=sha(hud) if hud else None,
-            mapping_sha256=sha(mapping) if mapping else None,
-            native_frames=len(routes["frames"]),
-            visible_frames=sum(f["view_valid"] for f in raw["frames"]),
-            death_constraints=deaths,
-            hud_only_death_constraints=hud_only_deaths,
-            movements=movements,
-            killfeed_status=feed["status"],
-            killfeed_decode_threads=killfeed_decode_threads,
-            killfeed_events=len(feed["events"]),
-            named_pov_observations=sum("named_pov_evidence" in d for o in raw["observations"] for d in o["detections"]),
-            death_locations=sum(e["position"] is not None for e in death_events),
-            death_portrait_observations=anchors,
-            verified_relocations=len(events) + len(switches) + len(portal_events) + len(confirmed),
-            confirmed_life_returns=len(returns),
-            lookback=lookback,
-            overlap_arcs=overlap_arcs,
-            bridge_dropouts=bridge_dropouts,
-            scoring=scoring,
-            speed_window_ms=speed_window,
-            **counts,
-        )
-        raw["killfeed_evidence"] = feed
-        routes["death_events"] = death_events
-        routes["provenance"]["video_recovery"] = receipt
-        dump(stage / "raw.json", raw)
-        dump(stage / "routes.json", routes)
-        receipt["routes_sha256"] = sha(stage / "routes.json")
-        dump(stage / "receipt.json", receipt)
-        write_viewer(stage / "routes.html", raw, routes, source)
+        _write_round(stage, raw, routes, source, feed, death_events, receipt, evidence_digest)
         stage.rename(output)
     return receipt
 
@@ -811,6 +865,7 @@ def main():
     for k in ("video", "config", "output"):
         parser.add_argument("--" + k, type=Path, required=True)
     parser.add_argument("--models", type=Path)
+    parser.add_argument("--capture-evidence", action="store_true")
     parser.add_argument("--pipeline", choices=("v2", "legacy"), default="v2")
     parser.add_argument("--media-digests", type=Path)
     parser.add_argument("--map-id", required=True)
