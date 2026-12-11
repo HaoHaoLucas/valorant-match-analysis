@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass
 import gzip
 import hashlib
 import json
+import shutil
 from pathlib import Path
 
 from .trajectory_reconstruction import sha
@@ -34,11 +35,13 @@ def freeze(stage, raw, options, source, colors, feed, returns, pins):
     folder.mkdir()
     initial = stage / "raw.json"
     with initial.open("rb") as reader, gzip.open(folder / "initial.json.gz", "wb", compresslevel=2) as out:
-        import shutil
         shutil.copyfileobj(reader, out)
     meta = dict(schema="trajectory-evidence-1", options=asdict(options), source=source,
                 colors=colors, feed=feed, returns=returns, pins=pins, raw_sha256=sha(initial),
                 round_uid=raw["frames"][0]["round_uid"])
+    native = stage / "native-evidence" / "manifest.json"
+    if native.exists():
+        meta["native_manifest_sha256"] = sha(native)
     (folder / "context.json").write_bytes(encode(meta))
     return sha(folder / "context.json")
 
@@ -51,6 +54,9 @@ def thaw(folder, expected):
     meta = json.loads(data)
     if meta["schema"] != "trajectory-evidence-1":
         raise ValueError("Unsupported evidence format")
+    if "native_manifest_sha256" in meta and (
+            sha(folder.parent / "native-evidence" / "manifest.json") != meta["native_manifest_sha256"]):
+        raise ValueError("Native manifest digest mismatch")
     with gzip.open(folder / "initial.json.gz", "rb") as stream:
         data = stream.read()
     if hashlib.sha256(data).hexdigest() != meta["raw_sha256"]:
@@ -123,4 +129,3 @@ def audit_log(stage, raw, enabled):
         trace = Audit(stream)
         trace.emit("input", quality=input_quality(raw))
         yield trace
-

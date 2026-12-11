@@ -560,6 +560,8 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
         if audit:
             audit.snapshot("mirror", routes)
         withhold_outside_minimap(routes["frames"], scope)
+        if audit:
+            audit.snapshot("scope_before_reconcile", routes)
         portals = reconcile(routes, source, surface, movements=movements)
         if audit:
             audit.snapshot("reconcile", routes)
@@ -569,6 +571,8 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
         if audit:
             audit.snapshot("isolated_brackets", routes)
         withhold_outside_minimap(routes["frames"], scope)
+        if audit:
+            audit.snapshot("scope_after_brackets", routes)
         return portals, group_points, withheld, unbound_points, bracket_points
 
     position_stats = finish_positions(raw, routes)

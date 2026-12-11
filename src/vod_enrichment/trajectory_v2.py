@@ -722,8 +722,8 @@ def withhold_expired_observer_priors(routes, raw):
                 continue
             p.update(_unknown_position(), method="expired_observer_prior", break_before=True,
                      rejected_prior_id=anchor_id)
-            for field in ("uncertainty", "conditional_alive", "support_ids"):
-                p.pop(field, None)
+            for key in ("uncertainty", "conditional_alive", "support_ids"):
+                p.pop(key, None)
             if i + 1 < len(frames):
                 frames[i + 1]["players"][slot]["break_before"] = True
             count += 1
