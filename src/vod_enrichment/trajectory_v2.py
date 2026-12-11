@@ -722,8 +722,8 @@ def withhold_expired_observer_priors(routes, raw):
                 continue
             p.update(_unknown_position(), method="expired_observer_prior", break_before=True,
                      rejected_prior_id=anchor_id)
-            for field in ("uncertainty", "conditional_alive", "support_ids"):
-                p.pop(field, None)
+            for key in ("uncertainty", "conditional_alive", "support_ids"):
+                p.pop(key, None)
             if i + 1 < len(frames):
                 frames[i + 1]["players"][slot]["break_before"] = True
             count += 1
@@ -880,6 +880,7 @@ def recover(
     scoring="legacy",
     speed_window=SPEED_EXCLUSION_WINDOW,
     audit=None,
+    temporal_votes=False,
 ):
     if (
         scoring not in SCORE_MODES
@@ -910,6 +911,14 @@ def recover(
     chosen = assign(
         tracks, candidates, epochs, speed_window=speed_window, diagnostics=diagnostics
     )
+    if temporal_votes:
+        if scoring != "weighted_sum":
+            raise ValueError("Temporal voting requires weighted_sum")
+        from .trajectory_temporal_votes import extend_candidates
+        diagnostics["temporal_votes"] = extend_candidates(
+            raw, tracks, batches, epochs, candidates, chosen,
+            speed=SPEED, speed_window=speed_window, assign=assign,
+        )
     if audit is not None:
         audit.assignment(tracks, roster, epochs, candidates, chosen)
     points = measured_points(tracks, candidates, chosen)

@@ -1,6 +1,8 @@
 """Exercise the opt-in alternatives without changing a production route."""
 from copy import deepcopy
 
+from src.vod_enrichment.trajectory_decisions import Decisions
+
 import pytest
 
 from src.vod_enrichment.trajectory_local_overlap import resolve_local_overlaps
@@ -54,6 +56,11 @@ def test_pair_alternatives_use_both_anchors_and_rebuild_support():
     assert edits[300, 'b']['support_ids'] == ['200a', '400b']
     assert all(p['identity_status'] == 'ambiguous' and p['life_observed_at_ms'] == int(uid == 'b')
                for (_, uid), p in edits.items())
+
+    outcome = Decisions(routes, None).alternatives({"overlap": report})
+    assert outcome["applied_cells"] == 6
+    assert routes["frames"][2]["players"][0]["observation_ids"] == ["200b"]
+    assert routes["frames"][1]["players"][0]["support_ids"] == ["0a", "200b"]
 
 
 @pytest.mark.parametrize('guard', ['team', 'assigned', 'dead', 'life', 'cut', 'crowd', 'gap', 'vote',

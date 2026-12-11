@@ -11,6 +11,7 @@ import cv2
 from .media_digest import media_sha256
 from .alignment import segments_from
 from .trajectory_pipeline import Options, audit_log, freeze
+from .trajectory_decisions import Decisions
 from .trajectory_v2_continuity import reconcile
 from . import media, smoke_layout
 from . import trajectory_route_deaths as casualties
@@ -459,8 +460,11 @@ def _resolve_deferred_portals(raw, routes, position_stats, direct, source, solve
             return routes, position_stats, [], gap_ids
     return solved, solved_stats, accepted, gap_ids
 
-def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, options, pins=None, audit=None):
+def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, options, pins=None, audit=None,
+                      experiments=()):
     """Run all post-detector stages on an isolated, mutable copy of a round."""
+    if set(experiments) - {"temporal", "regions", "overlap"}:
+        raise ValueError("Unknown trajectory experiment")
     pins = dict(pins or {})
     threads = pins.pop("killfeed_decode_threads", 1)
     deaths, hud_only_deaths = options.deaths, options.hud_only_deaths
@@ -502,9 +506,14 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
     raw["visual_relocations"] = events + returns
     surface = load(source, raw["frames"])
 
+    temporal_history = []
+
     def solve(input_raw):
         result = recover(input_raw, surface, bridge_dropouts=bridge_dropouts,
-                         scoring=scoring, speed_window=speed_window, audit=audit)
+                         scoring=scoring, speed_window=speed_window, audit=audit,
+                         temporal_votes="temporal" in experiments)
+        if "temporal" in experiments:
+            temporal_history.append(result["solver"]["temporal_votes"])
         if audit:
             audit.snapshot("solver", result)
         return result
@@ -550,25 +559,16 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
         routes = solve(raw)
 
     def finish_positions(input_raw, routes):
-        group_points = apply_team_groups(input_raw, routes, source) if team_groups else 0
-        if audit:
-            audit.snapshot("groups", routes)
-        withheld = guard_unknown_positions(routes) if deaths or hud_only_deaths else 0
-        if audit:
-            audit.snapshot("life", routes)
-        unbound_points = mirror_candidates(input_raw, routes) if team_color_chain and scope is None else 0
-        if audit:
-            audit.snapshot("mirror", routes)
-        withhold_outside_minimap(routes["frames"], scope)
-        portals = reconcile(routes, source, surface, movements=movements)
-        if audit:
-            audit.snapshot("reconcile", routes)
+        decisions = Decisions(routes, audit)
+        group_points = decisions.apply("groups", apply_team_groups, input_raw, routes, source) if team_groups else 0
+        withheld = decisions.apply("life", guard_unknown_positions, routes) if deaths or hud_only_deaths else 0
+        unbound_points = decisions.apply("mirror", mirror_candidates, input_raw, routes) if team_color_chain and scope is None else 0
+        decisions.apply("scope", withhold_outside_minimap, routes["frames"], scope)
+        portals = decisions.apply("reconcile", reconcile, routes, source, surface, movements=movements)
         if scope is not None:
             portals = [e for e in portals if e["player_uid"] in scope]
-        bracket_points = repair_isolated_brackets(input_raw, routes, source) if team_groups else 0
-        if audit:
-            audit.snapshot("isolated_brackets", routes)
-        withhold_outside_minimap(routes["frames"], scope)
+        bracket_points = decisions.apply("isolated_brackets", repair_isolated_brackets, input_raw, routes, source) if team_groups else 0
+        decisions.apply("scope", withhold_outside_minimap, routes["frames"], scope)
         return portals, group_points, withheld, unbound_points, bracket_points
 
     position_stats = finish_positions(raw, routes)
@@ -589,31 +589,20 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
     )
     if scope is not None:
         gap_switches = [e for e in gap_switches if e["player_uid"] in scope]
-        withhold_outside_minimap(routes["frames"], scope)
+        Decisions(routes, audit).apply("scope", withhold_outside_minimap, routes["frames"], scope)
     if audit:
         audit.snapshot("teleports", routes)
     confirmed = [e for e in gap_switches if e["verified"]]
     possible = [e for e in gap_switches if not e["verified"]]
     raw["visual_relocations"].extend(confirmed)
     raw["possible_visual_relocations"] = possible
-    unsupported_brackets = withhold_unsupported_brackets(routes, source, raw)
-    if audit:
-        audit.snapshot("unsupported_brackets", routes)
-    unsupported_priors = withhold_unsupported_priors(routes)
-    if audit:
-        audit.snapshot("unsupported_priors", routes)
-    vacated_priors = withhold_vacated_priors(routes, raw, source)
-    if audit:
-        audit.snapshot("vacated_priors", routes)
-    spike_regions = trajectory_spike_carrier.apply_regions(routes, bundle["spike_carrier_samples"], scope)
-    if audit:
-        audit.snapshot("carrier_regions", routes)
-    occluded_points = predict_occluded_positions(routes, raw, source, surface)
-    if audit:
-        audit.snapshot("occluded", routes)
-    expired_priors = withhold_expired_observer_priors(routes, raw)
-    if audit:
-        audit.snapshot("expiry", routes)
+    decisions = Decisions(routes, audit)
+    unsupported_brackets = decisions.apply("unsupported_brackets", withhold_unsupported_brackets, routes, source, raw)
+    unsupported_priors = decisions.apply("unsupported_priors", withhold_unsupported_priors, routes)
+    vacated_priors = decisions.apply("vacated_priors", withhold_vacated_priors, routes, raw, source)
+    spike_regions = decisions.apply("carrier_regions", trajectory_spike_carrier.apply_regions, routes, bundle["spike_carrier_samples"], scope)
+    occluded_points = decisions.apply("occluded", predict_occluded_positions, routes, raw, source, surface)
+    expired_priors = decisions.apply("expiry", withhold_expired_observer_priors, routes, raw)
     receipt = dict(
         pipeline="v2",
         expired_observer_prior_points_withheld=expired_priors,
@@ -663,6 +652,18 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
         speed_window_ms=speed_window,
         **counts,
     )
+    if experiments:
+        providers = {}
+        if "overlap" in experiments:
+            from .trajectory_local_overlap import resolve_local_overlaps
+            providers["overlap"] = resolve_local_overlaps(raw, routes, surface=surface)
+        if "regions" in experiments:
+            from .trajectory_gap_regions import propose_gap_regions
+            providers["regions"] = propose_gap_regions(raw, routes, surface=surface)
+        receipt["experiments"] = sorted(set(experiments))
+        if temporal_history:
+            receipt["temporal_solve_history"] = temporal_history
+        receipt["alternative_decisions"] = decisions.alternatives(providers)
     return routes, death_events, receipt
 
 

@@ -123,6 +123,7 @@ def iter_native_batches(directory, *, raw_path=None, include_pre_nms=True):
         context = json.loads(archive.read("context.json"))
         for index in range(context["batches"]):
             batch = json.loads(archive.read(f"{index}.json"))
+            batch["detector_policy"] = context["detector_policy"]
             if include_pre_nms:
                 batch["pre_nms"] = np.load(io.BytesIO(archive.read(f"{index}.npy")), allow_pickle=False)
             yield batch

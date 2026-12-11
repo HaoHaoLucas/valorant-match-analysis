@@ -11,7 +11,7 @@ from .trajectory_v2 import minimap_players
 from .trajectory_video_recovery import recover_positions, _write_round
 
 
-def replay(run, output, *, video=None, audit=True, verify_native=False):
+def replay(run, output, *, video=None, audit=True, verify_native=False, experiments=()):
     run, output = Path(run), Path(output)
     if output.exists():
         raise FileExistsError(output)
@@ -40,10 +40,10 @@ def replay(run, output, *, video=None, audit=True, verify_native=False):
             routes, events, result = recover_positions(
                 raw, source=source, scope=minimap_players(raw), colors=meta["colors"],
                 feed=meta["feed"], returns=meta["returns"], bundle=bundle,
-                options=Options(**meta["options"]), pins=pins, audit=log,
+                options=Options(**meta["options"]), pins=pins, audit=log, experiments=experiments,
             )
         _write_round(stage, raw, routes, source, meta["feed"], events, result)
-        check = dict(source_evidence_sha256=receipt["evidence_sha256"],
+        check = dict(experiments=sorted(set(experiments)), source_evidence_sha256=receipt["evidence_sha256"],
                      expected_routes_sha256=receipt["routes_sha256"],
                      routes_sha256=result["routes_sha256"],
                      identical=result["routes_sha256"] == receipt["routes_sha256"])
@@ -59,9 +59,11 @@ def main():
     parser.add_argument("--video", type=Path)
     parser.add_argument("--audit", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--verify-native", action="store_true")
+    parser.add_argument("--experiment", action="append", dest="experiments", default=[],
+                        choices=("temporal", "regions", "overlap"))
     result = replay(**vars(parser.parse_args()))
     print(json.dumps(result))
-    if not result["identical"]:
+    if not result["identical"] and not result["experiments"]:
         raise SystemExit(1)
 
 

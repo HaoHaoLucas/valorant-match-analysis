@@ -1,11 +1,13 @@
 import gzip
 import json
 
+import numpy as np
 import pytest
 
 from src.vod_enrichment import trajectory_video_recovery as video
 from src.vod_enrichment.trajectory_evidence_replay import replay
 from src.vod_enrichment.trajectory_pipeline import encode
+from src.vod_enrichment.trajectory_explain import explain, _before_nms
 from src.vod_enrichment.trajectory_reconstruction import read, sha
 
 
@@ -55,6 +57,12 @@ def test_freeze_reproduces_default_without_detection(tmp_path, monkeypatch):
     assert rows[0]["kind"] == "input"
     assert any(row.get("owner") == "p" for row in rows)
     assert rows[-1]["stage"] == "expiry"
+    trace = explain(new, "p", 100., capture=run)
+    assert [d["detection_id"] for d in trace["detections"]] == ["0", "100", "200"]
+    assert trace["changes"][-1]["player"]["observation_ids"] == ["100"]
+    assert trace["tracks"][0]["verdict"] == "selected"
+    with pytest.raises(ValueError, match="native PTS"):
+        explain(new, "p", 101, capture=run)
     with pytest.raises(FileExistsError):
         replay(run, new)
 
@@ -74,3 +82,10 @@ def test_corruption_refused(tmp_path, monkeypatch, item):
         replay(run, tmp_path / "new")
     assert not (tmp_path / "new").exists()
 
+
+def test_native_center_respects_capture_threshold_and_padding():
+    # 200 x 100 crop padded to 640 x 640.
+    raw = np.array([[[320, 320, 80], [320, 320, 180], [0]*3, [0]*3, [.1, .2, .8]]])
+    batch = dict(input_hw=[640, 640], pre_nms=raw, detector_policy={"conf": .15})
+    counts = _before_nms(batch, 0, (100, 50), [10, 20, 200, 100])
+    assert counts == dict(within_4px=2, above_threshold=1, best_score=.2)
