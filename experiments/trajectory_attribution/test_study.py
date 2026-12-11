@@ -1,5 +1,6 @@
 import gzip
 import json
+import pytest
 
 from experiments.trajectory_attribution.audit import (
     diagnose,
@@ -8,7 +9,49 @@ from experiments.trajectory_attribution.audit import (
     ownership,
     remaining,
 )
-from experiments.trajectory_attribution.validation import align, compare, segment
+from experiments.trajectory_attribution.validation import (
+    align,
+    check_source,
+    compare,
+    segment,
+)
+
+
+def test_cross_series_rejects_replaced_sources_and_frame_grids():
+    source = dict(media_sha256="frozen", matched_replay_positions_used=False)
+    f = dict(video_ms=1200, round_uid="262-m1-r003", view_valid=True)
+    raw = dict(map_uid="262-m1", provenance=source, frames=[f], roster=[])
+    route = dict(raw, provenance=dict(upstream=source))
+    context = dict(source=dict(intervals={"3": [1000, 2000]}))
+    freeze = dict(
+        new_windows_262_m1_seconds={"3": [1, 2]},
+        source_hashes={"262-full.mp4": "frozen"},
+    )
+    check_source(raw, route, context, f["round_uid"], freeze)
+    with pytest.raises(ValueError, match="sampling grid"):
+        check_source(
+            raw,
+            dict(route, frames=[dict(f, video_ms=1500)]),
+            context,
+            f["round_uid"],
+            freeze,
+        )
+    with pytest.raises(ValueError, match="holdout"):
+        check_source(
+            raw,
+            route,
+            context,
+            f["round_uid"],
+            dict(freeze, source_hashes={"262-full.mp4": "changed"}),
+        )
+    with pytest.raises(ValueError, match="source"):
+        check_source(
+            raw,
+            dict(route, provenance=dict(upstream={})),
+            context,
+            f["round_uid"],
+            freeze,
+        )
 
 
 def test_assisted_endpoints_and_alignment_limits():

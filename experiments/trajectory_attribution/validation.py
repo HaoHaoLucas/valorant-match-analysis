@@ -120,6 +120,36 @@ def compare(replay, rnd, frames, sync):
             yield row
 
 
+def check_source(raw, route, context, key, frozen=None):
+    mid, round_id = key.split("-r")
+    source = raw["provenance"]
+    if (
+        route["map_uid"] != mid
+        or raw["map_uid"] != mid
+        or any(f["round_uid"] != key for f in route["frames"])
+        or source.get("matched_replay_positions_used") is not False
+        or source != route["provenance"]["upstream"]
+    ):
+        raise ValueError(f"Unexpected route source for {key}")
+    if frozen:
+        window = frozen["new_windows_262_m1_seconds"][str(int(round_id))]
+        actual = context["source"]["intervals"][str(int(round_id))]
+        if source["media_sha256"] != frozen["source_hashes"][
+            "262-full.mp4"
+        ] or actual != [x * 1000 for x in window]:
+            raise ValueError(f"Unexpected holdout for {key}")
+    if (
+        raw["roster"] != route["roster"]
+        or not raw["frames"]
+        or len(raw["frames"]) != len(route["frames"])
+        or any(
+            a["video_ms"] != b["video_ms"] or valid(a) != valid(b)
+            for a, b in zip(raw["frames"], route["frames"])
+        )
+    ):
+        raise ValueError(f"Unexpected sampling grid for {key}")
+
+
 def evaluate(catalog, blind, work, routes, output, fresh_routes=None):
     freeze = work / "validation-freeze.json"
     registry = json.loads(freeze.read_bytes())
@@ -152,8 +182,15 @@ def evaluate(catalog, blind, work, routes, output, fresh_routes=None):
         checkpoint = gzip.decompress((folder / "raw.json.gz").read_bytes())
         if hashlib.sha256(checkpoint).hexdigest() != context["initial_sha256"]:
             raise ValueError(f"Checkpoint changed for {key}")
-        del checkpoint
         data = json.loads(gzip.decompress(route.read_bytes()))
+        check_source(
+            json.loads(checkpoint),
+            data,
+            context,
+            key,
+            registry if cohort == "fresh_rounds" else None,
+        )
+        del checkpoint
         receipt = json.loads((base / (key + ".json")).read_bytes())
         if "routes" in receipt:
             canonical = json.dumps(data, separators=(",", ":"), sort_keys=True).encode()
@@ -164,8 +201,6 @@ def evaluate(catalog, blind, work, routes, output, fresh_routes=None):
             or receipt["checkpoint_sha256"] != context["initial_sha256"]
         ):
             raise ValueError(f"Input/output mismatch for {key}")
-        if data["map_uid"] != mid or any(f["round_uid"] != key for f in data["frames"]):
-            raise ValueError(f"Unexpected route for {key}")
         replay = json.loads(source.read_bytes())["replayData"]
         (rnd,) = [r for r in replay["rounds"] if r["roundNum"] == int(index)]
         sync = align(rnd["events"], context["feed"]["events"])
