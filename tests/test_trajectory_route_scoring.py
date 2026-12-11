@@ -83,3 +83,21 @@ def test_no_nearest_pts_and_predictions_verified_first(inputs):
     write(run/'routes.json', {})
     with pytest.raises(ValueError, match='freeze receipt mismatch'):
         evaluate(run, config, run/'absent.json')
+
+def test_continuity_from_frozen_named_evidence(inputs):
+    run, config, ref = inputs
+    routes = json.loads((run/'routes.json').read_bytes())
+    for f in routes['frames']:
+        f['view_valid'] = True
+    write(run/'routes.json', routes)
+    receipt = json.loads((run/'receipt.json').read_bytes())
+    receipt['routes_sha256'] = sha(run/'routes.json')
+    write(run/'receipt.json', receipt)
+    packet = json.loads(ref.read_bytes())
+    packet['frames'][0]['targets'][2]['after_occlusion'] = True
+    write(ref, packet)
+    report = evaluate(run, config, ref)
+    assert report['continuity']['longest_wrong_ms'] == 1
+    assert report['continuity']['unresolved_occlusions'] == 1
+    assert report['continuity']['assigned_transitions'] == 1
+    assert report['frames'][0]['named_reviews'][0]['assigned_uid'] == 'c'

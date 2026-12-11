@@ -5,6 +5,7 @@ from pathlib import Path
 
 from .player_icon_circle_v2 import _match_center
 from .trajectory_adaptive_schedule import pixel_transform
+from .trajectory_continuity import identity_continuity
 from .trajectory_reconstruction import read, sha
 
 
@@ -61,6 +62,8 @@ def _score_frame(frame, ref, project, registration_rect, roster):
     for i, target in enumerate(targets):
         uid = target.get('player_uid')
         evidence = target.get('independent_uid_evidence')
+        if 'after_occlusion' in target and (uid is None or not isinstance(target['after_occlusion'], bool)):
+            raise ValueError('after_occlusion needs a named target and a boolean')
         if uid is not None or evidence is not None:
             if uid not in roster or uid in names.values() or not isinstance(evidence, str) or not evidence.strip():
                 raise ValueError('Named target needs a distinct roster UID and independent identity evidence')
@@ -87,26 +90,31 @@ def _score_frame(frame, ref, project, registration_rect, roster):
     matched = set(pairs.values())
     ignored = {i for i, (_, xy) in enumerate(outputs) if i not in matched and any(_inside(xy, b) for b in ignore)}
     identity = dict(named_targets=len(names), correct=0, wrong=0, unassigned=0, missing=0, ambiguous_geometry=0)
+    named_reviews = []
     for target_index, uid in names.items():
-        if target_index not in pairs:
-            identity['missing'] += 1
-            continue
-        i = pairs[target_index]
-        player, xy = outputs[i]
-        if (any(j != i and math.dist(q, centers[target_index]) <= 4 for j, (_, q) in enumerate(outputs))
-                or any(k != target_index and math.dist(xy, c) <= 4 for k, c in enumerate(centers))):
-            identity['ambiguous_geometry'] += 1
-        elif player['identity_status'] != 'assigned' or player.get('position_source') == 'group_shared':
-            identity['unassigned'] += 1
-        else:
-            identity['correct' if player['player_uid'] == uid else 'wrong'] += 1
+        assigned = None
+        status = 'missing'
+        if target_index in pairs:
+            i = pairs[target_index]
+            player, xy = outputs[i]
+            if (any(j != i and math.dist(q, centers[target_index]) <= 4 for j, (_, q) in enumerate(outputs))
+                    or any(k != target_index and math.dist(xy, c) <= 4 for k, c in enumerate(centers))):
+                status = 'ambiguous_geometry'
+            elif player['identity_status'] != 'assigned' or player.get('position_source') == 'group_shared':
+                status = 'unassigned'
+            else:
+                assigned = player['player_uid']
+                status = 'correct' if assigned == uid else 'wrong'
+        identity[status] += 1
+        named_reviews.append(dict(video_ms=frame['video_ms'], uid=uid, assigned_uid=assigned, status=status,
+                                  after_occlusion=targets[target_index].get('after_occlusion', False)))
 
     return dict(video_ms=frame['video_ms'], roi_px=roi, whole_chip_inventory=ref['whole_chip_inventory'],
                 geometry=dict(targets=len(centers), outputs=len(outputs), matched=len(pairs),
                               alive_only_outputs=len(alive_only), alive_only_matched=alive_match['tp'],
                               missed=len(centers)-len(pairs), masked=len(ignored),
                               unmatched_unmasked=len(outputs)-len(pairs)-len(ignored)),
-                identity=identity, matches=[dict(target_index=j, output_uid=outputs[i][0]['player_uid'],
+                identity=identity, named_reviews=named_reviews, matches=[dict(target_index=j, output_uid=outputs[i][0]['player_uid'],
                     life_state=outputs[i][0]['life_state'], distance_px=math.dist(centers[j], outputs[i][1]))
                     for j,i in sorted(pairs.items())])
 
@@ -141,4 +149,5 @@ def evaluate(run, config, reference):
     project = pixel_transform(registration)
     rows = [_score_frame(frames[f['video_ms']], f, project, registration['rect'], roster) for f in references]
     return dict(map_uid=mid, round_uid=rid, radius_px=4, media_sha256=receipt['media_sha256'],
-                **hashes, reference_sha256=sha(reference), frames=rows, **_metrics(rows))
+                **hashes, reference_sha256=sha(reference), frames=rows,
+                continuity=identity_continuity(rows, routes['frames']), **_metrics(rows))
