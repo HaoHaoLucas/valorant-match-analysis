@@ -90,23 +90,37 @@ def sample_times(native, fps):
             index = math.floor(elapsed) + 1
 
 
-def detect_batch(model, crops, device):
+def detector_options():
+    return dict(imgsz=640, conf=POLICY['confidence'], iou=POLICY['iou'], agnostic_nms=True, max_det=300)
+
+
+def detect_batch(model, crops, device, capture=None):
     detections = []
-    for result in model.predict(crops, imgsz=640, conf=POLICY['confidence'], iou=POLICY['iou'],
-                                agnostic_nms=True, device=device, max_det=300, verbose=False):
-        boxes = result.boxes
+    options = detector_options()
+    if capture is not None:
+        options['predictor'] = capture.predictor()
+    for result in model.predict(crops, device=device, verbose=False, **options):
+        boxes = result.boxes.data.cpu().numpy()
+        if capture is not None:
+            capture.post_nms.append(boxes.tolist())
         detections.append([(box[:2] * .5 + box[2:4] * .5, float(box[4]))
-                           for box in boxes.data.cpu().numpy()])
+                           for box in boxes])
     return detections
 
 
-def observe(batch, detector, portrait, color, source, mapping, device, policy, direct, *, collect_colors=False):
+def _binding_context(obs, frame, mapping):
+    teams = mapped_detail(obs, {}, mapping).get('team_bindings', {})
+    team_colors = {item['team_uid']: label for label, item in teams.items()}
+    living = {p['player_uid'] for p in frame['players'] if p['life_state'] != 'dead'}
+    return teams, team_colors, living
+
+
+def observe(batch, detector, portrait, color, source, mapping, device, policy, direct, *, collect_colors=False, capture=None):
     crops = [item[1] for item in batch]
     images, records = [], []
-    for (obs, roi, frame, segment), boxes in zip(batch, detect_batch(detector, crops, device), strict=True):
-        teams = mapped_detail(obs, {}, mapping).get('team_bindings', {})
-        team_colors = {item['team_uid']: label for label, item in teams.items()}
-        living = {p['player_uid'] for p in frame['players'] if p['life_state'] != 'dead'}
+    options = {} if capture is None else dict(capture=capture)
+    for (obs, roi, frame, segment), boxes in zip(batch, detect_batch(detector, crops, device, **options), strict=True):
+        teams, team_colors, living = _binding_context(obs, frame, mapping)
         name = frame.get('pov_nameplate') if (source.get('observer_hud') or {}).get('name_rect') else None
         selected = None
         if name and name['player_uid'] in living:
@@ -129,42 +143,56 @@ def observe(batch, detector, portrait, color, source, mapping, device, policy, d
                           default=2 * source['avatar_diameter_px'])
             weight = max(.1, min(1., nearest / source['avatar_diameter_px'])) * max(.01, score)
             records.append((det, obs, teams, team_colors, living, geo, weight, segment))
+
+    def measurements():
+        for start in range(0, len(images), 64):
+            part = images[start:start + 64]
+            yield from zip(records[start:start + 64], portrait.predict_batch(part),
+                           color.predict_batch(part), strict=True)
+
+    observations = [obs for obs, *_ in batch]
+    result = _bind_measurements(observations, measurements(), source, policy, direct, collect_colors, capture)
+    if capture is not None:
+        capture.write_batch(observations)
+    return result
+
+
+def _bind_measurements(observations, measurements, source, policy, direct, collect_colors, capture=None):
     evidence, bindings = {}, {}
-    for start in range(0, len(images), 64):
-        part = images[start:start + 64]
-        for record, pred, col in zip(records[start:start + 64], portrait.predict_batch(part),
-                                     color.predict_batch(part), strict=True):
-            det, obs, teams, team_colors, living, geo, weight, segment = record
-            did = det['detection_id']
-            scores = player_scores(pred['identity_probabilities'], col['probabilities'],
-                                   team_colors, source['roster'])
-            evidence[did] = dict(scores={u: v for u, v in scores.items() if u in living},
-                                 weight=weight * (1. if geo['geometry_eligible'] else .25),
-                                 segment=segment)
-            # Keep absolute portrait mass: a five-slot renormalization would turn
-            # even a background crop into a high-confidence roster vote.
-            probabilities = {agent_key(k): v for k, v in pred['identity_probabilities'].items()}
-            det['quality_weight'] = evidence[did]['weight']
-            # Raw visual mass and measurement quality enter the V2 objective separately.
-            det['visual_identity_scores'] = {
-                p['player_uid']: float(probabilities.get(agent_key(p['agent']), 0.)
-                    * (col['probabilities'][team_colors[p['team_uid']]] if p['team_uid'] in team_colors else 1.))
-                for p in source['roster'] if p['player_uid'] in living
-                and p['player_uid'] in scores}
-            det['identity_scores'] = {uid: value * (1. if geo['geometry_eligible'] else .25)
-                                      for uid, value in det['visual_identity_scores'].items()}
-            label = col['color']
-            if (label in teams and geo['geometry_eligible']
-                    and col['probabilities'].get(label, 0.) >= 0.90):
-                det['visual_team_uid'] = teams[label]['team_uid']
-            if collect_colors and not teams and 'named_pov_evidence' not in det:
-                det['_color_input'] = dict(portrait=probabilities, colors=col['probabilities'], label=label,
-                    eligible=geo['geometry_eligible'], isolated=weight >= det['detector_score'] - 1e-6,
-                    readability=pred.get('readability_probability'))
-            pred['geometry_eligible'] = geo['geometry_eligible']
-            apply_team_color(pred, dict(col, label=col['color']), obs, teams)
-            bindings[did] = bind_frame_identity(pred, source['roster'], policy)
-    unique = reject_duplicate_uids([obs for obs, *_ in batch], bindings)
+    for record, pred, col in measurements:
+        det, obs, teams, team_colors, living, geo, weight, segment = record
+        did = det['detection_id']
+        if capture is not None:
+            capture.record(det, pred, col, geo, weight)
+        scores = player_scores(pred['identity_probabilities'], col['probabilities'],
+                               team_colors, source['roster'])
+        evidence[did] = dict(scores={u: v for u, v in scores.items() if u in living},
+                             weight=weight * (1. if geo['geometry_eligible'] else .25),
+                             segment=segment)
+        # Keep absolute portrait mass: a five-slot renormalization would turn
+        # even a background crop into a high-confidence roster vote.
+        probabilities = {agent_key(k): v for k, v in pred['identity_probabilities'].items()}
+        det['quality_weight'] = evidence[did]['weight']
+        # Raw visual mass and measurement quality enter the V2 objective separately.
+        det['visual_identity_scores'] = {
+            p['player_uid']: float(probabilities.get(agent_key(p['agent']), 0.)
+                * (col['probabilities'][team_colors[p['team_uid']]] if p['team_uid'] in team_colors else 1.))
+            for p in source['roster'] if p['player_uid'] in living
+            and p['player_uid'] in scores}
+        det['identity_scores'] = {uid: value * (1. if geo['geometry_eligible'] else .25)
+                                  for uid, value in det['visual_identity_scores'].items()}
+        label = col['color']
+        if (label in teams and geo['geometry_eligible']
+                and col['probabilities'].get(label, 0.) >= 0.90):
+            det['visual_team_uid'] = teams[label]['team_uid']
+        if collect_colors and not teams and 'named_pov_evidence' not in det:
+            det['_color_input'] = dict(portrait=probabilities, colors=col['probabilities'], label=label,
+                eligible=geo['geometry_eligible'], isolated=weight >= det['detector_score'] - 1e-6,
+                readability=pred.get('readability_probability'))
+        pred['geometry_eligible'] = geo['geometry_eligible']
+        apply_team_color(pred, dict(col, label=col['color']), obs, teams)
+        bindings[did] = bind_frame_identity(pred, source['roster'], policy)
+    unique = reject_duplicate_uids(observations, bindings)
     named = {did: b['player_uid'] for did, b in unique.items() if b.get('player_uid')}
     for did, uid in named.items():
         evidence[did]['direct_uid'] = uid
@@ -259,12 +287,33 @@ def rebind_colors(observations, native, roster, mapping, policy, bindings, evide
                     evidence[did]['direct_uid'] = uid
 
 
-def run(timeline_path, config_path, mapping_path, models_path, output, *, direct=False, device='cpu', evidence_only=False, color_chain=False, feed=None):
+def run(timeline_path, config_path, mapping_path, models_path, output, *, direct=False, device='cpu',
+        evidence_only=False, color_chain=False, feed=None, capture_native=False):
     if direct and evidence_only:
         raise ValueError("Choose either direct control or native soft evidence")
     output = Path(output)
     if output.exists():
         raise FileExistsError(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        stage = Path(tmp) / 'upstream'
+        stage.mkdir()
+        inputs = (timeline_path, config_path, mapping_path, models_path)
+        if capture_native:
+            from .trajectory_native_evidence import NativeEvidenceWriter
+            with NativeEvidenceWriter(stage, inputs, detector_options(), color_chain) as capture:
+                bundle = _detect_round(*inputs, direct, device, evidence_only, color_chain, feed, capture)
+        else:
+            bundle = _detect_round(*inputs, direct, device, evidence_only, color_chain, feed, None)
+        (stage / 'raw.json').write_text(json.dumps(bundle, separators=(',', ':'), allow_nan=False), encoding='utf-8')
+        if capture_native:
+            capture.finish(bundle)
+        stage.rename(output)
+    return bundle['provenance']['upstream']
+
+
+def _detect_round(timeline_path, config_path, mapping_path, models_path, direct, device, evidence_only,
+                  color_chain, feed, capture):
     bundle, mapping, models = map(read, (timeline_path, mapping_path, models_path))
     source = read(config_path)['sources'][bundle['map_uid']]
     video = Path(source['media_path'])
@@ -305,13 +354,35 @@ def run(timeline_path, config_path, mapping_path, models_path, output, *, direct
     stream = samples()
     while batch := list(itertools.islice(stream, 8)):
         scores, named = observe(batch, detector, portrait, color, source, mapping, device,
-                                models.get('identity_policy'), direct or evidence_only, collect_colors=color_chain)
+                                models.get('identity_policy'), direct or evidence_only, collect_colors=color_chain,
+                                capture=capture)
         evidence.update(scores)
         bindings.update(named)
     if color_chain:
         def sidebar(times):
             return sidebar_witnesses(video, times, source['roster'])
         complete_mapping(mapping, observations, bundle['frames'], source['roster'], feed, sidebar)
+    solver = _finish_round(bundle, observations, native, source, mapping, models, bindings, evidence,
+                           direct, evidence_only, color_chain)
+    # Preserve the original producer under its own name, not as the producer of
+    # the replacement observations.
+    prior = bundle['provenance']
+    provenance = {k: prior[k] for k in ('media_sha256', 'life_sha256', 'external_inputs',
+                                         'matched_replay_positions_used') if k in prior}
+    provenance['timeline_producer'] = prior
+    bundle['provenance'] = provenance
+    provenance.update(center_sha256=detector_spec['model_sha256'], agent_sha256=portrait_sha,
+                      color_sha256=models['team_color_checkpoint_sha256'])
+    provenance['upstream'] = dict(method='single_frame' if direct else ('visual_evidence' if evidence_only else 'roster_pooled_milp'),
+        fps=fps, solver=solver, timeline_sha256=file_sha256(timeline_path),
+        config_sha256=file_sha256(config_path), mapping_sha256=file_sha256(mapping_path),
+        models_sha256=file_sha256(models_path), old_positions_used=False)
+    return bundle
+
+
+def _finish_round(bundle, observations, native, source, mapping, models, bindings, evidence,
+                  direct, evidence_only, color_chain):
+    if color_chain:
         rebind_colors(observations, native, source['roster'], mapping, models.get('identity_policy'),
                       bindings, evidence if not direct and not evidence_only else None)
         bundle['hud_mapping'] = mapping
@@ -332,26 +403,7 @@ def run(timeline_path, config_path, mapping_path, models_path, output, *, direct
                               conditional_alive=player['life_state'] == 'unknown')
     bundle['avatar_diameter_px'] = source['avatar_diameter_px']
     bundle['observations'] = observations
-    # Preserve the original producer under its own name, not as the producer of
-    # the replacement observations.
-    prior = bundle['provenance']
-    provenance = {k: prior[k] for k in ('media_sha256', 'life_sha256', 'external_inputs',
-                                         'matched_replay_positions_used') if k in prior}
-    provenance['timeline_producer'] = prior
-    bundle['provenance'] = provenance
-    provenance.update(center_sha256=detector_spec['model_sha256'], agent_sha256=portrait_sha,
-                      color_sha256=models['team_color_checkpoint_sha256'])
-    provenance['upstream'] = dict(method='single_frame' if direct else ('visual_evidence' if evidence_only else 'roster_pooled_milp'),
-        fps=fps, solver=solver, timeline_sha256=file_sha256(timeline_path),
-        config_sha256=file_sha256(config_path), mapping_sha256=file_sha256(mapping_path),
-        models_sha256=file_sha256(models_path), old_positions_used=False)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
-        stage = Path(tmp) / 'upstream'
-        stage.mkdir()
-        (stage / 'raw.json').write_text(json.dumps(bundle, separators=(',', ':'), allow_nan=False), encoding='utf-8')
-        stage.rename(output)
-    return provenance['upstream']
+    return solver
 
 
 def main():
@@ -359,10 +411,11 @@ def main():
     for key in ('timeline', 'config', 'mapping', 'models', 'output'):
         parser.add_argument('--' + key, type=Path, required=True)
     parser.add_argument('--direct', action='store_true', help='Run the paired 5 fps single-frame control')
+    parser.add_argument('--capture-native', action='store_true', help='Save native evidence with raw.json')
     parser.add_argument('--device', default='cpu')
     args = parser.parse_args()
     print(json.dumps(run(args.timeline, args.config, args.mapping, args.models, args.output,
-                         direct=args.direct, device=args.device)))
+                         direct=args.direct, device=args.device, capture_native=args.capture_native)))
 
 
 if __name__ == '__main__':
