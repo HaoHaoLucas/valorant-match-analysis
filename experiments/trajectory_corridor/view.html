@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>轨迹修复对照</title>
+<style>
+*{box-sizing:border-box}body{color:#f1f4f5;background:#101519;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;margin:0}main{max-width:1140px;margin:auto;padding:24px}
+header,footer,.controls{display:flex;align-items:center;gap:16px;flex-wrap:wrap}header,footer{justify-content:space-between}h1{font-size:24px;margin:0}p,footer{color:#aebec8}section{display:grid;grid-template-columns:1fr 1fr;gap:16px}article{background:#192127;border:1px solid #334049;border-radius:10px;padding:12px}b{color:#ff9278}article+article b{color:#64e3c1}
+canvas{display:block;width:100%;aspect-ratio:1}button,select{font:inherit;color:inherit;background:#24303a;padding:8px 14px;border:1px solid #475965;border-radius:6px;cursor:pointer}
+.controls{margin:14px 0}input{flex:1;accent-color:#64e3c1;min-width:100px}output{font-variant-numeric:tabular-nums}em{color:#f8d574;font-style:normal}
+@media(max-width:650px){main{padding:12px}section{grid-template-columns:1fr}footer{font-size:13px}canvas{width:min(100%,38vh);margin:auto}}
+</style>
+<main><header><h1>轨迹修复对照</h1><select aria-label="回合和选手"></select></header>
+<p id="score"></p>
+<section><article><b>原轨迹</b><canvas width="960" height="960"></canvas></article>
+<article><b>修复候选 · 身份待确认</b><canvas width="960" height="960"></canvas></article></section>
+<div class="controls"><button>播放</button><input type="range" min="0" step="1" aria-label="画面位置"><output></output></div>
+<footer><span><em>●</em> RIB 评分快照　 空心圆为当前时刻，淡线为完整路径</span><span id="time"></span></footer>
+<p>两侧共用实际视频时间。黄点仅用于复核，未参与恢复。原轨迹缺失或发生突跳时断线。候选借用同队可见圆心推断位置，不能单独证明选手身份。</p></main>
+<script>
+const data=__DATA__;
+const $=s=>document.querySelector(s), menu=$('select'), slider=$('input'), toggle=$('button'), img=new Image()
+let win,playing=false,origin=0
+data.windows.forEach((v,i)=>menu.add(new Option(v.name+' · '+v.map+' · '+v.key,i)))
+function draw(){
+ const n=+slider.value,t=win.seq[n][0],start=win.seq[0][0],end=win.seq.at(-1)[0]
+ $('output').textContent=((t-start)/1000).toFixed(2)+' / '+((end-start)/1000).toFixed(2)+' 秒'
+ $('#time').textContent='视频 PTS '+t.toFixed(1)+' ms'
+ document.querySelectorAll('canvas').forEach((c,i)=>{
+  const g=c.getContext('2d'),color=i?'#64e3c1':'#ff9278',col=i+1
+  g.setTransform(9.6,0,0,9.6,0,0)
+  g.clearRect(0,0,100,100)
+  if(img.naturalWidth){g.globalAlpha=.62;g.drawImage(img,0,0,100,100);g.globalAlpha=1}
+  const line=(last,alpha,width)=>{
+   g.beginPath();let prev=null
+   for(let k=0;k<=last;k++){
+    const p=win.seq[k][col]
+    if(p){if(!prev||Math.hypot(p[0]-prev[0],p[1]-prev[1])>3)g.moveTo(...p);else g.lineTo(...p)}
+    prev=p
+   }
+   g.strokeStyle=color;g.globalAlpha=alpha;g.lineWidth=width;g.stroke();g.globalAlpha=1
+  }
+  line(win.seq.length-1,.45,.65);line(n,1,.6)
+  for(const [ts,x,y] of win.refs){g.beginPath();g.arc(x,y,Math.abs(ts-t)<300?1.1:.56,0,2*Math.PI);g.fillStyle='#ffda67';g.fill();g.strokeStyle='#222';g.lineWidth=.14;g.stroke()}
+  const xy=win.seq[n][col]
+  if(xy){g.beginPath();g.arc(...xy,1.55,0,2*Math.PI);g.strokeStyle=color;g.lineWidth=.65;g.stroke()}
+ })
+}
+function stop(){playing=false;toggle.textContent='播放'}
+function load(){stop();win=data.windows[menu.value];slider.max=win.seq.length-1;slider.value=Math.floor(win.seq.length/2);img.onload=draw;img.src='data:image/png;base64,'+data.images[win.map]
+ $('#score').textContent=win.refs.length?'窗口内有 '+win.refs.length+' 个变化点可评分，严重偏离由 '+win.before+' 个变为 '+win.after+' 个。':'窗口内没有可配对的变化点，仅供画面检查。';draw()}
+function tick(now){if(!playing)return;let i=+slider.value;while(i<win.seq.length-1&&win.seq[i+1][0]<=now-origin)i++;slider.value=i;draw();if(i==win.seq.length-1)stop();else requestAnimationFrame(tick)}
+toggle.onclick=()=>{if(playing)return stop();if(slider.value===slider.max)slider.value=0;origin=performance.now()-win.seq[+slider.value][0];playing=true;toggle.textContent='暂停';requestAnimationFrame(tick)}
+menu.onchange=load;slider.oninput=()=>{stop();draw()};load()
+</script></html>
