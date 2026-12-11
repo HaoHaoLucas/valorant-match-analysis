@@ -700,6 +700,7 @@ def withhold_expired_observer_priors(routes, raw):
     anchor_times = {
         d["detection_id"]: observation["video_ms"]
         for observation in raw["observations"]
+        if observation.get("view_valid") and not observation.get("cut")
         for d in observation["detections"]
     }
     frames = routes["frames"]

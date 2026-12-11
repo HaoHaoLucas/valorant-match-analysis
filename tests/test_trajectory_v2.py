@@ -56,6 +56,8 @@ def test_raw_export_expires_only_single_anchor_after_five_seconds(tmp_path, monk
     detections[51] = [(10, {"a": 1})]
     detections[-1] = [(42, {"b": 1})]
     raw = clip(detections)
+    # Discarded batches can reuse IDs and must not reset the age of a live hold.
+    raw["observations"][100].update(cut=True, detections=[{"detection_id": "51-0"}])
     source, target = tmp_path / "raw.json", tmp_path / "routes.json"
     source.write_text(json.dumps(raw))
     monkeypatch.setattr(sys, "argv", ["trajectory_v2", str(source), str(target)])
