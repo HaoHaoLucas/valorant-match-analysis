@@ -1,3 +1,4 @@
+import { pointDifference, RateHeadline } from "../components/RateHeadline";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -242,8 +243,7 @@ function DeviationCell({
         />
       </span>
       <span className="ts-mono ts-dev-val" style={{ color: col }}>
-        {diff >= 0 ? "+" : ""}
-        {diff.toFixed(1)}%
+        {pointDifference(pct, bench)}
       </span>
     </span>
   );
@@ -1085,6 +1085,7 @@ export function TeamAnalysis({
     [maps],
   );
 
+  const filterCount = [dateFrom, dateTo, tier, opponent].filter(Boolean).length;
   const rangeOptions = [
     { value: "5", label: "近 5 图" },
     { value: "10", label: "近 10 图" },
@@ -1163,6 +1164,7 @@ export function TeamAnalysis({
             searchable={false}
             onValueChange={setLastN}
             className="w-[100px]"
+            menuClassName="ts-range-menu"
           />
 
           <SegmentedControl
@@ -1183,7 +1185,7 @@ export function TeamAnalysis({
             aria-expanded={moreFilters}
           >
             <SlidersHorizontal />
-            筛选
+            更多筛选{filterCount > 0 && ` (${filterCount})`}
           </button>
 
           {query && (
@@ -1265,6 +1267,19 @@ export function TeamAnalysis({
               </SelectContent>
             </Select>
           </div>
+          <button
+            type="button"
+            className="ts-ghost"
+            disabled={!filterCount}
+            onClick={() => {
+              setDateFrom("");
+              setDateTo("");
+              setTier("");
+              setOpponent("");
+            }}
+          >
+            清除更多筛选
+          </button>
         </section>
       )}
 
@@ -1272,8 +1287,8 @@ export function TeamAnalysis({
         <div role="status" className="ts-alert ts-alert-status">
           <span className="ts-grow">
             {autoRetryCount <= 5
-              ? `后端服务启动中，正在自动重试（第 ${autoRetryCount} / 5 次）…`
-              : "后端服务仍未就绪，请确认本地 API 已启动后重试。"}
+              ? `服务启动中，正在重试（${autoRetryCount}/5）…`
+              : "服务未就绪，请检查本地 API 后重试。"}
           </span>
           <button
             type="button"
@@ -1322,46 +1337,15 @@ export function TeamAnalysis({
           {/* 6-Item Typographic Headline Strip */}
           <section className="ts-headline-strip" aria-label="核心指标">
             {headlineMetrics.length > 0
-              ? headlineMetrics.map(row => {
-                  const small = row.d > 0 && row.d < 5;
-                  const diff =
-                    row.pct != null && row.bench_pct != null
-                      ? (row.pct - row.bench_pct) * 100
-                      : null;
-                  const col =
-                    diff == null || Math.abs(diff) < 0.5
-                      ? "var(--ink-3)"
-                      : diff > 0
-                        ? "var(--pos)"
-                        : "var(--neg)";
-                  return (
-                    <button
-                      key={row.id}
-                      type="button"
-                      className="ts-headline-cell"
-                      disabled={row.d === 0}
-                      onClick={() => openEvidence(row.id, row.label)}
-                    >
-                      <div className="ts-headline-top">
-                        <span>{row.label}</span>
-                        <span className="ts-mono">
-                          {row.n}/{row.d}
-                        </span>
-                      </div>
-                      <div className="ts-headline-val-row">
-                        <strong className="ts-headline-val">
-                          {loading ? "—" : small ? `${row.n}/${row.d}` : fmtPct(row.pct)}
-                        </strong>
-                        {diff != null && (
-                          <span className="ts-mono" style={{ fontSize: 11.5, fontWeight: 500, color: col }}>
-                            {diff >= 0 ? "+" : ""}
-                            {diff.toFixed(1)}%
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })
+              ? headlineMetrics.map(row => (
+                  <RateHeadline
+                    key={row.id}
+                    label={row.label}
+                    stat={row}
+                    loading={loading}
+                    onClick={() => openEvidence(row.id, row.label)}
+                  />
+                ))
               : Array.from({ length: 6 }, (_, i) => (
                   <div key={i} className="ts-headline-cell">
                     <Skeleton className="h-12" />
@@ -1401,7 +1385,7 @@ export function TeamAnalysis({
             <div className="ts-ed-col-left">
               <div>
                 <div className="ts-ed-section-head">
-                  <h2>核心指标与同图均值</h2>
+                  <h2>同图对比</h2>
                   <button type="button" className="ts-text-btn" onClick={() => onPanelChange("situations")}>
                     关键局面 →
                   </button>
@@ -1418,7 +1402,7 @@ export function TeamAnalysis({
                           <th className="right">命中 / 样本</th>
                           <th className="right">比率</th>
                           <th className="right ts-desktop-only">同图均值</th>
-                          <th className="right">偏离均值</th>
+                          <th className="right">差值（百分点）</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1521,7 +1505,7 @@ export function TeamAnalysis({
                     </span>
                     <span className="ts-tiny">
                       {previewTarget
-                        ? `${previewTarget.got_fk && !previewTarget.won ? "首杀未转化" : previewTarget.won ? "胜" : "负"}${previewTarget.win_type ? ` · ${winTypeLabel(previewTarget.win_type)}` : ""}`
+                        ? `${previewTarget.got_fk && !previewTarget.won ? "首杀后失利" : previewTarget.won ? "胜" : "负"}${previewTarget.win_type ? ` · ${winTypeLabel(previewTarget.win_type)}` : ""}`
                         : displayMapName(mapName)}
                     </span>
                   </div>
@@ -1586,7 +1570,7 @@ export function TeamAnalysis({
               {/* Unconverted First-Kill Rounds */}
               <div className="ts-ed-divider-sm">
                 <div className="ts-ed-section-head">
-                  <h3>首杀未转化回合</h3>
+                  <h3>首杀后失利</h3>
                   <button
                     type="button"
                     className="ts-text-btn"
@@ -1597,7 +1581,7 @@ export function TeamAnalysis({
                 </div>
                 {fkMissedRounds.length === 0 ? (
                   <p className="ts-empty compact">
-                    暂无未转化回合
+                    没有首杀后失利的回合
                   </p>
                 ) : (
                   <div>
@@ -1784,7 +1768,7 @@ export function TeamAnalysis({
                   <th className="right">胜 / 样本</th>
                   <th className="right">胜率</th>
                   <th className="right ts-desktop-only">同图均值</th>
-                  <th className="right">偏离均值</th>
+                  <th className="right">差值（百分点）</th>
                   <th className="right" />
                 </tr>
               </thead>
