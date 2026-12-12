@@ -461,10 +461,16 @@ def _resolve_deferred_portals(raw, routes, position_stats, direct, source, solve
     return solved, solved_stats, accepted, gap_ids
 
 def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, options, pins=None, audit=None,
-                      experiments=()):
+                      experiments=(), baseline=None):
     """Run all post-detector stages on an isolated, mutable copy of a round."""
-    if set(experiments) - {"temporal", "regions", "overlap"}:
+    if set(experiments) - {"temporal", "regions", "overlap", "static-marks"}:
         raise ValueError("Unknown trajectory experiment")
+    marks = None
+    if "static-marks" in experiments:
+        from .trajectory_static_marks import StaticMarks
+        if baseline is None:
+            raise ValueError("Static marks require the frozen baseline route")
+        marks = StaticMarks(raw, baseline)
     pins = dict(pins or {})
     threads = pins.pop("killfeed_decode_threads", 1)
     deaths, hud_only_deaths = options.deaths, options.hud_only_deaths
@@ -538,6 +544,7 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
             lookback=lookback,
             overlap_arcs=overlap_arcs,
             mapping=colors,
+            reject_portrait=marks.reject_portrait if marks and marks.sites else None,
         )
         if any(
             counts[k]
@@ -661,6 +668,8 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
             from .trajectory_gap_regions import propose_gap_regions
             providers["regions"] = propose_gap_regions(raw, routes, surface=surface)
         receipt["experiments"] = sorted(set(experiments))
+        if marks:
+            receipt["static_marks"] = marks.report()
         if temporal_history:
             receipt["temporal_solve_history"] = temporal_history
         receipt["alternative_decisions"] = decisions.alternatives(providers)

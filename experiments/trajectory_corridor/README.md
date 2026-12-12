@@ -132,3 +132,37 @@ python -m experiments.trajectory_corridor.apply RUN DESTINATION --revised --disc
 The independent `--discontinuities` switch checks continuous video with a single life segment. An unclaimed portrait sequence can advance a stale Omen reacquisition or interrupt an unsupported Phoenix path. For long gaps near the registered Bind transfer from B Long to A Lobby, the experiment requires named evidence near both ends and at least two different teammates observed crossing the same gate. It uses the last peer arrival as a provisional boundary. The true crossing time remains uncertain.
 
 Changed estimates are ambiguous, never take ownership of another detection and mark the transition with `break_before`. The audit records affected windows and the estimated split. There is no verified cast or displacement claim. The adaptive evaluation runs this check directly on expired-prior V2 output, independently of the earlier motion experiment. No production setting changes.
+
+## Static map symbols
+
+Run `trajectory_evidence_replay` with [the static-marks switch](../../docs/TRAJECTORY_EVIDENCE.md#controlled-experiments)
+on a captured round. This offline experiment uses the original V2 route and
+the original detector observations. No replay coordinates or clock estimates
+enter the mask. The default pipeline is unchanged.
+
+A candidate symbol needs at least 95 visible ticks spanning 25 seconds and
+17 distinct one-second bins, with weak detector and visual identity support.
+A qualifying player must jump to the same symbol twice and away twice.
+A jump spans more than 15 map units in less than 3.5 seconds between measured
+positions. Invalid views, death, life segment changes and verified movement
+events interrupt the comparison. Additional symbols require at least one
+jump in each direction by an already qualifying player.
+
+In the isolated replay copy, suppress identity votes for qualifying players
+within 1.65 map units of any of these symbols. This prevents reassignment
+from one symbol to another. Keep the boxes, other identities, shared detections
+and named POV evidence. Apply the same guard to portrait lookback, including
+both newly created and reinforced observations. Re-solving can change other
+tracks through joint assignment. A qualifying player can genuinely cross a
+symbol, so inspect individual changes before considering wider deployment.
+
+`comparison.json` and the receipt include `static_marks.sites` with candidate
+centers, support counts, median visual scores, players and directional jump
+counts. `masked_votes` counts changed detection/player pairs across the two
+score tables. `rejected_portraits` counts vetoed lookback proposals.
+
+For evaluation, freeze the baseline before inspection. Compare the same
+snapshots and clocks on both sides. Track lost positions, newly severe errors,
+and changes to unaffected players. Report samples before the first clock
+anchor separately. The thresholds were developed on previously inspected
+footage and need validation on new series.

@@ -63,7 +63,8 @@ def unsupported_times(routes, observations):
 
 
 def supplement(
-    raw, routes, source, surface, *, lookback=False, overlap_arcs=False, mapping=None
+    raw, routes, source, surface, *, lookback=False, overlap_arcs=False, mapping=None,
+    reject_portrait=None,
 ):
     targets = unsupported_times(routes, raw["observations"])
     observations = {o["video_ms"]: o for o in raw["observations"]}
@@ -84,6 +85,8 @@ def supplement(
                     or surface
                     and surface.distance_at(m["position"]) > 1.5
                 ):
+                    continue
+                if reject_portrait and reject_portrait(uid, m["position"]):
                     continue
                 nearby = [
                     d

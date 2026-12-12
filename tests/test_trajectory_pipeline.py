@@ -89,3 +89,13 @@ def test_native_center_respects_capture_threshold_and_padding():
     batch = dict(input_hw=[640, 640], pre_nms=raw, detector_policy={"conf": .15})
     counts = _before_nms(batch, 0, (100, 50), [10, 20, 200, 100])
     assert counts == dict(within_4px=2, above_threshold=1, best_score=.2)
+
+
+def test_static_marks_replay_keeps_unaffected_round(tmp_path, monkeypatch):
+    run = _round(tmp_path, monkeypatch)
+    out = tmp_path / "marks"
+    check = replay(run, out, experiments=("static-marks",))
+    assert read(out / "routes.json")["frames"] == read(run / "routes.json")["frames"]
+    assert check["static_marks"]["sites"] == []
+    assert check["static_marks"] == read(out / "receipt.json")["static_marks"]
+    assert check["experiments"] == ["static-marks"]

@@ -62,6 +62,7 @@ before combining them. The control receipt stays immutable.
 
 ```sh
 python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/votes --experiment temporal
+python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/marks --experiment static-marks
 python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/post --experiment overlap --experiment regions
 ```
 
@@ -71,6 +72,10 @@ python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/post -
   with existing owners. The new scores stay below the assigned-identity margin.
   These observations may affect later pixel checks and interpolation. Inspect
   `temporal_solve_history` for every pass, including provisional solves.
+- `static-marks` checks the original, receipt-verified route for repeated jumps
+  to weak fixed map symbols. It modifies identity votes on the replay copy
+  before solving and rejects matching portrait lookbacks. See the
+  [evaluation notes](../experiments/trajectory_corridor/README.md#static-map-symbols).
 - `overlap` compares local two-player ownership paths bounded by clear assigned
   portraits. A single indistinguishable merged center cannot justify a swap.
   See the [paired review](../experiments/trajectory_overlap/README.md).

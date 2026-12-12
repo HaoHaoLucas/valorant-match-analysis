@@ -32,6 +32,7 @@ def replay(run, output, *, video=None, audit=True, verify_native=False, experime
         raise ValueError("Captured provenance disagrees with receipt")
     # JSON object keys are strings, but the live HUD reader uses native timestamps.
     bundle = {"spike_carrier_samples": {float(k): v for k, v in raw["spike_carrier_samples"].items()}}
+    baseline = read(run / "routes.json") if "static-marks" in experiments else None
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         stage = Path(temp) / "replay"
@@ -40,13 +41,15 @@ def replay(run, output, *, video=None, audit=True, verify_native=False, experime
             routes, events, result = recover_positions(
                 raw, source=source, scope=minimap_players(raw), colors=meta["colors"],
                 feed=meta["feed"], returns=meta["returns"], bundle=bundle,
-                options=Options(**meta["options"]), pins=pins, audit=log, experiments=experiments,
+                options=Options(**meta["options"]), pins=pins, audit=log, experiments=experiments, baseline=baseline,
             )
         _write_round(stage, raw, routes, source, meta["feed"], events, result)
         check = dict(experiments=sorted(set(experiments)), source_evidence_sha256=receipt["evidence_sha256"],
                      expected_routes_sha256=receipt["routes_sha256"],
                      routes_sha256=result["routes_sha256"],
                      identical=result["routes_sha256"] == receipt["routes_sha256"])
+        if baseline is not None:
+            check["static_marks"] = result["static_marks"]
         (stage / "comparison.json").write_text(json.dumps(check, indent=2), encoding="utf-8")
         stage.rename(output)
     return check
@@ -60,7 +63,7 @@ def main():
     parser.add_argument("--audit", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--verify-native", action="store_true")
     parser.add_argument("--experiment", action="append", dest="experiments", default=[],
-                        choices=("temporal", "regions", "overlap"))
+                        choices=("temporal", "regions", "overlap", "static-marks"))
     result = replay(**vars(parser.parse_args()))
     print(json.dumps(result))
     if not result["identical"] and not result["experiments"]:
