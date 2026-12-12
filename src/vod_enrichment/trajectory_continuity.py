@@ -149,13 +149,15 @@ def identity_continuity(rows, frames):
         current = {}
         for sample in reviews[t]:
             uid = sample['uid']
+            if uid in dead:
+                excluded += 1
+                continue
             seq = active.get(uid)
             if not seq or t - seq[-1]['video_ms'] > MAX_INTERVAL_MS:
                 seq = []
                 sequences.append(seq)
             seq.append(sample)
-            if uid not in dead:
-                current[uid] = seq
+            current[uid] = seq
         active = current
 
     details = [_summarize(seq) for seq in sequences]

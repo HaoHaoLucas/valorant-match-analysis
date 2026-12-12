@@ -34,6 +34,15 @@ def test_native_boundary_between_reviews_breaks_continuity(boundary):
     assert result['assigned_transitions'] == result['switches'] == 0
 
 
+def test_dead_review_does_not_start_a_new_sequence_or_occlusion():
+    rows = [review(0, 'a'), review(50, None, exit_at=True), review(100, 'b')]
+    report = identity_continuity(rows, [frame(0), frame(50, 'dead'), frame(100)])
+    assert report['excluded_nonlive'] == 1
+    assert report['samples'] == len(report['sequences']) == 2
+    assert report['switches'] == report['unresolved_occlusions'] == 0
+    assert rows[1]['named_reviews'][0]['after_occlusion']
+
+
 def test_no_interpolation_through_unreviewed_or_unreadable_spans():
     rows = [review(0, 'a'), dict(video_ms=50, named_reviews=[]), review(100, 'b'), review(500, 'a')]
     report = identity_continuity(rows, [frame(r['video_ms']) for r in rows])
