@@ -46,3 +46,43 @@ python -m experiments.trajectory_corridor.pre_anchor ARCHIVE freeze.json wide ca
 The default archive pass tests only the short excursion rule. The detector subset needs a preselected JSON list under the keys field and a matching additional/ROUND directory with receipt.json and raw.json.gz. It runs both passes using retained native detector IDs from the matching archived capture. Count this subset once. Restrict the lossy retained mode to development diagnostics. The selected observations in a route omit unassigned centers, which can change the path search.
 
 The main score is bounded by matched kill times. The two supplemental tools extrapolate that offset and require at least six other players and at least 75% of available peer snapshots within 100 ms to have baseline error at most three plot units. Each player contributes at most once. The windows report measures changes outside the anchors under three offsets. The early report includes all non-development rounds before the first aligned kill, including missed severe deviations. These diagnostics overlap. Keep them separate from the main score and report regressions together with improvements.
+
+
+## Opt-in motion checks
+
+Run the revised path search against a separate capture directory.
+
+```sh
+python -m experiments.trajectory_corridor.apply runs/capture runs/motion --revised
+```
+
+The default command above keeps the original experiment. Neither command changes production V2. Both require a native V2 capture and its matching receipt. A repair remains a hypothesis even when the position agrees with a later observation.
+
+The revised pass retains the shared corridor solver, then checks the following evidence.
+
+* A teammate path sometimes crosses the reappearance point twice. Near a supported end, the candidate tapers into the original V2 interpolation. This requires a single bracket, a valid map surface and a continuous speed-limited transition.
+* Several brief identity assignments may pull a player away and back. Shorter credible brackets have priority so that real turns remain in the trajectory. Long gaps require stronger evidence of an outlier.
+* Repeated identity votes can coincide at distant positions. The detector pass checks concurrent votes at distinct times or several nearly stationary, low-confidence groups separated by sharp jumps. It requires a connected alternative on the same team. The audit identifies these windows as `concurrent` or `fragmented`.
+* At a missing left boundary, an isolated weak detection can influence earlier priors. The `reacquisition` pass requires a visually supported approach to the later anchor, including earlier competing identity evidence. It refuses unsupported jumps and marks the entire replacement as ambiguous extrapolation. It cannot recover an arbitrary camera gap.
+
+The detector passes need the original detections. A teammate's detection ID is supporting context only. Replaced positions do not claim ownership of that detection. Check the count of displaced direct assignments and inspect the video before treating a correction as confirmed.
+
+## Paired scoring
+
+Use the same V2 archive for both arms. Each archive subdirectory is a round ID with `done.json`, `receipt.json`, `feed.json` and `routes.json.gz`. The completion manifest must pin the three file digests. The freeze file contains a `sha` object mapping round IDs to the SHA-256 of the decompressed route. The selection file maps a subset of those IDs to cohort names. References are original replay JSON files named by map ID.
+
+```sh
+python -m experiments.trajectory_corridor.paired ARCHIVE REFERENCES FREEZE.json SELECTION.json DESTINATION --capture DETECTORS --workers 4 --shifts 0 -500 500 --export
+python -m experiments.trajectory_corridor.summarize DESTINATION
+```
+
+Choose one input mode and an empty destination path that does not yet exist.
+
+* `--capture DETECTORS` reads a round's pre-solve `raw.json.gz` and `context.json` with the initial digest, registration, relocation and feed evidence. Repeated OCR readings can differ in their last score decimal by up to 0.0001. The event identities and timestamps must agree.
+* `--additional DETECTORS` uses older matching receipt and raw evidence pairs. It filters derived detection IDs. Keep this mode separate from pre-solve captures.
+* `--cached` reads the historical pinned cache prepared by `evaluate.py` in place of the normal archive. Its reference hash and synchronization must agree with the original run.
+* Omitting all three options runs only the excursion check on retained direct centers. It cannot recover discarded hypotheses or test the full detector pass.
+
+Both candidate routes are built before scoring. The incumbent is the shared corridor plus the original short excursion pass, where the input permits them. Scores are paired to the V2 route with expired observer priors withheld. The strict window runs between the first and last reliable kill anchors. Earlier points require agreement from the other players on the fixed baseline and are diagnostic. Shift tests can change which points qualify. Report the denominator for each shift.
+
+The per-round JSON contains eligibility, gains, losses, remaining severe deviations and the changed samples. The summary command joins both arms by player, raw replay timestamp and actual video PTS. It accepts multiple disjoint result folders and rejects duplicate rounds. Compare both the threshold counts and continuous distances. A development cohort selected for prior errors cannot estimate generalization.

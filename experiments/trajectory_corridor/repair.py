@@ -97,9 +97,9 @@ def nodes(o, frame, team, teams, uid):
 
 
 def solve(layers):
-    """Find a connected minimum-cost path between two fixed end observations."""
+    """Find a connected minimum-cost path ending at a fixed observation."""
     # Allow one or more missing detections up to the V2 sampling limit.
-    costs = [[(0.0, None)]]
+    costs = [[(0.0, None) for _ in layers[0][1]]]
     for i, (t, options) in enumerate(layers[1:], 1):
         row = []
         for xy, did, owner, close in options:
@@ -137,7 +137,7 @@ def solve(layers):
         i, k = costs[i][k][1]
 
 
-def repair(raw, route, *, source=None):
+def repair(raw, route, *, source=None, alternatives=False):
     """Edit a private candidate in place after evaluating all original windows."""
     if raw.get("minimap_team_uid") is not None:
         return []
@@ -156,9 +156,11 @@ def repair(raw, route, *, source=None):
     ):
         raise ValueError("Mismatched round or native grid")
     teams = {p["player_uid"]: p["team_uid"] for p in route["roster"]}
+    order = [p["player_uid"] for p in frames[0]["players"]]
     if not all(teams.values()) or any(
         len(f["players"]) != len(teams)
         or {p["player_uid"] for p in f["players"]} != set(teams)
+        or [p["player_uid"] for p in f["players"]] != order
         for f in frames
     ):
         raise ValueError("Invalid observer roster")
@@ -184,14 +186,23 @@ def repair(raw, route, *, source=None):
     ticks = sorted(obs)
     audit = []
     proposals = []
+    surface = None
     for slot, p0 in enumerate(frames[0]["players"]):
         uid = p0["player_uid"]
         states = [f["players"][slot] for f in frames]
         if any(p["player_uid"] != uid for p in states):
             raise ValueError("Unstable roster order")
-        for a, b in windows(states, times):
+        if alternatives:
+            from .alternatives import proposals as alternatives_for
+
+            proposed = alternatives_for(states, times, obs, uid, teams[uid])
+        else:
+            proposed = ((a, b, "corridor", set()) for a, b in windows(states, times))
+        for a, b, kind, witnesses in proposed:
             ta, tb = times[a], times[b]
             rec = dict(uid=uid, start=ta, end=tb, status="boundary")
+            if alternatives:
+                rec["kind"] = kind
             audit.append(rec)
             if (
                 any(u == uid and ta < t <= tb for u, t in barriers)
@@ -232,9 +243,12 @@ def repair(raw, route, *, source=None):
 
             layers = [edge(a)]
             for t in ticks[bisect_right(ticks, ta) : bisect_left(ticks, tb)]:
-                layers.append(
-                    (t, nodes(obs[t], frames[index[t]], teams[uid], teams, uid))
-                )
+                options = nodes(obs[t], frames[index[t]], teams[uid], teams, uid)
+                if alternatives:
+                    options = [v for v in options if v[2] != uid]
+                    if any(v[1] in witnesses for v in options):
+                        options = [v for v in options if v[1] in witnesses]
+                layers.append((t, options))
             layers.append(edge(b))
             path = solve(layers)
             rec.update(status="disconnected", n=len(layers), hits=len(path))
@@ -255,23 +269,39 @@ def repair(raw, route, *, source=None):
                 delta=max(gaps, default=0),
                 fraction=sum(d > 8 for d in gaps) / len(samples),
             )
+            if alternatives:
+                rec["witnesses"] = sum(did in witnesses for _, _, did, _, _ in samples)
+                if kind == "concurrent" and rec["witnesses"] < 4:
+                    continue
             if (
-                crowd < 0.4
+                (crowd < 0.4 and kind != "concurrent")
                 or len(path) < 0.75 * len(layers)
                 or rec["delta"] < 10
                 or rec["fraction"] < 0.2
             ):
                 continue
-            # Isolated detector spikes can be contradicted, but never overwrite
-            # a sustained run of directly observed portraits.
+            # The original corridor pass protects sustained portrait votes.
+            # Only the explicit contradictory-evidence pass may revisit them.
             direct = [
                 times[i]
                 for i in range(a + 1, b)
                 if states[i]["position_source"] == "observed"
             ]
-            if any(t1 - t0 < 350 for t0, t1 in pairwise(direct)):
+            if not alternatives and any(t1 - t0 < 350 for t0, t1 in pairwise(direct)):
                 rec.update(status="protected")
                 continue
+            if alternatives:
+                from src.vod_enrichment.trajectory_route_surface import (
+                    registered_artwork,
+                )
+
+                if surface is None:
+                    surface = registered_artwork(source)
+                if not surface or any(
+                    surface.distance_at(xy) > 1.5 for _, xy, _, _, _ in path
+                ):
+                    rec.update(status="off_map")
+                    continue
             rec.update(status="proposed")
             proposals.append((states, path, rec))
     for states, path, rec in proposals:
@@ -320,7 +350,7 @@ def repair(raw, route, *, source=None):
                     uncertainty=dict(radius_percent=radius),
                     break_before=False,
                 )
-    if source is not None:
+    if source is not None and not alternatives:
         from .excursions import repair_excursions
 
         audit.extend(repair_excursions(raw, route, source))

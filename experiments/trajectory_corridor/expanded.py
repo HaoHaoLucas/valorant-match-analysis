@@ -130,8 +130,10 @@ def score(before, after):
     return counts, changes
 
 
-def archived_observations(directory, route):
-    folder = directory.parent / "additional" / directory.name
+def archived_observations(directory, route, *, archive=None):
+    folder = (
+        archive if archive is not None else directory.parent / "additional"
+    ) / directory.name
     data = gzip.decompress((folder / "raw.json.gz").read_bytes())
     raw = orjson.loads(data)
     current, previous = [

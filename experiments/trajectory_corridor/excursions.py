@@ -124,7 +124,7 @@ def route_points(times, a, b, start, end, surface):
     return result
 
 
-def repair_excursions(raw, route, source):
+def repair_excursions(raw, route, source, *, propose=bracket_candidates):
     if raw.get("minimap_team_uid") is not None:
         return []
     frames = route["frames"]
@@ -161,7 +161,7 @@ def repair_excursions(raw, route, source):
     for slot, p0 in enumerate(frames[0]["players"]):
         uid = p0["player_uid"]
         states = [f["players"][slot] for f in frames]
-        for a, b, rate in bracket_candidates(states, times):
+        for a, b, rate in propose(states, times):
             ta, tb = times[a], times[b]
             rec = dict(
                 kind="excursion",

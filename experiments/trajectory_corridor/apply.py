@@ -11,7 +11,7 @@ from src.vod_enrichment.trajectory_route_export import write_viewer
 from .repair import repair
 
 
-def export(run, output):
+def export(run, output, *, revised=False):
     if output.exists():
         raise FileExistsError(output)
     receipt = json.loads((run / "receipt.json").read_bytes())
@@ -28,12 +28,27 @@ def export(run, output):
         or raw["provenance"].get("matched_replay_positions_used") is not False
     ):
         raise ValueError("Inconsistent capture")
-    audit = repair(raw, candidate, source=meta["source"])
+    if revised:
+        from .revised import refine
+
+        audit = repair(raw, candidate)
+        audit.extend(
+            refine(
+                raw,
+                candidate,
+                meta["source"],
+                base=json.loads(data),
+                shared=audit,
+                detectors=True,
+            )
+        )
+    else:
+        audit = repair(raw, candidate, source=meta["source"])
     n = sum(a["status"] == "applied" for a in audit)
     pin = dict(
         base_sha256=receipt["routes_sha256"],
         evidence_sha256=receipt["evidence_sha256"],
-        method="visual_team_corridor",
+        method="motion" if revised else "visual_team_corridor",
         windows=n,
     )
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -61,4 +76,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--revised",
+        action="store_true",
+        help="Use the experimental motion and detector checks.",
+    )
     print(json.dumps(export(**vars(parser.parse_args()))))
