@@ -5,6 +5,7 @@ from lightgbm.labels import invalid_round_reasons
 from lightgbm.normalize import normalize_round_clock
 from lightgbm.players import player_teams, active_player_ids
 from .stances import load_replay, _lookup, _xy, _finite, _side_members, lineup_fingerprint, _round_meta
+from .metrics import filter_context
 from .occupancy import geometry_payload
 from .event_regions import assign_xy, region_map
 
@@ -86,7 +87,8 @@ def prepared_events(map_id):
     return {"members": {side: _side_members(replay, side) for side in ("A", "B")},
             "rounds": {int(r["roundNum"]): extract_events(r, replay) for r in replay.get("rounds", [])}}
 
-def build_events(sample, map_name, *, loader=None):
+def build_events(sample, map_name, *, loader=None, eco=None, comp=None, patch=None):
+    sample = filter_context(sample, eco=eco, comp=comp, patch=patch)
     geometry = geometry_payload(map_name)
     output = {"geometry": geometry, "regions": region_map(map_name), "players": [], "lineups": [], "rounds": [], "events": [], "t_max": 0, "missing_rounds": 0}
     players, lineups = {}, {}

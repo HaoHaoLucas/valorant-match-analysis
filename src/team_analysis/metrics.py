@@ -25,6 +25,11 @@ METRIC_SPECS: tuple[tuple[str, str], ...] = (
     ("comeback_4v5", "4v5 翻盘率"),
     ("plant_wr", "下包后胜率"),
     ("man_adv_loss", "5v4 丢局率"),
+    ("full_buy_wr", "长枪对决"),
+    ("pistol_convert", "手枪转化"),
+    ("thrifty_rate", "强起翻盘"),
+    ("trade_rate", "补枪率"),
+    ("untraded_death_rate", "白给率"),
 )
 
 SITUATION_SPECS: tuple[tuple[str, str], ...] = (
@@ -35,6 +40,16 @@ SITUATION_SPECS: tuple[tuple[str, str], ...] = (
     ("1v1", "1v1"),
     ("plant_atk", "进攻下包后"),
     ("retake", "防守回防"),
+    ("full_vs_full", "长枪对决"),
+    ("force_thrifty", "强起翻盘"),
+    ("anti_eco", "反经济局"),
+    ("pistol_convert", "手枪转化"),
+    ("untraded_fk", "首死未补"),
+    ("untraded_death", "未补阵亡"),
+    ("traded_death", "补枪阵亡"),
+    ("site_a", "A点下包"),
+    ("site_b", "B点下包"),
+    ("site_c", "C点下包"),
 )
 
 TEMPO_LABELS = {
@@ -61,6 +76,58 @@ def expand_focals(rounds: pd.DataFrame) -> pd.DataFrame:
         part["focal"] = part[focal_col].astype(str)
         part["opponent"] = part[opp_col].astype(str)
         part["focal_side"] = side
+        own = side.lower()
+        opp = "b" if own == "a" else "a"
+        for prefix, suffix in (("focal", own), ("opp", opp)):
+            for key in (
+                "comp",
+                "buy_tier",
+                "archetype",
+                "deaths",
+                "traded_deaths",
+                "untraded_deaths",
+                "early_casts",
+                "death_ally_dist_n",
+                "avg_death_ally_dist",
+            ):
+                default = (
+                    "" if key in ("comp", "buy_tier", "archetype") else float("nan")
+                )
+                part[f"{prefix}_{key}"] = part.get(f"{key}_{suffix}", default)
+            vlr = part.get("vlr_buy_tier_" + suffix)
+            if vlr is not None:
+                col = prefix + "_buy_tier"
+                part[col] = vlr.where(vlr.fillna("").ne(""), part[col])
+        for key, default in (
+            ("patch", ""),
+            ("plant_site", ""),
+            ("first_kill_traded", 0),
+        ):
+            if key not in part:
+                part[key] = default
+        pick = part.get("map_pick_side", pd.Series("", index=part.index))
+        part["map_pick_type"] = pick.map(
+            {side: "pick", opp.upper(): "opp_pick", "decider": "decider"}
+        ).fillna("")
+        focal_full = part.focal_buy_tier.eq("full_buy")
+        opp_full = part.opp_buy_tier.eq("full_buy")
+        part["eco_bucket"] = "even_low"
+        part.loc[focal_full & opp_full, "eco_bucket"] = "full_vs_full"
+        part.loc[focal_full & ~opp_full, "eco_bucket"] = "anti_eco"
+        part.loc[~focal_full & opp_full, "eco_bucket"] = "force_thrifty"
+        part.loc[part.focal_buy_tier.eq("") | part.opp_buy_tier.eq(""), "eco_bucket"] = ""
+        part.loc[part.is_pistol.eq(1), "eco_bucket"] = "pistol"
+        part["eco_bucket"] = part.eco_bucket.replace("", "unknown")
+        pistol_wins = part[part.is_pistol.eq(1) & part.winner.eq(side)]
+        keys = pd.MultiIndex.from_arrays(
+            [pistol_wins.map_id, pistol_wins.round_num + 1]
+        )
+        part["is_pistol_convert_round"] = pd.MultiIndex.from_frame(part[["map_id","round_num"]]).isin(keys)
+        if "final_score_a" in part:
+            part["map_won"] = part["final_score_"+own] > part["final_score_"+opp]
+        else:
+            wins = part.winner.eq(side).groupby(part.map_id).transform("sum")
+            part["map_won"] = 2*wins > part.groupby("map_id").winner.transform("size")
         parts.append(part)
     out = pd.concat(parts, ignore_index=True)
     out["won"] = out["winner"].astype(str) == out["focal_side"]
@@ -68,6 +135,7 @@ def expand_focals(rounds: pd.DataFrame) -> pd.DataFrame:
     fk = out["first_kill_side"].astype(str)
     out["got_fk"] = (fk == out["focal_side"]) & (fk != "")
     out["lost_fk"] = (fk != "") & (fk != out["focal_side"])
+    out["first_death_focal"] = out.first_death_side.eq(out.focal_side) if "first_death_side" in out else out.lost_fk
     return out
 
 
@@ -82,6 +150,15 @@ def _last_n_map_ids(sample: pd.DataFrame, last_n: int | None) -> set[str] | None
     return set(maps.head(int(last_n))["map_id"].astype(str).tolist())
 
 
+def filter_context(frame, *, eco=None, comp=None, patch=None):
+    for column, value in (("eco_bucket",eco),("focal_comp",comp),("patch",patch)):
+        if value:
+            if column not in frame:
+                return frame.iloc[:0]
+            frame = frame[frame[column].eq(value)]
+    return frame
+
+
 def filter_sample(
     expanded: pd.DataFrame,
     *,
@@ -92,6 +169,9 @@ def filter_sample(
     date_to: str | None = None,
     tier: str | None = None,
     opponent: str | None = None,
+    eco: str | None = None,
+    comp: str | None = None,
+    patch: str | None = None,
     side: str = "all",
 ) -> pd.DataFrame:
     frame = expanded
@@ -107,6 +187,7 @@ def filter_sample(
         frame = frame[frame["start_date"].astype(str) <= str(date_to)]
     if opponent:
         frame = frame[frame["opponent"] == opponent]
+    frame = filter_context(frame, patch=patch, comp=comp)
     keep = _last_n_map_ids(frame, last_n)
     if keep is not None:
         frame = frame[frame["map_id"].astype(str).isin(keep)]
@@ -114,6 +195,8 @@ def filter_sample(
         frame = frame[frame["is_atk"]]
     elif side == "def":
         frame = frame[~frame["is_atk"]]
+    if eco:
+        frame = frame[frame.eco_bucket.eq(eco)]
     return frame.reset_index(drop=True)
 
 
@@ -122,6 +205,9 @@ def baseline_sample(
     *,
     map_name: str,
     tier: str | None = None,
+    eco: str | None = None,
+    comp: str | None = None,
+    patch: str | None = None,
     side: str = "all",
 ) -> pd.DataFrame:
     """Same map + tier + side. Not clipped by last_n / dates / opponent / team."""
@@ -135,7 +221,7 @@ def baseline_sample(
         frame = frame[frame["is_atk"]]
     elif side == "def":
         frame = frame[~frame["is_atk"]]
-    return frame.reset_index(drop=True)
+    return filter_context(frame, eco=eco, comp=comp, patch=patch).reset_index(drop=True)
 
 
 def _rate(mask: pd.Series, won: pd.Series | None = None) -> tuple[int, int, float | None]:
@@ -166,15 +252,27 @@ def _metric_payload(metric_id: str, label: str, n: int, d: int, bn: int, bd: int
 def _map_record(frame: pd.DataFrame) -> tuple[int, int]:
     if frame.empty:
         return 0, 0
-    g = frame.groupby("map_id", sort=False)["won"].agg(["sum", "size"])
-    wins = int((g["sum"] > g["size"] / 2).sum())
-    return wins, int(len(g))
+    maps = frame.drop_duplicates(["map_id","focal"])
+    return int(maps.map_won.sum()), len(maps)
 
 
 def situation_mask(frame: pd.DataFrame, situation_id: str) -> pd.Series:
     if frame.empty:
         return pd.Series(dtype=bool)
     won = frame["won"]
+    buckets = {"full_buy_wr": "full_vs_full", "thrifty_rate": "force_thrifty"}
+    if situation_id in ("full_vs_full", "anti_eco", "force_thrifty", *buckets):
+        return frame.eco_bucket.eq(buckets.get(situation_id, situation_id))
+    if situation_id == "pistol_convert":
+        return frame.is_pistol_convert_round
+    if situation_id == "untraded_fk":
+        return frame.first_death_focal & frame.first_kill_traded.eq(0)
+    if situation_id in ("traded_death", "trade_rate"):
+        return frame.focal_traded_deaths.gt(0)
+    if situation_id in ("untraded_death", "untraded_death_rate"):
+        return frame.focal_untraded_deaths.gt(0)
+    if situation_id in ("site_a", "site_b", "site_c"):
+        return frame.plant_site.eq(situation_id[-1].upper())
     if situation_id == "5v4":
         return frame["got_fk"]
     if situation_id == "4v5":
@@ -216,6 +314,13 @@ def metric_values(frame: pd.DataFrame) -> dict[str, tuple[int, int]]:
     won = frame["won"]
     has_fk = frame["first_kill_side"].astype(str) != ""
     out: dict[str, tuple[int, int]] = {}
+    for key in ("full_buy_wr", "pistol_convert", "thrifty_rate"):
+        out[key] = _rate(situation_mask(frame, key), won)[:2]
+    for key, col in (
+        ("trade_rate", "focal_traded_deaths"),
+        ("untraded_death_rate", "focal_untraded_deaths"),
+    ):
+        out[key] = int(frame[col].sum()), int(frame.focal_deaths.sum())
     out["map_record"] = _map_record(frame)
     n, d, _ = _rate(pd.Series(True, index=frame.index), won)
     out["round_wr"] = (n, d)
@@ -236,6 +341,75 @@ def metric_values(frame: pd.DataFrame) -> dict[str, tuple[int, int]]:
     n, d, _ = _rate(frame["got_fk"], ~won)
     out["man_adv_loss"] = (n, d)
     return out
+
+
+def breakdown(sample, bench):
+    eco = []
+    for key, label in (
+        ("pistol", "手枪局"),
+        ("full_vs_full", "长枪对决"),
+        ("anti_eco", "反经济局"),
+        ("even_low","低装对决"),
+        ("unknown","经济未知"),
+        ("force_thrifty", "强起翻盘"),
+    ):
+        counts = []
+        for frame in (sample, bench):
+            subset = frame[frame.eco_bucket.eq(key)]
+            counts.extend((int(subset.won.sum()), len(subset)))
+        eco.append(_metric_payload(key, label, *counts))
+    comps = (
+        sample[sample.focal_comp.ne("")]
+        .groupby(["focal_comp", "focal_archetype"])
+        .agg(maps=("map_id", "nunique"), rounds=("won", "size"), won=("won", "sum"))
+        .reset_index()
+        .rename(columns={"focal_comp": "comp", "focal_archetype": "archetype"})
+    )
+    comps["wr"] = comps.won / comps.rounds
+    sites = []
+    plants = sample[sample.plant_site.isin(["A", "B", "C"])]
+    for site in "ABC":
+        sub = plants[plants.plant_site.eq(site)]
+        sites.append(
+            dict(
+                site=site,
+                n=len(sub),
+                d=len(plants),
+                pct=len(sub) / len(plants) if len(plants) else None,
+                win_n=int(sub.won.sum()),
+                win_pct=float(sub.won.mean()) if len(sub) else None,
+            )
+        )
+    deaths = int(sample.focal_deaths.sum())
+    traded = int(sample.focal_traded_deaths.sum())
+    untraded = int(sample.focal_untraded_deaths.sum())
+    bd = int(bench.focal_deaths.sum())
+    valid = _finite(sample.focal_avg_death_ally_dist) & _finite(sample.focal_death_ally_dist_n) & sample.focal_death_ally_dist_n.gt(0)
+    weights = sample.loc[valid,"focal_death_ally_dist_n"]
+    distance = (
+        (sample.loc[valid,"focal_avg_death_ally_dist"] * weights).sum() / weights.sum()
+        if weights.sum()
+        else None
+    )
+    opening = sample[sample.first_death_focal]
+    return dict(
+        eco_breakdown=eco,
+        comps=comps.sort_values("rounds", ascending=False).to_dict("records"),
+        available_patches=sorted(set(sample.patch.dropna()) - {""}),
+        plant_sites=sites,
+        unclassified_plants=int((sample.planted.eq(1) & ~sample.plant_site.isin(["A","B","C"])).sum()),
+        trade_summary=dict(
+            deaths=deaths,
+            traded=traded,
+            untraded=untraded,
+            trade_rate=traded / deaths if deaths else None,
+            untraded_rate=untraded / deaths if deaths else None,
+            bench_trade_rate=int(bench.focal_traded_deaths.sum()) / bd if bd else None,
+            avg_death_ally_dist=float(distance) if pd.notna(distance) else None,
+            opening_traded_n=int(opening.first_kill_traded.sum()),
+            opening_traded_d=len(opening),
+        ),
+    )
 
 
 def compute_metrics(sample: pd.DataFrame, bench: pd.DataFrame) -> list[dict[str, Any]]:

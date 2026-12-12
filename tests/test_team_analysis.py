@@ -36,12 +36,40 @@ def test_plant_before_wipe_still_counts():
     assert facts["plant_action_ms"] == 8_000
 
 
+def test_state_only_deaths_cannot_end_round_before_observed_plant():
+    rnd, replay = make_round()
+    freeze = rnd["freezetimeEndT"]
+    for pid in ("6", "7", "8", "9"):
+        rnd["playerStates"][pid] = [dict(t=freeze, alive=False)]
+    assert extract_round_facts(rnd, replay)["plant_action_ms"] == 8_000
+
+
+def test_spike_outcome_preserves_plant_despite_apparent_wipe():
+    for outcome in ("bombDefused", "bombExploded"):
+        rnd, replay = make_round(winType=outcome)
+        freeze = rnd["freezetimeEndT"]
+        rnd["events"].extend(dict(type="kill", t=freeze + 7000, actorId="0", targetId=pid)
+                             for pid in ("6", "7", "8", "9"))
+        assert extract_round_facts(rnd, replay)["plant_action_ms"] == 8_000
+
+
+def test_timeout_excludes_post_clock_plant_within_replay_duration():
+    rnd, replay = make_round(winType="timeExpired")
+    freeze = rnd["freezetimeEndT"]
+    rnd["durationMs"] = freeze + 106_350
+    plant = next(e for e in rnd["events"] if e["type"] == "plant")
+    plant["t"] = freeze + 105_630
+    assert extract_round_facts(rnd, replay)["planted"] == 0
+
+
 def test_plant_after_wipe_is_ignored():
     import math
 
     rnd, replay = make_round()
     freeze = float(rnd["freezetimeEndT"])
     # Fixture already kills player 5 at +4000 and plants at +8000.
+    # The fixture has a health update at +6000. Keep player 6 dead after the +5000 kill.
+    rnd["playerStates"]["6"][-1]["alive"] = False
     # Wipe the rest of team B before that plant.
     rnd["events"].extend(
         [
@@ -57,6 +85,74 @@ def test_plant_after_wipe_is_ignored():
     assert math.isnan(facts["plant_action_ms"])
 
 
+def test_trade_window_and_plant_site():
+    from lightgbm.map_geometry import geometry_for
+
+    center = geometry_for("sunset").sites[0]
+    for delay, actor, expected in ((4000, "6", 1), (4001, "6", 0), (100, "1", 0)):
+        rnd, replay = make_round()
+        replay["map"] = "sunset"
+        for event in rnd["events"]:
+            if event["type"] == "plant":
+                event["pos"] = dict(zip(("x", "y"), center))
+        rnd["events"].append(
+            dict(
+                type="kill",
+                t=rnd["freezetimeEndT"] + 4000 + delay,
+                actorId=actor,
+                targetId="0",
+                pos={"x": 0, "y": 0},
+            )
+        )
+        facts = extract_round_facts(rnd, replay)
+        assert facts["first_kill_traded"] == facts["traded_deaths_b"] == expected
+        assert facts["untraded_deaths_b"] == 1 - expected
+        assert facts["plant_site"] == "B"
+
+
+def test_economy_perspective_and_baseline():
+    from team_analysis.deep_facts import buy_tier
+
+    assert [buy_tier(v, 2) for v in (4999, 5000, 9999, 10000, 19999, 20000)] == [
+        "eco",
+        "semi_eco",
+        "semi_eco",
+        "semi_buy",
+        "semi_buy",
+        "full_buy",
+    ]
+    rows = [
+        _round(
+            map_id="x",
+            round_num=n,
+            buy_tier_a="full_buy",
+            buy_tier_b="eco",
+            patch="13.01",
+            vlr_buy_tier_b=("full_buy" if n == 2 else ""),
+        )
+        for n in (1, 2, 3)
+    ]
+    expanded = _frame(rows)
+    for team, buckets in (
+        ("Alpha", ["pistol", "full_vs_full", "anti_eco"]),
+        ("Beta", ["pistol", "full_vs_full", "force_thrifty"]),
+    ):
+        sample = filter_sample(expanded, team=team, map_name="lotus")
+        assert sample.eco_bucket.tolist() == buckets
+        assert sample.is_pistol_convert_round.tolist() == [
+            False,
+            team == "Alpha",
+            False,
+        ]
+        assert filter_sample(
+            expanded, team=team, map_name="lotus", eco="full_vs_full"
+        ).round_num.tolist() == [2]
+    bench = baseline_sample(
+        expanded, map_name="lotus", eco="full_vs_full", patch="13.01"
+    )
+    assert bench.round_num.tolist() == [2, 2]
+
+
 def test_tempo_bucket_boundaries():
     assert tempo_bucket(24_999) == "fast"
     assert tempo_bucket(25_000) == "mid"
@@ -70,9 +166,9 @@ def test_even_and_opening_from_kills():
     freeze = float(rnd["freezetimeEndT"])
     rnd["events"].extend(
         [
-            {"type": "kill", "t": freeze + 10_000, "actorId": "5", "targetId": "0", "pos": {"x": 0, "y": 0}},
+            {"type": "kill", "t": freeze + 10_000, "actorId": "7", "targetId": "0", "pos": {"x": 0, "y": 0}},
             {"type": "kill", "t": freeze + 11_000, "actorId": "1", "targetId": "6", "pos": {"x": 0, "y": 0}},
-            {"type": "kill", "t": freeze + 12_000, "actorId": "6", "targetId": "1", "pos": {"x": 0, "y": 0}},
+            {"type": "kill", "t": freeze + 12_000, "actorId": "8", "targetId": "1", "pos": {"x": 0, "y": 0}},
         ]
     )
     facts = extract_round_facts(rnd, replay)
@@ -389,3 +485,155 @@ def test_attack_payload_drops_fixed_offsets():
     payload = compute_attack(sample, "lotus")
     assert "by_t" not in payload["positions"]
     assert payload["positions"]["geometry"]["map_name"] == "lotus"
+
+
+def test_spacing_uses_living_allies_and_fresh_snapshots():
+    import math
+    from fixtures import snapshot
+    from team_analysis.minimap import rib_to_plot
+
+    rnd, replay = make_round(roundNum=3)
+    freeze = rnd["freezetimeEndT"]
+    assert math.isnan(extract_round_facts(rnd, replay)["avg_death_ally_dist_b"])
+    rnd["events"].extend([
+        snapshot(freeze+4000,"5",1000,2000),
+        snapshot(freeze+4000,"6",1000,2000),
+        snapshot(freeze+5500,"7",2000,2000),
+    ])
+    rnd["playerStates"]["6"].append(dict(t=freeze+3999,alive=False))
+    rnd["events"].extend(dict(type="ability",actorId="0",t=freeze+offset)
+                         for offset in (-1,20000,20001))
+    rnd["playerStates"]["0"] = [
+        dict(t=freeze+1600,loadoutValue=5000),
+        dict(t=freeze+3501,loadoutValue=10000),
+    ]
+    facts = extract_round_facts(rnd,replay)
+    before = rib_to_plot(1000,2000,replay["bounds"],"sunset")
+    ally = rib_to_plot(2000,2000,replay["bounds"],"sunset")
+    assert math.isclose(facts["avg_death_ally_dist_b"], math.dist(before,ally))
+    assert facts["early_casts_a"]==2 and facts["early_casts_b"]==0
+    assert facts["loadout_a"]==4*3900+5000 and facts["buy_tier_a"]=="full_buy"
+
+
+def test_opening_loadout_precedes_damage_and_missing_player_is_unknown():
+    rnd,replay=make_round(roundNum=2)
+    freeze=rnd["freezetimeEndT"]
+    rnd["events"].append(dict(t=freeze+500,type="kill",actorId="0",targetId="5"))
+    rnd["playerStates"]["5"].append(dict(t=freeze+501,loadoutValue=0,alive=False))
+    facts=extract_round_facts(rnd,replay)
+    assert facts["loadout_b"]==19500
+    rnd["playerStates"]["5"]=[dict(t=freeze+501,loadoutValue=0,alive=False)]
+    facts=extract_round_facts(rnd,replay)
+    assert facts["loadout_b"] is None and facts["buy_tier_b"]==""
+
+def test_validated_refrags_revives_and_coordinates():
+    import math
+    from fixtures import snapshot
+    rnd,replay=make_round(roundNum=3)
+    f=rnd["freezetimeEndT"]
+    rnd["playerStates"]={}
+    def kill(offset,actor,victim):
+        return dict(type="kill",actorId=str(actor),targetId=str(victim),t=f+offset)
+    rnd["events"]=[kill(100,0,5),kill(100,0,5),kill(200,5,1),kill(300,0,6),kill(4100,7,0),
+                   snapshot(f+100,"5",float("nan"),5),snapshot(f+100,"8",0,0)]
+    facts=extract_round_facts(rnd,replay)
+    assert facts["deaths_b"]==facts["traded_deaths_b"]==2 and facts["deaths_a"]==1
+    assert math.isnan(facts["avg_death_ally_dist_b"])
+    rnd["playerStates"]["5"]=[dict(t=f+150,alive=True)]
+    assert extract_round_facts(rnd,replay)["deaths_a"]==2
+
+
+def test_refrag_must_end_the_killers_original_life():
+    rnd, replay = make_round()
+    f = rnd["freezetimeEndT"]
+    rnd["events"] = [
+        dict(type="kill", t=f+100, actorId="0", targetId="5"),
+        dict(type="kill", t=f+200, actorId="1", targetId="0"),
+        dict(type="kill", t=f+400, actorId="6", targetId="0"),
+    ]
+    rnd["playerStates"] = {"0": [dict(t=f+300, alive=True)]}
+    facts = extract_round_facts(rnd, replay)
+    assert facts["deaths_a"] == 2
+    assert facts["first_kill_traded"] == facts["traded_deaths_b"] == 0
+    # Even when the intervening kill row is missing, an observed resurrection
+    # separates the later death from the opening killer's original life.
+    del rnd["events"][1]
+    rnd["playerStates"]["0"].insert(0, dict(t=f+200, alive=False))
+    assert extract_round_facts(rnd, replay)["first_kill_traded"] == 0
+
+
+def test_enemy_opening_skips_friendly_casualties():
+    rnd, replay = make_round()
+    f = rnd["freezetimeEndT"]
+    rnd["events"] = [dict(type="kill", t=f+100, actorId="0", targetId="1", weapon="ghost")]
+    only_friendly = extract_round_facts(rnd, replay)
+    assert only_friendly["deaths_a"] == 1
+    assert not only_friendly["first_kill_side"] and not only_friendly["first_death_side"]
+    rnd["events"].append(dict(type="kill", t=f+400, actorId="5", targetId="0", weapon="vandal"))
+    facts = extract_round_facts(rnd, replay)
+    assert (facts["first_kill_side"], facts["first_kill_player"], facts["first_kill_weapon"]) == ("B", "5", "vandal")
+    assert (facts["first_death_side"], facts["first_death_player"], facts["first_kill_action_ms"]) == ("A", "0", 400)
+
+
+def test_delayed_duplicate_cannot_extend_wipe_but_new_life_can():
+    rnd, replay = make_round()
+    f = rnd["freezetimeEndT"]
+    rnd["playerStates"] = {}
+    deaths = [dict(type="kill", t=f+100+i, actorId="0", targetId=str(i)) for i in range(5, 10)]
+    rnd["events"] = deaths + [dict(type="plant", t=f+300, actorId="0"), dict(deaths[-1], t=f+400)]
+    assert extract_round_facts(rnd, replay)["planted"] == 0
+    rnd["playerStates"]["9"] = [dict(t=f+200, alive=True)]
+    assert extract_round_facts(rnd, replay)["plant_action_ms"] == 300
+
+def test_opening_kill_with_early_and_repeated_death_states():
+    rnd, replay = make_round()
+    kill = next(event for event in rnd["events"] if event["type"] == "kill")
+    t = kill["t"]
+    victim = str(kill["targetId"])
+    rnd["playerStates"][victim] = [
+        dict(t=at, alive=False) for at in (t - 1, t, t + 100)
+    ]
+    rnd["events"].append(dict(kill, t=t + 100))
+    facts = extract_round_facts(rnd, replay)
+    assert facts["first_kill_action_ms"] == t - rnd["freezetimeEndT"]
+    assert facts["deaths_b"] == 1
+
+def test_opening_killer_can_be_traded_after_an_early_dead_state():
+    rnd, replay = make_round()
+    opening = next(event for event in rnd["events"] if event["type"] == "kill")
+    t = opening["t"]
+    actor = str(opening["actorId"])
+    rnd["playerStates"][actor] = [
+        dict(t=t - 163, alive=False), dict(t=t + 1431, alive=False)
+    ]
+    rnd["events"].append(dict(opening, t=t + 1431, actorId="6", targetId=actor))
+    facts = extract_round_facts(rnd, replay)
+    assert facts["first_kill_action_ms"] == t - rnd["freezetimeEndT"]
+    assert facts["first_kill_traded"] == 1
+
+def test_state_only_dead_actor_requires_corroborated_victim_death():
+    rnd, replay = make_round()
+    opening = next(event for event in rnd["events"] if event["type"] == "kill")
+    t = opening["t"]
+    rnd["playerStates"][str(opening["actorId"])] = [dict(t=t - 134, alive=False)]
+    victim = str(opening["targetId"])
+    rnd["playerStates"][victim] = []
+    assert extract_round_facts(rnd, replay)["deaths_b"] == 0
+    rnd["playerStates"][victim].append(dict(t=t, alive=False))
+    assert extract_round_facts(rnd, replay)["deaths_b"] == 1
+
+def test_complete_map_outcome_pistols_and_unknown_site():
+    from team_analysis.metrics import breakdown,metric_values
+    rows=[_round(map_id="a",round_num=n,winner="A" if n!=14 else "B",attacker="A" if n==14 else "B",
+                 map_name="abyss",planted=1,buy_tier_a="eco",buy_tier_b="eco") for n in (12,13,14)]
+    rows.append(_round(map_id="b",round_num=14,winner="B",map_name="abyss"))
+    frame=_frame(rows)
+    own=frame[frame.focal.eq("Alpha")]
+    assert own.is_pistol_convert_round.tolist()==[False,False,True,False]
+    assert metric_values(own[own.is_atk & own.map_id.eq("a")])["map_record"]==(1,1)
+    info=breakdown(own,own)
+    assert info["unclassified_plants"]==3 and sum(x["d"] for x in info["eco_breakdown"])==len(own)
+    own=own.copy()
+    own["focal_avg_death_ally_dist"]=[20,float("inf"),float("nan"),10]
+    own["focal_death_ally_dist_n"]=[2,5,7,1]
+    assert breakdown(own,own)["trade_summary"]["avg_death_ally_dist"]==50/3

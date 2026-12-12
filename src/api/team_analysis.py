@@ -18,10 +18,12 @@ import pandas as pd
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
 
+from .analytics_inputs import dates, enum, tier_key, eco_key
 from team_analysis.build_facts import OUT_DIR
 from team_analysis.metrics import (
     baseline_sample,
     compute_attack,
+    breakdown,
     compute_insights,
     compute_metrics,
     compute_situations,
@@ -62,7 +64,7 @@ def ensure_fresh() -> None:
 def load_rounds() -> pd.DataFrame:
     if not ROUNDS_PATH.exists():
         return pd.DataFrame()
-    return pd.read_parquet(ROUNDS_PATH)
+    return pd.read_parquet(ROUNDS_PATH).replace([float("inf"),-float("inf")],float("nan"))
 
 
 @lru_cache(maxsize=1)
@@ -143,17 +145,19 @@ def _query_sample(
     tier: str | None,
     opponent: str | None,
     side: str,
+    eco: str | None = None,
+    comp: str | None = None,
+    patch: str | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
+    dates(date_from,date_to)
+    side = enum(side,{"all","atk","def"})
+    eco = eco_key(eco)
+    tier_filter = tier_key(tier)
     expanded = _require_data()
     team = _decode(team)
     map_name = _decode(map_name).strip().lower()
     if not team or not map_name:
         raise HTTPException(400, "team and map are required")
-    if side not in {"all", "atk", "def"}:
-        raise HTTPException(400, "side must be all, atk, or def")
-    tier_key = tier.strip().upper() if tier else None
-    if tier_key in {"", "ALL"}:
-        tier_key = None
     opp = _decode(opponent) if opponent else None
     sample = filter_sample(
         expanded,
@@ -162,11 +166,14 @@ def _query_sample(
         last_n=last_n,
         date_from=date_from or None,
         date_to=date_to or None,
-        tier=tier_key,
+        tier=tier_filter,
         opponent=opp or None,
         side=side,
+        eco=eco,
+        comp=comp,
+        patch=patch,
     )
-    bench = baseline_sample(expanded, map_name=map_name, tier=tier_key, side=side)
+    bench = baseline_sample(expanded, map_name=map_name, tier=tier_filter, side=side, eco=eco, comp=comp, patch=patch)
     return sample, bench
 
 
@@ -180,6 +187,9 @@ def analysis_payload(
     tier: str | None = None,
     opponent: str | None = None,
     side: str = "all",
+    eco: str | None = None,
+    comp: str | None = None,
+    patch: str | None = None,
 ) -> dict[str, Any]:
     sample, bench = _query_sample(
         team=team,
@@ -190,6 +200,9 @@ def analysis_payload(
         tier=tier,
         opponent=opponent,
         side=side,
+        eco=eco,
+        comp=comp,
+        patch=patch,
     )
     metrics = compute_metrics(sample, bench)
     situations = compute_situations(sample, bench)
@@ -200,6 +213,9 @@ def analysis_payload(
         "map_name": meta["map_name"],
         "filters": {
             "last_n": last_n,
+            "eco": eco,
+            "comp": comp,
+            "patch": patch,
             "date_from": date_from,
             "date_to": date_to,
             "tier": tier,
@@ -207,6 +223,7 @@ def analysis_payload(
             "side": side,
         },
         "sample": meta,
+        **breakdown(sample, bench),
         "metrics": metrics,
         "situations": situations,
         "attack": attack,
@@ -224,6 +241,9 @@ def analysis_rounds(
     tier: str | None = None,
     opponent: str | None = None,
     side: str = "all",
+    eco: str | None = None,
+    comp: str | None = None,
+    patch: str | None = None,
     situation: str | None = None,
     won: bool | None = None,
 ) -> dict[str, Any]:
@@ -236,6 +256,9 @@ def analysis_rounds(
         tier=tier,
         opponent=opponent,
         side=side,
+        eco=eco,
+        comp=comp,
+        patch=patch,
     )
     rows = round_rows(sample, situation=situation or None, won=won)
     return {"rounds": rows, "count": len(rows)}
@@ -251,6 +274,9 @@ def analysis_stances(
     tier: str | None = None,
     opponent: str | None = None,
     side: str = "all",
+    eco: str | None = None,
+    comp: str | None = None,
+    patch: str | None = None,
 ) -> dict[str, Any]:
     sample, _bench = _query_sample(
         team=team,
@@ -261,6 +287,9 @@ def analysis_stances(
         tier=tier,
         opponent=opponent,
         side=side,
+        eco=eco,
+        comp=comp,
+        patch=patch,
     )
     return build_stances(sample, _decode(map_name).strip().lower())
 
@@ -275,6 +304,9 @@ def export_csv(
     tier: str | None = None,
     opponent: str | None = None,
     side: str = "all",
+    eco: str | None = None,
+    comp: str | None = None,
+    patch: str | None = None,
     situation: str | None = None,
     won: bool | None = None,
 ) -> StreamingResponse:
@@ -287,6 +319,9 @@ def export_csv(
         tier=tier,
         opponent=opponent,
         side=side,
+        eco=eco,
+        comp=comp,
+        patch=patch,
         situation=situation,
         won=won,
     )

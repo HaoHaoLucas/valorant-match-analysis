@@ -118,3 +118,7 @@ exports/vlr/raw/
 /exports/_rib_pages_dump.json
 /exports/_static_api_scan.json
 /exports/_wayback_*
+
+/exports/crosswalk/
+/exports/studio/
+/exports/team_analysis/build_summary.json

@@ -16,6 +16,7 @@ from fastapi.responses import StreamingResponse
 
 from . import catalog_index
 from . import team_analysis as team_api
+from . import crosswalk, matchup, stories, veto
 from . import vlr_stats
 from .vlr_routes import router as vlr_player_router
 from . import wpa as wpa_api
@@ -39,6 +40,8 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="VCT win-probability API", version="1.0.0", lifespan=lifespan)
 app.include_router(enrichment_router)
 app.include_router(vlr_player_router)
+for router in (crosswalk.router, matchup.router, stories.router, veto.router):
+    app.include_router(router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -158,16 +161,22 @@ def api_team_maps(team: str) -> list[dict]:
 def api_analysis(
     team: str = Query(...),
     map: str = Query(..., alias="map"),
-    last_n: int | None = Query(default=10),
+    last_n: int | None = Query(default=10, ge=0, le=2**63-1),
     date_from: str | None = Query(default=None),
     date_to: str | None = Query(default=None),
     tier: str | None = Query(default=None),
     opponent: str | None = Query(default=None),
     side: str = Query(default="all"),
+    eco: str | None = None,
+    comp: str | None = None,
+    patch: str | None = None,
 ) -> dict:
     return team_api.analysis_payload(
         team=team,
         map_name=map,
+        eco=eco,
+        comp=comp,
+        patch=patch,
         **_analysis_filters(last_n, date_from, date_to, tier, opponent, side),
     )
 
@@ -176,16 +185,22 @@ def api_analysis(
 def api_analysis_stances(
     team: str = Query(...),
     map: str = Query(..., alias="map"),
-    last_n: int | None = Query(default=10),
+    last_n: int | None = Query(default=10, ge=0, le=2**63-1),
     date_from: str | None = Query(default=None),
     date_to: str | None = Query(default=None),
     tier: str | None = Query(default=None),
     opponent: str | None = Query(default=None),
     side: str = Query(default="all"),
+    eco: str | None = None,
+    comp: str | None = None,
+    patch: str | None = None,
 ) -> dict:
     return team_api.analysis_stances(
         team=team,
         map_name=map,
+        eco=eco,
+        comp=comp,
+        patch=patch,
         **_analysis_filters(last_n, date_from, date_to, tier, opponent, side),
     )
 
@@ -194,16 +209,22 @@ def api_analysis_stances(
 def api_analysis_events(
     team: str = Query(...),
     map: str = Query(..., alias="map"),
-    last_n: int | None = Query(default=10),
+    last_n: int | None = Query(default=10, ge=0, le=2**63-1),
     date_from: str | None = Query(default=None),
     date_to: str | None = Query(default=None),
     tier: str | None = Query(default=None),
     opponent: str | None = Query(default=None),
     side: str = Query(default="all"),
+    eco: str | None = None,
+    comp: str | None = None,
+    patch: str | None = None,
 ) -> dict:
     return team_api.analysis_events(
         team=team,
         map_name=map,
+        eco=eco,
+        comp=comp,
+        patch=patch,
         **_analysis_filters(last_n, date_from, date_to, tier, opponent, side),
     )
 
@@ -212,12 +233,15 @@ def api_analysis_events(
 def api_analysis_rounds(
     team: str = Query(...),
     map: str = Query(..., alias="map"),
-    last_n: int | None = Query(default=10),
+    last_n: int | None = Query(default=10, ge=0, le=2**63-1),
     date_from: str | None = Query(default=None),
     date_to: str | None = Query(default=None),
     tier: str | None = Query(default=None),
     opponent: str | None = Query(default=None),
     side: str = Query(default="all"),
+    eco: str | None = None,
+    comp: str | None = None,
+    patch: str | None = None,
     situation: str | None = Query(default=None),
     won: bool | None = Query(default=None),
 ) -> dict:
@@ -226,6 +250,9 @@ def api_analysis_rounds(
         map_name=map,
         situation=situation,
         won=won,
+        eco=eco,
+        comp=comp,
+        patch=patch,
         **_analysis_filters(last_n, date_from, date_to, tier, opponent, side),
     )
 
@@ -234,12 +261,15 @@ def api_analysis_rounds(
 def api_analysis_export(
     team: str = Query(...),
     map: str = Query(..., alias="map"),
-    last_n: int | None = Query(default=10),
+    last_n: int | None = Query(default=10, ge=0, le=2**63-1),
     date_from: str | None = Query(default=None),
     date_to: str | None = Query(default=None),
     tier: str | None = Query(default=None),
     opponent: str | None = Query(default=None),
     side: str = Query(default="all"),
+    eco: str | None = None,
+    comp: str | None = None,
+    patch: str | None = None,
     situation: str | None = Query(default=None),
     won: bool | None = Query(default=None),
 ) -> StreamingResponse:
@@ -248,6 +278,9 @@ def api_analysis_export(
         map_name=map,
         situation=situation,
         won=won,
+        eco=eco,
+        comp=comp,
+        patch=patch,
         **_analysis_filters(last_n, date_from, date_to, tier, opponent, side),
     )
 
