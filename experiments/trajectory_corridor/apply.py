@@ -11,7 +11,7 @@ from src.vod_enrichment.trajectory_route_export import write_viewer
 from .repair import repair
 
 
-def export(run, output, *, revised=False):
+def export(run, output, *, revised=False, discontinuities=False):
     if output.exists():
         raise FileExistsError(output)
     receipt = json.loads((run / "receipt.json").read_bytes())
@@ -44,6 +44,10 @@ def export(run, output, *, revised=False):
         )
     else:
         audit = repair(raw, candidate, source=meta["source"])
+    if discontinuities:
+        from .discontinuity import repair_discontinuities
+
+        audit.extend(repair_discontinuities(raw, candidate, meta["source"]))
     n = sum(a["status"] == "applied" for a in audit)
     pin = dict(
         base_sha256=receipt["routes_sha256"],
@@ -51,6 +55,8 @@ def export(run, output, *, revised=False):
         method="motion" if revised else "visual_team_corridor",
         windows=n,
     )
+    if discontinuities:
+        pin["discontinuities"] = True
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         stage = Path(tmp) / "candidate"
@@ -80,5 +86,10 @@ if __name__ == "__main__":
         "--revised",
         action="store_true",
         help="Use the experimental motion and detector checks.",
+    )
+    parser.add_argument(
+        "--discontinuities",
+        action="store_true",
+        help="Check unsupported motion across abrupt visual relocations.",
     )
     print(json.dumps(export(**vars(parser.parse_args()))))

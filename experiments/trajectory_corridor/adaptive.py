@@ -1,0 +1,124 @@
+"""Evaluate a frozen V2 archive under a fixed and an offline per-video clock."""
+
+import argparse
+from collections import Counter, defaultdict
+from dataclasses import asdict
+from pathlib import Path
+import re
+
+import orjson
+
+from src.vod_enrichment.trajectory_clock import ClockPolicy
+from src.vod_enrichment.trajectory_latency import delay_evidence, source_delay
+from .clock_audit import compare_clocks
+from .discontinuity import repair_discontinuities
+from .expanded import expire, inputs, retained, sha
+from .paired import cells, contrast, direct
+
+
+def calibrate(evidence):
+    groups = defaultdict(list)
+    for key, item in evidence.items():
+        if item.round_uid != key:
+            raise ValueError("Round key mismatch")
+        groups[item.media_sha256].append(item)
+    return {media: source_delay(rows) for media, rows in groups.items()}
+
+
+def evaluate(rep, rnd, route, feed, delay, *, raw=None, source=None):
+    """Measure timing first, then isolate motion changes under each identical clock."""
+    media = route["provenance"]["upstream"]["media_sha256"]
+    policies = dict(
+        original=ClockPolicy(),
+        fixed=ClockPolicy(latency_ms=300),
+        adaptive=delay.policy(media),
+    )
+    clocks = compare_clocks(
+        rep, rnd, route["frames"], feed["events"], policies, baseline="original"
+    )
+    syncs = {k: v["sync"] for k, v in clocks["coverage"].items()}
+    before = {k: cells(rep, rnd, route, sync, 0) for k, sync in syncs.items()}
+    audit = repair_discontinuities(raw, route, source) if raw is not None else []
+    changed = any(x["status"] == "applied" for x in audit)
+    motion = {}
+    for k, sync in syncs.items():
+        after = cells(rep, rnd, route, sync, 0) if changed else before[k]
+        motion[k] = contrast(before[k], after)
+    return dict(clocks=clocks, audit=audit, motion=motion, media=media)
+
+
+def summary(records):
+    common = defaultdict(Counter)
+    coverage = defaultdict(Counter)
+    motion = defaultdict(Counter)
+    for record in records:
+        for arm, counts in record["clocks"]["common"].items():
+            common[arm].update(counts)
+            c = record["clocks"]["coverage"][arm]
+            coverage[arm].update(
+                {k: c[k] for k in ("eligible", "available", "accurate", "severe")}
+            )
+            coverage[arm].update(
+                aligned=int(bool(c["sync"])), scored=int(c["eligible"] > 0)
+            )
+            for scope, rows in record["motion"][arm].items():
+                motion[arm + "/" + scope].update(rows["counts"])
+    return dict(common=common, coverage=coverage, motion=motion)
+
+
+def _load(archive, capture, key, pin):
+    route, feed, source = inputs(archive / key, pin["route"])
+    raw, digest = direct(capture / key, route, feed, source)
+    if (
+        digest != pin["raw"]
+        or sha((archive / key / "receipt.json").read_bytes()) != pin["receipt"]
+        or sha((capture / key / "context.json").read_bytes()) != pin["context"]
+        or sha((archive / key / "feed.json").read_bytes()) != pin["feed"]
+    ):
+        raise ValueError("Changed capture or feed: " + key)
+    return route, feed, source, raw
+
+
+def run(archive, capture, references, freeze, output):
+    payload_freeze = freeze.read_bytes()
+    pins = orjson.loads(payload_freeze)
+    if (
+        not pins
+        or not isinstance(pins, dict)
+        or any(not re.fullmatch(r"\d+-m\d+-r\d+", key) for key in pins)
+    ):
+        raise ValueError("Invalid frozen selection")
+    evidence = {}
+    for key, pin in pins.items():
+        _, feed, _, raw = _load(archive, capture, key, pin)
+        evidence[key] = delay_evidence(raw, feed)
+    delays = calibrate(evidence)
+    records = {}
+    for key, pin in pins.items():
+        route, feed, source, raw = _load(archive, capture, key, pin)
+        expire(route, retained(route))
+        media = evidence[key].media_sha256
+        mid, num = key.split("-r")
+        payload = (references / (mid + ".json")).read_bytes()
+        if sha(payload) != pin["replay"]:
+            raise ValueError("Changed reference: " + mid)
+        rep = orjson.loads(payload)["replayData"]
+        rnd = next(r for r in rep["rounds"] if r["roundNum"] == int(num))
+        records[key] = evaluate(
+            rep, rnd, route, feed, delays[media], raw=raw, source=source
+        )
+    result = dict(
+        freeze=sha(payload_freeze),
+        delays={k: asdict(v) for k, v in delays.items()},
+        rounds=records,
+        summary=summary(records.values()),
+    )
+    with output.open("xb") as f:
+        f.write(orjson.dumps(result, option=orjson.OPT_INDENT_2))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("archive", "capture", "references", "freeze", "output"):
+        parser.add_argument(name, type=Path)
+    run(**vars(parser.parse_args()))

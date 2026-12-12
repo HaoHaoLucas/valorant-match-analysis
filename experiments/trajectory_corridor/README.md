@@ -108,3 +108,27 @@ For multiple shifts including zero, `paired` writes `matched_main` for the curre
 The standard shift sweep changes video coverage at the edges of a clip. To compare the same target samples at each offset, call `sensitivity.sweep` separately on each frozen round. Pass the replay data, round, exported video frames, unmodified result of `align` and a list of offsets in milliseconds containing zero. For example, use `sweep(replay, rnd, frames, sync, [-500, -250, 0, 250, 500])`.
 
 Only player and timestamp pairs present at every shift enter this comparison. Each shift selects the nearest decoded frame within 75 ms, preferring the later frame on a tie. An invalid nearest frame excludes the sample even when a more distant frame is valid. Missing positions remain in the common denominator. The paired distance sums cover points available at both zero and the tested shift. Divide those sums by `paired` for mean error. A negative offset samples an earlier frame. This analysis can diagnose clock bias. It does not establish a universal clock correction for another broadcast. Keep any development choice fixed across evaluation rounds and do not pass scoring coordinates to inference.
+
+## Per-video delay experiment
+
+Use the original V2 archive and the unmodified detector captures from the same inference run. The adaptive command takes a frozen JSON mapping from round ID to six SHA-256 values. The fields are `route` for the decompressed route, `raw` for the decompressed pre-solver capture, `context` for its context.json, `receipt` for receipt.json and `feed` for feed.json. Also include `replay` for the original replay file. Freeze the entire selection before scoring.
+
+```sh
+python -m experiments.trajectory_corridor.adaptive ARCHIVE CAPTURE REFERENCES FREEZE.json RESULTS.json
+```
+
+Calibration groups rounds by video SHA-256. For each unique named victim the estimator looks for a sustained disappearance in the pre-solver minimap detections around the first killfeed reading. It requires a visible portrait on at least three of four ticks followed by at least three ticks of absence. Cuts, invalid native frames, large sampling gaps and detector outages invalidate the observation. Detector segment IDs can change when another player dies. A change alone does not imply a cut. No death-truncated route, replay location or evaluation score enters this fit.
+
+The median gap estimates the relative timing of two video signals. To align to replay snapshots, this experiment adds a fixed 150 ms development correction and clips the total to 200 through 500 ms. With fewer than five observations, fewer than two contributing rounds or median absolute deviation above 150 ms it falls back to 300 ms. These are experimental settings. The fit pools all selected rounds of a video, including later rounds, so it is suitable for offline analysis only. The command loads scoring references after calibration.
+
+Compare `summary.common` for the original, fixed 300 ms and adaptive arms on the intersection of eligible snapshots. Inspect `summary.coverage` separately for lost or gained coverage. The motion comparison in `summary.motion` uses the individual clock's own eligible samples before and after the optional repair. Do not compare the motion counts directly across different clocks. Use the per-round audits to distinguish missing observations, timing changes and identity errors.
+
+## Abrupt motion experiment
+
+```sh
+python -m experiments.trajectory_corridor.apply RUN DESTINATION --revised --discontinuities
+```
+
+The independent `--discontinuities` switch checks continuous video with a single life segment. An unclaimed portrait sequence can advance a stale Omen reacquisition or interrupt an unsupported Phoenix path. For long gaps near the registered Bind transfer from B Long to A Lobby, the experiment requires named evidence near both ends and at least two different teammates observed crossing the same gate. It uses the last peer arrival as a provisional boundary. The true crossing time remains uncertain.
+
+Changed estimates are ambiguous, never take ownership of another detection and mark the transition with `break_before`. The audit records affected windows and the estimated split. There is no verified cast or displacement claim. The adaptive evaluation runs this check directly on expired-prior V2 output, independently of the earlier motion experiment. No production setting changes.
