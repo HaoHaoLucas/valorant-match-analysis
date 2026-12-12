@@ -612,7 +612,7 @@ export function PlayerWpa({
               <CalendarRange size={13} style={{ marginRight: 4, verticalAlign: "-2px" }} />
               {list.sample.date_from || "—"} 至 {list.sample.date_to || "—"}
             </span>
-            <span className="ts-tiny">口径：二维回放统计（独立选手编号，与记分板分表统计）</span>
+            <span className="ts-tiny">RIB 与 VLR 的选手编号独立，分别统计</span>
             {loading && <span className="ts-mono">加载中…</span>}
           </div>
         )}
@@ -699,7 +699,7 @@ export function PlayerWpa({
               <EmptyState
                 icon={<Users aria-hidden="true" />}
                 title="选择一名选手"
-                hint="从左侧榜单选择选手，查看胜率贡献、同口径对比、残局证据与待复盘回合。"
+                hint="从榜单查看胜率贡献、残局和待复盘回合。"
               />
             </div>
           ) : detailLoading && !detail ? (
@@ -724,7 +724,7 @@ export function PlayerWpa({
                 </div>
 
                 <div className="ts-field" style={{ minWidth: 210, maxWidth: 280 }}>
-                  <span>同范围对比选手</span>
+                  <span>对比选手</span>
                   <Select
                     value={compareId || "__none__"}
                     onValueChange={v => setCompareId(v === "__none__" ? "" : v)}
@@ -945,7 +945,7 @@ export function PlayerWpa({
 
                 <section>
                   <div className="ts-section-bar">
-                    <h2>待复盘回合 · 高胜率后失利</h2>
+                    <h2>高胜率后失利</h2>
                     {detail.review.length > 0 && (
                       <button
                         type="button"
@@ -999,7 +999,7 @@ export function PlayerWpa({
               <EmptyState
                 icon={<Users aria-hidden="true" />}
                 title="当前范围没有这位选手的回放样本"
-                hint={`已保留 ${selectedName.current || playerId} 的选择，请放宽日期/赛区或从左侧选择其他选手。`}
+                hint={`已保留 ${selectedName.current || playerId}，请调整日期、赛区或改选其他选手。`}
               />
               <button
                 type="button"

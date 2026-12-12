@@ -1354,10 +1354,10 @@ export function RoundReplay({
               setViewMode(m => (m === "split" ? "map" : "split"));
               setSmallPane("video");
             }}
-            title="切换本机视频并排看片 (V)"
+            title="并排查看本地视频 (V)"
           >
             <Columns2 />
-            <span className="ts-desktop-only">并排看片</span>
+            <span className="ts-desktop-only">并排查看</span>
           </button>
 
           <button
@@ -1645,7 +1645,7 @@ export function RoundReplay({
               </div>
             ) : loadingReplay && !replay ? (
               <div className="ts-video-empty ts-video-empty-pad">
-                <p className="ts-mono">正在加载二维回放轨迹…</p>
+                <p className="ts-mono">加载回合轨迹中…</p>
               </div>
             ) : (
               <>
@@ -1792,7 +1792,7 @@ export function RoundReplay({
             </div>
             <div className="ts-events-mini">
               {visibleEvents.length === 0 ? (
-                <p className="ts-empty">本回合暂无事件记录。</p>
+                <p className="ts-empty">本回合暂无事件</p>
               ) : (
                 visibleEvents.map((ev, idx) => (
                   <button
@@ -1987,7 +1987,7 @@ export function RoundReplay({
                   切回地图
                 </button>
                 <Film size={14} className="ts-ico-accent" />
-                <span>本机录像并排看片</span>
+                <span>本机录像并排查看</span>
                 {localVideoName && <span className="ts-tiny ts-mono">{localVideoName}</span>}
               </div>
               <div className="ts-group">
@@ -2238,7 +2238,7 @@ export function RoundReplay({
         >
           <div className="ts-dialog wide" role="dialog" aria-modal="true" aria-label="选择比赛与地图">
             <div className="ts-dialog-head">
-              <h2>选择赛事、比赛与地图</h2>
+              <h2>选择比赛和地图</h2>
               <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={() => setPickerOpen(false)}>
                 <X />
               </button>
@@ -2402,7 +2402,7 @@ export function RoundReplay({
                 ΔWP 为事件前后相邻模型快照的胜率变化（%），点击行跳转到对应时刻。
               </p>
               {deltaRows.length === 0 ? (
-                <p className="ts-empty">本回合暂无击杀或安拆包事件。</p>
+                <p className="ts-empty">本回合无击杀或安拆包事件</p>
               ) : (
                 deltaRows.map(({ ev, dView }, i) => (
                   <button
@@ -2452,9 +2452,9 @@ export function RoundReplay({
             </div>
             <div className="ts-dialog-body">
               {similarLoading ? (
-                <p className="ts-empty">正在检索同队同图回合…</p>
+                <p className="ts-empty">查找同队同图回合中…</p>
               ) : similarRounds.length === 0 ? (
-                <p className="ts-empty">当前未检索到更多同图回合。</p>
+                <p className="ts-empty">没有更多同图回合</p>
               ) : (
                 similarRounds.map(r => (
                   <button

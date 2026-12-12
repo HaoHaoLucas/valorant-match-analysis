@@ -15,12 +15,12 @@ import {
   type AnalysisPayload,
   type AnalysisQuery,
   type AnalysisRound,
-  type RateStat,
   type ReplayStateTuple,
   type RoundReplayPayload,
   type TeamMapRow,
   type TeamRow,
 } from "../api";
+import { RateHeadline } from "../components/RateHeadline";
 import { Combobox } from "../components/ui/combobox";
 import { SegmentedControl } from "../components/ui/segmented";
 import {
@@ -45,12 +45,6 @@ import {
   type ObservationSnapshot,
 } from "../lib/studioStore";
 import { readRecent, type QueryChangeHandler, type ResearchQuery } from "../lib/workspace";
-
-function pctLabel(stat?: RateStat): string {
-  if (!stat || stat.pct == null || stat.d === 0) return "—";
-  if (stat.d < 5) return `${stat.n}/${stat.d}`;
-  return `${Math.round(stat.pct * 100)}%`;
-}
 
 function samplePosAt(
   pts: [number, number, number, number | null, number | null][],
@@ -124,6 +118,10 @@ export function Home({
   }, [team, map, mapsTeam, side, onQueryChange]);
   const [analysis, setAnalysis] = useState<AnalysisPayload | null>(null);
   const [keyRounds, setKeyRounds] = useState<AnalysisRound[]>([]);
+  const [selected, setSelected] = useState(0);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analysisError, setAnalysisError] = useState("");
+  const [previewError, setPreviewError] = useState(false);
   const [previewReplay, setPreviewReplay] = useState<RoundReplayPayload | null>(null);
   const [previewMs, setPreviewMs] = useState<number>(15_000);
   const [loading, setLoading] = useState(true);
@@ -174,6 +172,8 @@ export function Home({
     const ctrl = new AbortController();
     setLoading(true);
     setMaps([]);
+    setMapsTeam("");
+    setError("");
     api
       .teamMaps(team, ctrl.signal)
       .then(rows => {
@@ -197,51 +197,62 @@ export function Home({
   );
 
   useEffect(() => {
-    if (!analysisQuery) {
-      setAnalysis(null);
-      setKeyRounds([]);
-      setPreviewReplay(null);
-      return;
-    }
+    setAnalysis(null);
+    setKeyRounds([]);
+    setSelected(0);
+    setAnalysisError("");
+    setAnalyzing(Boolean(analysisQuery));
+    if (!analysisQuery) return;
     const ctrl = new AbortController();
-    Promise.all([
-      api.analysis(analysisQuery, ctrl.signal).catch(() => null),
-      api
-        .analysisRounds({ ...analysisQuery, situation: "round_wr" }, ctrl.signal)
-        .catch(() => ({ rounds: [], count: 0 })),
-    ]).then(([a, rRes]) => {
+    Promise.allSettled([
+      api.analysis(analysisQuery, ctrl.signal),
+      api.analysisRounds({ ...analysisQuery, situation: "round_wr" }, ctrl.signal),
+    ]).then(([summary, results]) => {
       if (ctrl.signal.aborted) return;
-      setAnalysis(a);
-      const rounds = rRes.rounds || [];
-      const fkMissed = rounds.filter(r => r.got_fk && !r.won);
-      const featured = fkMissed.length ? fkMissed : rounds;
-      setKeyRounds(featured.slice(0, 6));
-
-      const lead = featured[0];
-      if (lead) {
-        const anchorMs =
-          lead.first_kill_s != null ? Math.max(0, Math.round(lead.first_kill_s * 1000)) : 15_000;
-        setPreviewMs(anchorMs);
-        api
-          .roundReplay(lead.map_id, lead.round_num, ctrl.signal)
-          .then(rep => {
-            if (!ctrl.signal.aborted) setPreviewReplay(rep);
-          })
-          .catch(() => {
-            if (!ctrl.signal.aborted) setPreviewReplay(null);
-          });
-      } else {
-        setPreviewReplay(null);
+      setAnalyzing(false);
+      if (summary.status === "fulfilled") setAnalysis(summary.value);
+      if (results.status === "fulfilled") {
+        const rounds = [...results.value.rounds].sort((a, b) =>
+          (b.start_date || "").localeCompare(a.start_date || ""),
+        );
+        const missed = rounds.filter(r => r.got_fk && !r.won);
+        setKeyRounds((missed.length ? missed : rounds).slice(0, 6));
       }
+      const failed = [
+        summary.status === "rejected" && "指标",
+        results.status === "rejected" && "回合",
+      ].filter(Boolean);
+      if (failed.length) setAnalysisError(failed.join("和") + "加载失败");
     });
     return () => ctrl.abort();
   }, [analysisQuery]);
 
+  const currentRound = keyRounds[selected];
+  useEffect(() => {
+    setPreviewReplay(null);
+    setPreviewError(false);
+    if (!currentRound) return;
+    const ctrl = new AbortController();
+    const anchor = currentRound.first_kill_s ?? currentRound.plant_s ?? 15;
+    setPreviewMs(Math.max(0, Math.round(anchor * 1000)));
+    api.roundReplay(currentRound.map_id, currentRound.round_num, ctrl.signal)
+      .then(rep => {
+        if (!ctrl.signal.aborted) setPreviewReplay(rep);
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setPreviewError(true);
+      });
+    return () => ctrl.abort();
+  }, [currentRound]);
+
   const redrawDossier = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const activeMap = previewReplay?.map_name || map;
-    if (!activeMap) return;
+    const activeMap = previewReplay?.map_name || analysisQuery?.map;
+    if (!activeMap) {
+      canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
     const img = getStudioBasemap(activeMap, () => setBasemapTick(t => t + 1));
 
     let sites: StudioMapSite[] = [];
@@ -288,7 +299,7 @@ export function Home({
       facing: true,
       onAssetReady: () => setBasemapTick(t => t + 1),
     });
-  }, [previewReplay, previewMs, map]);
+  }, [previewReplay, previewMs, analysisQuery]);
 
   useEffect(() => {
     redrawDossier();
@@ -331,7 +342,7 @@ export function Home({
       tMs: anchorS * 1000,
       durationMs: round.duration_s != null ? round.duration_s * 1000 : undefined,
       kind: round.first_kill_s != null ? "kill" : "plant",
-      label: round.got_fk && !round.won ? "首杀未转化" : winTypeLabel(round.win_type),
+      label: round.got_fk && !round.won ? "首杀后失利" : winTypeLabel(round.win_type),
       opponent: round.opponent,
       side: round.side,
       won: round.won,
@@ -357,15 +368,8 @@ export function Home({
     [teams],
   );
 
-  const mapOptions = useMemo(
-    () =>
-      maps.map(m => ({
-        value: m.map_name,
-        label: displayMapName(m.map_name),
-        meta: `${m.maps} 图`,
-      })),
-    [maps],
-  );
+  const pending = loading || analyzing;
+  const missed = currentRound?.got_fk && !currentRound.won;
 
   return (
     <main className="ts-sheet" data-research-title="工作台">
@@ -377,7 +381,7 @@ export function Home({
             {analysis && (
               <>
                 <span>·</span>
-                <span>{analysis.sample.maps} 图</span>
+                <span>近 {analysis.sample.maps} 图</span>
                 <span>·</span>
                 <span>{analysis.sample.rounds} 回合</span>
               </>
@@ -385,7 +389,7 @@ export function Home({
           </div>
           <div className="ts-ed-title-row">
             <h1>{team || "工作台"}</h1>
-            {map && <span className="ts-ed-map-sub">{displayMapName(map)}</span>}
+            {analysisQuery && <span className="ts-ed-map-sub">{displayMapName(map)}</span>}
           </div>
         </div>
 
@@ -400,16 +404,6 @@ export function Home({
             onValueChange={setTeam}
             className="w-[180px]"
           />
-          <Combobox
-            ariaLabel="地图"
-            value={map}
-            options={mapOptions}
-            placeholder="地图"
-            searchable={false}
-            disabled={loading || !maps.length}
-            onValueChange={setMap}
-            className="w-[126px]"
-          />
           <SegmentedControl
             ariaLabel="攻防"
             value={side}
@@ -423,7 +417,7 @@ export function Home({
           <button
             type="button"
             className="ts-btn"
-            disabled={!team || !map}
+            disabled={!analysisQuery}
             onClick={() => openTeamWorkspace("overview")}
           >
             战队研究
@@ -442,8 +436,8 @@ export function Home({
         <div className="ts-alert ts-alert-status" role="status">
           <span className="ts-grow">
             {autoRetryCount <= 5
-              ? `后端服务启动中，正在自动重试（第 ${autoRetryCount} / 5 次）…`
-              : "后端服务仍未就绪，请确认本地 API 已启动后重试。"}
+              ? `服务启动中，正在重试（${autoRetryCount}/5）…`
+              : "服务未就绪，请检查本地 API 后重试。"}
           </span>
           <button
             type="button"
@@ -459,9 +453,9 @@ export function Home({
         </div>
       )}
 
-      {error && !backendStarting && (
+      {(error || analysisError) && !backendStarting && (
         <div className="ts-alert" role="alert">
-          <span className="ts-grow">{error}</span>
+          <span className="ts-grow">{error || analysisError}</span>
           <button type="button" className="ts-ghost" onClick={() => setRetry(x => x + 1)}>
             <RotateCcw />
             重试
@@ -469,31 +463,19 @@ export function Home({
         </div>
       )}
 
-      {/* Quick Map Switcher */}
-      {maps.length > 1 && (
-        <div
-          style={{
-            padding: "10px 0",
-            borderBottom: "1px solid var(--line)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 12,
-            flexWrap: "wrap",
-          }}
-        >
-          <div className="ts-map-pills">
-            {maps.slice(0, 8).map(m => (
+      {(maps.length > 0 || recentFilm) && (
+        <div className="ts-map-switcher">
+          <div className="ts-map-pills" role="group" aria-label="地图">
+            {maps.map(m => (
               <button
                 key={m.map_name}
                 type="button"
-                className={`ts-map-pill ${m.map_name === map ? "active" : ""}`}
+                className="ts-map-pill"
+                aria-pressed={m.map_name === map}
                 onClick={() => setMap(m.map_name)}
               >
-                <span>{displayMapName(m.map_name)}</span>
-                <span className="ts-mono" style={{ opacity: 0.7 }}>
-                  {m.maps}
-                </span>
+                {displayMapName(m.map_name)}
+                <span className="ts-mono">{m.maps} 图</span>
               </button>
             ))}
           </div>
@@ -516,225 +498,179 @@ export function Home({
         </div>
       )}
 
-      {/* Typographic 3-Metric Headline Strip */}
       <section className="ts-headline-strip cols-3" aria-label="核心指标">
         {[
           { label: "回合胜率", stat: roundWr },
           { label: "首杀率", stat: fkRate },
           { label: "首杀转化率", stat: fkConvert },
-        ].map(item => {
-          const diff =
-            item.stat?.pct != null && item.stat?.bench_pct != null
-              ? (item.stat.pct - item.stat.bench_pct) * 100
-              : null;
-          return (
-            <button
-              key={item.label}
-              type="button"
-              className="ts-headline-cell"
-              disabled={!team || !map}
-              onClick={() => openTeamWorkspace("overview")}
-            >
-              <div className="ts-headline-top">
-                <span>{item.label}</span>
-                <span className="ts-mono">
-                  {item.stat ? `${item.stat.n}/${item.stat.d}` : "—"}
-                </span>
-              </div>
-              <div className="ts-headline-val-row">
-                <strong className="ts-headline-val">{pctLabel(item.stat)}</strong>
-                {diff != null && (
-                  <span
-                    className="ts-mono"
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 500,
-                      color:
-                        Math.abs(diff) < 0.5
-                          ? "var(--ink-3)"
-                          : diff > 0
-                            ? "var(--pos)"
-                            : "var(--neg)",
-                    }}
-                  >
-                    {diff > 0 ? "+" : ""}
-                    {diff.toFixed(1)}%
-                  </span>
-                )}
-              </div>
-            </button>
-          );
-        })}
+        ].map(({ label, stat }) => (
+          <RateHeadline
+            key={label}
+            label={label}
+            stat={stat}
+            loading={pending}
+            onClick={() => openTeamWorkspace()}
+          />
+        ))}
       </section>
 
-      {/* Main 2-Column Editorial Split */}
-      <section className="ts-editorial-grid">
-        {/* Left 7 Cols: Key Rounds + Notes + Recent */}
-        <div className="ts-ed-col-left" style={{ display: "grid", gap: 24, alignContent: "start" }}>
-          <div>
-            <div className="ts-ed-section-head">
-              <h2>重点复盘回合</h2>
-              <button
-                type="button"
-                className="ts-text-btn"
-                disabled={!team || !map}
-                onClick={() => openTeamWorkspace("overview")}
-              >
-                全部指标 →
-              </button>
-            </div>
-            {keyRounds.length > 0 ? (
-              <div>
-                {keyRounds.map(r => (
-                  <button
-                    key={`${r.map_id}-${r.round_num}`}
-                    type="button"
-                    className="ts-round-row"
-                    onClick={() => launchRoundClip(r)}
-                  >
-                    <span className="ts-rnum">{formatRoundNum(r.round_num)}</span>
-                    <span className="ts-grow">
-                      <b className="ts-mainline">
-                        {displayMapName(r.map_name)} vs {r.opponent} ·{" "}
-                        {r.got_fk && !r.won ? "首杀未转化" : r.got_fk ? "本队首杀" : "回合样本"}
-                      </b>
-                      <span className="ts-subline">
-                        {r.start_date || "—"} · {r.score} · {r.side === "atk" ? "进攻" : "防守"}
-                        {r.first_kill_s != null ? ` · ${formatClock(r.first_kill_s * 1000)}` : ""}
-                      </span>
-                    </span>
-                    <span className={`ts-result ${r.won ? "win" : "loss"}`}>
-                      {r.won ? "胜" : "负"}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className="ts-empty">暂无回合样本</p>
-            )}
-          </div>
-
-          <div style={{ paddingTop: 20, borderTop: "1px solid var(--line)" }}>
-            <div className="ts-ed-section-head">
-              <h2>复盘笔记</h2>
-              <button type="button" className="ts-text-btn" onClick={onOpenObservations}>
-                全部 ({observations.length})
-              </button>
-            </div>
-            {observations.length > 0 ? (
-              observations.slice(0, 4).map(n => (
-                <button
-                  key={n.id}
-                  type="button"
-                  className="ts-obs-row"
-                  onClick={() => onOpenBrief(n.id)}
-                >
-                  <Bookmark size={14} style={{ color: "var(--ink-3)" }} />
-                  <span className="ts-grow">
-                    <b className="ts-mainline">{n.title}</b>
-                    <span className="ts-subline">
-                      {n.snapshot.scopeLabel} · {n.clips.length} 段
-                    </span>
-                  </span>
-                  <ChevronRight size={14} style={{ color: "var(--ink-3)" }} />
-                </button>
-              ))
-            ) : (
-              <p className="ts-empty">
-                暂无笔记，回放室按 <kbd>M</kbd> 保存
-              </p>
-            )}
-          </div>
-
-          {recentHistory.length > 0 && (
-            <div style={{ paddingTop: 20, borderTop: "1px solid var(--line)" }}>
-              <div className="ts-ed-section-head">
-                <h2>最近访问</h2>
-              </div>
-              {recentHistory.map((r, i) => (
-                <button
-                  key={`${r.at}-${i}`}
-                  type="button"
-                  className="ts-item-row"
-                  onClick={() => navigate(r.query)}
-                >
-                  <span className="ts-grow">
-                    <b className="ts-mainline">
-                      {r.title || r.query.team || (r.query.view === "player" ? "选手" : "回放")}
-                    </b>
-                    <span className="ts-subline">{r.summary || "恢复筛选"}</span>
-                  </span>
-                  <ChevronRight size={14} style={{ color: "var(--ink-3)" }} />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Right 5 Cols: Constant-Dark 2D Tactical Preview */}
-        <aside className="ts-ed-col-right" style={{ display: "grid", gap: 16, alignContent: "start" }}>
-          <div className="ts-ed-section-head" style={{ marginBottom: 0 }}>
-            <div className="ts-group" style={{ gap: 8 }}>
-              <span className="ts-mono" style={{ fontWeight: 600 }}>
-                {previewReplay ? formatRoundNum(previewReplay.round_num) : "—"}
-              </span>
-              <span className="ts-tiny">
-                {previewReplay ? previewReplay.match_name : displayMapName(map) || "二维沙盘"}
-              </span>
-            </div>
+      <section className="ts-editorial-grid ts-review">
+        <div className="ts-ed-col-left">
+          <div className="ts-ed-section-head">
+            <h2>{missed ? "首杀后失利" : "近期回合"}</h2>
             <button
               type="button"
               className="ts-text-btn"
-              disabled={!keyRounds[0]}
-              onClick={() => keyRounds[0] && launchRoundClip(keyRounds[0])}
+              disabled={!analysisQuery}
+              onClick={() => openTeamWorkspace("samples")}
+            >
+              全部回合 <ArrowRight />
+            </button>
+          </div>
+          {!keyRounds.length && !analysisError && (
+            <p className="ts-empty" role="status">{pending ? "加载回合中…" : "暂无回合"}</p>
+          )}
+          {keyRounds.map((r, i) => (
+            <div key={`${r.map_id}-${r.round_num}`}>
+              {keyRounds[i - 1]?.map_id !== r.map_id && (
+                <div className="ts-match-group">
+                  <strong>对阵 {r.opponent}</strong>
+                  <span className="ts-mono">{r.start_date}</span>
+                </div>
+              )}
+              <div className={`ts-review-row ${selected === i ? "active" : ""}`}>
+                <button
+                  type="button"
+                  className="ts-review-select"
+                  aria-pressed={selected === i}
+                  aria-label={`预览对阵 ${r.opponent} 第 ${r.round_num} 回合，${r.side === "atk" ? "进攻" : "防守"}，局前 ${r.score}，${r.result}`}
+                  onClick={() => {
+                    setSelected(i);
+                    if (window.matchMedia("(max-width: 900px)").matches) {
+                      canvasRef.current?.scrollIntoView({ block: "center" });
+                    }
+                  }}
+                >
+                  <span className="ts-rnum">{formatRoundNum(r.round_num)}</span>
+                  <span>{r.side === "atk" ? "进攻" : "防守"}</span>
+                  <span className="ts-mono" title="局前比分，本队在前">{r.score}</span>
+                  <span className="ts-review-time">
+                    {r.first_kill_s != null ? `首杀 ${formatClock(r.first_kill_s * 1000)}` : "无首杀"}
+                  </span>
+                  <span className="ts-review-end">{winTypeLabel(r.win_type)}</span>
+                  <span className={`ts-result ${r.won ? "win" : "loss"}`}>{r.won ? "胜" : "负"}</span>
+                </button>
+                <button
+                  type="button"
+                  className="ts-iconbtn"
+                  aria-label={`回放对阵 ${r.opponent} 第 ${r.round_num} 回合`}
+                  onClick={() => launchRoundClip(r)}
+                >
+                  <Play />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <aside className="ts-ed-col-right">
+          <div className="ts-ed-section-head">
+            <h2 aria-live="polite">
+              {currentRound ? `${formatRoundNum(currentRound.round_num)} · 对阵 ${currentRound.opponent}` : "站位预览"}
+            </h2>
+            <button
+              type="button"
+              className="ts-text-btn"
+              disabled={!currentRound}
+              onClick={() => currentRound && launchRoundClip(currentRound)}
             >
               <Clapperboard />
               进入回放
             </button>
           </div>
-
           <div className="ts-map-frame">
-            <canvas
-              ref={canvasRef}
-              className="ts-map-canvas"
-              aria-label="当前研究地图二维站位预览"
-            />
-            {previewReplay && (
-              <>
-                <span className="ts-map-hud-tl">T+{formatClock(previewMs)}</span>
-                <span className="ts-map-hud-br">
-                  {previewReplay.score_before[0]} : {previewReplay.score_before[1]}
-                </span>
-              </>
+            <canvas ref={canvasRef} className="ts-map-canvas" aria-label="当前回合站位预览" />
+            {currentRound && (
+              <span className="ts-map-hud-tl">
+                {previewReplay ? `T+${formatClock(previewMs)}` : previewError ? "预览不可用" : "加载站位中…"}
+              </span>
+            )}
+            {previewReplay && currentRound && (
+              <span className="ts-map-hud-br">
+                {teamTag(team)} {currentRound.score} {teamTag(currentRound.opponent)}
+              </span>
             )}
           </div>
-
-          <div style={{ paddingTop: 12, borderTop: "1px solid var(--line)", display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button
-              type="button"
-              className="ts-ghost"
-              disabled={!team || !map}
-              onClick={() => openTeamWorkspace("clusters")}
-            >
+          <div className="ts-home-links">
+            <button className="ts-ghost" disabled={!analysisQuery} onClick={() => openTeamWorkspace("clusters")}>
               阵型聚类
             </button>
-            <button
-              type="button"
-              className="ts-ghost"
-              disabled={!team || !map}
-              onClick={() => openTeamWorkspace("spatial")}
-            >
+            <button className="ts-ghost" disabled={!analysisQuery} onClick={() => openTeamWorkspace("spatial")}>
               空间观察
             </button>
-            <button
-              type="button"
-              className="ts-ghost"
-              onClick={() => navigate({ view: "player", source: "vlr" })}
-            >
+            <button className="ts-ghost" onClick={() => navigate({ view: "player", source: "vlr" })}>
               选手档案
             </button>
           </div>
         </aside>
+      </section>
+
+      <section className="ts-editorial-grid ts-history">
+        <div className="ts-ed-col-left">
+          <div className="ts-ed-section-head">
+            <h2>复盘笔记</h2>
+            <button type="button" className="ts-text-btn" onClick={onOpenObservations}>
+              全部笔记 ({observations.length})
+            </button>
+          </div>
+          {observations.length > 0 ? (
+            observations.slice(0, 4).map(n => (
+              <button
+                key={n.id}
+                type="button"
+                className="ts-obs-row"
+                onClick={() => onOpenBrief(n.id)}
+              >
+                <Bookmark size={14} style={{ color: "var(--ink-3)" }} />
+                <span className="ts-grow">
+                  <b className="ts-mainline">{n.title}</b>
+                  <span className="ts-subline">
+                    {n.snapshot.scopeLabel} · {n.clips.length} 段
+                  </span>
+                </span>
+                <ChevronRight size={14} style={{ color: "var(--ink-3)" }} />
+              </button>
+            ))
+          ) : (
+            <p className="ts-empty">
+              回放时按 <kbd>M</kbd> 保存
+            </p>
+          )}
+        </div>
+
+        {recentHistory.length > 0 && (
+          <div className="ts-ed-col-right">
+            <div className="ts-ed-section-head">
+              <h2>最近访问</h2>
+            </div>
+            {recentHistory.map((r, i) => (
+              <button
+                key={`${r.at}-${i}`}
+                type="button"
+                className="ts-item-row"
+                onClick={() => navigate(r.query)}
+              >
+                <span className="ts-grow">
+                  <b className="ts-mainline">
+                    {r.title || r.query.team || (r.query.view === "player" ? "选手" : "回放")}
+                  </b>
+                  <span className="ts-subline">{r.summary || "恢复筛选"}</span>
+                </span>
+                <ChevronRight size={14} style={{ color: "var(--ink-3)" }} />
+              </button>
+            ))}
+          </div>
+        )}
       </section>
     </main>
   );

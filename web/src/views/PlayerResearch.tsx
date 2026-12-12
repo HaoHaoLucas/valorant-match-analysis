@@ -98,36 +98,35 @@ export function PlayerResearch({
       <header className="ts-ed-head">
         <div>
           <div className="ts-ed-meta">
-            <span>{source === "vlr" ? "比赛记分板" : "二维回放"}</span>
+            <span>{source === "vlr" ? "VLR · 比赛记分板" : "RIB · 二维回放"}</span>
           </div>
           <div className="ts-ed-title-row">
             <h1>选手</h1>
           </div>
         </div>
-      </header>
-
-      <div className="ts-tabs">
-        <div className="ts-tabs-list" role="tablist" aria-label="选手研究方式">
-          <button
-            type="button"
-            role="tab"
-            className={`ts-tab ${source === "vlr" ? "active" : ""}`}
-            aria-selected={source === "vlr"}
-            onClick={() => switchSource("vlr")}
-          >
-            比赛表现
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className={`ts-tab ${source === "rib" ? "active" : ""}`}
-            aria-selected={source === "rib"}
-            onClick={() => switchSource("rib")}
-          >
-            回合影响
-          </button>
+        <div className="ts-tabs">
+          <div className="ts-tabs-list" role="tablist" aria-label="选手研究方式">
+            <button
+              type="button"
+              role="tab"
+              className={`ts-tab ${source === "vlr" ? "active" : ""}`}
+              aria-selected={source === "vlr"}
+              onClick={() => switchSource("vlr")}
+            >
+              比赛表现
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className={`ts-tab ${source === "rib" ? "active" : ""}`}
+              aria-selected={source === "rib"}
+              onClick={() => switchSource("rib")}
+            >
+              回合影响
+            </button>
+          </div>
         </div>
-      </div>
+      </header>
 
       <Suspense
         fallback={

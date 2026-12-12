@@ -27,13 +27,6 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.ps-back > span {
-  font-size: var(--fs-label);
-  color: var(--ink-3);
-  margin-left: 4px;
-  font-weight: 400;
-}
-
 /* Editorial Header */
 .ps-page-header {
   display: flex;
@@ -45,12 +38,6 @@
 .ps-page-header > div:first-child {
   min-width: 0;
   flex: 1;
-}
-.ps-kicker {
-  display: block;
-  color: var(--ink-3);
-  font: 500 var(--fs-micro) / 1.2 var(--mono);
-  letter-spacing: 0.04em;
 }
 .ps-page-header h2.ps-title {
   margin: 4px 0 3px;
@@ -68,30 +55,15 @@
 
 .ps-coverage {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding-left: 18px;
-  border-left: 1px solid var(--line);
-  flex-shrink: 0;
-}
-.ps-live-dot {
-  width: 6px;
-  height: 6px;
-  background: var(--pos);
-  border-radius: 50%;
-  margin-top: 5px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+  font-variant-numeric: tabular-nums;
 }
 .ps-coverage strong {
-  display: block;
-  font-size: var(--fs-label);
-  font-weight: 600;
   color: var(--ink);
-}
-.ps-coverage small {
-  display: block;
-  color: var(--ink-3);
-  font: 400 var(--fs-micro) / 1.45 var(--mono);
-  margin-top: 2px;
 }
 
 /* Compact Player Identity */
@@ -423,8 +395,8 @@
 }
 .ps-directory-table th:nth-child(2),
 .ps-directory-table td:nth-child(2),
-.ps-directory-table th:nth-child(3),
-.ps-directory-table td:nth-child(3) {
+.ps-directory-table th:nth-child(8),
+.ps-directory-table td:nth-child(8) {
   text-align: left;
 }
 .ps-directory-table .ps-rank-column {
@@ -1035,18 +1007,31 @@
 }
 
 @media (max-width: 820px) {
+  .ps-directory-table {
+    min-width: 680px;
+  }
+  .ps-directory-table :is(td, th) {
+    padding-inline: 6px;
+  }
+  .ps-directory-table :is(td, th):nth-child(2) {
+    position: sticky;
+    left: 0;
+    background: var(--bg);
+    box-shadow: 1px 0 var(--line);
+    min-width: 110px;
+  }
+  .ps-directory-table th:nth-child(2) {
+    z-index: 3;
+  }
+  .ps-player-link {
+    width: 106px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .ps-page-header {
     flex-direction: column;
     align-items: stretch;
     gap: 12px;
-  }
-  .ps-coverage {
-    border-left: 0;
-    padding-left: 0;
-  }
-  .ps-coverage small {
-    display: inline-block;
-    margin-right: 12px;
   }
   .ps-metrics {
     grid-template-columns: repeat(3, minmax(0, 1fr));
