@@ -25,3 +25,24 @@ python -m pytest -q experiments/trajectory_corridor
 ```
 
 The evaluator verifies route, checkpoint and replay hashes and scores identical player times. The older archive receives the current observer-prior expiry rule on both arms. The new postprocessor runs on the resulting route. Its input contains no RIB coordinates. Each modified round gets a compressed candidate, a viewer data file and per-point comparisons. Unscoreable regions remain unverified. Keep outputs outside Git.
+
+## Short out-and-back assignments
+
+After the visible teammate search, the experiment checks the remaining V2 assignments for brief excursions between stable observations. Each flank must span at least 1.5 seconds and contain four observed, assigned samples. The gap before trimming must be 0.5 to 10 seconds. A short run must reach at least 10 plot units from both endpoints. A nearby observation can shorten the interval. The chosen endpoints must be at most 14 plot units apart and reachable within the speed budget.
+
+The experimental pass requires registered map artwork, rejects invalid views and protected movement or life transitions, and excludes the first pass's repairs. It follows a map bridge when one is available, otherwise it checks the sampled straight line against the map surface. Positions are interpolated estimates with ambiguous identity. The run-level method identifies the pipeline. Inspect each frame's method to distinguish `visual_team_corridor` from `bounded_excursion_bridge` and each audit window's `kind` for excursions. A smoother path can still cut off a real turn.
+
+## Evaluating a larger archive
+
+Freeze cohort membership and hashes before scoring. The lock is a JSON object with two mappings. `cohorts` maps each round key to `development`, `new_round` or `new_series`. `sha` maps the same keys to the SHA-256 of each uncompressed baseline route. Under ARCHIVE each ROUND directory contains done.json, receipt.json, routes.json.gz and feed.json. The catalog resolves the map replay files. Run from the checkout so registered minimaps can be checked.
+
+~~~sh
+python -m experiments.trajectory_corridor.expanded ARCHIVE freeze.json catalog.jsonl wide
+python -m experiments.trajectory_corridor.expanded ARCHIVE freeze.json catalog.jsonl detector --mode detector --additional detector-keys.json
+python -m experiments.trajectory_corridor.supplement ARCHIVE wide catalog.jsonl windows.json
+python -m experiments.trajectory_corridor.pre_anchor ARCHIVE freeze.json wide catalog.jsonl early.json
+~~~
+
+The default archive pass tests only the short excursion rule. The detector subset needs a preselected JSON list under the keys field and a matching additional/ROUND directory with receipt.json and raw.json.gz. It runs both passes using retained native detector IDs from the matching archived capture. Count this subset once. Restrict the lossy retained mode to development diagnostics. The selected observations in a route omit unassigned centers, which can change the path search.
+
+The main score is bounded by matched kill times. The two supplemental tools extrapolate that offset and require at least six other players and at least 75% of available peer snapshots within 100 ms to have baseline error at most three plot units. Each player contributes at most once. The windows report measures changes outside the anchors under three offsets. The early report includes all non-development rounds before the first aligned kill, including missed severe deviations. These diagnostics overlap. Keep them separate from the main score and report regressions together with improvements.

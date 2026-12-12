@@ -28,7 +28,7 @@ def export(run, output):
         or raw["provenance"].get("matched_replay_positions_used") is not False
     ):
         raise ValueError("Inconsistent capture")
-    audit = repair(raw, candidate)
+    audit = repair(raw, candidate, source=meta["source"])
     n = sum(a["status"] == "applied" for a in audit)
     pin = dict(
         base_sha256=receipt["routes_sha256"],

@@ -137,7 +137,7 @@ def solve(layers):
         i, k = costs[i][k][1]
 
 
-def repair(raw, route):
+def repair(raw, route, *, source=None):
     """Edit a private candidate in place after evaluating all original windows."""
     if raw.get("minimap_team_uid") is not None:
         return []
@@ -320,4 +320,8 @@ def repair(raw, route):
                     uncertainty=dict(radius_percent=radius),
                     break_before=False,
                 )
+    if source is not None:
+        from .excursions import repair_excursions
+
+        audit.extend(repair_excursions(raw, route, source))
     return audit

@@ -14,7 +14,7 @@ canvas{display:block;width:100%;aspect-ratio:1}button,select{font:inherit;color:
 <article><b>修复候选 · 身份待确认</b><canvas width="960" height="960"></canvas></article></section>
 <div class="controls"><button>播放</button><input type="range" min="0" step="1" aria-label="画面位置"><output></output></div>
 <footer><span><em>●</em> RIB 评分快照　 空心圆为当前时刻，淡线为完整路径</span><span id="time"></span></footer>
-<p>两侧共用实际视频时间。黄点仅用于复核，未参与恢复。原轨迹缺失或发生突跳时断线。候选借用同队可见圆心推断位置，不能单独证明选手身份。</p></main>
+<p>两侧共用实际视频时间。黄点仅用于复核，未参与恢复。原轨迹缺失或发生突跳时断线。候选通过同队可见圆心或短时段两端的观测估计位置，不能单独证明选手身份。</p></main>
 <script>
 const data=__DATA__;
 const $=s=>document.querySelector(s), menu=$('select'), slider=$('input'), toggle=$('button'), img=new Image()

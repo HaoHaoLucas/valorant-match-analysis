@@ -182,7 +182,7 @@ def measure(job):
 
     before = cells()
     original = orjson.dumps(route)
-    audit = repair(raw, route)
+    audit = repair(raw, route, source=meta["source"])
     if any(a["status"] == "applied" for a in audit):
         previous = orjson.loads(original)
         route["provenance"]["experimental_repair"] = dict(
@@ -211,7 +211,8 @@ def measure(job):
                     )
                     assert q["life_state"] == p["life_state"] == "alive"
                     assert (
-                        q["method"] == "visual_team_corridor"
+                        q["method"]
+                        in ("visual_team_corridor", "bounded_excursion_bridge")
                         and len(q["support_ids"]) == 2
                     )
                 seq.append([t, p["position"], q["position"]])
