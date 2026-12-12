@@ -7,6 +7,7 @@ import orjson
 from collections import Counter
 from .expanded import inputs, retained, expire, score
 from .evaluate import sha
+from src.vod_enrichment.trajectory_clock import shifted as shift_sync
 from experiments.trajectory_attribution.validation import compare
 
 
@@ -30,7 +31,7 @@ def support(base, p):
 def checked_cells(rep, rnd, route, proposed, sync, window, delta):
     start, end = window["start"], window["end"]
     pid = window["uid"].rsplit("-", 1)[1]
-    shifted = dict(sync, offset=sync["offset"] + delta, first=0, last=rnd["durationMs"])
+    shifted = shift_sync(sync, delta, first=0, last=rnd["durationMs"])
     base = list(compare(rep, rnd, route["frames"], shifted))
     changed = list(compare(rep, rnd, proposed["frames"], shifted))
     rows = []

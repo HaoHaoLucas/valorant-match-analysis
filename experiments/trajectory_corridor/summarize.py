@@ -70,7 +70,15 @@ def aggregate(records):
     ids = set()
     maps = {}
     grid = None
+    policy = None
+    matched = None
     for item in records:
+        audit = item.get("clock", {})
+        current = (audit.get("mode", "legacy"), audit.get("latency_ms", 0))
+        if policy is None:
+            policy = current
+        if current != policy:
+            raise ValueError("Mixed clock policies")
         pin = item["pin"]
         key = pin["key"]
         if key in ids:
@@ -83,6 +91,20 @@ def aggregate(records):
             grid = set(item["scores"])
         if not grid or set(item["scores"]) != grid:
             raise ValueError("Different alignment shifts")
+        if matched is None:
+            matched = "matched_main" in item
+        if matched != ("matched_main" in item):
+            raise ValueError("Incomplete matched comparison")
+        if matched:
+            counts = item["matched_main"]
+            if (
+                set(counts) != grid
+                or "0" not in grid
+                or len({c["eligible"] for c in counts.values()}) != 1
+            ):
+                raise ValueError("Inconsistent matched comparison")
+            for shift, sample in counts.items():
+                totals[f"{shift}/main/matched"].update(sample)
         for shift, arms in item["scores"].items():
             for scope in ["main", "early"]:
                 prefix = f"{shift}/{scope}/"
@@ -96,6 +118,7 @@ def aggregate(records):
     if not ids:
         raise ValueError("Empty selection")
     return dict(
+        clock=dict(mode=policy[0], latency_ms=policy[1]),
         rounds=len(ids),
         maps=len(maps),
         series=len({k.split("-")[0] for k in maps}),

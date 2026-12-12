@@ -71,3 +71,26 @@ def test_invalid_join_rejected(error):
         other["scores"]["500"] = other["scores"]["0"]
     with pytest.raises(ValueError):
         aggregate([record, other])
+
+
+def test_combine_only_matching_clocks_and_intersections():
+    empty = result([], [])
+    scope = dict(main=empty, early=empty)
+    record = dict(
+        pin=dict(key="1-m1-r001", replay="x", sync=None),
+        scores={k: dict(current=scope, previous=scope) for k in ("0", "-200")},
+        matched_main={k: dict(eligible=0) for k in ("0", "-200")},
+    )
+    other = deepcopy(record)
+    other["pin"]["key"] = "1-m1-r002"
+    other["clock"] = dict(mode="legacy", latency_ms=0)
+    assert aggregate([record, other])["totals"]["0/main/matched"]["eligible"] == 0
+    for mode, delay in [("consensus", 0), ("legacy", 300)]:
+        with pytest.raises(ValueError, match="Mixed clock policies"):
+            aggregate([record, dict(other, clock=dict(mode=mode, latency_ms=delay))])
+    other["matched_main"]["0"]["eligible"] = 1
+    with pytest.raises(ValueError, match="Inconsistent matched"):
+        aggregate([record, other])
+    del other["matched_main"]
+    with pytest.raises(ValueError, match="Incomplete matched"):
+        aggregate([record, other])

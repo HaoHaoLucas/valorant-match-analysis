@@ -2,6 +2,7 @@
 
 from collections import Counter
 
+from src.vod_enrichment.trajectory_clock import shifted as shift_sync
 from experiments.trajectory_attribution.validation import compare
 
 
@@ -13,14 +14,26 @@ def sweep(replay, rnd, frames, sync, shifts):
         return {}
     data = {}
     for dt in shifts:
-        rows = {}
-        config = dict(sync, offset=sync["offset"] + dt)
-        for row in compare(replay, rnd, frames, config):
-            key = row["pid"], row["rib_ms"]
-            if key in rows:
-                raise ValueError("Duplicate reference snapshot")
-            rows[key] = row
-        data[dt] = rows
+        config = shift_sync(sync, dt)
+        data[dt] = by_snapshot(compare(replay, rnd, frames, config))
+    return matched_counts(data, 0)
+
+
+def by_snapshot(rows):
+    """Join arms by original snapshot, since video PTS varies with the clock."""
+    group = {}
+    for row in rows:
+        key = row["pid"], row["rib_ms"]
+        if key in group:
+            raise ValueError("Duplicate reference snapshot")
+        group[key] = row
+    return group
+
+
+def matched_counts(data, baseline):
+    """Compare keyed sample maps with a shared reference and report exclusions."""
+    if baseline not in data:
+        raise ValueError("Missing baseline")
     common = set.intersection(*(set(rows) for rows in data.values()))
     answer = {}
     for dt, rows in data.items():
@@ -28,7 +41,7 @@ def sweep(replay, rnd, frames, sync, shifts):
             eligible=len(common), considered=len(rows), rounds=int(bool(common))
         )
         for key in sorted(common):
-            base = data[0][key]
+            base = data[baseline][key]
             trial = rows[key]
             for field in ("available", "accurate", "severe"):
                 counts[field] += trial[field]

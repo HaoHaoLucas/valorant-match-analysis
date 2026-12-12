@@ -9,6 +9,7 @@ from pathlib import Path
 
 import orjson
 
+from src.vod_enrichment.trajectory_clock import shifted as shift_sync
 from experiments.trajectory_attribution.validation import align, compare
 from .expanded import inputs, retained, expire, score, sha
 from .supplement import support
@@ -54,7 +55,7 @@ def run(job):
     def cells(data):
         return [
             p
-            for p in compare(replay, rnd, data["frames"], dict(sync, first=0))
+            for p in compare(replay, rnd, data["frames"], shift_sync(sync, first=0))
             if p["rib_ms"] < sync["first"]
         ]
 

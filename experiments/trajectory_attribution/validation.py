@@ -1,44 +1,16 @@
 """Evaluate frozen cross-series broadcast routes using independent RIB snapshots."""
 
 import argparse
-from bisect import bisect_left
 from collections import Counter, defaultdict
 import gzip
 import hashlib
 import json
 import math
 from pathlib import Path
-from statistics import median
 
 from src.team_analysis.minimap import rib_to_broadcast_plot
 from src.vod_enrichment.trajectory_route_appearance import valid
-
-
-def align(events, feed):
-    deaths, detections = defaultdict(list), defaultdict(list)
-    for e in events:
-        if e["type"] == "kill":
-            deaths[str(e["targetId"])].append(e["t"])
-    for e in feed:
-        detections[e["player_uid"].rsplit("-", 1)[-1]].append(e["video_ms"])
-    pairs = [
-        (times[0], detections[pid][0])
-        for pid, times in deaths.items()
-        if len(times) == len(detections[pid]) == 1
-    ]
-    if len(pairs) < 2:
-        return None
-    offset = median(v - t for t, v in pairs)
-    good = [t for t, v in pairs if abs(v - t - offset) <= 500]
-    if len(set(good)) < 2:
-        return None
-    return dict(
-        offset=offset,
-        first=min(good),
-        last=max(good),
-        inliers=len(good),
-        pairs=len(pairs),
-    )
+from src.vod_enrichment.trajectory_clock import FrameIndex, RoundClock, align as align
 
 
 def segment(p, a, b):
@@ -48,10 +20,8 @@ def segment(p, a, b):
     return math.dist(p, (a[0] + dx * q, a[1] + dy * q))
 
 
-def compare(replay, rnd, frames, sync):
-    times = [f["video_ms"] for f in frames]
-    if any(t >= u for t, u in zip(times, times[1:])):
-        raise ValueError("Expected increasing video time")
+def reference_samples(replay, rnd):
+    """Eligible original snapshots and adjacent points, independent of the video clock."""
     snaps, deaths = defaultdict(list), defaultdict(set)
     for e in rnd["events"]:
         if e["type"] == "snapshot" and e["t"] >= rnd["freezetimeEndT"]:
@@ -71,11 +41,7 @@ def compare(replay, rnd, frames, sync):
             + [(t, 1, False) for t in deaths[pid]]
         )
         for (ta, a), (tb, b), (tc, c) in zip(sequence, sequence[1:], sequence[2:]):
-            if not (
-                sync["first"] <= tb <= sync["last"]
-                and 0 < tb - ta <= 1500
-                and 0 < tc - tb <= 1500
-            ):
+            if not (0 < tb - ta <= 1500 and 0 < tc - tb <= 1500):
                 continue
             previous = [alive for t, _, alive in states if t <= ta]
             if (
@@ -84,40 +50,49 @@ def compare(replay, rnd, frames, sync):
                 or any(not alive for t, _, alive in states if ta < t <= tc)
             ):
                 continue
-            t = tb + sync["offset"]
-            i = bisect_left(times, t)
-            if i == len(times) or (i and t - times[i - 1] < times[i] - t):
-                i -= 1
-            f = frames[i]
-            if abs(times[i] - t) > 75 or not valid(f):
-                continue
-            (p,) = [
-                p for p in f["players"] if p["player_uid"].rsplit("-", 1)[-1] == pid
-            ]
-            row = dict(
-                pid=pid,
-                pts=times[i],
-                rib_ms=tb,
-                eligible=1,
-                available=0,
-                accurate=0,
-                severe=0,
-                identity=p["identity_status"],
-                source=p.get("position_source"),
-                life=p["life_state"],
+            yield pid, tb, a, b, c
+
+
+def score_samples(samples, index, clock):
+    for pid, tb, a, b, c in samples:
+        if not clock.contains(tb):
+            continue
+        f = index.nearest(clock.video_ms(tb))
+        if f is None:
+            continue
+        (p,) = [p for p in f["players"] if p["player_uid"].rsplit("-", 1)[-1] == pid]
+        row = dict(
+            pid=pid,
+            pts=f["video_ms"],
+            rib_ms=tb,
+            eligible=1,
+            available=0,
+            accurate=0,
+            severe=0,
+            identity=p["identity_status"],
+            source=p.get("position_source"),
+            life=p["life_state"],
+        )
+        xy = p.get("position")
+        if xy is not None and p["life_state"] != "dead":
+            err = math.dist(xy, b)
+            residual = min(segment(xy, a, b), segment(xy, b, c))
+            row.update(
+                available=1,
+                accurate=int(err <= 3),
+                severe=int(residual > 10),
+                err=err,
+                residual=residual,
             )
-            xy = p.get("position")
-            if xy is not None and p["life_state"] != "dead":
-                err = math.dist(xy, b)
-                residual = min(segment(xy, a, b), segment(xy, b, c))
-                row.update(
-                    available=1,
-                    accurate=int(err <= 3),
-                    severe=int(residual > 10),
-                    err=err,
-                    residual=residual,
-                )
-            yield row
+        yield row
+
+
+def compare(replay, rnd, frames, sync):
+    if sync is None:
+        return
+    yield from score_samples(
+        reference_samples(replay, rnd), FrameIndex(frames), RoundClock.from_sync(sync)
+    )
 
 
 def check_source(raw, route, context, key, frozen=None):

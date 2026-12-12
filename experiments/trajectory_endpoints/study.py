@@ -16,6 +16,7 @@ from scipy.optimize import linear_sum_assignment
 
 from experiments.trajectory_attribution.audit import checkpoint
 from experiments.trajectory_attribution.validation import align, segment
+from src.vod_enrichment.trajectory_clock import RoundClock, MAX_FRAME_ERROR_MS
 from src.team_analysis.minimap import rib_to_broadcast_plot
 from src.vod_enrichment.trajectory_v2 import SPEED, MAX_OBSERVER_PRIOR_MS, prepare
 
@@ -41,10 +42,12 @@ def timeline(rep, rnd, sync):
         seq.sort()
     clocks = {pid: [k for k, _ in seq] for pid, seq in tracks.items()}
 
+    clock = RoundClock.from_sync(sync)
+
     def reference(pts):
         refs = {}
-        t = pts - sync["offset"]
-        if not sync["first"] <= t <= sync["last"]:
+        t = clock.rib_ms(pts)
+        if not clock.contains(t):
             return refs
         for pid, seq in tracks.items():
             j = bisect_left(clocks[pid], t)
@@ -342,11 +345,12 @@ def study(root, catalog, output):
                 pid, ids, ends = r["pid"], r["ids"], r["ends"]
                 if not sync:
                     raise ValueError("Unaligned ledger")
+                clock = RoundClock.from_sync(sync)
                 stamp, point = min(
-                    snapshots[pid], key=lambda s: abs(s[0] + sync["offset"] - r["pts"])
+                    snapshots[pid], key=lambda s: abs(clock.video_ms(s[0]) - r["pts"])
                 )
                 if (
-                    abs(stamp + sync["offset"] - r["pts"]) > 75
+                    abs(clock.video_ms(stamp) - r["pts"]) > MAX_FRAME_ERROR_MS
                     or math.dist(point, r["ref"]) > 1e-5
                 ):
                     raise ValueError("Mismatched scoring reference")

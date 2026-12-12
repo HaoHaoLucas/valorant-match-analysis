@@ -87,8 +87,24 @@ Both candidate routes are built before scoring. The incumbent is the shared corr
 
 The per-round JSON contains eligibility, gains, losses, remaining severe deviations and the changed samples. The summary command joins both arms by player, raw replay timestamp and actual video PTS. It accepts multiple disjoint result folders and rejects duplicate rounds. Compare both the threshold counts and continuous distances. A development cohort selected for prior errors cannot estimate generalization.
 
+## Offline alignment
+
+The round clock matches a victim only when that victim appears exactly once on each side. It uses the replay death time and killfeed PTS. It never reads the positions being evaluated. The default `--clock-mode legacy` retains replay anchors within 500 ms of the median offset and requires distinct replay times. Its historical `sync` object still contains the effective offset and the inclusive first and last replay anchors.
+
+The optional `--clock-mode consensus` requires a unique largest group of offsets spanning at most 500 ms with more than half the matches. It recomputes the median within that group and rejects reversed anchors or zero time spans. Check the per-round `clock` entry for rejection reasons, support counts and timing residuals. A low residual indicates agreement between kill timestamps. It cannot establish the delay between the killfeed and the minimap.
+
+```sh
+python -m experiments.trajectory_corridor.paired ARCHIVE REFERENCES FREEZE.json SELECTION.json DESTINATION --clock-mode consensus --minimap-delay-ms 300 --shifts 0 -200 300
+python -m experiments.trajectory_corridor.summarize DESTINATION
+```
+
+The target PTS is `replay_ms + feed_offset_ms - minimap_delay_ms + shift_ms`. Delay defaults to zero. In this example the three targets precede the fitted killfeed time by 300, 500 and 0 ms respectively. Choose a single delay before evaluation. The shift grid is diagnostic and leaves the stored clock and route unchanged. Both scoring arms share the same clock. The summary rejects mixed policies and shift grids.
+
 ## Clock sensitivity on matched snapshots
+
+For multiple shifts including zero, `paired` writes `matched_main` for the current candidate. The summary reports these totals under `SHIFT/main/matched`. The ordinary per-shift scores still show each arm's own coverage. To compare different clock policies on a frozen route, use `clock_audit.compare_clocks` with a mapping of names to `ClockPolicy` values and an explicit baseline key. It reports each policy's coverage and the intersection across all policies. A rejected round contributes no common samples.
+
 
 The standard shift sweep changes video coverage at the edges of a clip. To compare the same target samples at each offset, call `sensitivity.sweep` separately on each frozen round. Pass the replay data, round, exported video frames, unmodified result of `align` and a list of offsets in milliseconds containing zero. For example, use `sweep(replay, rnd, frames, sync, [-500, -250, 0, 250, 500])`.
 
-Only player and timestamp pairs present at every shift enter this comparison. Each shift selects its own nearest valid decoded frame. Missing positions remain in the common denominator. The paired distance sums cover points available at both zero and the tested shift. Divide those sums by `paired` for mean error. A negative offset samples an earlier frame. This analysis can diagnose clock bias. It does not establish a universal clock correction for another broadcast. Keep any development choice fixed across evaluation rounds and do not pass scoring coordinates to inference.
+Only player and timestamp pairs present at every shift enter this comparison. Each shift selects the nearest decoded frame within 75 ms, preferring the later frame on a tie. An invalid nearest frame excludes the sample even when a more distant frame is valid. Missing positions remain in the common denominator. The paired distance sums cover points available at both zero and the tested shift. Divide those sums by `paired` for mean error. A negative offset samples an earlier frame. This analysis can diagnose clock bias. It does not establish a universal clock correction for another broadcast. Keep any development choice fixed across evaluation rounds and do not pass scoring coordinates to inference.

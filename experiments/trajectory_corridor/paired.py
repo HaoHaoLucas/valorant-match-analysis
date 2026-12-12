@@ -1,6 +1,7 @@
 """Pair candidate and reference recipes on exactly the same native frames."""
 
 import argparse
+from functools import partial
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -9,7 +10,17 @@ import math
 import re
 import orjson
 
-from experiments.trajectory_attribution.validation import align, compare
+from experiments.trajectory_attribution.validation import (
+    align,
+    reference_samples,
+    score_samples,
+)
+from src.vod_enrichment.trajectory_clock import (
+    ClockPolicy,
+    FrameIndex,
+    RoundClock,
+    fit_clock,
+)
 from src.vod_enrichment.trajectory_v2 import SPEED
 from .expanded import archived_observations, inputs, expire, retained, score, sha
 from .evaluate import load_round
@@ -17,6 +28,7 @@ from .excursions import bracket_candidates, repair_excursions
 from .revised import refine
 from .pre_anchor import assess
 from .repair import repair
+from .sensitivity import by_snapshot, matched_counts
 
 
 def matching_events(left, right):
@@ -72,9 +84,15 @@ def direct(folder, route, feed, source):
 def cells(rep, rnd, route, sync, shift):
     if not sync:
         return [], []
-    config = dict(sync, first=0, offset=sync["offset"] + shift)
+    return _cells(reference_samples(rep, rnd), FrameIndex(route["frames"]), sync, shift)
+
+
+def _cells(samples, index, sync, shift):
+    if not sync:
+        return [], []
+    clock = RoundClock.from_sync(sync, shift_ms=shift, first=0)
     early, main = [], []
-    for row in compare(rep, rnd, route["frames"], config):
+    for row in score_samples(samples, index, clock):
         (early if row["rib_ms"] < sync["first"] else main).append(row)
     return early, main
 
@@ -124,7 +142,7 @@ def check(route, action):
             prev = t, p["position"]
 
 
-def run(job):
+def run(job, *, policy=ClockPolicy()):
     (
         key,
         tag,
@@ -168,16 +186,21 @@ def run(job):
     payload = (references / (mid + ".json")).read_bytes()
     rep = orjson.loads(payload)["replayData"]
     rnd = next(r for r in rep["rounds"] if r["roundNum"] == int(num))
-    sync = align(rnd["events"], feed["events"])
+    fit = fit_clock(rnd["events"], feed["events"], policy)
+    sync = fit.sync()
     if legacy_pin and (
-        legacy_pin["replay"] != sha(payload) or legacy_pin["sync"] != sync
+        legacy_pin["replay"] != sha(payload)
+        or legacy_pin["sync"] != align(rnd["events"], feed["events"])
     ):
         raise ValueError("Changed cached reference or synchronization")
     pin = dict(
         key=key, tag=tag, route=expected, raw=raw_hash, replay=sha(payload), sync=sync
     )
     record = dict(
-        pin=pin, audit=dict(corridor=shared, previous=old, current=new), scores={}
+        pin=pin,
+        clock=fit.audit(),
+        audit=dict(corridor=shared, previous=old, current=new),
+        scores={},
     )
     changed = any(a["status"] == "applied" for a in new + old) or any(
         a.get("taper") for a in shared
@@ -193,13 +216,22 @@ def run(job):
         )
     # Keep the reference set for the early interval fixed to the original
     # route even when the shared pass updates other players.
+    samples = list(reference_samples(rep, rnd)) if sync else []
+    baseline_index = FrameIndex(base["frames"])
+    candidate_index = FrameIndex(route["frames"])
+    previous_index = FrameIndex(incumbent["frames"]) if changed else None
+    grid = {}
     for shift in shifts:
-        b = cells(rep, rnd, base, sync, shift)
-        c = cells(rep, rnd, route, sync, shift)
-        p = cells(rep, rnd, incumbent, sync, shift) if changed else c
+        b = _cells(samples, baseline_index, sync, shift)
+        c = _cells(samples, candidate_index, sync, shift)
+        p = _cells(samples, previous_index, sync, shift) if changed else c
+        if len(shifts) > 1 and 0 in shifts:
+            grid[shift] = by_snapshot(c[1])
         stats = contrast(b, c)
         before = contrast(b, p)
         record["scores"][str(shift)] = dict(current=stats, previous=before)
+    if grid:
+        record["matched_main"] = matched_counts(grid, 0)
     (out / (key + ".json")).write_bytes(orjson.dumps(record))
     return (
         key,
@@ -223,8 +255,18 @@ def main():
     sources.add_argument("--cached", action="store_true")
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--shifts", type=int, nargs="+", default=[0])
+    parser.add_argument(
+        "--clock-mode", choices=["legacy", "consensus"], default="legacy"
+    )
+    parser.add_argument(
+        "--minimap-delay-ms",
+        type=int,
+        default=0,
+        help="Subtract this many ms from killfeed PTS for minimap sampling",
+    )
     parser.add_argument("--export", action="store_true")
     args = parser.parse_args()
+    policy = ClockPolicy(args.clock_mode, args.minimap_delay_ms)
     lock_data = args.freeze.read_bytes()
     selection_data = args.selection.read_bytes()
     lock = orjson.loads(lock_data)
@@ -261,11 +303,12 @@ def main():
     args.output.mkdir(parents=True, exist_ok=False)
     totals = defaultdict(Counter)
     with ProcessPoolExecutor(args.workers) as pool:
-        for key, tag, reports in pool.map(run, jobs):
+        for key, tag, reports in pool.map(partial(run, policy=policy), jobs):
             for parts, counts in reports.items():
                 totals["/".join((tag, *parts))].update(counts)
             print(key, tag, flush=True)
     result = dict(
+        clock=dict(mode=policy.mode, latency_ms=policy.latency_ms),
         freeze=sha(lock_data),
         selection=sha(selection_data),
         totals=totals,

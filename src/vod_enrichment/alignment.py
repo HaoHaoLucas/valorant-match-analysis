@@ -95,6 +95,13 @@ def nonlive_frame(frame):
             or flags.get('clock_span_kind', frame.get('clock_span_kind')) not in (None, 'live'))
 
 
+def valid_minimap_frame(frame):
+    flags = frame.get('validity', {})
+    return (frame.get('view_valid') is True and not nonlive_frame(frame) and not flags.get('cut')
+            and flags.get('layout_valid') is not False
+            and flags.get('registration_valid') is not False)
+
+
 class AmbiguousClockShift(ValueError):
     """A proposed offset would assign the same action time to multiple live spans."""
 
