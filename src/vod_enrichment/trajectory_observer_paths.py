@@ -17,9 +17,9 @@ NATIVE_PATHS = frozenset(
 OBSERVER_RECOVERY = NATIVE_PATHS | {"template-marks", "weak-tracks", "decoy-votes"}
 OBSERVER_CONTINUITY = OBSERVER_RECOVERY | {"continuity"}
 PRESETS = {"observer-recovery": OBSERVER_RECOVERY, "observer-continuity": OBSERVER_CONTINUITY}
-BASELINE_REQUIRED = frozenset({"static-marks", "template-marks", "decoy-votes"})
+BASELINE_REQUIRED = frozenset({"static-marks", "template-marks", "decoy-votes", "continuity"})
 EXPERIMENTS = (
-    NATIVE_PATHS | BASELINE_REQUIRED | {"overlap", "regions", "temporal", "weak-tracks", "continuity"}
+    NATIVE_PATHS | BASELINE_REQUIRED | {"overlap", "regions", "temporal", "weak-tracks"}
 )
 
 

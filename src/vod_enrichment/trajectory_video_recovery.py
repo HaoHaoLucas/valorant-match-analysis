@@ -482,8 +482,18 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
     if set(experiments) - EXPERIMENTS:
         raise ValueError("Unknown trajectory experiment")
     native_observations = None
-    if "continuity" in experiments and scope is not None:
-        raise ValueError("Continuity requires the full observer minimap")
+    if "continuity" in experiments:
+        if scope is not None:
+            raise ValueError("Continuity requires the full observer minimap")
+        if baseline is None:
+            raise ValueError("Continuity requires the frozen baseline route")
+        from .trajectory_focus_evidence import verify_focus
+
+        from .trajectory_surface_evidence import exclude_surface_anchors
+
+        focus = verify_focus(raw, baseline, source)
+        surface = load(source, raw["frames"])
+        surface_exclusions = exclude_surface_anchors(raw, baseline, source, surface=surface)
     if NATIVE_PATHS.intersection(experiments) or "continuity" in experiments:
         from copy import deepcopy
         # Portrait lookback can overwrite votes and add synthetic boxes.
@@ -544,7 +554,8 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
     if scope is not None:
         events = [e for e in events if e["player_uid"] in scope]
     raw["visual_relocations"] = events + returns
-    surface = load(source, raw["frames"])
+    if "continuity" not in experiments:
+        surface = load(source, raw["frames"])
 
     temporal_history = []
     weak_history = []
@@ -741,6 +752,8 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
             receipt["continuity"] = decisions.apply(
                 "continuity", refine, native, routes, source, surface=surface
             )
+            receipt["continuity"]["focus"] = focus
+            receipt["continuity"]["outside_surface"] = surface_exclusions
             if audit:
                 audit.emit("continuity", **receipt["continuity"])
     return routes, death_events, receipt

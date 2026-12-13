@@ -200,6 +200,8 @@ def _bind_measurements(observations, measurements, source, policy, direct, colle
 
 
 def apply_pov_bindings(observations, roster, evidence, bindings):
+    from .trajectory_selected_marker import bind_selected_marker
+
     teams = {p['player_uid']: p['team_uid'] for p in roster}
     for obs in observations:
         selected = [d for d in obs['detections'] if 'named_pov_evidence' in d]
@@ -208,23 +210,14 @@ def apply_pov_bindings(observations, roster, evidence, bindings):
             continue
         marker = selected[0]
         uid = name['player_uid']
+        bind_selected_marker(obs['detections'], marker, uid, teams[uid])
         for det in obs['detections']:
             did = det['detection_id']
             row = evidence[did]
             if det is marker:
-                # White denotes the spectated player. Its ring color is not a team measurement.
-                det.pop('mirror_candidate', None)
-                det['visual_team_uid'] = teams[uid]
-                det['identity_scores'] = det['visual_identity_scores'] = {uid: 1.}
                 bindings[did] = row['direct_uid'] = uid
                 row['scores'] = {uid: 2.}
             else:
-                if uid in det.get('mirror_candidate', {}).get('uids', ()):
-                    # A mirror hint is unbound. Removing one impossible owner
-                    # does not independently identify the opposite player.
-                    det.pop('mirror_candidate')
-                det['identity_scores'].pop(uid, None)
-                det['visual_identity_scores'].pop(uid, None)
                 row['scores'].pop(uid, None)
                 if bindings.get(did) == uid:
                     bindings.pop(did)

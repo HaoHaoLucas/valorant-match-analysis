@@ -64,3 +64,18 @@ def selected_marker(roi, centers, avatar_diameter_px):
             for index, center in enumerate(centers)):
         return None
     return selected
+
+def bind_selected_marker(detections, marker, uid, team):
+    """Apply one verified POV to the local visual votes before tracking."""
+    for det in detections:
+        if det is marker:
+            # White denotes the spectated player. Its color is not a team measurement.
+            det.pop('mirror_candidate', None)
+            det['visual_team_uid'] = team
+            det['identity_scores'] = det['visual_identity_scores'] = {uid: 1.}
+        else:
+            if uid in det.get('mirror_candidate', {}).get('uids', ()):
+                # Excluding one owner does not identify the other.
+                det.pop('mirror_candidate')
+            det['identity_scores'].pop(uid, None)
+            det.get('visual_identity_scores', {}).pop(uid, None)
