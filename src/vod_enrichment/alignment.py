@@ -97,7 +97,8 @@ def nonlive_frame(frame):
 
 def valid_minimap_frame(frame):
     flags = frame.get('validity', {})
-    return (frame.get('view_valid') is True and not nonlive_frame(frame) and not flags.get('cut')
+    return (frame.get('view_valid') is True and not nonlive_frame(frame)
+            and not frame.get('cut') and not flags.get('cut')
             and flags.get('layout_valid') is not False
             and flags.get('registration_valid') is not False)
 

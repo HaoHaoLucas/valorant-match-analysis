@@ -3,6 +3,8 @@ import json
 import sys
 import unittest
 
+import pytest
+
 from src.vod_enrichment.trajectory_v2 import main, recover, withhold_expired_observer_priors
 
 
@@ -48,6 +50,25 @@ def clip(detections):
         coordinate_space="plot_percent",
         roster=[{"player_uid": "a"}, {"player_uid": "b"}],
     )
+
+
+@pytest.mark.parametrize("source", ["frames", "observations"])
+@pytest.mark.parametrize("flag", [
+    {"cut": True, "validity": {"cut": False}},
+    {"broadcast_replay": True},
+    {"validity": {"cut": True}},
+    {"validity": {"registration_valid": False}},
+    {"validity": {"layout_valid": False}},
+    {"validity": {"clock_span_kind": "unresolved"}},
+])
+def test_rejected_batches_never_supply_or_reserve_an_observation(source, flag):
+    raw = clip([[(10, {"a": 1})]])
+    raw[source][0].update(flag)
+    assert recover(raw)["frames"][0]["players"][0]["position"] is None
+    raw = clip([[(10, {"a": 1})], [(40, {"a": 1})]])
+    raw[source][0].update(flag)
+    raw["observations"][0]["detections"][0]["detection_id"] = "1-0"
+    assert recover(raw)["frames"][1]["players"][0]["position"] == [40, 20]
 
 
 def test_raw_export_expires_only_single_anchor_after_five_seconds(tmp_path, monkeypatch):

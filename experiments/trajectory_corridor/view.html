@@ -9,12 +9,13 @@ canvas{display:block;width:100%;aspect-ratio:1}button,select{font:inherit;color:
 @media(max-width:650px){main{padding:12px}section{grid-template-columns:1fr}footer{font-size:13px}canvas{width:min(100%,38vh);margin:auto}}
 </style>
 <main><header><h1>轨迹修复对照</h1><select aria-label="回合和选手"></select></header>
-<p id="score"></p>
+<p id="score" role="status"></p>
+<div id="comparison" hidden>
 <section><article><b>原轨迹</b><canvas width="960" height="960"></canvas></article>
 <article><b>修复候选 · 身份待确认</b><canvas width="960" height="960"></canvas></article></section>
 <div class="controls"><button>播放</button><input type="range" min="0" step="1" aria-label="画面位置"><output></output></div>
 <footer><span><em>●</em> RIB 评分快照　 空心圆为当前时刻，淡线为完整路径</span><span id="time"></span></footer>
-<p>两侧共用实际视频时间。黄点仅用于复核，未参与恢复。原轨迹缺失或发生突跳时断线。候选通过同队可见圆心或短时段两端的观测估计位置，不能单独证明选手身份。</p></main>
+<p>两侧共用实际视频时间。黄点仅用于复核，未参与恢复。原轨迹缺失或发生突跳时断线。候选通过同队可见圆心或短时段两端的观测估计位置，不能单独证明选手身份。</p></div></main>
 <script>
 const data=__DATA__;
 const $=s=>document.querySelector(s), menu=$('select'), slider=$('input'), toggle=$('button'), img=new Image()
@@ -48,6 +49,12 @@ function stop(){playing=false;toggle.textContent='播放'}
 function load(){stop();win=data.windows[menu.value];slider.max=win.seq.length-1;slider.value=Math.floor(win.seq.length/2);img.onload=draw;img.src='data:image/png;base64,'+data.images[win.map]
  $('#score').textContent=win.refs.length?'窗口内有 '+win.refs.length+' 个变化点可评分，严重偏离由 '+win.before+' 个变为 '+win.after+' 个。':'窗口内没有可配对的变化点，仅供画面检查。';draw()}
 function tick(now){if(!playing)return;let i=+slider.value;while(i<win.seq.length-1&&win.seq[i+1][0]<=now-origin)i++;slider.value=i;draw();if(i==win.seq.length-1)stop();else requestAnimationFrame(tick)}
-toggle.onclick=()=>{if(playing)return stop();if(slider.value===slider.max)slider.value=0;origin=performance.now()-win.seq[+slider.value][0];playing=true;toggle.textContent='暂停';requestAnimationFrame(tick)}
-menu.onchange=load;slider.oninput=()=>{stop();draw()};load()
+if(data.windows.length){
+ $('#comparison').hidden=false
+ toggle.onclick=()=>{if(playing)return stop();if(slider.value===slider.max)slider.value=0;origin=performance.now()-win.seq[+slider.value][0];playing=true;toggle.textContent='暂停';requestAnimationFrame(tick)}
+ menu.onchange=load;slider.oninput=()=>{stop();draw()};load()
+}else{
+ menu.hidden=true
+ $('#score').textContent='本批次没有符合条件的轨迹变化片段。'
+}
 </script></html>

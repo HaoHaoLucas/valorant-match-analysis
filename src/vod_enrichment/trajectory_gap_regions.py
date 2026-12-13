@@ -8,6 +8,7 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra
 
+from .trajectory_alternative_guards import WindowEvidence, protected_player
 from .trajectory_route_appearance import valid
 from .trajectory_v2 import MAX_OBSERVER_PRIOR_MS, MAX_SAMPLE_GAP, SPEED
 
@@ -56,11 +57,11 @@ def _distances(surface):
     return grid, distances
 
 
-def _quality(player, detection, team):
+def _quality(player, detection, allowed):
     uid = player["player_uid"]
     scores = detection.get("visual_identity_scores") or detection.get("identity_scores", {})
     rival = max((value for name, value in scores.items() if name != uid), default=0.)
-    if (player.get("identity_conflict") or (team and detection.get("visual_team_uid") not in (None, team))
+    if (player.get("identity_conflict") or not allowed
             or (rival >= .8 and rival > scores.get(uid, 0.))):
         return "conflict"
     if player.get("identity_status") != "assigned" or player.get("position_source") == "group_shared":
@@ -119,9 +120,7 @@ def propose_gap_regions(raw, routes, *, surface=None):
     frames = routes["frames"]
     field = _distances(surface)
     teams = {p["player_uid"]: p.get("team_uid") for p in raw["roster"]}
-    detections = {(obs["video_ms"], d["detection_id"]): d
-                  for obs in raw["observations"] if obs.get("view_valid") and not obs.get("cut")
-                  for d in obs["detections"]}
+    evidence = WindowEvidence(raw, teams)
     endpoints = {}
     brackets = defaultdict(list)
     for index, frame in enumerate(frames):
@@ -136,9 +135,9 @@ def propose_gap_regions(raw, routes, *, surface=None):
                     brackets[uid, ids].append((index, player))
             elif player["position_source"] in ("observed", "tracked", "group_shared") and valid(frame):
                 for did in player["observation_ids"]:
-                    det = detections.get((t, did))
+                    det = evidence.detection(t, did)
                     if det is not None:
-                        quality = _quality(player, det, teams[uid])
+                        quality = _quality(player, det, evidence.allows(t, did, uid))
                         endpoints[uid, did] = index, (t, tuple(player["position"]), quality)
     proposals = []
     counts = Counter()
@@ -152,7 +151,8 @@ def propose_gap_regions(raw, routes, *, surface=None):
         if last[0] - first[0] <= MAX_OBSERVER_PRIOR_MS:
             continue
         # Do not bridge newer post-processing cuts, deaths, revivals or discontinuities.
-        if not (a < rows[0][0] <= rows[-1][0] < b and _continuous(frames, uid, a, b)):
+        if (not a < rows[0][0] <= rows[-1][0] < b or evidence.blocked(first[0], last[0])
+                or not _continuous(frames, uid, a, b)):
             counts["boundary_windows"] += 1
             continue
         window = json.dumps([frames[a]["round_uid"], uid, *ids], separators=(",", ":"))
@@ -173,9 +173,9 @@ def _continuous(frames, uid, start, end):
     for i in range(start, end + 1):
         frame = frames[i]
         player = next((p for p in frame["players"] if p["player_uid"] == uid), None)
-        if not valid(frame) or not player or player["life_state"] == "dead":
+        if not valid(frame) or not player or player["life_state"] == "dead" or protected_player(player):
             return False
-        if i > start and (player.get("break_before") or player.get("verified_displacement")
+        if i > start and (player.get("break_before") or player.get("boundary_reason")
                           or frame["round_uid"] != frames[start]["round_uid"]
                           or not 0 < frame["video_ms"] - frames[i - 1]["video_ms"] <= MAX_SAMPLE_GAP):
             return False

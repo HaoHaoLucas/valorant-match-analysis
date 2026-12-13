@@ -249,12 +249,8 @@ def prepare(raw, *, pure_scores=False):
                 for did in p.get("observation_ids", []):
                     direct.setdefault(did, set()).add(uid)
         samples = []
-        pov = detection_eligibility(o, roster)
-        if (
-            any(epochs[u][i] is not None for u in roster)
-            and o.get("view_valid")
-            and not o.get("cut")
-        ):
+        if any(epochs[u][i] is not None for u in roster) and valid(o):
+            pov = detection_eligibility(o, roster)
             for det in o["detections"]:
                 did = det["detection_id"]
                 if did in seen:
@@ -724,7 +720,7 @@ def withhold_expired_observer_priors(routes, raw):
     anchor_times = {
         d["detection_id"]: observation["video_ms"]
         for observation in raw["observations"]
-        if observation["video_ms"] in live_times and observation.get("view_valid") and not observation.get("cut")
+        if observation["video_ms"] in live_times and valid(observation)
         for d in observation["detections"]
     }
     frames = routes["frames"]
@@ -864,6 +860,7 @@ def visibility_bridges(raw, points, epochs, rows, times, surface, blocked):
                 or rows[i][uid].get("life_segment_id")
                 != rows[a][uid].get("life_segment_id")
                 or nonlive_frame(frames[i])
+                or frames[i].get("cut")
                 or frames[i].get("validity", {}).get("cut")
                 or (i > a and times[i] - times[i - 1] > MAX_SAMPLE_GAP)
                 for i in range(a, b + 1)

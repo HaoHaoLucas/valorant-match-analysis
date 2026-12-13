@@ -116,3 +116,65 @@ def test_competing_hypotheses_close_margin():
     report = resolve_local_overlaps({}, routes)
     assert report['abstentions']['close_margin'] == 1
     assert not report['proposals']
+
+
+@pytest.mark.parametrize("index", [0, 1, 2, 4])
+@pytest.mark.parametrize("flag", ["human", "return", "cut", "raw_cut"])
+def test_reviewed_pair_or_cut_at_any_boundary_blocks_the_window(index, flag):
+    routes = crossing()
+    raw = {"frames": deepcopy(routes["frames"])}
+    frame = routes["frames"][index]
+    if flag == "human":
+        frame["players"][1]["provenance"] = {"human_confirmed": True}
+    elif flag == "return":
+        frame["players"][0]["verified_life_return"] = {"evidence_id": "hud"}
+    elif flag == "raw_cut":
+        raw["frames"][index]["cut"] = True
+    else:
+        frame.update(cut=True, validity={"cut": False})
+    assert not resolve_local_overlaps(raw, routes)["proposals"]
+
+
+@pytest.mark.parametrize("case", [
+    "suppression", "named", "pov", "shared", "wrong_team", "cut", "replay",
+    "invalid_layout", "duplicate", "wrong_time", "anchor", "between_samples",
+])
+def test_swap_cannot_reassign_explicitly_excluded_measurements(case):
+    routes = crossing()
+    det = dict(detection_id="200b", center_plot=[20, 20])
+    tick = dict(video_ms=200, view_valid=True, detections=[det])
+    raw = {"observations": [tick]}
+    if case == "suppression":
+        det["suppressed_uids"] = ["a"]
+    elif case == "named":
+        det["named_pov_evidence"] = {"player_uid": "b"}
+    elif case == "pov":
+        det["pov_uids"] = ["b"]
+    elif case == "shared":
+        det["shared_uids"] = ["b", "c"]
+    elif case == "wrong_team":
+        det["visual_team_uid"] = "blue"
+    elif case == "cut":
+        tick["cut"] = True
+    elif case == "replay":
+        tick["broadcast_replay"] = True
+    elif case == "invalid_layout":
+        tick["validity"] = {"layout_valid": False}
+    elif case == "duplicate":
+        tick["detections"].append(dict(det))
+    elif case == "wrong_time":
+        tick["video_ms"] = 300
+    elif case == "anchor":
+        tick["video_ms"] = 400
+        det.update(detection_id="400b", suppressed_uids=["b"])
+    else:
+        raw["observations"].insert(0, dict(video_ms=150, cut=True, view_valid=True))
+    assert not resolve_local_overlaps(raw, routes)["proposals"]
+
+
+def test_unrelated_suppression_does_not_block_a_compatible_pair():
+    routes = crossing()
+    routes["roster"].append(dict(player_uid="c", team_uid="blue"))
+    det = dict(detection_id="200b", suppressed_uids=["c"])
+    raw = dict(observations=[dict(video_ms=200, view_valid=True, detections=[det])])
+    assert len(resolve_local_overlaps(raw, routes)["proposals"]) == 6

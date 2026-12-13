@@ -97,6 +97,22 @@ def team_gap():
     return raw, route
 
 
+@pytest.mark.parametrize("source", ["raw", "route", "tick"])
+@pytest.mark.parametrize("index", [0, 30, 60])
+def test_team_path_never_crosses_top_level_cuts(source, index):
+    raw, route = team_gap()
+    frames = {"raw": raw["frames"], "route": route["frames"], "tick": raw["observations"]}
+    frames[source][index].update(cut=True, validity={"cut": False})
+    assert not propose_team_paths(raw, route, surface=Surface())["proposals"]
+
+
+@pytest.mark.parametrize("index", [0, 60])
+def test_team_path_does_not_use_suppressed_endpoint(index):
+    raw, route = team_gap()
+    raw["observations"][index]["detections"][0]["suppressed_uids"] = ["a"]
+    assert not propose_team_paths(raw, route, surface=Surface())["proposals"]
+
+
 def test_team_path_preserves_ownership_boundaries_and_shared_evidence():
     raw, route = team_gap()
     old = deepcopy(route)

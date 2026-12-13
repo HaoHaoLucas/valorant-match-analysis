@@ -79,7 +79,26 @@ def test_abstention_marks_both_boundaries():
     assert [f["players"][0].get("break_before", False) for f in routes["frames"]] == [False, True, True, True]
 
 
-@pytest.mark.parametrize("case", ["dead", "displacement", "assigned", "conflict", "unbalanced", "cut"])
+def test_abstention_cannot_add_a_boundary_to_a_protected_neighbor():
+    routes, props = example()
+    routes["frames"][3]["players"][0]["provenance"] = {"human_confirmed": True}
+    original = deepcopy(routes)
+    result = Decisions(routes, None).alternatives(dict(regions=dict(proposals=props)))
+    assert result["window_decisions"] == {"protected": 1}
+    assert routes == original
+
+
+def test_break_after_abstention_follows_uid_even_if_player_order_changes():
+    routes, props = example()
+    players = routes["frames"][3]["players"]
+    players.insert(0, dict(players[0], player_uid="y"))
+    result = Decisions(routes, None).alternatives(dict(regions=dict(proposals=props)))
+    assert result["applied_cells"] == 2
+    assert "break_before" not in players[0] and players[1]["break_before"] is True
+
+
+@pytest.mark.parametrize("case", ["dead", "displacement", "assigned", "conflict", "unbalanced", "cut",
+                                  "raw_cut", "human", "return"])
 def test_window_rejection_is_atomic(case):
     routes, props = example()
     q = routes["frames"][2]["players"][0]
@@ -96,6 +115,12 @@ def test_window_rejection_is_atomic(case):
         q["observation_ids"] = ["a"]
     if case == "cut":
         routes["frames"][2]["validity"] = dict(cut=True)
+    if case == "raw_cut":
+        routes["frames"][2]["cut"] = True
+    if case == "human":
+        q["provenance"] = {"human_confirmed": True}
+    if case == "return":
+        q["verified_life_return"] = {"evidence_id": "hud"}
     original = deepcopy(routes)
     assert Decisions(routes, None).alternatives(providers)["applied_cells"] == 0
     assert routes == original

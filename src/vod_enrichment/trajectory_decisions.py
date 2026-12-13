@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 import math
 
+from .trajectory_alternative_guards import protected_player
 from .trajectory_route_appearance import valid
 from . import trajectory_occlusion_review as occlusion
 
@@ -46,8 +47,6 @@ def _survivor_allowed(old, new):
                 "identity_support_ids",
                 "position_region",
                 "boundary_reason",
-                "verified_life_return",
-                "verified_displacement",
                 "identity_conflict",
                 "camera_gap_estimate",
                 "native_neighbor_ids",
@@ -90,7 +89,6 @@ def _last_slot(old, new):
         and not old.get("identity_support_ids")
         and not old.get("boundary_reason")
         and not old.get("rejected_observation_ids")
-        and not old.get("provenance", {}).get("human_confirmed")
         and new.get("life_observed_at_ms") == old.get("life_observed_at_ms")
         and isinstance(pts, (tuple, list))
         and len(pts) == 2
@@ -101,12 +99,13 @@ def _last_slot(old, new):
 
 
 def _allowed(old, new, origin, retired=()):
+    if protected_player(old):
+        return False
     if origin == "survivor-paths":
         return _survivor_allowed(old, new)
     if (
         old.get("position") is None
         or old["life_state"] == "dead"
-        or old.get("verified_displacement")
         or (
             old.get("boundary_reason")
             and not (
@@ -175,8 +174,7 @@ def _allowed(old, new, origin, retired=()):
             or origin in occlusion.REVISIONS
             or origin == "moving-priors"
         ) and (
-            old.get("provenance", {}).get("human_confirmed")
-            or old.get("native_neighbor_ids")
+            old.get("native_neighbor_ids")
             or old.get("position_candidates")
             or old.get("rejected_observation_ids")
             or old.get("life_observed_at_ms") != new.get("life_observed_at_ms")
@@ -229,7 +227,6 @@ def _allowed(old, new, origin, retired=()):
                     and not old.get("observation_ids")
                 )
             )
-            and not old.get("verified_life_return")
             and not old.get("position_region")
             and not old.get("camera_gap_estimate")
             and new.get("boundary_reason") == old.get("boundary_reason")
@@ -573,12 +570,14 @@ class Decisions:
             p["player_uid"]: p.get("team_uid") for p in self.routes.get("roster", ())
         }
         accepted = {}
+        breaks = set()
         reasons = Counter()
         # Conflicting hypotheses are rejected as whole windows, independent of provider order.
         for (origin, window), updates in groups.items():
             reason = None
             balance = Counter()
             previous = None
+            following_breaks = set()
             for key, new in updates:
                 if key not in slots or claims[key] != 1:
                     reason = "missing_or_conflicting_slot"
@@ -590,6 +589,18 @@ class Decisions:
                 ):
                     reason = "protected"
                     break
+                # Withdrawing a point also changes the next slot. Include that
+                # side effect in the atomic review, even across roster reordering.
+                if new.get("position") is None and i + 1 < len(frames):
+                    after = slots.get((frames[i + 1]["video_ms"], key[1]))
+                    if after is None:
+                        reason = "missing_or_conflicting_slot"
+                        break
+                    player = frames[after[0]]["players"][after[1]]
+                    if not player.get("break_before") and protected_player(player):
+                        reason = "protected"
+                        break
+                    following_breaks.add(after)
                 if origin == "badge-paths":
                     if (
                         (previous is None and not new.get("break_before"))
@@ -720,6 +731,7 @@ class Decisions:
             reasons[reason or "accepted"] += 1
             if reason is None:
                 accepted.update((slots[k], new) for k, new in updates)
+                breaks.update(following_breaks)
                 if origin in _REVISIONS or origin in ("team-paths", "survivor-paths"):
                     report = reports[origin]
                     report["applied_cells"] = report.get("applied_cells", 0) + len(
@@ -733,11 +745,10 @@ class Decisions:
                     )
         for (i, j), player in accepted.items():
             frames[i]["players"][j] = dict(player)
-        for (i, j), player in accepted.items():
             if player.get("position") is None:
-                frames[i]["players"][j]["break_before"] = True
-                if i + 1 < len(frames):
-                    frames[i + 1]["players"][j]["break_before"] = True
+                breaks.add((i, j))
+        for i, j in breaks:
+            frames[i]["players"][j]["break_before"] = True
         if self.audit:
             self.audit.snapshot("final_decision", self.routes)
         return dict(

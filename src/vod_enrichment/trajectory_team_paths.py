@@ -6,6 +6,7 @@ import math
 from statistics import median
 
 from .alignment import valid_minimap_frame
+from .trajectory_alternative_guards import protected_player
 from .trajectory_v2 import MAX_SAMPLE_GAP, SPEED, movement_boundaries, pov_eligibility
 
 
@@ -197,8 +198,7 @@ def _blocked(raw, frames, states, times, a, b):
             or not valid_minimap_frame(raw["frames"][i])
             or p.get("life_state") != "alive"
             or p.get("life_segment_id") != states[a].get("life_segment_id")
-            or p.get("verified_life_return")
-            or p.get("verified_displacement")
+            or protected_player(p)
             or p.get("identity_conflict")
             or p.get("position_region")
             or p.get("camera_gap_estimate")
@@ -479,6 +479,18 @@ def propose_team_paths(raw, routes, *, surface, _timeline=None, carrier_overlap=
             inside = ticks[bisect_right(ticks, ta) : bisect_left(ticks, tb)]
             if (
                 _blocked(raw, frames, states, times, a, b)
+                or any(
+                    not anchored_measurements(timeline, i, states[i])
+                    for i in (a, b)
+                    if states[i]["method"] == "v2_track_assignment"
+                )
+                or any(
+                    uid in det.get("suppressed_uids", ())
+                    for i in (a, b)
+                    if states[i]["method"] == "v2_visible_team_group"
+                    for det in obs.get(times[i], {}).get("detections", ())
+                    if det["detection_id"] in states[i]["observation_ids"]
+                )
                 or any(u == uid and ta < t <= tb for u, t in barriers)
                 or any(
                     obs[t].get("cut") or not valid_minimap_frame(obs[t])

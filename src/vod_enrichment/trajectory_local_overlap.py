@@ -3,6 +3,7 @@ from collections import Counter
 from itertools import combinations
 from math import ceil, dist, log
 
+from .trajectory_alternative_guards import WindowEvidence, protected_player
 from .trajectory_route_appearance import named_root, valid
 
 _RADIUS = 5.0
@@ -30,10 +31,13 @@ def _window(seed, times, frames, rows, uids):
     def boundary(direction):
         j = seed
         while 0 <= j < len(times) and abs(times[j] - times[seed]) <= _WINDOW_MS:
+            if (not valid(frames[j]) or frames[j].get('round_uid') != frames[seed].get('round_uid')
+                    or any(u not in rows[j] for u in uids)):
+                return None
             pair = [rows[j][u] for u in uids]
-            if not valid(frames[j]) or any(
+            if any(
                 p['life_state'] != 'alive' or p.get('position') is None or p.get('identity_conflict')
-                or p.get('verified_displacement') or p.get('boundary_reason') or p.get('break_before')
+                or protected_player(p) or p.get('boundary_reason') or p.get('break_before')
                 or p.get('life_segment_id') != rows[seed][p['player_uid']].get('life_segment_id')
                 for p in pair
             ):
@@ -49,7 +53,7 @@ def _window(seed, times, frames, rows, uids):
     return boundary(-1), boundary(1)
 
 
-def _choices(pair, votes, uids):
+def _choices(pair, evidence, uids, time):
     """An observation may change owner only if both owners survived candidate admission."""
     if _anchor(pair):
         return {0: 0.}
@@ -61,7 +65,10 @@ def _choices(pair, votes, uids):
         return {0: 0.}
     costs = {0: 0., 1: .25}
     for j, did in enumerate(ids):
-        vote = votes.get(did, {})
+        if not evidence.allows(time, did, uids[1-j], allow_missing=True):
+            return {0: 0.}
+        det = evidence.detection(time, did) or {}
+        vote = det.get('visual_identity_scores', det.get('identity_scores', {}))
         owner, other = vote.get(uids[j], 0.), vote.get(uids[1-j], 0.)
         if owner >= .8 or owner > 4 * max(other, .01):
             return {0: 0.}
@@ -69,7 +76,7 @@ def _choices(pair, votes, uids):
     return costs
 
 
-def _paths(samples, times, pairs, votes, uids):
+def _paths(samples, times, pairs, evidence, uids):
     """Keep two lowest-cost complete paths per endpoint to detect near ties."""
     from .trajectory_v2 import SPEED
 
@@ -78,7 +85,7 @@ def _paths(samples, times, pairs, votes, uids):
     for i, j in zip(samples, samples[1:]):
         following = {}
         alpha = (times[j] - times[first]) / (times[last] - times[first])
-        for flip, penalty in _choices(pairs[j], votes, uids).items():
+        for flip, penalty in _choices(pairs[j], evidence, uids, times[j]).items():
             options = []
             for prev, candidates in paths.items():
                 cost = penalty
@@ -151,11 +158,7 @@ def resolve_local_overlaps(raw, routes, *, surface=None):
     times = [f['video_ms'] for f in frames]
     rows = [{p['player_uid']: p for p in f['players']} for f in frames]
     team = {p['player_uid']: p.get('team_uid') for p in routes['roster']}
-    live = {f['video_ms'] for f in frames if valid(f)}
-    votes = {d['detection_id']: d.get('visual_identity_scores', d.get('identity_scores', {}))
-             for o in raw.get('observations', ())
-             if o['video_ms'] in live and o.get('view_valid') and not o.get('cut')
-             for d in o['detections']}
+    evidence = WindowEvidence(raw, team)
     blocked = set()
     seen = set()
     windows, proposals = [], []
@@ -190,12 +193,16 @@ def resolve_local_overlaps(raw, routes, *, surface=None):
                       (i not in samples or len(p.get('observation_ids', [])) != 1))
                      for i, ps in pairs.items() for p in ps):
                 reason = 'unaligned_samples'
+            elif evidence.blocked(times[a], times[b]) or any(
+                    not evidence.allows(times[i], p['observation_ids'][0], p['player_uid'], allow_missing=True)
+                    for i in samples for p in pairs[i]):
+                reason = 'invalid_evidence'
             elif any(q.get('position') is not None and q['life_state'] != 'dead'
                      and min(dist(q['position'], p['position']) for p in ps) <= _RADIUS
                      for i, ps in pairs.items() for u, q in rows[i].items() if u not in uids):
                 reason = 'crowd'
             else:
-                paths = _paths(samples, times, pairs, votes, uids)
+                paths = _paths(samples, times, pairs, evidence, uids)
                 audit['hypotheses'] = [dict(cost=c, flips=list(path)) for c, path in paths]
                 audit['sample_ms'] = [times[i] for i in samples]
                 if not paths:

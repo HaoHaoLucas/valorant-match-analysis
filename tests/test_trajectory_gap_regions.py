@@ -95,3 +95,34 @@ def test_never_overwrite_repaired_slot_or_supply_whole_map():
     result = propose_gap_regions(raw, routes)
     assert [p["video_ms"] for p in result["proposals"]] == [5250, 5750]
     assert result["summary"]["uninformative"] == 2
+
+
+@pytest.mark.parametrize("index", [0, 2, 22, 23, 44])
+@pytest.mark.parametrize("case", ["cut", "reviewed", "return", "raw_cut"])
+def test_entire_region_requires_uninterrupted_unprotected_evidence(index, case):
+    raw, routes = clip()
+    frame = routes["frames"][index]
+    if case == "cut":
+        frame["cut"] = True
+    elif case == "reviewed":
+        frame["players"][0]["provenance"] = {"human_confirmed": True}
+    elif case == "return":
+        frame["players"][0]["verified_life_return"] = {"evidence_id": "hud"}
+    else:
+        raw["frames"] = [dict(frame, cut=True)]
+    assert not propose_gap_regions(raw, routes)["proposals"]
+
+
+def test_suppressed_endpoint_cannot_refresh_or_bound_a_location():
+    raw, routes = clip()
+    raw["observations"][0]["detections"][0]["suppressed_uids"] = ["p"]
+    rows = propose_gap_regions(raw, routes)["proposals"]
+    assert rows[0]["video_ms"] == 250
+    assert all(r["replacement"]["gap_evidence"]["endpoint_quality"] == ["conflict", "assigned"]
+               for r in rows)
+
+
+def test_repeated_live_endpoint_id_does_not_supply_a_region():
+    raw, routes = clip()
+    raw["observations"][0]["detections"].append(dict(detection_id="a"))
+    assert not propose_gap_regions(raw, routes)["proposals"]
