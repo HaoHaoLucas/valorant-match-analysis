@@ -477,6 +477,16 @@ def _complete_slot_window(provider, window, updates):
     )
 
 
+def _replaceable_prior(frames, slots, group, updates):
+    for key, new in updates:
+        if key not in slots:
+            return False
+        i, j = slots[key]
+        if not valid(frames[i]) or not _allowed(frames[i]["players"][j], new, group[0]):
+            return False
+    return True
+
+
 class Decisions:
     """Keep the V2 order. Alternative windows see the same finalized V2 states."""
 
@@ -544,6 +554,20 @@ class Decisions:
             frames, groups, kept_claims, providers, native=native
         )
         conflicts.update(unverifiable)
+        corroborating = set()
+        if "opening-priors" in providers and "moving-priors" in providers:
+            from .trajectory_prior_agreement import corroborated_openings
+
+            pairs = corroborated_openings(
+                native, self.routes, surface, providers, groups, claims, conflicts
+            )
+            for moving, opening in pairs.items():
+                if all(
+                    _replaceable_prior(frames, slots, group, groups[group])
+                    for group in (moving, opening)
+                ):
+                    corroborating.add(moving)
+                    claims.subtract(key for key, _ in groups[moving])
         support = _support_index(native, groups)
         teams = {
             p["player_uid"]: p.get("team_uid") for p in self.routes.get("roster", ())
@@ -683,6 +707,8 @@ class Decisions:
                 reason = "unbalanced_observations"
             if reason is None and (origin, window) in conflicts:
                 reason = "conflicting_evidence"
+            if reason is None and (origin, window) in corroborating:
+                reason = "corroborates_opening"
             if self.audit:
                 self.audit.emit(
                     "decision",

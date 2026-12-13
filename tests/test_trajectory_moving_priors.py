@@ -2,7 +2,9 @@
 
 import unittest
 from copy import deepcopy
+from src.vod_enrichment.trajectory_decisions import Decisions
 from src.vod_enrichment.trajectory_moving_priors import propose_moving_priors
+from src.vod_enrichment.trajectory_prior_paths import propose_prior_paths
 
 
 class SyntheticSurface:
@@ -227,6 +229,123 @@ class MovingPriors(unittest.TestCase):
             for t in (100, 300, 500)
         }
         self.assertFalse(run(args)["proposals"])
+
+
+class OpeningAgreement(unittest.TestCase):
+    def build(self, variant=None):
+        raw, route = scene("slot" if variant == "diverge" else "cohort")
+        if variant == "diverge":
+            raw["avatar_diameter_px"] = 6
+            for f in route["frames"]:
+                target, peer, other, _ = f["players"]
+                target["position"][0] = 32.5
+                other["position"][:] = [peer["position"][0] + 1, 53.0]
+        if variant in ("weak", "terminal"):
+            start, stop = (17, 24) if variant == "weak" else (38, 40)
+            for tick in raw["observations"][start:stop]:
+                tick["detections"][0]["visual_identity_scores"]["peer"] = 0.71
+        if variant == "hole":
+            route["frames"][15]["players"][0].update(
+                position=None,
+                position_source=None,
+                method="unsupported_identity_prior",
+                identity_status="unassigned",
+                support_ids=[],
+            )
+        raw["spike_carrier_samples"] = {
+            str(t): dict(
+                video_ms=t,
+                method="named_hud_and_minimap_spike",
+                player_uid="peer",
+                hud_badge_score=0.82,
+                evidence_ids=[f"badge:{t}"],
+                radius_percent=4.5,
+                center=f["players"][1]["position"],
+            )
+            for f in route["frames"]
+            if (t := f["video_ms"]) < 4000
+        }
+        surface = SyntheticSurface()
+        providers = {
+            "opening-priors": propose_prior_paths(raw, route, surface=surface)[
+                "opening-priors"
+            ],
+            "moving-priors": propose_moving_priors(raw, route, surface=surface),
+        }
+        for report in providers.values():
+            self.assertEqual(len(report["proposals"]), 39 if variant == "hole" else 40)
+        return raw, route, providers
+
+    def test_keep_crowd_estimate_in_either_order_and_preserve_gaps(self):
+        for variant in (None, "hole"):
+            raw, initial, providers = self.build(variant)
+            expected = deepcopy(initial)
+            for p in providers["opening-priors"]["proposals"]:
+                expected["frames"][p["video_ms"] // 100]["players"][0] = p[
+                    "replacement"
+                ]
+            for order in (providers, dict(reversed(providers.items()))):
+                route = deepcopy(initial)
+                result = Decisions(route, None).alternatives(
+                    order, native=raw, surface=SyntheticSurface()
+                )
+                self.assertEqual(
+                    result["window_decisions"],
+                    {"accepted": 1, "corroborates_opening": 1},
+                )
+                self.assertEqual(
+                    result["applied_cells"], 39 if variant == "hole" else 40
+                )
+                self.assertEqual(route, expected)
+
+    def test_unconfirmed_agreement_never_relaxes_the_collision_veto(self):
+        for variant in (
+            "diverge",
+            "weak",
+            "terminal",
+            "missing",
+            "trim_both",
+            "edited",
+            "swap_peer",
+            "duplicate",
+            "extra_claim",
+            "camera",
+            "human",
+            "no_native",
+            "no_surface",
+        ):
+            with self.subTest(variant=variant):
+                raw, route, providers = self.build(variant)
+                moving = providers["moving-priors"]
+                rows = moving["proposals"]
+                if variant == "missing":
+                    rows.pop()
+                elif variant == "trim_both":
+                    for p in providers.values():
+                        p["proposals"].pop(4)
+                elif variant == "edited":
+                    rows[7]["replacement"]["position"][0] += 0.01
+                elif variant == "swap_peer":
+                    moving["windows"][0]["companion"] = "other"
+                elif variant == "duplicate":
+                    rows.append(deepcopy(rows[0]))
+                elif variant == "extra_claim":
+                    providers["offmap-paths"] = {"proposals": rows[:1]}
+                elif variant == "camera":
+                    raw["observations"][7]["validity"]["cut"] = True
+                    raw["observations"][7]["cut"] = True
+                elif variant == "human":
+                    route["frames"][7]["players"][0]["provenance"] = {
+                        "human_confirmed": True
+                    }
+                original = deepcopy(route)
+                result = Decisions(route, None).alternatives(
+                    providers,
+                    native=None if variant == "no_native" else raw,
+                    surface=None if variant == "no_surface" else SyntheticSurface(),
+                )
+                self.assertEqual(result["applied_cells"], 0)
+                self.assertEqual(route, original)
 
 
 if __name__ == "__main__":
