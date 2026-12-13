@@ -134,6 +134,46 @@ def _score_panel(samples, original, trial, sync, source):
     return common, arms, comparisons, distances
 
 
+def _baseline(folder, selection, protocol, expected_code):
+    """Bind a second replay to the exact same inputs before reading any labels."""
+    if folder is None:
+        if expected_code is not None:
+            raise ValueError("Baseline code requires baseline predictions")
+        return None, None
+    payload = (folder / "predictions.json").read_bytes()
+    protocol_id, info = verify_predictions(
+        folder, selection, payload, expected_code=expected_code
+    )
+    if info["selection"] != protocol["selection"]:
+        raise ValueError("Prediction inputs differ between replays")
+    return orjson.loads(payload), dict(
+        freeze=sha(payload),
+        protocol=protocol_id,
+        prediction_code=info["code"],
+        selection=info["selection"],
+        experiments=info["experiments"],
+        same_libraries=info["libraries"] == protocol["libraries"],
+    )
+
+
+def _pair(key, captured, predictions, pin, baseline, old_pins):
+    """Always resolve unchanged outputs against the original captured route."""
+    trial = frozen_candidate(predictions, key, pin, captured)
+    check_timeline(key, captured, trial)
+    if old_pins is None:
+        return captured, trial
+    previous = old_pins[key]
+    if previous != dict(pin, candidate=previous["candidate"]):
+        raise ValueError("Different replay inputs for " + key)
+    before = (
+        trial
+        if previous["candidate"] == pin["candidate"]
+        else frozen_candidate(baseline, key, previous, captured)
+    )
+    check_timeline(key, captured, before)
+    return before, trial
+
+
 def run(
     archive,
     capture,
@@ -146,6 +186,8 @@ def run(
     selection,
     links=None,
     expected_code=None,
+    baseline_predictions=None,
+    expected_baseline_code=None,
 ):
     freeze = predictions / "predictions.json"
     config = freeze.read_bytes()
@@ -153,6 +195,9 @@ def run(
         predictions, selection, config, expected_code=expected_code
     )
     pins = orjson.loads(config)
+    old_pins, old_info = _baseline(
+        baseline_predictions, selection, protocol, expected_baseline_code
+    )
     output.mkdir(exist_ok=True, parents=True)
     clocks = output / "clocks.json"
     with TemporaryDirectory(dir=output) as work:
@@ -184,8 +229,9 @@ def run(
         binding = bindings[key]
         original, _, _, raw = _load(archive, capture, key, pin)
         del raw
-        trial = frozen_candidate(predictions, key, pin, original)
-        check_timeline(key, original, trial)
+        original, trial = _pair(
+            key, original, predictions, pin, baseline_predictions, old_pins
+        )
         record = native_audit(original, trial)
         native.update(record["counts"])
         for route in (original,) if original is trial else (original, trial):
@@ -249,6 +295,18 @@ def run(
         reasons=reasons,
         challenge=timing["challenge"],
     )
+    if old_info is not None:
+        if (
+            sha((baseline_predictions / "predictions.json").read_bytes())
+            != old_info["freeze"]
+        ):
+            raise ValueError("Baseline changed during comparison")
+        totals["baseline"] = old_info
+    if (
+        freeze.read_bytes() != config
+        or sha(selection.read_bytes()) != protocol["selection"]
+    ):
+        raise ValueError("Predictions or selection changed during comparison")
     score_digest = _save(output / "scores.json", orjson.dumps(totals))
     effect = analyze(totals)
     _save(
@@ -272,6 +330,12 @@ if __name__ == "__main__":
         parser.add_argument(arg, type=Path)
     parser.add_argument("--selection", type=Path, required=True)
     parser.add_argument("--expected-code")
+    parser.add_argument(
+        "--baseline-predictions",
+        type=Path,
+        help="Verified replay of the same selection to use as the before arm",
+    )
+    parser.add_argument("--expected-baseline-code")
     parser.add_argument("--links", type=Path)
     parser.add_argument("--scoreboards", type=Path, required=True)
     result = run(**vars(parser.parse_args()))

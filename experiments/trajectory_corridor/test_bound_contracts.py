@@ -127,3 +127,65 @@ def test_partial_receipt_can_be_retried_without_overwriting(tmp_path, monkeypatc
     with pytest.raises(ValueError):
         evidence_io.publish(path, b"{}", resume=True)
     assert path.read_bytes() == content
+
+
+def test_previous_replay_requires_the_same_locked_selection(frozen):
+    out, selection, data = frozen
+    protocol = orjson.loads((out / "protocol.json").read_bytes())
+    pins, info = bound_archive._baseline(out, selection, protocol, protocol["code"])
+    assert pins == orjson.loads(data)
+    assert info["freeze"] == replay_archive.sha(data)
+    assert info["same_libraries"] is True
+    with pytest.raises(ValueError, match="inputs differ"):
+        bound_archive._baseline(out, selection, dict(protocol, selection="other"), None)
+    with pytest.raises(ValueError, match="Unexpected replay code"):
+        bound_archive._baseline(out, selection, protocol, "other")
+    with pytest.raises(ValueError, match="requires baseline"):
+        bound_archive._baseline(None, selection, protocol, "other")
+    assert bound_archive._baseline(None, selection, protocol, None) == (None, None)
+
+
+@pytest.mark.parametrize("a,b", [(0, 1), (1, 0), (1, 2), (1, 1), (0, 0)])
+def test_noop_always_means_the_original_capture(tmp_path, a, b):
+    from .test_matched_archive import route as example
+
+    key = "1-m1-r001"
+    original = example()
+
+    def freeze(label, value):
+        folder = tmp_path / label
+        folder.mkdir()
+        pin = dict(route="raw", candidate="raw")
+        if value:
+            item = example()
+            item["frames"][0]["players"][0]["position"] = [value, 10]
+            body = orjson.dumps(item)
+            (folder / (key + ".gz")).write_bytes(gzip.compress(body))
+            pin["candidate"] = replay_archive.sha(body)
+        return folder, pin
+
+    first, p = freeze("baseline", a)
+    second, q = freeze("candidate", b)
+    before, after = bound_archive._pair(key, original, second, q, first, {key: p})
+    for value, item in ((a, before), (b, after)):
+        if value:
+            assert item["frames"][0]["players"][0]["position"] == [value, 10]
+        else:
+            assert item is original
+    with pytest.raises(ValueError, match="Different replay inputs"):
+        bound_archive._pair(
+            key, original, second, q, first, {key: dict(p, media="changed")}
+        )
+
+
+def test_replay_comparison_rejects_life_changes_even_when_both_arms_agree(tmp_path):
+    from .test_matched_archive import route as example
+
+    key = "1-m1-r001"
+    item = example()
+    item["frames"][0]["players"][0]["life_state"] = "alive"
+    body = orjson.dumps(item)
+    (tmp_path / (key + ".gz")).write_bytes(gzip.compress(body))
+    pin = dict(route="raw", candidate=replay_archive.sha(body))
+    with pytest.raises(ValueError, match="life timeline"):
+        bound_archive._pair(key, example(), tmp_path, pin, tmp_path, {key: pin})
