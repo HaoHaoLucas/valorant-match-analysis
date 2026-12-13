@@ -1,5 +1,6 @@
 """Regenerate one round's visual observations on its native HUD/life timeline."""
 import argparse
+import hashlib
 import itertools
 import json
 import math
@@ -200,6 +201,8 @@ def _bind_measurements(observations, measurements, source, policy, direct, colle
 
 
 def apply_pov_bindings(observations, roster, evidence, bindings):
+    from .trajectory_selected_marker import bind_selected_marker
+
     teams = {p['player_uid']: p['team_uid'] for p in roster}
     for obs in observations:
         selected = [d for d in obs['detections'] if 'named_pov_evidence' in d]
@@ -208,23 +211,14 @@ def apply_pov_bindings(observations, roster, evidence, bindings):
             continue
         marker = selected[0]
         uid = name['player_uid']
+        bind_selected_marker(obs['detections'], marker, uid, teams[uid])
         for det in obs['detections']:
             did = det['detection_id']
             row = evidence[did]
             if det is marker:
-                # White denotes the spectated player. Its ring color is not a team measurement.
-                det.pop('mirror_candidate', None)
-                det['visual_team_uid'] = teams[uid]
-                det['identity_scores'] = det['visual_identity_scores'] = {uid: 1.}
                 bindings[did] = row['direct_uid'] = uid
                 row['scores'] = {uid: 2.}
             else:
-                if uid in det.get('mirror_candidate', {}).get('uids', ()):
-                    # A mirror hint is unbound. Removing one impossible owner
-                    # does not independently identify the opposite player.
-                    det.pop('mirror_candidate')
-                det['identity_scores'].pop(uid, None)
-                det['visual_identity_scores'].pop(uid, None)
                 row['scores'].pop(uid, None)
                 if bindings.get(did) == uid:
                     bindings.pop(did)
@@ -305,7 +299,7 @@ def run(timeline_path, config_path, mapping_path, models_path, output, *, direct
                 bundle = _detect_round(*inputs, direct, device, evidence_only, color_chain, feed, capture)
         else:
             bundle = _detect_round(*inputs, direct, device, evidence_only, color_chain, feed, None)
-        (stage / 'raw.json').write_text(json.dumps(bundle, separators=(',', ':'), allow_nan=False), encoding='utf-8')
+        (stage / 'raw.json').write_bytes(_encoded(bundle))
         if capture_native:
             capture.finish(bundle)
         stage.rename(output)
@@ -314,8 +308,41 @@ def run(timeline_path, config_path, mapping_path, models_path, output, *, direct
 
 def _detect_round(timeline_path, config_path, mapping_path, models_path, direct, device, evidence_only,
                   color_chain, feed, capture):
-    bundle, mapping, models = map(read, (timeline_path, mapping_path, models_path))
+    bundle, mapping = map(read, (timeline_path, mapping_path))
     source = read(config_path)['sources'][bundle['map_uid']]
+    digests = dict(timeline_sha256=file_sha256(timeline_path),
+                   config_sha256=file_sha256(config_path), mapping_sha256=file_sha256(mapping_path))
+    return _measure_round(bundle, source, mapping, models_path, digests, direct=direct, device=device,
+                          evidence_only=evidence_only, color_chain=color_chain, feed=feed, capture=capture)
+
+
+def _encoded(data):
+    return json.dumps(data, separators=(',', ':'), allow_nan=False).encode('utf-8')
+
+
+def _snapshot(data):
+    """Retain JSON key coercion, bytes and isolation of a file-backed handoff."""
+    payload = _encoded(data)
+    return json.loads(payload), hashlib.sha256(payload).hexdigest()
+
+
+def detect_bundle(timeline, source, mapping, models_path, *, device='cpu', color_chain=False, feed=None):
+    """Measure a V2 round without staging the full input and raw timelines on disk."""
+    bundle, timeline_hash = _snapshot(timeline)
+    config, config_hash = _snapshot(dict(sources={source['map_id']: source}))
+    colors, mapping_hash = _snapshot(mapping)
+    digests = dict(timeline_sha256=timeline_hash, config_sha256=config_hash, mapping_sha256=mapping_hash)
+    raw = _measure_round(bundle, config['sources'][bundle['map_uid']], colors, models_path, digests,
+                         direct=False, device=device, evidence_only=True, color_chain=color_chain,
+                         feed=feed, capture=None)
+    # Downstream stages mutate the raw round. Match the standalone detector's
+    # JSON representation even if a model yielded tuples or shared objects.
+    return json.loads(_encoded(raw))
+
+
+def _measure_round(bundle, source, mapping, models_path, digests, *, direct, device, evidence_only,
+                   color_chain, feed, capture):
+    models = read(models_path)
     video = Path(source['media_path'])
     digest = media_sha256(video)
     if digest != bundle['provenance']['media_sha256']:
@@ -374,9 +401,7 @@ def _detect_round(timeline_path, config_path, mapping_path, models_path, direct,
     provenance.update(center_sha256=detector_spec['model_sha256'], agent_sha256=portrait_sha,
                       color_sha256=models['team_color_checkpoint_sha256'])
     provenance['upstream'] = dict(method='single_frame' if direct else ('visual_evidence' if evidence_only else 'roster_pooled_milp'),
-        fps=fps, solver=solver, timeline_sha256=file_sha256(timeline_path),
-        config_sha256=file_sha256(config_path), mapping_sha256=file_sha256(mapping_path),
-        models_sha256=file_sha256(models_path), old_positions_used=False)
+        fps=fps, solver=solver, **digests, models_sha256=file_sha256(models_path), old_positions_used=False)
     return bundle
 
 

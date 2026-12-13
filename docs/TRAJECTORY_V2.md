@@ -1,7 +1,7 @@
 # Production trajectory recovery
 
 For a reproducible diagnostic run, use [capture, replay and frame attribution](TRAJECTORY_EVIDENCE.md).
-Recording is optional.
+Recording is optional. Alternative ownership and region policies are only available on explicit replays.
 
 The broadcast exporter and the reconstruction `routes` command default to V2.
 A production round uses weighted-sum assignment, a 2,000 ms exclusion window,

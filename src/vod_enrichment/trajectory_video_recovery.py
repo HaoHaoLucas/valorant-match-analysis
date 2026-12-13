@@ -1,7 +1,7 @@
 """Decode one registered broadcast round and export ten V2 routes and a replay."""
 
 import argparse
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import Counter
 import json
 from pathlib import Path
@@ -11,13 +11,15 @@ import cv2
 from .media_digest import media_sha256
 from .alignment import segments_from
 from .trajectory_pipeline import Options, audit_log, freeze
+from .trajectory_decisions import Decisions
+from .trajectory_observer_paths import EXPERIMENTS, NATIVE_PATHS, propose_paths
 from .trajectory_v2_continuity import reconcile
 from . import media, smoke_layout
 from . import trajectory_route_deaths as casualties
 from . import trajectory_route_killfeed as killfeed
 from .trajectory_alias_review import require_resolved
 from . import trajectory_route_displacements as displacement
-from .trajectory_upstream import read, run as detect
+from .trajectory_upstream import detect_bundle, read, run as detect
 from .trajectory_reconstruction import map_image, sha
 from .trajectory_mirror_candidates import mirror_candidates
 from .trajectory_route_export import resolve_v2_models, write_viewer
@@ -48,7 +50,9 @@ from .trajectory_v2_team_groups import apply_team_groups, repair_isolated_bracke
 
 
 def dump(path, data):
-    with path.open("w", encoding="utf-8") as stream:
+    # Reduce small writes on USB drives and shared filesystems without
+    # constructing a second full route in memory.
+    with path.open("w", encoding="utf-8", buffering=1024 * 1024) as stream:
         json.dump(data, stream, separators=(",", ":"), allow_nan=False)
 
 
@@ -125,7 +129,12 @@ def timeline(source, number, digest, hud=None, hud_options=None):
     reader = RoundHUD(source, hud_options or {})
     spike_samples = {}
     last_spike_sample = None
-    card_rects = [card_rect(reader.layout, i) for i in range(len(roster))] if (hud_options or {}).get("read_spike_carrier") and reader.templates else []
+    # The standard spike badge crop does not exist on name-over-HP cards.
+    compact = source.get("hud_card_profile") == "name_over_hp"
+    card_rects = (
+        [card_rect(reader.layout, i) for i in range(len(roster))]
+        if (hud_options or {}).get("read_spike_carrier") and reader.templates and not compact else []
+    )
     live = source.get("live_spans_ms", {}).get(str(number), [[start, end]])
     replay = source.get("broadcast_replay_intervals_ms", {}).get(str(number), [])
     clock_rows = source.get("clock_segments", {}).get(str(number))
@@ -256,6 +265,8 @@ def timeline(source, number, digest, hud=None, hud_options=None):
         frames=result,
         broadcast_replay_intervals_ms=sorted(excluded_replays),
         route_hud=hud.get("route_hud", []) if hud else reader.slots,
+        **({"compact_life_readings": reader.compact_life_readings}
+           if hud is None and compact and (hud_options or {}).get("collect_compact_life") is True else {}),
         return_cards=reader.return_cards if (hud_options or {}).get("observe_returns") else {},
         spike_carrier_samples=spike_samples,
         hud_mapping=mapping,
@@ -263,6 +274,7 @@ def timeline(source, number, digest, hud=None, hud_options=None):
             media_sha256=digest,
             matched_replay_positions_used=False,
             life_source="supplied_hud" if hud else "named_health_bar",
+            **({"hud_card_profile": "name_over_hp"} if compact else {}),
         ),
     )
 
@@ -305,7 +317,7 @@ def sage_returns(bundle, feed):
     events = []
     for slot, member in enumerate(bundle["roster"]):
         uid = member["player_uid"]
-        if uid not in cards:
+        if uid not in cards or not killfeed.has_sage_teammate(bundle["roster"], member):
             continue
         victim_events = (e for e in feed["events"] if e["player_uid"] == uid)
         kills = [e["video_ms"] for e in killfeed.distinct_victim_kills(victim_events)]
@@ -379,47 +391,56 @@ def sage_returns(bundle, feed):
 def clove_returns(bundle, feed):
     """A named kill and sustained fresh living HUD readings bound a new life."""
     events = []
-    roster = bundle["roster"]
-    for k, member in enumerate(roster):
+    frames = bundle["frames"]
+    times = [f["video_ms"] for f in frames]
+    for member in bundle["roster"]:
         if member["agent"].lower() != "clove":
             continue
         uid = member["player_uid"]
-        kills = sorted(
-            {e["video_ms"] for e in feed["events"] if e["player_uid"] == uid}
-        )
+        states = [next(p for p in f["players"] if p["player_uid"] == uid) for f in frames]
+        kills = [e["video_ms"] for e in killfeed.distinct_victim_kills(
+            e for e in feed["events"] if e["player_uid"] == uid
+        )]
         for lo, hi in zip(kills, [*kills[1:], float("inf")]):
-            witnesses = []
-            for f in bundle["frames"]:
-                t = f["video_ms"]
-                if not lo + 1000 <= t < hi:
-                    continue
-                p = f["players"][k]
-                if not f["view_valid"] or p["life_state"] != "alive":
-                    witnesses.clear()
-                    continue
-                if p.get("life_observed_at_ms") != t:
-                    continue
-                if witnesses and t - witnesses[-1] > 400:
-                    witnesses.clear()
-                witnesses.append(t)
-                if t - witnesses[0] >= 600:
-                    events.append(
-                        dict(
-                            kind="life_return",
-                            verified=True,
-                            player_uid=uid,
-                            asset_id=bundle["asset_id"],
-                            round_uid=f["round_uid"],
-                            video_ms=witnesses[0],
-                            evidence_id=f"life-return:{uid}:{witnesses[0]:.6f}",
-                            killfeed_ms=lo,
-                            hud_witness_ms=list(witnesses),
-                            source="named_kill_then_living_hud",
-                        )
-                    )
-                    break
+            start, stop = (bisect_left(times, t - .001) for t in (lo, hi))
+            if start >= stop:
+                continue
+            indices = killfeed.fresh_return_witnesses(frames, states, start, stop, kill_ms=lo)
+            if not indices:
+                continue
+            witnesses = [times[i] for i in indices]
+            events.append(
+                dict(
+                    kind="life_return",
+                    verified=True,
+                    player_uid=uid,
+                    asset_id=bundle["asset_id"],
+                    round_uid=frames[start]["round_uid"],
+                    video_ms=witnesses[0],
+                    evidence_id=f"life-return:{uid}:{witnesses[0]:.6f}",
+                    killfeed_ms=lo,
+                    hud_witness_ms=witnesses,
+                    source="named_kill_then_living_hud",
+                )
+            )
     return events
 
+
+def collect_life_returns(bundle, feed, *, deaths, movements):
+    """Use one native return onset per victim and distinct kill."""
+    if deaths:
+        restored = sage_returns(bundle, feed)
+    else:
+        bundle.pop("return_cards", None)
+        restored = []
+    if not movements:
+        return restored
+    # Keep the complete native card witness list on collisions, never the
+    # one-frame marker that the HP reader sees after the restoration.
+    cards = {(e["player_uid"], e["killfeed_ms"]): e for e in restored}
+    events = [cards.pop((e["player_uid"], e["killfeed_ms"]), e)
+              for e in clove_returns(bundle, feed)]
+    return events + list(cards.values())
 
 
 def _portal_exit_points(routes, evidence_ids):
@@ -459,8 +480,45 @@ def _resolve_deferred_portals(raw, routes, position_stats, direct, source, solve
             return routes, position_stats, [], gap_ids
     return solved, solved_stats, accepted, gap_ids
 
-def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, options, pins=None, audit=None):
+def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, options, pins=None, audit=None,
+                      experiments=(), baseline=None):
     """Run all post-detector stages on an isolated, mutable copy of a round."""
+    if set(experiments) - EXPERIMENTS:
+        raise ValueError("Unknown trajectory experiment")
+    native_observations = None
+    if "continuity" in experiments:
+        if scope is not None:
+            raise ValueError("Continuity requires the full observer minimap")
+        if baseline is None:
+            raise ValueError("Continuity requires the frozen baseline route")
+        from .trajectory_focus_evidence import verify_focus
+
+        from .trajectory_surface_evidence import exclude_surface_anchors
+
+        focus = verify_focus(raw, baseline, source)
+        surface = load(source, raw["frames"])
+        surface_exclusions = exclude_surface_anchors(raw, baseline, source, surface=surface)
+    if NATIVE_PATHS.intersection(experiments) or "continuity" in experiments:
+        from copy import deepcopy
+        # Portrait lookback can overwrite votes and add synthetic boxes.
+        native_observations = deepcopy(raw["observations"])
+    marks = None
+    if {"static-marks", "template-marks"} <= set(experiments):
+        raise ValueError("Choose one static mark policy")
+    if {"static-marks", "template-marks"}.intersection(experiments):
+        from .trajectory_static_marks import StaticMarks
+        if baseline is None:
+            raise ValueError("Static marks require the frozen baseline route")
+        marks = StaticMarks(raw, baseline, template_source=source if "template-marks" in experiments else None)
+    decoys = []
+    if "decoy-votes" in experiments:
+        from .trajectory_decoys import review_decoys, suppress_decoys, withhold_conflicting_locations
+        if baseline is None:
+            raise ValueError("Decoy votes require a frozen baseline route")
+        decoys = review_decoys(raw, baseline, source)
+        if native_observations is None and any(d.get("reappearance") for d in decoys):
+            from copy import deepcopy
+            native_observations = deepcopy(raw["observations"])
     pins = dict(pins or {})
     threads = pins.pop("killfeed_decode_threads", 1)
     deaths, hud_only_deaths = options.deaths, options.hud_only_deaths
@@ -500,11 +558,21 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
     if scope is not None:
         events = [e for e in events if e["player_uid"] in scope]
     raw["visual_relocations"] = events + returns
-    surface = load(source, raw["frames"])
+    if "continuity" not in experiments:
+        surface = load(source, raw["frames"])
+
+    temporal_history = []
+    weak_history = []
 
     def solve(input_raw):
         result = recover(input_raw, surface, bridge_dropouts=bridge_dropouts,
-                         scoring=scoring, speed_window=speed_window, audit=audit)
+                         scoring=scoring, speed_window=speed_window, audit=audit,
+                         temporal_votes="temporal" in experiments,
+                         weak_tracks="weak-tracks" in experiments)
+        if "weak-tracks" in experiments:
+            weak_history.append(result["solver"]["rejected_weak_tracks"])
+        if "temporal" in experiments:
+            temporal_history.append(result["solver"]["temporal_votes"])
         if audit:
             audit.snapshot("solver", result)
         return result
@@ -516,8 +584,13 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
         casualties.measure(routes, source, feed, surface, observations=raw["observations"])
         if deaths else []
     )
+    disputed = withhold_conflicting_locations(death_events, decoys) if decoys else 0
     anchors = death_observations(raw, death_events, source["avatar_diameter_px"])
-    if anchors:
+    if decoys:
+        suppress_decoys(raw["observations"], decoys)
+        if native_observations is not None:
+            suppress_decoys(native_observations, decoys)
+    if anchors or decoys:
         routes = solve(raw)
     counts = {}
     if lookback or overlap_arcs:
@@ -529,11 +602,16 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
             lookback=lookback,
             overlap_arcs=overlap_arcs,
             mapping=colors,
+            reject_portrait=marks.reject_portrait if marks and marks.sites else None,
+            excluded_seeds=(marks.excluded_seeds if marks else set())
+                            | {did for item in decoys for did in item["suppressed_ids"]},
         )
         if any(
             counts[k]
             for k in ("lookback_added", "lookback_confirmed", "arcs_added")
         ):
+            if decoys:
+                suppress_decoys(raw["observations"], decoys)
             routes = solve(raw)
     direct = (
         portrait_relocations(
@@ -550,29 +628,16 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
         routes = solve(raw)
 
     def finish_positions(input_raw, routes):
-        group_points = apply_team_groups(input_raw, routes, source) if team_groups else 0
-        if audit:
-            audit.snapshot("groups", routes)
-        withheld = guard_unknown_positions(routes) if deaths or hud_only_deaths else 0
-        if audit:
-            audit.snapshot("life", routes)
-        unbound_points = mirror_candidates(input_raw, routes) if team_color_chain and scope is None else 0
-        if audit:
-            audit.snapshot("mirror", routes)
-        withhold_outside_minimap(routes["frames"], scope)
-        if audit:
-            audit.snapshot("scope_before_reconcile", routes)
-        portals = reconcile(routes, source, surface, movements=movements)
-        if audit:
-            audit.snapshot("reconcile", routes)
+        decisions = Decisions(routes, audit)
+        group_points = decisions.apply("groups", apply_team_groups, input_raw, routes, source) if team_groups else 0
+        withheld = decisions.apply("life", guard_unknown_positions, routes) if deaths or hud_only_deaths else 0
+        unbound_points = decisions.apply("mirror", mirror_candidates, input_raw, routes) if team_color_chain and scope is None else 0
+        decisions.apply("scope", withhold_outside_minimap, routes["frames"], scope)
+        portals = decisions.apply("reconcile", reconcile, routes, source, surface, movements=movements)
         if scope is not None:
             portals = [e for e in portals if e["player_uid"] in scope]
-        bracket_points = repair_isolated_brackets(input_raw, routes, source) if team_groups else 0
-        if audit:
-            audit.snapshot("isolated_brackets", routes)
-        withhold_outside_minimap(routes["frames"], scope)
-        if audit:
-            audit.snapshot("scope_after_brackets", routes)
+        bracket_points = decisions.apply("isolated_brackets", repair_isolated_brackets, input_raw, routes, source) if team_groups else 0
+        decisions.apply("scope", withhold_outside_minimap, routes["frames"], scope)
         return portals, group_points, withheld, unbound_points, bracket_points
 
     position_stats = finish_positions(raw, routes)
@@ -593,31 +658,20 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
     )
     if scope is not None:
         gap_switches = [e for e in gap_switches if e["player_uid"] in scope]
-        withhold_outside_minimap(routes["frames"], scope)
+        Decisions(routes, audit).apply("scope", withhold_outside_minimap, routes["frames"], scope)
     if audit:
         audit.snapshot("teleports", routes)
     confirmed = [e for e in gap_switches if e["verified"]]
     possible = [e for e in gap_switches if not e["verified"]]
     raw["visual_relocations"].extend(confirmed)
     raw["possible_visual_relocations"] = possible
-    unsupported_brackets = withhold_unsupported_brackets(routes, source, raw)
-    if audit:
-        audit.snapshot("unsupported_brackets", routes)
-    unsupported_priors = withhold_unsupported_priors(routes)
-    if audit:
-        audit.snapshot("unsupported_priors", routes)
-    vacated_priors = withhold_vacated_priors(routes, raw, source)
-    if audit:
-        audit.snapshot("vacated_priors", routes)
-    spike_regions = trajectory_spike_carrier.apply_regions(routes, bundle["spike_carrier_samples"], scope)
-    if audit:
-        audit.snapshot("carrier_regions", routes)
-    occluded_points = predict_occluded_positions(routes, raw, source, surface)
-    if audit:
-        audit.snapshot("occluded", routes)
-    expired_priors = withhold_expired_observer_priors(routes, raw)
-    if audit:
-        audit.snapshot("expiry", routes)
+    decisions = Decisions(routes, audit)
+    unsupported_brackets = decisions.apply("unsupported_brackets", withhold_unsupported_brackets, routes, source, raw)
+    unsupported_priors = decisions.apply("unsupported_priors", withhold_unsupported_priors, routes)
+    vacated_priors = decisions.apply("vacated_priors", withhold_vacated_priors, routes, raw, source)
+    spike_regions = decisions.apply("carrier_regions", trajectory_spike_carrier.apply_regions, routes, bundle["spike_carrier_samples"], scope)
+    occluded_points = decisions.apply("occluded", predict_occluded_positions, routes, raw, source, surface)
+    expired_priors = decisions.apply("expiry", withhold_expired_observer_priors, routes, raw)
     receipt = dict(
         pipeline="v2",
         expired_observer_prior_points_withheld=expired_priors,
@@ -667,6 +721,54 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
         speed_window_ms=speed_window,
         **counts,
     )
+    if experiments:
+        providers = {}
+        if marks and marks.sites and native_observations is not None:
+            marks.protect_native(native_observations)
+        native = dict(raw, observations=native_observations)
+        if native_observations is not None:
+            providers.update(propose_paths(native, routes, surface=surface, experiments=experiments, source=source))
+        if "decoy-votes" in experiments:
+            if any(d.get("reappearance") for d in decoys):
+                from .trajectory_survivor_paths import propose_survivors
+                providers["survivor-paths"] = propose_survivors(
+                    native, routes, source, surface=surface, reviews=decoys
+                )
+            receipt["decoy_reviews"] = decoys
+            receipt["disputed_death_locations"] = disputed
+        if "overlap" in experiments:
+            from .trajectory_local_overlap import resolve_local_overlaps
+            providers["overlap"] = resolve_local_overlaps(raw, routes, surface=surface)
+        if "regions" in experiments:
+            from .trajectory_gap_regions import propose_gap_regions
+            providers["regions"] = propose_gap_regions(raw, routes, surface=surface)
+        receipt["experiments"] = sorted(set(experiments))
+        if marks:
+            receipt["static_marks"] = marks.report()
+        if weak_history:
+            receipt["weak_track_history"] = weak_history
+        if temporal_history:
+            receipt["temporal_solve_history"] = temporal_history
+        receipt["alternative_decisions"] = decisions.alternatives(
+            providers, native=native, source=source, surface=surface
+        )
+        if "continuity" in experiments:
+            from .trajectory_branch_paths import refine
+
+            receipt["continuity"] = decisions.apply(
+                "continuity", refine, native, routes, source, surface=surface
+            )
+            receipt["continuity"]["focus"] = focus
+            receipt["continuity"]["outside_surface"] = surface_exclusions
+            if audit:
+                audit.emit("continuity", **receipt["continuity"])
+    if "compact_life_readings" in raw and scope is None:
+        from .trajectory_compact_life import apply_readings
+
+        receipt["compact_life"] = apply_readings(raw, routes, source, feed, death_events)
+        if audit:
+            audit.snapshot("compact_life", routes)
+            audit.emit("compact_life", **receipt["compact_life"])
     return routes, death_events, receipt
 
 
@@ -709,6 +811,7 @@ def run(
     speed_window=2000,
     device="cpu",
     capture_evidence=False,
+    compact_life=False,
 ):
     if capture_evidence and pipeline != "v2":
         raise ValueError("Evidence capture requires V2")
@@ -718,7 +821,8 @@ def run(
     source = read(config)["sources"][map_id].copy()
     override = source.get("round_layouts", {}).get(str(number), {})
     allowed = {"registration", "name_templates", "avatar_diameter_px", "crop_margin",
-               "hud_layout", "killfeed_layout", "minimap_team_uid", "replay_wordmarks", "observer_hud"}
+               "hud_layout", "hud_card_profile", "killfeed_layout", "minimap_team_uid",
+               "replay_wordmarks", "observer_hud"}
     if set(override) - allowed:
         raise ValueError("Unknown round layout field")
     source.update(override)
@@ -746,6 +850,9 @@ def run(
     source["media_path"] = str(video)
     model_manifest = read(models)
     hud_options = dict(model_manifest.get("hud_options", {}))
+    hud_options.pop("collect_compact_life", None)
+    if compact_life and pipeline == "v2" and hud is None and deaths:
+        hud_options["collect_compact_life"] = True
     if source.get("observer_hud") and "team_bars" in source["observer_hud"]:
         hud_options["team_bar_templates"] = {
             key: {**entry, "path": (Path(models).parent / entry["path"]).resolve()}
@@ -805,43 +912,45 @@ def run(
 
     if deaths and feed["status"] != "scanned":
         raise RuntimeError(f"--deaths requires killfeed OCR (status={feed['status']})")
-    returns = clove_returns(bundle, feed) if movements else []
-    if deaths:
-        returns.extend(e for e in sage_returns(bundle, feed)
-                       if not any(r["player_uid"] == e["player_uid"] and r["killfeed_ms"] == e["killfeed_ms"]
-                                  for r in returns))
-    else:
-        bundle.pop("return_cards", None)
+    returns = collect_life_returns(bundle, feed, deaths=deaths, movements=movements)
     if deaths or hud_only_deaths:
         constrain_life(bundle, feed)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         root = Path(temp)
-        for name, obj in [
-            ("input", bundle),
-            ("mapping", colors),
-            ("source", dict(sources={map_id: source})),
-        ]:
-            dump(root / (name + ".json"), obj)
         stage = root / "result"
-        detect(
-            root / "input.json",
-            root / "source.json",
-            root / "mapping.json",
-            models,
-            stage,
-            device=device,
-            direct=pipeline == "legacy",
-            evidence_only=pipeline == "v2",
-            color_chain=team_color_chain,
-            feed=feed if deaths or movements else color_feed,
-            **({"capture_native": True} if capture_evidence else {}),
-        )
-        if pipeline == "legacy":
-            from .trajectory_route_export import run as export
-            return export(stage / "raw.json", root / "source.json", output, pipeline="legacy",
-                          media_digests=media_digests)
-        raw = read(stage / "raw.json")
+        detector_feed = feed if deaths or movements else color_feed
+        if pipeline == "v2" and not capture_evidence:
+            stage.mkdir()
+            raw = detect_bundle(bundle, source, colors, models, device=device,
+                                color_chain=team_color_chain, feed=detector_feed)
+        else:
+            # Evidence exports retain the exact detector inputs in the native
+            # archive. The legacy exporter also consumes file-backed inputs.
+            for name, obj in [
+                ("input", bundle),
+                ("mapping", colors),
+                ("source", dict(sources={map_id: source})),
+            ]:
+                dump(root / (name + ".json"), obj)
+            detect(
+                root / "input.json",
+                root / "source.json",
+                root / "mapping.json",
+                models,
+                stage,
+                device=device,
+                direct=pipeline == "legacy",
+                evidence_only=pipeline == "v2",
+                color_chain=team_color_chain,
+                feed=detector_feed,
+                **({"capture_native": True} if capture_evidence else {}),
+            )
+            if pipeline == "legacy":
+                from .trajectory_route_export import run as export
+                return export(stage / "raw.json", root / "source.json", output, pipeline="legacy",
+                              media_digests=media_digests)
+            raw = read(stage / "raw.json")
         options = Options(deaths, hud_only_deaths, movements, team_groups, team_color_chain,
                           lookback, overlap_arcs, speed_window, scoring, bridge_dropouts)
         pins = dict(media_sha256=digest, models_sha256=sha(models), config_sha256=sha(config),
@@ -866,6 +975,8 @@ def main():
         parser.add_argument("--" + k, type=Path, required=True)
     parser.add_argument("--models", type=Path)
     parser.add_argument("--capture-evidence", action="store_true")
+    parser.add_argument("--compact-life", action="store_true",
+                        help="Confirm unknown life after V2 position recovery on supported compact HUDs")
     parser.add_argument("--pipeline", choices=("v2", "legacy"), default="v2")
     parser.add_argument("--media-digests", type=Path)
     parser.add_argument("--map-id", required=True)

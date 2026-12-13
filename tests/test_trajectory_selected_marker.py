@@ -64,3 +64,18 @@ def test_empty_and_unmeasurable_marker_inputs_abstain():
     assert selected_marker(roi, [], 12) is None
     assert selected_marker(roi, [(math.nan, 32)], 12) is None
     assert selected_marker(roi, [(30, 32)], 0) is None
+
+
+@pytest.mark.parametrize("diameter", [12, 16, 18, 22])
+def test_clean_wedge_stays_protected_at_subpixel_offsets(diameter):
+    from src.vod_enrichment.trajectory_selected_marker import _wedge_shape
+
+    identified = 0
+    for angle in np.arange(16) * math.pi / 8:
+        pic = minimap([((60, 62), angle, (245, 245, 245))], diameter)
+        for cx, cy in [(60, 62), (60.5,62), (60,61.5)]:
+            kind = _wedge_shape(pic,(cx,cy),diameter)
+            if kind:
+                identified += 1
+                assert kind == "single"
+    assert identified >= 24

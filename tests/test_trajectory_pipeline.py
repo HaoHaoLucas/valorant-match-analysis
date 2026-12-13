@@ -26,26 +26,38 @@ def _round(tmp_path, monkeypatch):
                             for t in (0, 100, 200)], hud_mapping={"round_uid": rid},
                     spike_carrier_samples={}, provenance={"media_sha256": sha(media)})
 
-    def detect(path, config, mapping, models, stage, **kwargs):
-        raw = read(path)
+    calls = []
+
+    def detections(raw):
         raw["observations"] = [
             dict(video_ms=t, view_valid=True,
                  detections=[dict(detection_id=str(t), center_plot=[40, 40], center_px=[80, 80],
                                   identity_scores={"p": 1.0}, visual_team_uid="A")]) for t in (0, 100, 200)]
+        return raw
+
+    def detect(path, config, mapping, models, stage, **kwargs):
+        calls.append("file")
         stage.mkdir()
-        (stage / "raw.json").write_bytes(encode(raw))
+        (stage / "raw.json").write_bytes(encode(detections(read(path))))
+
+    def detect_bundle(bundle, source, mapping, models, **kwargs):
+        calls.append("memory")
+        return detections(json.loads(encode(bundle)))
 
     monkeypatch.setattr(video, "timeline", timeline)
     monkeypatch.setattr(video, "detect", detect)
+    monkeypatch.setattr(video, "detect_bundle", detect_bundle)
     for capture, name in [(False, "original"), (True, "captured")]:
         video.run(media, config, "m", 1, models, tmp_path / name, deaths=False, movements=False,
                   team_groups=False, team_color_chain=False, lookback=False, capture_evidence=capture)
+    assert calls == ["memory", "file"]
     return tmp_path / "captured"
 
 
 def test_freeze_reproduces_default_without_detection(tmp_path, monkeypatch):
     run = _round(tmp_path, monkeypatch)
-    monkeypatch.setattr(video, "detect", lambda *a, **kw: pytest.fail("unexpected inference"))
+    for name in ("detect", "detect_bundle"):
+        monkeypatch.setattr(video, name, lambda *a, **kw: pytest.fail("unexpected inference"))
     new = tmp_path / "replay"
     assert replay(run, new)["identical"]
     for name in ("raw.json", "routes.json"):
@@ -89,3 +101,81 @@ def test_native_center_respects_capture_threshold_and_padding():
     batch = dict(input_hw=[640, 640], pre_nms=raw, detector_policy={"conf": .15})
     counts = _before_nms(batch, 0, (100, 50), [10, 20, 200, 100])
     assert counts == dict(within_4px=2, above_threshold=1, best_score=.2)
+
+
+def test_static_marks_replay_keeps_unaffected_round(tmp_path, monkeypatch):
+    run = _round(tmp_path, monkeypatch)
+    out = tmp_path / "marks"
+    check = replay(run, out, experiments=("static-marks",))
+    assert read(out / "routes.json")["frames"] == read(run / "routes.json")["frames"]
+    assert check["static_marks"]["sites"] == []
+    assert check["static_marks"] == read(out / "receipt.json")["static_marks"]
+    assert check["experiments"] == ["static-marks"]
+
+
+@pytest.mark.parametrize("extras", [
+    (),
+    ("template-marks", "team-paths", "opening-paths", "prior-paths",
+     "symbol-excursions", "short-excursions", "weak-tracks"),
+])
+def test_replay_decoy_review_alone_or_with_all_paths(tmp_path, monkeypatch, extras):
+    run = _round(tmp_path, monkeypatch)
+    evidence = run / "evidence/initial.json.gz"
+    frozen = evidence.read_bytes()
+    original = (run / "routes.json").read_bytes()
+    out = tmp_path / "new"
+    for name in ("detect", "detect_bundle"):
+        monkeypatch.setattr(video, name, lambda *a, **kw: pytest.fail("unexpected inference"))
+    check = replay(run, out, experiments=("decoy-votes", *extras))
+    assert check == read(out / "comparison.json")
+    assert check["experiments"] == sorted(("decoy-votes", *extras))
+    receipt = read(out / "receipt.json")
+    assert receipt["decoy_reviews"] == check["decoy_reviews"] == []
+    assert receipt["disputed_death_locations"] == check["disputed_death_locations"] == 0
+    assert ("static_marks" in check) == bool(extras)
+    assert read(out / "routes.json")["frames"] == read(run / "routes.json")["frames"]
+    assert evidence.read_bytes() == frozen
+    assert (run / "routes.json").read_bytes() == original
+
+
+def test_observer_recovery_receipt_lists_the_exact_experiments(tmp_path, monkeypatch):
+    run = _round(tmp_path, monkeypatch)
+    expected = sorted((
+        "template-marks", "weak-tracks", "team-paths", "symbol-excursions", "opening-paths",
+        "short-excursions", "prior-paths", "decoy-votes", "last-slot-portraits", "mirror-slots",
+        "transient-marks", "transient-opening", "badge-paths",
+    ))
+    preset = tmp_path / "preset"
+    explicit = tmp_path / "explicit"
+    check = replay(run, preset, experiments=["observer-recovery"])
+    assert check == replay(run, explicit, experiments=expected)
+    assert check["experiments"] == read(preset / "receipt.json")["experiments"] == expected
+    assert (preset / "routes.json").read_bytes() == (explicit / "routes.json").read_bytes()
+    with pytest.raises(ValueError, match="alone"):
+        replay(run, tmp_path / "mixed", experiments=["observer-recovery", "regions"])
+
+
+def test_observer_recovery_rejects_single_team_minimaps():
+    from src.vod_enrichment.trajectory_observer_paths import expand_experiments
+
+    with pytest.raises(ValueError, match="full observer"):
+        expand_experiments(["observer-recovery"], {"p"})
+
+
+def test_continuity_is_a_separate_full_observer_preset(tmp_path, monkeypatch):
+    from src.vod_enrichment.trajectory_observer_paths import (
+        OBSERVER_RECOVERY, expand_experiments,
+    )
+
+    run = _round(tmp_path, monkeypatch)
+    out = tmp_path / "continuity"
+    check = replay(run, out, experiments=["observer-continuity"])
+    assert check["experiments"] == sorted(OBSERVER_RECOVERY | {"continuity"})
+    assert check["continuity"] == read(out / "receipt.json")["continuity"]
+    assert check["continuity"]["applied_cells"] == 0
+    assert read(out / "routes.json")["frames"] == read(run / "routes.json")["frames"]
+    for flag in ("observer-continuity", "continuity"):
+        with pytest.raises(ValueError, match="full observer"):
+            expand_experiments([flag], {"p"})
+    with pytest.raises(ValueError, match="alone"):
+        expand_experiments(["observer-continuity", "observer-recovery"], None)

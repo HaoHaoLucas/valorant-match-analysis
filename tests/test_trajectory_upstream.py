@@ -131,6 +131,22 @@ def test_round_entry_replaces_old_positions_and_keeps_life_and_cuts(tmp_path, mo
     assert edge['identity_scores']['p'] == pytest.approx(.99 * .25)
     assert edge['quality_weight'] == pytest.approx(.8 * .25)
 
+    # Compare with the exact compact handoff used by video recovery. Even a
+    # numeric PTS key and an alias into the original roster must round-trip.
+    source['map_id'] = 'm'
+    bundle['spike_carrier_samples'] = {101.125: {'position': (1, 2)}}
+    snapshots = (bundle, {'sources': {'m': source}}, mapping)
+    before = json.dumps(snapshots)
+    for path, obj in zip(files[:3], snapshots, strict=True):
+        path.write_text(json.dumps(obj, separators=(',', ':'), allow_nan=False), encoding='utf-8')
+    disk = tmp_path / 'file-backed'
+    upstream.run(*files, disk, evidence_only=True)
+    memory = upstream.detect_bundle(bundle, source, mapping, files[3])
+    assert memory['spike_carrier_samples'] == {'101.125': {'position': [1, 2]}}
+    assert json.dumps(memory, separators=(',', ':')).encode() == (disk / 'raw.json').read_bytes()
+    memory['roster'][0]['agent'] = 'changed'
+    assert json.dumps(snapshots) == before
+
     assert all('old' not in p.get('observation_ids', []) for f in raw['frames'] for p in f['players'])
     with pytest.raises(FileExistsError):
         upstream.run(*files, output)
@@ -166,3 +182,9 @@ def test_impossible_successive_singletons_require_relocation_evidence():
         ev[key]=dict(scores={'p':2.}, weight=1.,segment=0,direct_uid='p')
     assert len(assign_round(obs,ev,18)[0])==1
     assert len(assign_round(obs,ev,18,[dict(player_uid='p',video_ms=33,evidence_id='cast',verified=True,round_uid='r')])[0])==2
+
+
+@pytest.mark.parametrize('invalid', (float('inf'), float('-inf'), float('nan')))
+def test_in_memory_rejects_non_json_coordinates_before_inference(invalid):
+    with pytest.raises(ValueError, match='Out of range'):
+        upstream.detect_bundle({'frames': [{'video_ms': invalid}]}, {}, {}, 'missing.json')

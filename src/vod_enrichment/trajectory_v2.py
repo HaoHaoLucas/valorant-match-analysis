@@ -148,6 +148,24 @@ def pov_eligibility(observation, roster):
             for d in observation["detections"]}
 
 
+def detection_eligibility(observation, roster):
+    """Intersect per-box exclusions with the independent POV restriction.
+
+    Assignment, team fill and occlusion support must agree. An eligibility
+    change splits the V2 track so neighboring votes cannot undo an exclusion.
+    """
+    eligible = pov_eligibility(observation, roster)
+    for detection in observation["detections"]:
+        denied = detection.get("suppressed_uids", ())
+        if not denied:
+            continue
+        if not isinstance(denied, (list, tuple)) or any(u not in roster for u in denied):
+            raise ValueError("Invalid suppressed player list")
+        did = detection["detection_id"]
+        eligible[did] = eligible.get(did, frozenset(roster)).difference(denied)
+    return eligible
+
+
 def prepare(raw, *, pure_scores=False):
     frames = raw["frames"]
     roster = [p["player_uid"] for p in raw["roster"]]
@@ -231,12 +249,8 @@ def prepare(raw, *, pure_scores=False):
                 for did in p.get("observation_ids", []):
                     direct.setdefault(did, set()).add(uid)
         samples = []
-        pov = pov_eligibility(o, roster)
-        if (
-            any(epochs[u][i] is not None for u in roster)
-            and o.get("view_valid")
-            and not o.get("cut")
-        ):
+        if any(epochs[u][i] is not None for u in roster) and valid(o):
+            pov = detection_eligibility(o, roster)
             for det in o["detections"]:
                 did = det["detection_id"]
                 if did in seen:
@@ -283,7 +297,7 @@ def prepare(raw, *, pure_scores=False):
                     scores = {u: v for u, v in scores.items() if u in eligible}
                 if did in pov:
                     eligible = pov[did] if eligible is None else pov[did] & eligible
-                    if any(u not in eligible for u in members):
+                    if not eligible or any(u not in eligible for u in members):
                         continue
                     scores = {u: v for u, v in scores.items() if u in eligible}
                 method = next(
@@ -706,7 +720,7 @@ def withhold_expired_observer_priors(routes, raw):
     anchor_times = {
         d["detection_id"]: observation["video_ms"]
         for observation in raw["observations"]
-        if observation["video_ms"] in live_times and observation.get("view_valid") and not observation.get("cut")
+        if observation["video_ms"] in live_times and valid(observation)
         for d in observation["detections"]
     }
     frames = routes["frames"]
@@ -846,6 +860,7 @@ def visibility_bridges(raw, points, epochs, rows, times, surface, blocked):
                 or rows[i][uid].get("life_segment_id")
                 != rows[a][uid].get("life_segment_id")
                 or nonlive_frame(frames[i])
+                or frames[i].get("cut")
                 or frames[i].get("validity", {}).get("cut")
                 or (i > a and times[i] - times[i - 1] > MAX_SAMPLE_GAP)
                 for i in range(a, b + 1)
@@ -880,6 +895,8 @@ def recover(
     scoring="legacy",
     speed_window=SPEED_EXCLUSION_WINDOW,
     audit=None,
+    temporal_votes=False,
+    weak_tracks=False,
 ):
     if (
         scoring not in SCORE_MODES
@@ -910,9 +927,25 @@ def recover(
     chosen = assign(
         tracks, candidates, epochs, speed_window=speed_window, diagnostics=diagnostics
     )
+    if temporal_votes:
+        if scoring != "weighted_sum":
+            raise ValueError("Temporal voting requires weighted_sum")
+        from .trajectory_temporal_votes import extend_candidates
+        diagnostics["temporal_votes"] = extend_candidates(
+            raw, tracks, batches, epochs, candidates, chosen,
+            speed=SPEED, speed_window=speed_window, assign=assign,
+        )
     if audit is not None:
         audit.assignment(tracks, roster, epochs, candidates, chosen)
     points = measured_points(tracks, candidates, chosen)
+    if weak_tracks:
+        from .trajectory_weak_tracks import reject_weak_tracks
+        rejected = reject_weak_tracks(
+            raw, tracks, chosen, points, times, rows, epochs, blocked, surface
+        )
+        diagnostics["rejected_weak_tracks"] = rejected
+        if audit is not None:
+            audit.emit("weak_tracks", rejected=rejected)
     extend_allied_tracks(raw, batches, epochs, points, SPEED, speed_window)
     indexed = defaultdict(list)
     for uid in roster:

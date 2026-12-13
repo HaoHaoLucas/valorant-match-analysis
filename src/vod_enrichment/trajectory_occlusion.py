@@ -7,7 +7,7 @@ import math
 import numpy as np
 
 from .trajectory_route_appearance import named_root, valid
-from .trajectory_v2 import ANCHOR_WINDOW, MAX_SAMPLE_GAP, SPEED, pov_eligibility
+from .trajectory_v2 import ANCHOR_WINDOW, MAX_SAMPLE_GAP, SPEED, detection_eligibility
 from .trajectory_v2_vacated import checked_core_radius
 from .trajectory_visual_trials import transform
 
@@ -204,7 +204,7 @@ def _offsets(frames, states, peer, ends, first, last, diameter, observations, ui
             if state["player_uid"] != uid
             for did in state.get("observation_ids", ())
         }
-        pov = pov_eligibility(o, teams)
+        pov = detection_eligibility(o, teams)
         detections = []
         for d in o["detections"]:
             scores = d.get("visual_identity_scores", {})
