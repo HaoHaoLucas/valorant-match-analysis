@@ -14,6 +14,7 @@ from .trajectory_mark_paths import mark_repairs
 from .trajectory_group_paths import group_repairs
 from .trajectory_dual_paths import dual_repairs
 from .trajectory_edge_paths import edge_repairs
+from .trajectory_hole_paths import hole_repairs
 
 
 # These fields can keep a rejected detection alive across a long tracklet.
@@ -25,7 +26,7 @@ _REFERENCES = (
 )
 
 
-def _safe_to_replace(p, *, opening=False):
+def _safe_to_replace(p, *, opening=False, hole=False):
     return (
         (
             p.get("life_state") == "alive"
@@ -36,13 +37,17 @@ def _safe_to_replace(p, *, opening=False):
             )
         )
         and valid_point(p.get("position"))
-        and p.get("method")
-        in (
-            "v2_track_assignment",
-            "v2_bracket",
-            "v2_last_or_next_location",
-            "v2_visible_team_group",
-            "v2_registered_edge_approach",
+        and (
+            p.get("method")
+            in (
+                "v2_track_assignment",
+                "v2_bracket",
+                "v2_last_or_next_location",
+                "v2_visible_team_group",
+                "v2_registered_edge_approach",
+            )
+            or hole
+            and p.get("method") == "native_portrait_evidence"
         )
         and not p.get("provenance", {}).get("human_confirmed")
         and not any(
@@ -161,7 +166,29 @@ def _retained_owners(scene, plan, retired):
     """An erroneous attribution may share a real center with a visible teammate."""
     uid = plan["uid"]
     permitted = {}
-    for oid in retired:
+    missing = retired.difference(scene.dets)
+    if missing:
+        if plan["kind"] != "map_hole_team_estimate":
+            return False
+        # A portrait generated during replay is absent from the capture.
+        # Require the exact owner, PTS and ID produced by that replay step.
+        for t, _, _ in plan["points"]:
+            if t not in scene.obs:
+                continue
+            oid = f"portrait:{t:.6f}:{uid}"
+            if oid not in missing:
+                continue
+            old = scene.player(t, uid)
+            if (
+                old.get("method") != "native_portrait_evidence"
+                or old.get("observation_ids") != [oid]
+                or scene.owners[oid] != [uid]
+            ):
+                return False
+            permitted[oid] = set()
+        if missing != permitted.keys():
+            return False
+    for oid in retired - missing:
         t, d = scene.dets[oid]
         if (
             not _is_native(d)
@@ -228,6 +255,16 @@ def _retained_owners(scene, plan, retired):
     return True
 
 
+def _safe_join(left, right, elapsed):
+    if (
+        right.get("break_before")
+        or not left.get("position")
+        or not right.get("position")
+    ):
+        return True
+    return dist(left["position"], right["position"]) <= SPEED * elapsed + 1e-6
+
+
 def _safe_edges(scene, uid, changes):
     """Cover internal holes and both joins, even after repairing split supports."""
     moved = {
@@ -240,12 +277,7 @@ def _safe_edges(scene, uid, changes):
             continue
         a = changes.get(i - 1, scene.player(scene.times[i - 1], uid))
         b = changes.get(i, scene.player(scene.times[i], uid))
-        if b.get("break_before") or not a.get("position") or not b.get("position"):
-            continue
-        if (
-            dist(a["position"], b["position"])
-            > SPEED * (scene.times[i] - scene.times[i - 1]) + 1e-6
-        ):
+        if not _safe_join(a, b, scene.times[i] - scene.times[i - 1]):
             return False
     return True
 
@@ -256,7 +288,8 @@ def _revision(scene, plan):
     changes = {}
     group = "peer" in plan
     mark = plan.get("visual_mark", False)
-    masked = plan["kind"] == "masked_carrier_relative_estimate"
+    hole = plan["kind"] == "map_hole_team_estimate"
+    masked = hole or plan["kind"] == "masked_carrier_relative_estimate"
     edge = masked or plan["kind"] in (
         "off_surface_local_bracket",
         "off_surface_team_estimate",
@@ -265,11 +298,7 @@ def _revision(scene, plan):
         plan["rejected_roots"] if group or mark or edge else plan["original_support"]
     )
     radius = plan["radius"]
-    if (
-        not retired
-        or any(oid not in scene.dets for oid in retired)
-        or not _retained_owners(scene, plan, retired)
-    ):
+    if not retired or not _retained_owners(scene, plan, retired):
         return None
     for t, xy, ids in plan["points"]:
         if t not in scene.index or not valid_point(xy) or not ids:
@@ -278,7 +307,9 @@ def _revision(scene, plan):
         p = scene.player(t, uid)
         if (
             i in changes
-            or not _safe_to_replace(p, opening=mark and plan["opening"])
+            or not _safe_to_replace(
+                p, opening=(mark or hole) and plan["opening"], hole=hole
+            )
             or any(not _allowed(scene, uid, oid) or oid in retired for oid in ids)
             or any(oid not in retired for oid in p.get("observation_ids", ()))
         ):
@@ -325,6 +356,10 @@ def _revision(scene, plan):
                 observations=observed,
                 related=related,
             )
+    if hole and retired != {
+        oid for p in changes.values() for oid in p.get("rejected_observation_ids", ())
+    }:
+        return None
     if not changes or (
         not (group or mark or edge) and not _join_edges(scene, plan, changes, retired)
     ):
@@ -366,6 +401,7 @@ def _arbitrate(scene, plans, *, surface=None):
     slots = defaultdict(set)
     supports = defaultdict(set)
     retired = defaultdict(set)
+    templates = defaultdict(set)
     conflicts = set()
     for index, plan in enumerate(plans):
         uid = plan["uid"]
@@ -379,6 +415,9 @@ def _arbitrate(scene, plans, *, surface=None):
         ):
             decisions[-1]["status"] = "outside_surface"
             continue
+        for gallery in plan.get("gallery_ids", {}).values():
+            for oid in gallery:
+                templates[oid].add(index)
         for i, p in changes.items():
             slots[i, uid].add(index)
             for oid in p.get("support_ids", ()):
@@ -386,11 +425,30 @@ def _arbitrate(scene, plans, *, surface=None):
             for oid in p.get("rejected_observation_ids", ()):
                 retired[oid].add(index)
         staged.append((index, uid, changes))
+    # Two proposals may each join the original track safely but jump when
+    # committed together. Validate the new boundary on both sides as well.
+    by_index = {index: changes for index, _, changes in staged}
+    for (i, uid), current in slots.items():
+        previous = slots.get((i - 1, uid))
+        if (
+            len(current) != 1
+            or not previous
+            or len(previous) != 1
+            or current == previous
+        ):
+            continue
+        left, right = next(iter(previous)), next(iter(current))
+        if not _safe_join(
+            by_index[left][i - 1],
+            by_index[right][i],
+            scene.times[i] - scene.times[i - 1],
+        ):
+            conflicts.update((left, right))
     for owners in (*slots.values(), *supports.values(), *retired.values()):
         if len(owners) > 1:
             conflicts.update(owners)
-    for oid in retired.keys() & supports.keys():
-        conflicts.update(retired[oid] | supports[oid])
+    for oid in retired.keys() & (supports.keys() | templates.keys()):
+        conflicts.update(retired[oid] | supports[oid] | templates[oid])
     count = 0
     for index, uid, changes in staged:
         if index in conflicts:
@@ -434,8 +492,10 @@ def refine(raw, routes, source, *, surface):
     twins, twin_stats = dual_repairs(scene)
     marks, mark_stats = mark_repairs(scene, routes, surface)
     edges, edge_stats = edge_repairs(scene, routes, surface, _REFERENCES)
+    holes, hole_stats = hole_repairs(scene, routes, surface, _REFERENCES)
     return dict(
-        _arbitrate(scene, groups + twins + marks + edges, surface=surface),
+        _arbitrate(scene, groups + twins + marks + edges + holes, surface=surface),
+        map_holes=hole_stats,
         edges=edge_stats,
         groups=group_stats,
         duplicates=twin_stats,

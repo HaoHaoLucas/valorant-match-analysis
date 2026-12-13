@@ -51,7 +51,7 @@ def yellow(px):
 class Search:
     """Use native pixels. Reject any transform except a registered square crop."""
 
-    def __init__(self, s, site, read=None):
+    def __init__(self, s, site, read=None, *, excluded=frozenset()):
         self.s = s
         self.uid = site["uid"]
         self.team = s.teams[self.uid]
@@ -109,7 +109,7 @@ class Search:
                 ):
                     continue
                 d = confirmed(s, t, u)
-                if not d:
+                if not d or d["detection_id"] in excluded:
                     continue
                 x, y = self.px(d["center_plot"])
                 if min(x, y, self.w - 1 - x, h - 1 - y) < self.p / 2:
@@ -186,7 +186,10 @@ class Search:
 
     def original(self, root):
         t, d = self.s.dets[root]
-        center = self.px(d["center_plot"])
+        return self.original_at(t, d["center_plot"])
+
+    def original_at(self, t, xy):
+        center = self.px(xy)
         a, m = self._sample(t, center, self.uid)
         m &= self.bank[self.uid][1]
         if (

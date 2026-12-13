@@ -36,7 +36,7 @@ def registered_crops(source, media, stamps, scale, read=None):
     return result
 
 
-def eligible(raw, routes, source, surface):
+def eligible(raw, routes, source, surface, *, team=None):
     reg = (source or {}).get("registration") or {}
     rect = reg.get("rect") or []
     diameter = (source or {}).get("avatar_diameter_px")
@@ -58,7 +58,13 @@ def eligible(raw, routes, source, surface):
         and raw.get("roster") == routes.get("roster") == source.get("roster")
         and bool(raw.get("roster"))
         and all(
-            p.get("agent") and p["agent"].casefold() != "yoru" for p in raw["roster"]
+            p.get("agent")
+            and (
+                p["agent"].casefold() != "yoru"
+                or team is not None
+                and p.get("team_uid") not in (None, team)
+            )
+            for p in raw["roster"]
         )
     )
 
