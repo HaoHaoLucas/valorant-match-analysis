@@ -5,7 +5,7 @@ import warnings
 import cv2
 import numpy as np
 from .alignment import valid_minimap_frame
-from .trajectory_covered_visual import registered_crops
+from .trajectory_covered_visual import registered_crops, registered_square
 from .trajectory_observer_index import _allowed
 from .trajectory_slot_visual import rim
 from .trajectory_surface_evidence import _ordinary, _protected
@@ -60,25 +60,12 @@ class Search:
         self.ticks = [t for t in s.ot if self.start <= t <= self.end]
         self.p = s.src["avatar_diameter_px"]
         reg = s.src["registration"]
-        x, y, self.w, h = reg["rect"]
-        self.D = 100 * self.p / self.w
         self.bank = {}
         self.crops = {}
-        scale = 100 / self.w
-        try:
-            transform = np.asarray(reg["homography"], dtype=float)
-        except (TypeError, ValueError):
+        if not registered_square(reg):
             return
-        if (
-            h != self.w
-            or transform.shape != (3, 3)
-            or not np.allclose(
-                transform,
-                [[scale, 0, -scale * x], [0, scale, -scale * y], [0, 0, 1]],
-                atol=1e-5,
-            )
-        ):
-            return
+        _, _, self.w, h = reg["rect"]
+        self.D = 100 * self.p / self.w
         stamps = [t for t in s.ot if self.start - 4000 <= t <= self.end + 4000]
         self.crops = registered_crops(s.src, s.src.get("media_path"), stamps, 1, read)
         if not self.crops:

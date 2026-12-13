@@ -15,6 +15,7 @@ from .trajectory_group_paths import group_repairs
 from .trajectory_dual_paths import dual_repairs
 from .trajectory_edge_paths import edge_repairs
 from .trajectory_hole_paths import hole_repairs
+from .trajectory_carrier_anchor import repairs as carrier_repairs
 
 
 # These fields can keep a rejected detection alive across a long tracklet.
@@ -289,7 +290,10 @@ def _revision(scene, plan):
     group = "peer" in plan
     mark = plan.get("visual_mark", False)
     hole = plan["kind"] == "map_hole_team_estimate"
-    masked = hole or plan["kind"] == "masked_carrier_relative_estimate"
+    masked = hole or plan["kind"] in (
+        "masked_carrier_relative_estimate",
+        "verified_carrier_bracket",
+    )
     edge = masked or plan["kind"] in (
         "off_surface_local_bracket",
         "off_surface_team_estimate",
@@ -415,6 +419,8 @@ def _arbitrate(scene, plans, *, surface=None):
         ):
             decisions[-1]["status"] = "outside_surface"
             continue
+        for oid in plan.get("calibration_ids", ()):
+            templates[oid].add(index)
         for gallery in plan.get("gallery_ids", {}).values():
             for oid in gallery:
                 templates[oid].add(index)
@@ -493,8 +499,12 @@ def refine(raw, routes, source, *, surface):
     marks, mark_stats = mark_repairs(scene, routes, surface)
     edges, edge_stats = edge_repairs(scene, routes, surface, _REFERENCES)
     holes, hole_stats = hole_repairs(scene, routes, surface, _REFERENCES)
+    holders, holder_stats = carrier_repairs(scene, surface)
     return dict(
-        _arbitrate(scene, groups + twins + marks + edges + holes, surface=surface),
+        _arbitrate(
+            scene, groups + twins + marks + edges + holes + holders, surface=surface
+        ),
+        carrier_windows=holder_stats,
         map_holes=hole_stats,
         edges=edge_stats,
         groups=group_stats,

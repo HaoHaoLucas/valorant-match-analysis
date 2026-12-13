@@ -11,6 +11,29 @@ from pathlib import Path
 from .trajectory_v2 import SPEED
 
 
+def registered_square(reg):
+    """Check that native crop pixels convert to plot units by scale and offset."""
+    rect = (reg or {}).get("rect")
+    if (
+        not rect
+        or len(rect) != 4
+        or not all(isinstance(v, int) for v in rect)
+        or min(rect[:2]) < 0
+        or rect[2] <= 0
+        or rect[2] != rect[3]
+    ):
+        return False
+    x, y, w, _ = rect
+    scale = 100 / w
+    try:
+        matrix = np.asarray(reg.get("homography"), dtype=float)
+    except (TypeError, ValueError):
+        return False
+    return matrix.shape == (3, 3) and np.allclose(
+        matrix, [[scale, 0, -scale * x], [0, scale, -scale * y], [0, 0, 1]], atol=1e-5
+    )
+
+
 def registered_crops(source, media, stamps, scale, read=None):
     """Read sparse groups only, with immutable media and native presentation times."""
     if read is None:
