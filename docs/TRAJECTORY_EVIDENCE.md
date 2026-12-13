@@ -17,6 +17,28 @@ the original detector inputs. Legacy exports retain their existing handoff.
 For sustained work on removable media, stage the verified inputs on another
 volume before starting multiple readers. See [paired observer evaluation](../experiments/trajectory_corridor/README.md#paired-observer-evaluation).
 
+## Optional compact HUD life evidence
+
+For a full observer recording with the `name_over_hp` layout, add
+`--compact-life` to the V2 exporter. It requires the original 1920 by 1080
+frames, named card templates and a resolved kill feed. Supplying a HUD file,
+disabling death analysis or using a partial minimap bypasses this pass.
+
+The reader runs at the normal HUD sampling times. It records only a narrow
+class of red health bars obscured by compression. A gray portrait, an existing
+reading, or a missing name blocks the extra cue. The original strict red band
+must still cover at least 55 percent of the bar. The cue does not enter team
+binding, return detection, position assignment or smoothing.
+
+After position recovery, a second named reading within 250 ms can confirm
+an unknown life state. A reading lasts at most 200 ms and stops at the next
+HUD sample or a view interruption. The pass excludes prior-only positions,
+the last second before the earliest evidence of a possible death, and all
+later times for that player. A confirmed life state can still have no position.
+Inspect `compact_life_readings` in the raw input and `compact_life` in the
+receipt. An older capture without the readings must be re-extracted from
+video to evaluate this option.
+
 ## Record and verify
 
 ```sh
@@ -195,5 +217,37 @@ detection IDs in the evidence archive.
 Both methods keep identity ambiguous. The first reports interpolation, and
 the second reports extrapolation. Neither method fills an empty cell, takes
 ownership of another portrait, nor changes the production defaults.
+
+## Persistent symbols and occluded portraits
+
+The final observer pass also checks the following cases. Inspect the
+`status` of each entry in `continuity.windows`. A proposal count alone
+does not establish that a change was applied.
+
+* `masked_carrier_relative_estimate` uses exposed portrait pixels next to a
+  named carrier. It requires repeated matches against a gallery of same-round
+  portraits and independent evidence inside the covered interval.
+* `verified_carrier_bracket` checks the named holder on every presentation
+  frame. Other holders in the round establish the offset of the yellow marker.
+  Strong unused detections determine the path. Weaker boxes and the aligned
+  marker can veto the fit. The accompanying `carrier_windows` report records
+  calibration IDs, weakly supported spans and rejected marker matches.
+* `map_hole_team_estimate` looks for fixed symbols inside small enclosed
+  gaps in the map artwork. The same symbol must also occur when the assigned
+  player is dead or independently seen elsewhere. The repair needs a visible
+  portion of the missing portrait behind a teammate, repeated on native
+  frames. The algorithm excludes the suspect observations and their dependent
+  measurements from the portrait gallery. See `map_holes` for screening counts.
+* `landmark_portrait_bracket` checks repeated low-texture red marks on the
+  map surface. A separate, continuous and unclaimed portrait must match the
+  target. When identity votes are sparse, a nearby uninterrupted return with
+  three strong observations is required. See `landmark_windows` for vetoes.
+
+The four methods retain ambiguous identity. They record supporting IDs,
+rejected detections and uncertainty, and distinguish interpolation from
+endpoint holds. They do not extend the route over cuts or change life states.
+The arbiter rejects overlapping proposals, attempts to retire another
+proposal's evidence and adjacent replacements that together break the speed
+limit.
 
 For batch replays, see [paired observer evaluation](../experiments/trajectory_corridor/README.md#paired-observer-evaluation).
