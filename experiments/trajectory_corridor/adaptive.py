@@ -68,7 +68,10 @@ def summary(records):
 
 def _load(archive, capture, key, pin):
     route, feed, source = inputs(archive / key, pin["route"])
+    from .archive_contract import check_grid
+
     raw, digest = direct(capture / key, route, feed, source)
+    check_grid(key, raw["frames"], route["frames"])
     if (
         digest != pin["raw"]
         or sha((archive / key / "receipt.json").read_bytes()) != pin["receipt"]
