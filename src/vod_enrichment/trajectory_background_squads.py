@@ -431,22 +431,60 @@ def _background_margin(img, empty, bank, uid, centers, result):
     return round(diff, 2)
 
 
+def _peer_points(c, t):
+    """Project the four visible teammates to the same pixels as the template search."""
+    fs, _, index, *_ = c["timeline"]
+    points = {}
+    for u in sorted(c["refs"]):
+        if u == c["uid"]:
+            continue
+        p = _player(fs[index[t]], u)
+        if not _safe(p) or not valid_point(p.get("position")):
+            return {}
+        points[u] = native_point(p["position"], c["reg"], c["scale"])
+    return points
+
+
+def _relative(c, t, pals, result):
+    """Recompute the offset and reject an unsupported or non-unique cover."""
+    fs, times, index, *_ = c["timeline"]
+    xy = result["xy"]
+    near = min(pals, key=lambda u: dist(pals[u], xy))
+    if not _directish(_player(fs[index[t]], near)) or dist(pals[near], xy) > 9:
+        return None
+    if not times[c["a"]] <= t <= times[c["b"]]:
+        nearest = sorted(dist(x, xy) for x in pals.values())
+        if (
+            nearest[1] - nearest[0] < 2
+            or result["loss"] > 20
+            or result["n"] < 35
+            or result["margin"] < 4
+        ):
+            return None
+        empty = _opposite(c, t)
+        if any(
+            valid_point(q.get("position"))
+            and dist(native_point(q["position"], c["reg"], c["scale"]), xy) <= 20
+            for q in fs[index[empty]]["players"]
+        ):
+            return None
+    return near, [float(x - y) for x, y in zip(xy, pals[near], strict=True)]
+
+
+def _opposite(c, t):
+    return c["segment"][-1] if t < c["timeline"][1][c["a"]] else c["segment"][0]
+
+
 def _sample(c, t, images, bank):
-    fs, times, index, teams, obs, ticks, barriers = c["timeline"]
-    uid, reg, scale = c["uid"], c["reg"], c["scale"]
-    frame = fs[index[t]]
+    times = c["timeline"][1]
+    uid = c["uid"]
     img = images[t][1]
     centers = []
-    pals = {}
-    for u in sorted(bank):
-        if u == uid:
-            continue
-        p = _player(frame, u)
-        if not _safe(p) or not valid_point(p.get("position")):
-            return None
-        point = native_point(p["position"], reg, scale)
+    pals = _peer_points(c, t)
+    if len(pals) != 4:
+        return None
+    for u, point in pals.items():
         fit = _cover(img, bank[u], point)
-        pals[u] = point
         if fit and fit[2] > 0.60:
             centers.append(fit)
         else:
@@ -456,35 +494,89 @@ def _sample(c, t, images, bank):
     res = competition(img, bank, centers).get(uid)
     if not res:
         return None
-    near = min(pals, key=lambda u: dist(pals[u], res["xy"]))
-    p = _player(frame, near)
-    if not _directish(p) or dist(pals[near], res["xy"]) > 9:
+    relative = _relative(c, t, pals, res)
+    if relative is None:
         return None
-    res.update(
-        t=t, peer=near, offset=[float(x - y) for x, y in zip(res["xy"], pals[near])]
-    )
+    res.update(t=t, peer=relative[0], offset=relative[1])
     if times[c["a"]] <= t <= times[c["b"]]:
         return res
-    nearest = sorted(dist(x, res["xy"]) for x in pals.values())
-    if (
-        nearest[1] - nearest[0] < 2
-        or res["loss"] > 20
-        or res["n"] < 35
-        or res["margin"] < 4
-    ):
-        return None
-    empty = c["segment"][-1] if t < times[c["a"]] else c["segment"][0]
-    if any(
-        valid_point(q.get("position"))
-        and dist(native_point(q["position"], reg, scale), res["xy"]) <= 20
-        for q in fs[index[empty]]["players"]
-    ):
-        return None
-    gain = _background_margin(img, images[empty][1], bank, uid, centers, res)
+    gain = _background_margin(img, images[_opposite(c, t)][1], bank, uid, centers, res)
     if gain is None:
         return None
     res["background_margin"] = gain
     return res
+
+
+def peer_ids(c, fit, checks):
+    """List the exact observations used by both shoulders and every fitted frame."""
+    fs, times, index, *_ = c["timeline"]
+    peer = fit["peer"]
+    for v in fit["before"] + checks + fit["after"]:
+        q = _player(fs[index[v["t"]]], peer)
+        yield from q.get("observation_ids") or q.get("support_ids", ())
+    for t in c["stamps"]:
+        if times[c["a"]] <= t <= times[c["b"]]:
+            yield from _player(fs[index[t]], peer)["observation_ids"]
+
+
+def verified_samples(c, track, checks):
+    """Rebind recorded template results to their native pixels before refitting.
+
+    The replay has measured losses, pixel counts and margins, not the crops.
+    Recompute every geometric condition and reapply the visual thresholds.
+    """
+    times = c["timeline"][1]
+    start, stop = times[c["a"]], times[c["b"]]
+    width, height = (round(x * c["scale"]) for x in c["reg"]["rect"][2:])
+    samples = []
+    for side, rows in enumerate((track.get("before"), checks, track.get("after"))):
+        if not isinstance(rows, (tuple, list)) or len(rows) < 3:
+            return None
+        for row in rows:
+            if not isinstance(row, dict):
+                return None
+            t = row.get("t")
+            if (
+                t not in c["stamps"]
+                or (samples and t <= samples[-1]["t"])
+                or (0 if t < start else 2 if t > stop else 1) != side
+                or row.get("peer") != track.get("peer")
+            ):
+                return None
+            xy, offset = row.get("xy"), row.get("offset")
+            if any(
+                not isinstance(v, (tuple, list)) or len(v) != 2 for v in (xy, offset)
+            ):
+                return None
+            if (
+                not all(type(x) is int for x in xy)
+                or not (8 <= xy[0] < width - 8 and 8 <= xy[1] < height - 8)
+                or type(row.get("n")) is not int
+                or not 18 <= row["n"] <= 197
+            ):
+                return None
+            scores = [row.get("loss"), row.get("margin"), *offset]
+            if side != 1:
+                scores.append(row.get("background_margin"))
+            if any(type(x) not in (int, float) or not isfinite(x) for x in scores):
+                return None
+            if (
+                not 0 <= row["loss"] < 25
+                or row["margin"] < 2
+                or side != 1
+                and row["background_margin"] < 10
+            ):
+                return None
+            pals = _peer_points(c, t)
+            relative = _relative(c, t, pals, row) if len(pals) == 4 else None
+            if (
+                not relative
+                or relative[0] != row["peer"]
+                or dist(relative[1], offset) > 1e-6
+            ):
+                return None
+            samples.append(row)
+    return samples
 
 
 def _fit(samples, start, stop):
@@ -704,14 +796,7 @@ def _estimate(raw, c, images, surface, report, window):
         ref_ids=refs,
         marker_ids=[d["detection_id"] for _, d in c["weak"]],
     )
-    ids = list(refs[uid])
-    for v in fit["before"] + checks + fit["after"]:
-        q = _player(fs[index[v["t"]]], peer)
-        ids.extend(q.get("observation_ids") or q.get("support_ids", ()))
-    for t in c["stamps"]:
-        if times[a] <= t <= times[b]:
-            ids.extend(_player(fs[index[t]], peer)["observation_ids"])
-    ids = list(dict.fromkeys(ids))
+    ids = list(dict.fromkeys([*refs[uid], *peer_ids(c, fit, checks)]))
     changes = []
     for j in range(a, b + 1):
         old = c["states"][j]

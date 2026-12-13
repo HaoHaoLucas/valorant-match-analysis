@@ -285,3 +285,24 @@ def test_replacement_is_atomic_and_preserves_life_and_old_prefix(monkeypatch):
     monkeypatch.setattr(paths, "carrier_conflict", lambda *_: True)
     assert not paths._replacements({}, c, Surface(), track, rec, 0)
     assert states == original
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"xy": [116, 100]},
+        {"peer_xy": [104, 100], "xy": [110, 100]},
+        {"n": 64},
+        {"n": 65.0},
+        {"fac": float("nan")},
+        {"loss": -1},
+        {"margin": 5},
+        {"peer_xy": None},
+        {"xy": [1, 2, 3]},
+    ],
+)
+def test_covered_replay_binds_refined_center_and_actual_exposed_area(change):
+    detection = dict(center_px=[100.5, 100.5])
+    row = witness(0, xy=[106, 100], peer_xy=[100, 100], n=65)
+    assert visual.consistent_witness(row, detection, REG, 1)
+    assert not visual.consistent_witness(dict(row, **change), detection, REG, 1)

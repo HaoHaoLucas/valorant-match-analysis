@@ -16,14 +16,14 @@ from src.vod_enrichment.trajectory_covered_visual import registered_crops
 def _window():
     roster = [dict(player_uid=u, team_uid="red") for u in "abcde"]
     data = dict(roster=roster, frames=[])
-    native = dict(observations=[], frames=[])
+    native = dict(observations=[], frames=[], roster=roster, avatar_diameter_px=16)
     templates = {u: [] for u in "abcde"}
     samples = []
     proposals = []
     for i in range(11):
         t = i * 100
         f = dict(video_ms=t, view_valid=True, round_uid="r")
-        tick = dict(f, segment_id=1, detections=[])
+        tick = dict(f, segment_id=1, detections=[], roi_px=[0, 0, 200, 200])
         states = []
         for m in roster:
             u = m["player_uid"]
@@ -48,12 +48,17 @@ def _window():
                     detector_score=0.93,
                     visual_identity_scores={u: 0.98},
                     center_plot=xy,
+                    center_px=[2 * n for n in xy],
                 )
             )
             if i > 5:
                 templates[u].append(oid)
             if i < 5 and u == "a":
-                samples.append(dict(video_ms=t, detection_id=oid))
+                samples.append(
+                    dict(
+                        video_ms=t, detection_id=oid, error=12, margin=20, visible_px=98
+                    )
+                )
                 p.update(
                     position=[15, 15],
                     position_source="prior_only",
@@ -80,6 +85,8 @@ def _window():
         native["observations"].append(tick)
     report = dict(
         start_ms=0,
+        ticks=5,
+        nearby_ticks=5,
         end_ms=400,
         anchor_ms=500,
         anchor_id="a5",
@@ -424,3 +431,110 @@ def test_real_provider_and_atomic_review_on_synthetic_images(case):
     else:
         assert not status["applied_cells"]
         assert old == data
+
+
+def _registered_opening():
+    data, raw, images = _crowded_opening()
+    reg = dict(rect=[0, 0, 200, 200], homography=[[0.5, 0, 0], [0, 0.5, 0], [0, 0, 1]])
+    source = dict(
+        registration=reg,
+        avatar_diameter_px=16,
+        map_id="m",
+        roster=raw["roster"],
+        media_sha256="m",
+    )
+    raw.update(map_uid="m", provenance={"media_sha256": "m"})
+    data.update(map_uid="m", provenance={"upstream": {"media_sha256": "m"}})
+    surface = SimpleNamespace(distance_at=lambda xy: 0)
+    provider = propose_partial_opening(
+        raw,
+        data,
+        source=source,
+        surface=surface,
+        get_images=lambda times: {t: images[t] for t in times},
+    )
+    assert len(provider["proposals"]) == 30
+    return data, raw, provider, source, surface
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "ok",
+        "no_peer",
+        "retire_mask",
+        "retire_late_neighbor",
+        "pov_conflict",
+        "outside",
+        "bad_margin",
+        "bad_exposure",
+        "bad_cost",
+        "invalid_hit",
+        "false_projection",
+        "roi",
+        "template_owner",
+        "anchor_owner",
+    ],
+)
+def test_registered_opening_requires_an_intact_occluder_and_valid_scores(case):
+    data, raw, report, source, surface = _registered_opening()
+    sample = report["windows"][0]["samples"][0]
+    providers = {PARTIAL: report}
+    if case in ("retire_mask", "retire_late_neighbor"):
+        i = 2 if case == "retire_mask" else 23
+        old = data["frames"][i]["players"][1]
+        assert f"b{i}" not in report["windows"][0]["templates"]["b"]
+        new = dict(
+            old,
+            method="stationary_excursion_bracket",
+            identity_status="ambiguous",
+            position_source="interpolated",
+            observation_ids=[],
+            rejected_observation_ids=[f"b{i}"],
+            support_ids=["b31", "b32"],
+            position=[22.5, 65],
+        )
+        providers["symbol-excursions"] = dict(
+            windows=[],
+            proposals=[
+                dict(video_ms=i * 100, player_uid="b", window_id=0, replacement=new)
+            ],
+        )
+    if case == "no_peer":
+        for f in data["frames"][:30]:
+            f["players"][1].update(position=[70, 70], observation_ids=[])
+    if case == "pov_conflict":
+        raw["observations"][0]["detections"][0]["pov_uids"] = ["c"]
+    if case == "outside":
+        surface.distance_at = lambda p: 12 if p[0] < 30 else 0
+    if case == "bad_margin":
+        sample["margin"] = 9.9
+    if case == "bad_exposure":
+        sample["visible_px"] = 1
+    if case == "bad_cost":
+        sample["error"] = float("nan")
+    if case == "invalid_hit":
+        sample["detection_id"] = "unknown"
+    if case == "false_projection":
+        raw["observations"][0]["detections"][0]["center_px"][0] += 100
+    if case == "roi":
+        raw["observations"][0]["roi_px"] = [0, 0, 201, 200]
+    if case in ("template_owner", "anchor_owner"):
+        oid = (
+            report["windows"][0]["templates"]["d"][0]
+            if case == "template_owner"
+            else "a30"
+        )
+        frames = raw["frames"][int(oid[1:])]["players"]
+        frames[2]["observation_ids"] = [oid]
+    before = deepcopy(data)
+    receipt = Decisions(data, None).alternatives(
+        providers, native=raw, source=source, surface=surface
+    )
+    if case == "ok":
+        assert receipt["applied_cells"] == 30
+    else:
+        assert not receipt["applied_cells"]
+        assert data == before
+    if case.startswith("retire_"):
+        assert receipt["window_decisions"] == {"conflicting_evidence": 2}

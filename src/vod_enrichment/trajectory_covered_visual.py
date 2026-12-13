@@ -177,6 +177,41 @@ def measure(img, bank, peer, xy):
     }
 
 
+def consistent_witness(row, detection, reg, scale):
+    """Reconstruct the local search bounds and visible disk from a recorded match."""
+    peer = row.get("peer_xy")
+    xy = row.get("xy")
+    if (
+        any(not isinstance(p, (list, tuple)) or len(p) != 2 for p in (peer, xy))
+        or any(type(v) is not int for p in (peer, xy) for v in p)
+        or type(row.get("n")) is not int
+        or any(
+            not isinstance(row.get(k), (int, float)) or not np.isfinite(row[k])
+            for k in ("loss", "margin", "fac")
+        )
+        or not soft(row)
+        or row["loss"] < 0
+        or row["fac"] > 1
+    ):
+        return False
+    width, height = (round(v * scale) for v in reg["rect"][2:])
+    x, y = peer
+    if min(x, y, width - x, height - y) < 22:
+        return False
+    expected = [round(v * scale - 0.5) for v in detection["center_px"]]
+    if any(abs(a - b) > 3 for a, b in zip(peer, expected, strict=True)):
+        return False
+    dx, dy = xy[0] - x, xy[1] - y
+    if dx**2 + dy**2 > 12**2:
+        return False
+    visible = sum(
+        i**2 + j**2 <= 8**2 and (i + dx) ** 2 + (j + dy) ** 2 >= 9.25**2
+        for i in range(-8, 9)
+        for j in range(-8, 9)
+    )
+    return visible == row["n"]
+
+
 def soft(v):
     return v["loss"] < 27 and v["margin"] > 5 and v["n"] >= 20 and v["fac"] >= 0.55
 

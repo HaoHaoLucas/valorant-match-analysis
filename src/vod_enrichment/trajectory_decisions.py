@@ -274,7 +274,7 @@ def _allowed(old, new, origin, retired=()):
     )
 
 
-def _dependencies(frames, groups, kept_claims, providers):
+def _dependencies(frames, groups, kept_claims, providers, *, native=None):
     """Reject incompatible evidence chains before any window can change the route."""
     used = defaultdict(set)
     templates = defaultdict(set)
@@ -292,6 +292,17 @@ def _dependencies(frames, groups, kept_claims, providers):
             k = group[1]
             if type(k) is int and 0 <= k < len(reports):
                 record = reports[k]
+                if group[0] == occlusion.PARTIAL:
+                    try:
+                        context = occlusion.opening_witnesses(
+                            native, frames, record, updates
+                        )
+                    except (KeyError, IndexError, TypeError, ValueError):
+                        context = None
+                    if not context:
+                        conflicts.add(group)
+                    for oid in context or ():
+                        templates[oid].add(group)
                 bank = (
                     record.get("templates")
                     if group[0] == occlusion.PARTIAL
@@ -529,7 +540,9 @@ class Decisions:
             for oid, key in owners.items():
                 if not claims[key]:
                     kept_claims[group, oid] = key
-        conflicts, retired = _dependencies(frames, groups, kept_claims, providers)
+        conflicts, retired = _dependencies(
+            frames, groups, kept_claims, providers, native=native
+        )
         conflicts.update(unverifiable)
         support = _support_index(native, groups)
         teams = {

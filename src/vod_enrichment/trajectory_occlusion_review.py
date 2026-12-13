@@ -196,11 +196,139 @@ def _bounds(origin, report, updates, frames, slots):
     return a, b
 
 
-def _opening_support(report, updates, found, owners, shared):
+def opening_witnesses(native, frames, report, updates):
+    """Rebuild the mask and nearby-player dependencies before resolving conflicts.
+
+    Nearby detections are contextual evidence only. They must stay assigned to
+    the visible player and never become support for the hidden player's identity.
+    """
+    from .trajectory_prior_paths import _native
+
+    uid = report["player_uid"]
+    diam = (native or {}).get("avatar_diameter_px", 0)
+    if not 12 <= diam <= 32:
+        return None
+    start, stop = report["start_ms"], report["anchor_ms"]
+    states = {t: new for (t, _), new in updates}
+    obs = {
+        tick["video_ms"]: tick
+        for tick in native["observations"]
+        if start <= tick["video_ms"] < stop
+    }
+    if not obs or obs.keys() - states.keys() or report.get("ticks") != len(obs):
+        return None
+    hits = {s["video_ms"]: s["detection_id"] for s in report["samples"]}
+    if hits.keys() - obs.keys():
+        return None
+    teams = {p["player_uid"]: p["team_uid"] for p in native["roster"]}
+    if uid not in teams:
+        return None
+    protected = set()
+    nearby = []
+    radius = round(diam / 2)
+    for frame in frames:
+        t = frame["video_ms"]
+        if t not in obs:
+            continue
+        tick = obs[t]
+        width = tick["roi_px"][2]
+        if width <= 0:
+            return None
+        xy = states[t]["position"]
+        has_peer = False
+        for p in frame["players"]:
+            u = p["player_uid"]
+            if (
+                u == uid
+                or teams.get(u) != teams[uid]
+                or p.get("life_state") != "alive"
+                or p.get("position_source") not in ("tracked", "observed")
+                or p.get("identity_conflict")
+            ):
+                continue
+            d = _native(p, t, obs)
+            if (
+                d
+                and d.get("visual_team_uid") == teams[uid]
+                and d.get("detector_score", 0) >= 0.5
+                and not d.get("shared_uids")
+                and not d.get("casualty_evidence")
+                and u not in d.get("suppressed_uids", ())
+                and ("pov_uids" not in d or u in d["pov_uids"])
+                and dist(p["position"], xy) <= diam * 100 / width
+            ):
+                has_peer = True
+                protected.add(d["detection_id"])
+        if has_peer:
+            nearby.append(t)
+        if t not in hits:
+            continue
+        centers = {d["detection_id"]: d for d in tick["detections"]}
+        center = centers[hits[t]]["center_px"]
+        owners = {oid for p in frame["players"] for oid in p.get("observation_ids", ())}
+        occluders = {
+            oid
+            for oid in owners & centers.keys()
+            if centers[oid].get("center_px")
+            and centers[oid].get("detector_score", 0) >= 0.55
+            # The matcher tests a one-pixel shift on both axes.
+            and dist(centers[oid]["center_px"], center) <= 2 * radius + 2
+        }
+        if not occluders:
+            return None
+        protected.update(occluders)
+    if (
+        len(nearby) < 0.85 * len(obs)
+        or len(nearby) < report.get("nearby_ticks", 0)
+        or any(q - p > 350 for p, q in pairwise([start, *nearby, stop]))
+    ):
+        return None
+    return protected
+
+
+def _pixel_consistent(detection, tick, reg):
+    from .trajectory_visual_trials import transform
+
+    xy = detection.get("center_px")
+    if (
+        not isinstance(xy, (list, tuple))
+        or len(xy) != 2
+        or not all(isfinite(v) for v in xy)
+        or list(tick.get("roi_px", ())) != list(reg["rect"])
+        or not 0 <= xy[0] < reg["rect"][2]
+        or not 0 <= xy[1] < reg["rect"][3]
+    ):
+        return False
+    return dist(transform(xy, reg), detection["center_plot"]) <= 0.25
+
+
+def _opening_support(report, updates, found, owners, shared, diameter):
     """Require the unowned centers in order, and the actual first observation after them."""
     uid = report["player_uid"]
     samples = report.get("samples", ())
     if len(samples) < 5 or report.get("evidence") != "unclaimed_partial_portraits":
+        return False
+    radius = round(diameter / 2)
+    disk = sum(
+        x * x + y * y <= round(0.875 * radius) ** 2
+        for x in range(-radius, radius + 1)
+        for y in range(-radius, radius + 1)
+    )
+    strong = 0
+    for s in samples:
+        error, margin, pixels = s.get("error"), s.get("margin"), s.get("visible_px")
+        if (
+            not all(
+                isinstance(v, (int, float)) and isfinite(v) for v in (error, margin)
+            )
+            or not 0 <= error <= 35
+            or margin < 10
+            or type(pixels) is not int
+            or not disk / 3 <= pixels <= disk
+        ):
+            return False
+        strong += error <= 25 and margin >= 15
+    if strong < 3:
         return False
     path = [(s.get("video_ms"), s.get("detection_id")) for s in samples]
     path.append((report.get("anchor_ms"), report.get("anchor_id")))
@@ -212,7 +340,9 @@ def _opening_support(report, updates, found, owners, shared):
         return False
     if owners.get(path[-1][1], {}).get("player_uid") != uid:
         return False
-    if any(not 0 < b - a <= 160 for (a, _), (b, _) in pairwise(path[:-1])):
+    if path[-2][0] - path[0][0] < 300 or any(
+        not 0 < b - a <= 160 for (a, _), (b, _) in pairwise(path[:-1])
+    ):
         return False
     if not 0 < path[-1][0] - path[-2][0] <= 4500:
         return False
@@ -361,6 +491,14 @@ def verified(
         or not _continuous(frames, native, slots, peer, *bounds)
     ):
         return False
+    registration = (source or {}).get("registration")
+    if origin == PARTIAL and (
+        source is not None or native.get("provenance", {}).get("media_sha256")
+    ):
+        from .trajectory_covered_visual import eligible
+
+        if not eligible(native, routes, source, surface):
+            return False
     for oid, (tick, d) in found.items():
         t = tick["video_ms"]
         who = owners.get(oid, {}).get("player_uid")
@@ -375,7 +513,10 @@ def verified(
                 and oid in retired
                 and d.get("visual_team_uid") is None
             )
+            or registration
+            and not _pixel_consistent(d, tick, registration)
             or (who or uid) in d.get("suppressed_uids", ())
+            or ("pov_uids" in d and (who or uid) not in d["pov_uids"])
             or d.get("named_pov_evidence", {}).get("player_uid", who or uid)
             != (who or uid)
             or d.get("casualty_evidence")
@@ -387,6 +528,12 @@ def verified(
                 or teams.get(shared[oid]["player_uid"]) != team
                 or who not in shared[oid].get("identity_candidates", ())
             )
+        ):
+            return False
+        raw_frame = native["frames"][slots[t, uid][0]]
+        if who and any(
+            p["player_uid"] != who and oid in p.get("observation_ids", ())
+            for p in raw_frame["players"]
         ):
             return False
         if oid in seeds and (
@@ -423,7 +570,16 @@ def verified(
                 >= 0.80
             ):
                 return False
-        return not retired and _opening_support(report, updates, found, owners, shared)
+        if surface is not None and any(
+            not surface.distance_at(p["position"]) <= 0.75 for _, p in updates
+        ):
+            return False
+        diameter = native.get("avatar_diameter_px", 0)
+        return (
+            not retired
+            and 12 <= diameter <= 32
+            and _opening_support(report, updates, found, owners, shared, diameter)
+        )
     if origin == COVERED:
         if report.get("trigger") == SLOT:
             if len(retired) < 5 or retired != set(report.get("marker_ids", ())):
@@ -460,6 +616,7 @@ def _matches_fit(
     """
     from . import trajectory_background_squads as background
     from . import trajectory_covered_paths as covered
+    from .trajectory_covered_visual import consistent_witness
 
     provider = background if origin == BACKGROUND else covered
     track = report.get("track", {})
@@ -490,8 +647,12 @@ def _matches_fit(
                 or {r.get("did") for r in rows} != contextual
                 or any(
                     r.get("t") != found[r["did"]][0]["video_ms"]
+                    or r.get("t") not in c["stamps"]
                     or r.get("uid") != uid
                     or r.get("peer") != track["peer"]
+                    or not consistent_witness(
+                        r, found[r["did"]][1], c["reg"], c["scale"]
+                    )
                     or r.get("q") != found[r["did"]][1]["detector_score"]
                     or r.get("v")
                     != found[r["did"]][1]["visual_identity_scores"].get(track["peer"])
@@ -510,12 +671,8 @@ def _matches_fit(
             def position(t):
                 return covered._line(expected, t)
         else:
-            samples = [
-                *track.get("before", ()),
-                *report.get("checks", ()),
-                *track.get("after", ()),
-            ]
-            if not samples or any(r.get("t") not in c["stamps"] for r in samples):
+            samples = background.verified_samples(c, track, report.get("checks"))
+            if not samples or report.get("peer") != track.get("peer"):
                 return False
             fit = background._fit(samples, start, stop)
             if not fit or not background._clear(native, c, fit, surface):
@@ -524,7 +681,11 @@ def _matches_fit(
             if not check:
                 return False
             position, checks = check
-            if checks != report.get("checks") or fit["peer"] != track["peer"]:
+            if (
+                checks != report.get("checks")
+                or fit["peer"] != track["peer"]
+                or set(background.peer_ids(c, fit, checks)) != contextual
+            ):
                 return False
             bounds = [fit["before"][-1]["t"], fit["after"][0]["t"]]
         return all(
