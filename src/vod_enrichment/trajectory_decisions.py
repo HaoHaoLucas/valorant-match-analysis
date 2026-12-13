@@ -4,12 +4,14 @@ from collections import Counter, defaultdict
 import math
 
 from .trajectory_route_appearance import valid
+from . import trajectory_occlusion_review as occlusion
 
 
 _NATIVE_REVISIONS = frozenset({"transient-marks", "transient-opening", "badge-paths"})
 _SLOTS = frozenset({"last-slot-portraits", "mirror-slots"})
 
 _REVISIONS = {
+    **occlusion.REVISIONS,
     "transient-marks": ("transient_mark_bracket", "interpolated"),
     "badge-paths": ("offmap_badge_path", "extrapolated"),
     "transient-opening": ("transient_opening_estimate", "extrapolated"),
@@ -122,7 +124,14 @@ def _allowed(old, new, origin, retired=()):
             old.get("break_before") != new.get("break_before")
             and not (
                 origin
-                in ("opening-paths", "mirror-slots", "transient-opening", "badge-paths")
+                in (
+                    "opening-paths",
+                    "mirror-slots",
+                    "transient-opening",
+                    "badge-paths",
+                    occlusion.PARTIAL,
+                    occlusion.COVERED,
+                )
                 and new.get("break_before") is True
             )
         )
@@ -161,7 +170,11 @@ def _allowed(old, new, origin, retired=()):
             and not new.get("uncertainty")
         )
     if origin in _REVISIONS:
-        if (origin in _NATIVE_REVISIONS or origin=="moving-priors") and (
+        if (
+            origin in _NATIVE_REVISIONS
+            or origin in occlusion.REVISIONS
+            or origin == "moving-priors"
+        ) and (
             old.get("provenance", {}).get("human_confirmed")
             or old.get("native_neighbor_ids")
             or old.get("position_candidates")
@@ -177,7 +190,9 @@ def _allowed(old, new, origin, retired=()):
             return False
         return (
             (
-                _last_slot(old, new)
+                occlusion.replaceable(old, new, origin)
+                if origin in occlusion.REVISIONS
+                else _last_slot(old, new)
                 if origin in _SLOTS
                 else (
                     origin == "transient-marks"
@@ -199,6 +214,7 @@ def _allowed(old, new, origin, retired=()):
                 not old.get("break_before")
                 or origin in ("opening-paths", "transient-marks", "badge-paths")
                 or origin in _SLOTS
+                or origin in occlusion.REVISIONS
                 or (
                     origin in ("opening-priors", "offmap-paths", "moving-priors")
                     and old.get("position_source") == "prior_only"
@@ -206,7 +222,7 @@ def _allowed(old, new, origin, retired=()):
                 or old.get("boundary_reason") == "unsupported_prior_reacquisition"
             )
             and (
-                origin not in ("opening-priors", "transient-opening","moving-priors")
+                origin not in ("opening-priors", "transient-opening", "moving-priors")
                 or (
                     old.get("method") == "v2_last_or_next_location"
                     and old.get("position_source") == "prior_only"
@@ -258,9 +274,10 @@ def _allowed(old, new, origin, retired=()):
     )
 
 
-def _dependencies(frames, groups, kept_claims):
+def _dependencies(frames, groups, kept_claims, providers):
     """Reject incompatible evidence chains before any window can change the route."""
     used = defaultdict(set)
+    templates = defaultdict(set)
     retired = defaultdict(set)
     windows = defaultdict(set)
     conflicts = set()
@@ -270,6 +287,20 @@ def _dependencies(frames, groups, kept_claims):
             "survivor-paths",
         ):
             continue
+        if group[0] in occlusion.REVISIONS:
+            reports = providers[group[0]].get("windows", ())
+            k = group[1]
+            if type(k) is int and 0 <= k < len(reports):
+                record = reports[k]
+                bank = (
+                    record.get("templates")
+                    if group[0] == occlusion.PARTIAL
+                    else record.get("ref_ids")
+                )
+                if isinstance(bank, dict):
+                    for refs in bank.values():
+                        for oid in refs:
+                            templates[oid].add(group)
         for key, new in updates:
             windows[group].add(key)
             uid = key[1]
@@ -287,9 +318,10 @@ def _dependencies(frames, groups, kept_claims):
         for (group, _), ids in retired.items():
             for oid in ids:
                 retiring[oid].add(group)
-                if oid in used:
+                if oid in used or oid in templates:
                     conflicts.add(group)
-                    conflicts.update(other for other, _ in used[oid])
+                    conflicts.update(other for other, _ in used.get(oid, ()))
+                    conflicts.update(templates.get(oid, ()))
         for owners in retiring.values():
             if len(owners) > 1:
                 conflicts.update(owners)
@@ -447,7 +479,7 @@ class Decisions:
             self.audit.snapshot(stage, self.routes)
         return result
 
-    def alternatives(self, providers, *, native=None):
+    def alternatives(self, providers, *, native=None, source=None, surface=None):
         frames = self.routes["frames"]
         slots = {
             (frame["video_ms"], p["player_uid"]): (i, j)
@@ -497,7 +529,7 @@ class Decisions:
             for oid, key in owners.items():
                 if not claims[key]:
                     kept_claims[group, oid] = key
-        conflicts, retired = _dependencies(frames, groups, kept_claims)
+        conflicts, retired = _dependencies(frames, groups, kept_claims, providers)
         conflicts.update(unverifiable)
         support = _support_index(native, groups)
         teams = {
@@ -602,7 +634,11 @@ class Decisions:
                         balance[i, did] += sign
             if (
                 reason is None
-                and (origin in _SLOTS or origin in _NATIVE_REVISIONS)
+                and (
+                    origin in _SLOTS
+                    or origin in _NATIVE_REVISIONS
+                    or origin in occlusion.REVISIONS
+                )
                 and not _complete_slot_window(providers[origin], window, updates)
             ):
                 reason = "incomplete_slot_window"
@@ -614,6 +650,22 @@ class Decisions:
                 )
             ):
                 reason = "invalid_native_support"
+            if (
+                reason is None
+                and origin in occlusion.REVISIONS
+                and not occlusion.verified(
+                    origin,
+                    providers[origin]["windows"][window],
+                    updates,
+                    self.routes,
+                    slots,
+                    native,
+                    teams,
+                    source=source,
+                    surface=surface,
+                )
+            ):
+                reason = "invalid_occlusion_support"
             if reason is None and any(balance.values()):
                 reason = "unbalanced_observations"
             if reason is None and (origin, window) in conflicts:

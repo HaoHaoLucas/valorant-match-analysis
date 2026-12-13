@@ -745,7 +745,9 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
             receipt["weak_track_history"] = weak_history
         if temporal_history:
             receipt["temporal_solve_history"] = temporal_history
-        receipt["alternative_decisions"] = decisions.alternatives(providers, native=native)
+        receipt["alternative_decisions"] = decisions.alternatives(
+            providers, native=native, source=source, surface=surface
+        )
         if "continuity" in experiments:
             from .trajectory_branch_paths import refine
 

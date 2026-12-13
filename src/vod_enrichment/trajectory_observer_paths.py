@@ -16,8 +16,13 @@ NATIVE_PATHS = frozenset(
 )
 OBSERVER_RECOVERY = NATIVE_PATHS | {"template-marks", "weak-tracks", "decoy-votes"}
 OBSERVER_CONTINUITY = OBSERVER_RECOVERY | {"continuity"}
-PRESETS = {"observer-recovery": OBSERVER_RECOVERY, "observer-continuity": OBSERVER_CONTINUITY}
-BASELINE_REQUIRED = frozenset({"static-marks", "template-marks", "decoy-votes", "continuity"})
+PRESETS = {
+    "observer-recovery": OBSERVER_RECOVERY,
+    "observer-continuity": OBSERVER_CONTINUITY,
+}
+BASELINE_REQUIRED = frozenset(
+    {"static-marks", "template-marks", "decoy-votes", "continuity"}
+)
 EXPERIMENTS = (
     NATIVE_PATHS | BASELINE_REQUIRED | {"overlap", "regions", "temporal", "weak-tracks"}
 )
@@ -28,7 +33,9 @@ def expand_experiments(experiments, scope):
     selected = frozenset(experiments)
     presets = selected.intersection(PRESETS)
     if presets and len(selected) != 1:
-        raise ValueError("Use a single observer preset alone or specify individual experiments")
+        raise ValueError(
+            "Use a single observer preset alone or specify individual experiments"
+        )
     if (presets or "continuity" in selected) and scope is not None:
         raise ValueError("Observer recovery requires the full observer minimap")
     return PRESETS[next(iter(presets))] if presets else selected
@@ -58,7 +65,7 @@ def propose_paths(raw, routes, *, surface, experiments, source=None):
         from .trajectory_moving_priors import propose_moving_priors
 
         reports["moving-priors"] = propose_moving_priors(
-            raw,routes,surface=surface,_timeline=timeline
+            raw, routes, surface=surface, _timeline=timeline
         )
     for key, provider in (
         ("team-paths", propose_team_paths),
@@ -69,8 +76,14 @@ def propose_paths(raw, routes, *, surface, experiments, source=None):
         ("badge-paths", propose_badge_paths),
     ):
         if key in selected:
-            options = {"carrier_overlap": True} if key == "team-paths" and "continuity" in experiments else {}
-            result = provider(raw, routes, surface=surface, _timeline=timeline, **options)
+            options = (
+                {"carrier_overlap": True}
+                if key == "team-paths" and "continuity" in experiments
+                else {}
+            )
+            result = provider(
+                raw, routes, surface=surface, _timeline=timeline, **options
+            )
             if key == "prior-paths":
                 reports.update(result)
             else:
@@ -100,4 +113,18 @@ def propose_paths(raw, routes, *, surface, experiments, source=None):
                     media=source.get("media_path") if source else None,
                     _timeline=timeline,
                 )
+    if "continuity" in experiments and timeline and source:
+        from .trajectory_background_squads import propose_background_squads
+        from .trajectory_covered_paths import propose_covered_paths
+        from .trajectory_partial_opening import propose_partial_opening
+        from .trajectory_occlusion_review import BACKGROUND, COVERED, PARTIAL
+
+        common = dict(source=source, surface=surface, _timeline=timeline)
+        if not reports.get("opening-paths", {}).get("proposals"):
+            reports[PARTIAL] = propose_partial_opening(raw, routes, **common)
+        media = source.get("media_path")
+        reports[COVERED] = propose_covered_paths(raw, routes, media=media, **common)
+        reports[BACKGROUND] = propose_background_squads(
+            raw, routes, media=media, **common
+        )
     return reports
