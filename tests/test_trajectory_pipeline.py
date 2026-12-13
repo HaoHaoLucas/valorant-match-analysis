@@ -26,26 +26,38 @@ def _round(tmp_path, monkeypatch):
                             for t in (0, 100, 200)], hud_mapping={"round_uid": rid},
                     spike_carrier_samples={}, provenance={"media_sha256": sha(media)})
 
-    def detect(path, config, mapping, models, stage, **kwargs):
-        raw = read(path)
+    calls = []
+
+    def detections(raw):
         raw["observations"] = [
             dict(video_ms=t, view_valid=True,
                  detections=[dict(detection_id=str(t), center_plot=[40, 40], center_px=[80, 80],
                                   identity_scores={"p": 1.0}, visual_team_uid="A")]) for t in (0, 100, 200)]
+        return raw
+
+    def detect(path, config, mapping, models, stage, **kwargs):
+        calls.append("file")
         stage.mkdir()
-        (stage / "raw.json").write_bytes(encode(raw))
+        (stage / "raw.json").write_bytes(encode(detections(read(path))))
+
+    def detect_bundle(bundle, source, mapping, models, **kwargs):
+        calls.append("memory")
+        return detections(json.loads(encode(bundle)))
 
     monkeypatch.setattr(video, "timeline", timeline)
     monkeypatch.setattr(video, "detect", detect)
+    monkeypatch.setattr(video, "detect_bundle", detect_bundle)
     for capture, name in [(False, "original"), (True, "captured")]:
         video.run(media, config, "m", 1, models, tmp_path / name, deaths=False, movements=False,
                   team_groups=False, team_color_chain=False, lookback=False, capture_evidence=capture)
+    assert calls == ["memory", "file"]
     return tmp_path / "captured"
 
 
 def test_freeze_reproduces_default_without_detection(tmp_path, monkeypatch):
     run = _round(tmp_path, monkeypatch)
-    monkeypatch.setattr(video, "detect", lambda *a, **kw: pytest.fail("unexpected inference"))
+    for name in ("detect", "detect_bundle"):
+        monkeypatch.setattr(video, name, lambda *a, **kw: pytest.fail("unexpected inference"))
     new = tmp_path / "replay"
     assert replay(run, new)["identical"]
     for name in ("raw.json", "routes.json"):
@@ -112,7 +124,8 @@ def test_replay_decoy_review_alone_or_with_all_paths(tmp_path, monkeypatch, extr
     frozen = evidence.read_bytes()
     original = (run / "routes.json").read_bytes()
     out = tmp_path / "new"
-    monkeypatch.setattr(video, "detect", lambda *a, **kw: pytest.fail("unexpected inference"))
+    for name in ("detect", "detect_bundle"):
+        monkeypatch.setattr(video, name, lambda *a, **kw: pytest.fail("unexpected inference"))
     check = replay(run, out, experiments=("decoy-votes", *extras))
     assert check == read(out / "comparison.json")
     assert check["experiments"] == sorted(("decoy-votes", *extras))
