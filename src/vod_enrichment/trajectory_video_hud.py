@@ -12,7 +12,7 @@ from .trajectory_stage1_video import _colour_evidence, _hud_colour
 from .trajectory_round_team_mapping import build_round_mapping
 
 
-def _compact_card(image, template, side):
+def _compact_card(image, template, side, *, red_floor=170):
     """Read a name-over-HP card and isolate just the validated bar rows."""
     x, y, w, h = template["rect"]
     if side == "right":
@@ -25,7 +25,7 @@ def _compact_card(image, template, side):
     # A thin, long, saturated health bar immediately follows bright HP digits.
     hp = image[y+h:y+2*h, x:x+8*h]
     hue, sat, val = cv2.split(cv2.cvtColor(hp, cv2.COLOR_BGR2HSV))
-    color = ((hue <= 10) | (hue >= 170) | ((hue >= 70) & (hue <= 110)))
+    color = ((hue <= 10) | (hue >= red_floor) | ((hue >= 70) & (hue <= 110)))
     colored = color & (sat > 120) & (val > 165)
     rows = np.flatnonzero(colored[:, 3*h:7*h].mean(axis=1) >= .9)
     digits = (sat[:, h:2*h] < 65) & (val[:, h:2*h] > 195)
@@ -45,6 +45,28 @@ def compact_bar_color(image, template, side):
     return _colour_evidence(pixels)["label"] if pixels is not None else None
 
 
+def _compact_red_fraction(image, template, side):
+    """Recover a noisy red row only on a registered native name-over-HP card."""
+    rect = template.get("rect")
+    if not isinstance(rect, (tuple, list)) or len(rect) != 4 or not all(type(v) is int for v in rect):
+        return None
+    x, y, w, h = rect
+    edge = x if x < 960 else 1920 - x - w
+    if (not (89 <= edge <= 101 and 19 <= h <= 23 and 130 <= w <= 157)
+            or not 0 <= y <= 1000 or template.get("shape") != [h, w]
+            or (x >= 960) != (side == "right")
+            or _compact_card(image, template, side)[0] is not None):
+        return None
+    # Only row selection tolerates codec noise. Keep the original color test
+    # and require a majority of the pixels to be inside the strict red band.
+    _, strip = _compact_card(image, template, side, red_floor=168)
+    if strip is None or _colour_evidence(strip)["label"] != "red":
+        return None
+    hue = cv2.cvtColor(strip, cv2.COLOR_BGR2HSV)[:, :, 0]
+    fraction = float(((hue <= 10) | (hue >= 170)).mean())
+    return fraction if fraction >= 0.55 else None
+
+
 class RoundHUD:
     def __init__(self, source, options):
         self.roster = source["roster"]
@@ -52,6 +74,8 @@ class RoundHUD:
         if profile not in ("standard", "name_over_hp"):
             raise ValueError("Unknown HUD card profile")
         self.compact = profile == "name_over_hp"
+        self.collect_compact_life = self.compact and options.get("collect_compact_life") is True
+        self.compact_life_readings = []
         self.templates = source.get("name_templates", [])
         if self.templates and len(self.templates) != len(self.roster):
             raise ValueError("HUD name templates must match the ordered roster")
@@ -78,6 +102,8 @@ class RoundHUD:
 
     def observe(self, rid, t, image, visible, *, broadcast_replay=False):
         visible = visible and not broadcast_replay
+        native = (visible and self.collect_compact_life and image is not None
+                  and image.shape == (1080, 1920, 3) and image.dtype == np.uint8)
         # The name and HP card can change between the slower full-HUD samples.
         if visible and self.return_targets and self.templates:
             if image.shape[:2] != (1080, 1920):
@@ -116,6 +142,13 @@ class RoundHUD:
             if self.compact:
                 color = compact_bar_color(image, template, side)
                 alive = color is not None
+                if native and not alive:
+                    fraction = _compact_red_fraction(image, template, side)
+                    if fraction is not None:
+                        self.compact_life_readings.append(
+                            dict(round_uid=rid, video_ms=t, player_uid=uid, slot_index=i,
+                                 strict_red_fraction=fraction)
+                        )
             else:
                 x, y, w, h = card_rect(self.layout, i)
                 bar = health_bar_evidence(image[y : y + h, x : x + w], side, True)

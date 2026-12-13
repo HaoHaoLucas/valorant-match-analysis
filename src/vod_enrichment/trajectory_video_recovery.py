@@ -265,6 +265,8 @@ def timeline(source, number, digest, hud=None, hud_options=None):
         frames=result,
         broadcast_replay_intervals_ms=sorted(excluded_replays),
         route_hud=hud.get("route_hud", []) if hud else reader.slots,
+        **({"compact_life_readings": reader.compact_life_readings}
+           if hud is None and compact and (hud_options or {}).get("collect_compact_life") is True else {}),
         return_cards=reader.return_cards if (hud_options or {}).get("observe_returns") else {},
         spike_carrier_samples=spike_samples,
         hud_mapping=mapping,
@@ -760,6 +762,13 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
             receipt["continuity"]["outside_surface"] = surface_exclusions
             if audit:
                 audit.emit("continuity", **receipt["continuity"])
+    if "compact_life_readings" in raw and scope is None:
+        from .trajectory_compact_life import apply_readings
+
+        receipt["compact_life"] = apply_readings(raw, routes, source, feed, death_events)
+        if audit:
+            audit.snapshot("compact_life", routes)
+            audit.emit("compact_life", **receipt["compact_life"])
     return routes, death_events, receipt
 
 
@@ -802,6 +811,7 @@ def run(
     speed_window=2000,
     device="cpu",
     capture_evidence=False,
+    compact_life=False,
 ):
     if capture_evidence and pipeline != "v2":
         raise ValueError("Evidence capture requires V2")
@@ -840,6 +850,9 @@ def run(
     source["media_path"] = str(video)
     model_manifest = read(models)
     hud_options = dict(model_manifest.get("hud_options", {}))
+    hud_options.pop("collect_compact_life", None)
+    if compact_life and pipeline == "v2" and hud is None and deaths:
+        hud_options["collect_compact_life"] = True
     if source.get("observer_hud") and "team_bars" in source["observer_hud"]:
         hud_options["team_bar_templates"] = {
             key: {**entry, "path": (Path(models).parent / entry["path"]).resolve()}
@@ -962,6 +975,8 @@ def main():
         parser.add_argument("--" + k, type=Path, required=True)
     parser.add_argument("--models", type=Path)
     parser.add_argument("--capture-evidence", action="store_true")
+    parser.add_argument("--compact-life", action="store_true",
+                        help="Confirm unknown life after V2 position recovery on supported compact HUDs")
     parser.add_argument("--pipeline", choices=("v2", "legacy"), default="v2")
     parser.add_argument("--media-digests", type=Path)
     parser.add_argument("--map-id", required=True)
