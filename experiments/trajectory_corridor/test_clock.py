@@ -8,6 +8,7 @@ from src.vod_enrichment.trajectory_clock import (
     RoundClock,
     align,
     fit_clock,
+    inspect_round_order,
     shifted,
 )
 from experiments.trajectory_attribution import validation
@@ -149,3 +150,54 @@ def test_matched_delays_and_independent_coverage(monkeypatch):
     assert trial["paired"] == trial["loss_available"] == 1
     assert trial["gain_accurate"] == trial["loss_accurate"] == 1
     assert trial["loss_severe"] == 1
+
+
+def regulation(winners, *, missing=0):
+    rows = []
+    for i, result in enumerate(winners[missing:], 1):
+        rows.append(
+            dict(
+                roundNum=i,
+                attackerTeam="B" if i + missing <= 12 else "A",
+                winner=result,
+                freezetimeEndT=28000,
+            )
+        )
+    for _ in range(missing):
+        rows.append(dict(roundNum=len(rows) + 1, winner=None, attackerTeam=None))
+    return rows
+
+
+def test_shifted_replay_requires_independent_score_and_new_video():
+    wins = "BBABBBBBBAABAABAABBAB"
+    rows = regulation(wins, missing=5)
+    unverified = inspect_round_order(rows)
+    assert unverified.reason == "inconsistent_regulation_sides"
+    with pytest.raises(ValueError, match="Unbound"):
+        unverified.video_round(1)
+    proposed = inspect_round_order(rows, wins)
+    assert proposed.reason == "requires_video_confirmation"
+    assert proposed.video_round(1) == 6
+    assert proposed.video_round(16) == 21
+    assert proposed.missing == (17, 18, 19, 20, 21)
+    with pytest.raises(ValueError, match="Unbound"):
+        proposed.video_round(17)
+    assert inspect_round_order(rows, wins[:-1] + "A").shift is None
+    rows[3].pop("freezetimeEndT")
+    assert inspect_round_order(rows, wins).shift is None
+
+
+def test_overtime_sides_are_not_another_regulation_half():
+    wins = "AB" * 13 + "AA"
+    rows = regulation(wins)
+    for r in rows[24:]:
+        r["attackerTeam"] = "B" if r["roundNum"] % 2 else "A"
+    assert inspect_round_order(rows, wins).video_round(28) == 28
+    assert inspect_round_order(rows).shift == 0
+    with pytest.raises(ValueError):
+        inspect_round_order(rows, wins[:-1])
+    with pytest.raises(ValueError):
+        inspect_round_order(rows, wins[:-1] + "?")
+    rows[1]["roundNum"] = 1
+    with pytest.raises(ValueError, match="consecutive"):
+        inspect_round_order(rows)

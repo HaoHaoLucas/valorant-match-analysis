@@ -191,7 +191,8 @@ class FrameIndex:
         if any(a >= b for a, b in zip(self.times, self.times[1:])):
             raise ValueError("Expected increasing video time")
 
-    def nearest(self, pts):
+    def native_frame(self, pts):
+        """Nearest decoded frame even when its minimap is not visible."""
         times = self.times
         if not times:
             return None
@@ -199,8 +200,85 @@ class FrameIndex:
         if i == len(times) or (i and pts - times[i - 1] < times[i] - pts):
             i -= 1
         # Do not skip over cuts to find a more convenient valid frame.
-        if abs(times[i] - pts) > MAX_FRAME_ERROR_MS or not valid_minimap_frame(
-            self.frames[i]
-        ):
+        if abs(times[i] - pts) > MAX_FRAME_ERROR_MS:
             return None
         return self.frames[i]
+
+    def nearest(self, pts):
+        frame = self.native_frame(pts)
+        if frame and not frame.get("cut") and valid_minimap_frame(frame):
+            return frame
+        return None
+
+
+@dataclass(frozen=True)
+class RoundOrder:
+    """A non-zero shift is only a proposal for a new capture and clock check."""
+
+    shift: int | None
+    usable: tuple[int, ...]
+    missing: tuple[int, ...]
+    reason: str | None
+
+    def video_round(self, replay_round):
+        if self.shift is None or replay_round not in self.usable:
+            raise ValueError("Unbound replay round")
+        return replay_round + self.shift
+
+
+def inspect_round_order(rounds, winners=None):
+    """Check regulation halves before treating a replay ordinal as a video ordinal.
+
+    A dump can have a valid roster and a missing prefix of actual play, with
+    empty entries at its end. Only an independent, complete winner sequence in
+    replay team order can suggest a shift. Never infer one from player positions,
+    an estimated match duration, or a single burst of kills.
+    """
+    rows = list(rounds)
+    if not rows or any(
+        type(r.get("roundNum")) is not int or r["roundNum"] != i
+        for i, r in enumerate(rows, 1)
+    ):
+        raise ValueError("Expected consecutive replay round numbers")
+    if winners is not None:
+        winners = tuple(winners)
+        if len(winners) != len(rows) or any(w not in ("A", "B") for w in winners):
+            raise ValueError("Expected a complete independent winner sequence")
+    known = tuple(
+        r["roundNum"]
+        for r in rows
+        if r.get("winner") in ("A", "B")
+        and r.get("attackerTeam") in ("A", "B")
+        and r.get("freezetimeEndT") is not None
+    )
+    missing = tuple(i for i in range(1, len(rows) + 1) if i not in known)
+    if not known:
+        return RoundOrder(None, known, missing, "no_playable_rounds")
+
+    def consistent(shift):
+        sides = set()
+        for i in known:
+            row = rows[i - 1]
+            num = i + shift
+            if winners is not None and winners[num - 1] != row["winner"]:
+                return False
+            if num <= 24:
+                sides.add((row["attackerTeam"] == "A") == (num <= 12))
+        return len(sides) <= 1
+
+    if consistent(0):
+        return RoundOrder(0, known, missing, None)
+    if winners is None:
+        return RoundOrder(None, known, missing, "inconsistent_regulation_sides")
+    # Only a contiguous block spanning both halves can support renumbering.
+    # Overtime sides follow different rules. Leave them out of shift discovery.
+    if len(known) < 8 or known[-1] - known[0] + 1 != len(known):
+        return RoundOrder(None, known, missing, "insufficient_contiguous_rounds")
+    possible = [
+        shift
+        for shift in range(1 - known[0], min(len(rows), 24) - known[-1] + 1)
+        if known[0] + shift <= 12 < known[-1] + shift and consistent(shift)
+    ]
+    if len(possible) != 1:
+        return RoundOrder(None, known, missing, "no_unique_round_shift")
+    return RoundOrder(possible[0], known, missing, "requires_video_confirmation")
