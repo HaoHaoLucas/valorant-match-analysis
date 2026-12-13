@@ -166,3 +166,50 @@ snapshots and clocks on both sides. Track lost positions, newly severe errors,
 and changes to unaffected players. Report samples before the first clock
 anchor separately. The thresholds were developed on previously inspected
 footage and need validation on new series.
+
+## Paired observer evaluation
+
+Freeze a series-disjoint selection before scoring. Keep each round's media,
+detector archive, registration, named roster and reference replay digests in
+the selection. Store video files by basename. Prediction requires only the
+frozen observer evidence, map assets and video. Keep reference positions out
+of the prediction process.
+
+When input files live on removable storage, stage them on an independent
+local volume before running multiple workers. This command reads one source
+file at a time, verifies each checksum and reuses verified files on restart.
+The default rate is 8 MiB/s. Rate limiting does not repair storage failures.
+
+```sh
+python -m experiments.trajectory_corridor.stage_archive ARCHIVE CAPTURE MEDIA selection.json cache --mib-per-second 4
+python -m experiments.trajectory_corridor.replay_archive cache/out cache/initial cache/clips selection.json runs/current --workers 1
+```
+
+Run the second command at each revision with its own output directory. The
+selection must be byte-identical. Each run stores a protocol, per-round
+checksums and a final predictions manifest. Preserve the code digests before
+examining scores. Obtain scoreboard receipts from the registered videos and
+keep countdown readings separate from matched kill-feed clocks.
+
+```sh
+python -m experiments.trajectory_corridor.bound_archive cache/out cache/initial REFERENCES TIMERS runs/current runs/comparison --selection selection.json --scoreboards SCOREBOARDS --expected-code CURRENT_DIGEST --baseline-predictions runs/previous --expected-baseline-code PREVIOUS_DIGEST
+```
+
+Omit both baseline options to compare against the captured route. In a
+two-replay comparison, an unchanged round on either side always resolves to
+the original capture. Both arms must preserve its media, player roster, frame
+grid and life timeline. The report includes the baseline manifest digest,
+protocol, code digest and whether the runtime libraries match. Use a fresh
+output directory when changing any input. Clocks and snapshot rows are bound
+before positional scoring. A separate `--links` receipt can supply verified
+video-to-replay round mappings.
+
+Read `scores.json` for the paired counts and exclusions, `effects.json` for
+series-level bootstrap intervals and `audit.json` for native-frame changes,
+jumps and clock sensitivity. Accuracy uses a point error of at most 3 units on
+the 0–100 plot. A severe error is more than 10 units from both adjacent
+reference segments. Missing positions remain in the eligible denominator.
+Report gains and losses for both metrics and for coverage. Separate the
+opening, the interval bounded by matched events, the countdown supplement
+and the extrapolated tail. Recompute at ±100 and ±250 ms before attributing
+a change to tracking. Preserve unscored rounds in the inventory.

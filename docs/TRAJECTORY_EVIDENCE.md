@@ -113,3 +113,48 @@ python -m experiments.trajectory_evidence.temporal INPUTS votes.jsonl
 Keep covered, accurate, severely deviating and missing positions on the same
 eligible set. Count changed windows and affected rounds alongside frame totals.
 Use independently named native reviews for identity and recovery times.
+
+## Replaying a full observer minimap
+
+The two observer presets are opt-in and require a full-roster observer view.
+Use one preset per run. Keep the capture, its reference route and the video
+immutable. The receipt lists the expanded switches. Reproduce a result with
+the same source revision as well as the same switches.
+
+```sh
+python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/recovery --experiment observer-recovery
+python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/continuity --experiment observer-continuity
+```
+
+`observer-recovery` combines checks on the original detector evidence with
+local alternatives on the solved route. `observer-continuity` adds checks
+before assignment and during route repair. Start with three parts of the
+receipt when a player jumps or two portraits overlap.
+
+* `continuity.focus` lists the proposed windows, number of decoded readings and
+  accepted observations. The video must match the media digest. A highlighted
+  sidebar slot and a unique minimap outline must agree repeatedly on native
+  frames. A competing directional wedge vetoes a reading. A broken outline
+  with multiple bright lobes can be discarded only if it is unclaimed, has
+  negligible identity votes, vanishes on both sides and the selected portrait
+  stays visible. Inspect `background_wedges` and `supporting_times` on the hit.
+* `continuity.outside_surface` identifies distant off-map anchors, nearby
+  duplicates and the independent on-map observation confirming the return.
+  Suppression applies to one identity. Joint assignment can still move other
+  players, so check the full route and the list of suppressed detections.
+* `alternative_decisions` summarizes proposals and vetoes. The audit trace
+  records the supporting observations and rejected windows. In an opening crowd
+  the solver can revise an existing live prior using unclaimed portrait fragments
+  and a measured endpoint. When another player's portrait hides the target,
+  the solver checks stable same-team templates, the visible peer and the
+  proposed path. A change of global segment can reflect another player's
+  death. Both tracks must remain live and the underlying video must stay valid.
+
+These three visual providers preserve missing cells and report ambiguous
+estimates. They never transfer measurement ownership to the hidden player.
+A visual template may come from a different valid moment in the round.
+A path cannot cross a cut, a replay, a relocation or the player's death.
+The solver rejects conflicting windows together, including windows that
+would withdraw another path's template. Other experiments may change coverage.
+
+For batch replays, see [paired observer evaluation](../experiments/trajectory_corridor/README.md#paired-observer-evaluation).
