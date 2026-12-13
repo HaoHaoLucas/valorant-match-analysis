@@ -15,6 +15,7 @@ from .trajectory_group_paths import group_repairs
 from .trajectory_dual_paths import dual_repairs
 from .trajectory_edge_paths import edge_repairs
 from .trajectory_hole_paths import hole_repairs
+from .trajectory_landmark_paths import landmark_repairs
 from .trajectory_carrier_anchor import repairs as carrier_repairs
 
 
@@ -293,6 +294,7 @@ def _revision(scene, plan):
     masked = hole or plan["kind"] in (
         "masked_carrier_relative_estimate",
         "verified_carrier_bracket",
+        "landmark_portrait_bracket",
     )
     edge = masked or plan["kind"] in (
         "off_surface_local_bracket",
@@ -360,7 +362,7 @@ def _revision(scene, plan):
                 observations=observed,
                 related=related,
             )
-    if hole and retired != {
+    if (hole or plan["kind"] == "landmark_portrait_bracket") and retired != {
         oid for p in changes.values() for oid in p.get("rejected_observation_ids", ())
     }:
         return None
@@ -500,11 +502,15 @@ def refine(raw, routes, source, *, surface):
     edges, edge_stats = edge_repairs(scene, routes, surface, _REFERENCES)
     holes, hole_stats = hole_repairs(scene, routes, surface, _REFERENCES)
     holders, holder_stats = carrier_repairs(scene, surface)
+    landmarks, landmark_stats = landmark_repairs(scene, routes, surface, _REFERENCES)
     return dict(
         _arbitrate(
-            scene, groups + twins + marks + edges + holes + holders, surface=surface
+            scene,
+            groups + twins + marks + edges + holes + holders + landmarks,
+            surface=surface,
         ),
         carrier_windows=holder_stats,
+        landmark_windows=landmark_stats,
         map_holes=hole_stats,
         edges=edge_stats,
         groups=group_stats,
