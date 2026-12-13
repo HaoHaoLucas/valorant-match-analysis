@@ -91,6 +91,27 @@ def _features(image, diameter, color):
     )
 
 
+def _third_largest(readings):
+    """Third-highest finite response per pixel, including ties, in bounded space."""
+    top = np.maximum(readings[0], readings[1])
+    second = np.minimum(readings[0], readings[1])
+    third = np.minimum(second, readings[2])
+    if len(readings) == 3:
+        return third
+    scratch = np.empty_like(top)
+    for i in range(2, len(readings)):
+        image = readings[i]
+        # Update in descending rank number so each test uses the prior rank.
+        if i > 2:
+            np.minimum(second, image, out=scratch)
+            np.maximum(third, scratch, out=third)
+        if i + 1 < len(readings):
+            np.minimum(top, image, out=scratch)
+            np.maximum(second, scratch, out=second)
+            np.maximum(top, image, out=top)
+    return third
+
+
 def _changes(images, times, event_ms, diameter, side):
     features = [_features(im, diameter, side) for im in images]
     around = _disk(max(1, round(diameter * 0.13)))
@@ -121,7 +142,7 @@ def _changes(images, times, event_ms, diameter, side):
             continue
         # A cross may bloom or slide before settling. Require three later reads
         # and subtract a cross already present before the portrait disappeared.
-        later = np.partition(np.stack(shapes[i + 1 : stop]), -3, axis=0)[-3]
+        later = _third_largest(shapes[i + 1 : stop])
         growth = np.maximum(
             0, later - np.maximum(0, np.minimum(shapes[i - 2], shapes[i - 1])) * 0.85
         )
