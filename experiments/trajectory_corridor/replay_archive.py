@@ -23,7 +23,7 @@ import orjson
 from src.vod_enrichment import trajectory_video_recovery as recovery
 from src.vod_enrichment.media_digest import media_sha256
 from src.vod_enrichment.store import atomic_json, locked
-from src.vod_enrichment.trajectory_observer_paths import OBSERVER_RECOVERY
+from src.vod_enrichment.trajectory_observer_paths import OBSERVER_CONTINUITY
 from src.vod_enrichment.trajectory_pipeline import Options
 from src.vod_enrichment.trajectory_v2 import minimap_players
 
@@ -93,7 +93,7 @@ def _protocol(selection):
         selection=sha(selection),
         code=_source_digest(),
         libraries=libraries,
-        experiments=sorted(OBSERVER_RECOVERY),
+        experiments=sorted(OBSERVER_CONTINUITY),
     )
 
 
@@ -161,7 +161,7 @@ def _predict(archive, capture, video, key, pin):
         bundle={"spike_carrier_samples": samples},
         options=Options(**context["options"]),
         pins=context["pins"],
-        experiments=OBSERVER_RECOVERY,
+        experiments=OBSERVER_CONTINUITY,
         baseline=original,
     )
     check_timeline(key, original, trial)
@@ -181,6 +181,7 @@ def _predict(archive, capture, video, key, pin):
             "weak_track_history",
             "static_marks",
             "alternative_decisions",
+            "continuity",
             "decoy_reviews",
             "disputed_death_locations",
         )

@@ -65,7 +65,7 @@ def _penalty(owner, close):
     return (0 if close else 0.6) + (0.25 if owner else 0)
 
 
-def _shortest(layers):
+def _shortest(layers, *, max_gap=MAX_SAMPLE_GAP):
     """Dynamic programming from a fixed endpoint, retaining all prefix costs."""
     # Allow one or more missing detections up to the V2 sampling limit.
     costs = [[(0.0, None) for _ in layers[0][1]]]
@@ -75,7 +75,7 @@ def _shortest(layers):
             choices = []
             for j in range(i - 1, -1, -1):
                 dt = t - layers[j][0]
-                if dt > MAX_SAMPLE_GAP:
+                if dt > max_gap:
                     break
                 for k, (cost, _) in enumerate(costs[j]):
                     if not math.isfinite(cost):
@@ -97,9 +97,9 @@ def _shortest(layers):
     return costs
 
 
-def solve(layers):
+def solve(layers, *, max_gap=MAX_SAMPLE_GAP):
     """Find a connected minimum-cost path ending at a fixed observation."""
-    costs = _shortest(layers)
+    costs = _shortest(layers, max_gap=max_gap)
     if not math.isfinite(costs[-1][0][0]):
         return []
     path = []
@@ -456,7 +456,7 @@ def observer_timeline(raw, routes):
     return frames, times, index, teams, obs, ticks, barriers
 
 
-def propose_team_paths(raw, routes, *, surface, _timeline=None):
+def propose_team_paths(raw, routes, *, surface, _timeline=None, carrier_overlap=False):
     """Return atomic alternatives. A nearby teammate never confers an identity."""
     reports, proposals = [], []
     result = dict(windows=reports, proposals=proposals)
@@ -466,9 +466,8 @@ def propose_team_paths(raw, routes, *, surface, _timeline=None):
         or routes.get("minimap_team_uid") is not None
     ):
         return result
-    frames, times, index, teams, obs, ticks, barriers = _timeline or observer_timeline(
-        raw, routes
-    )
+    timeline = _timeline or observer_timeline(raw,routes)
+    frames, times, index, teams, obs, ticks, barriers = timeline
     pending = []
     for slot, first in enumerate(frames[0]["players"]):
         uid = first["player_uid"]
@@ -522,6 +521,12 @@ def propose_team_paths(raw, routes, *, surface, _timeline=None):
                 raw, path, obs, frames, index, uid, teams[uid], diameter, rec
             ):
                 rec["support"] = "named_carrier"
+            elif carrier_overlap:
+                from .trajectory_carrier_overlap import carrier_overlap_support
+
+                if not carrier_overlap_support(raw,timeline,states,a,b,path,layers,diameter,rec):
+                    continue
+                rec["support"]="carrier_overlap"
             else:
                 continue
             if not path_is_unique(layers, path, diameter, uid, obs, teams, inside, rec):

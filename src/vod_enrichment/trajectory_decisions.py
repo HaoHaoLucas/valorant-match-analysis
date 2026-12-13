@@ -17,6 +17,7 @@ _REVISIONS = {
     "symbol-excursions": ("stationary_excursion_bracket", "interpolated"),
     "opening-paths": ("opening_crowd_estimate", "extrapolated"),
     "opening-priors": ("opening_crowd_estimate", "extrapolated"),
+    "moving-priors": ("moving_prior_estimate", "extrapolated"),
     "offmap-paths": ("offmap_reacquisition", "interpolated"),
     "last-slot-portraits": ("occluded_last_slot_estimate", "interpolated"),
     "mirror-slots": ("split_mirror_estimate", "interpolated"),
@@ -160,7 +161,7 @@ def _allowed(old, new, origin, retired=()):
             and not new.get("uncertainty")
         )
     if origin in _REVISIONS:
-        if origin in _NATIVE_REVISIONS and (
+        if (origin in _NATIVE_REVISIONS or origin=="moving-priors") and (
             old.get("provenance", {}).get("human_confirmed")
             or old.get("native_neighbor_ids")
             or old.get("position_candidates")
@@ -199,13 +200,13 @@ def _allowed(old, new, origin, retired=()):
                 or origin in ("opening-paths", "transient-marks", "badge-paths")
                 or origin in _SLOTS
                 or (
-                    origin in ("opening-priors", "offmap-paths")
+                    origin in ("opening-priors", "offmap-paths", "moving-priors")
                     and old.get("position_source") == "prior_only"
                 )
                 or old.get("boundary_reason") == "unsupported_prior_reacquisition"
             )
             and (
-                origin not in ("opening-priors", "transient-opening")
+                origin not in ("opening-priors", "transient-opening","moving-priors")
                 or (
                     old.get("method") == "v2_last_or_next_location"
                     and old.get("position_source") == "prior_only"

@@ -147,3 +147,22 @@ def test_observer_recovery_rejects_single_team_minimaps():
 
     with pytest.raises(ValueError, match="full observer"):
         expand_experiments(["observer-recovery"], {"p"})
+
+
+def test_continuity_is_a_separate_full_observer_preset(tmp_path, monkeypatch):
+    from src.vod_enrichment.trajectory_observer_paths import (
+        OBSERVER_RECOVERY, expand_experiments,
+    )
+
+    run = _round(tmp_path, monkeypatch)
+    out = tmp_path / "continuity"
+    check = replay(run, out, experiments=["observer-continuity"])
+    assert check["experiments"] == sorted(OBSERVER_RECOVERY | {"continuity"})
+    assert check["continuity"] == read(out / "receipt.json")["continuity"]
+    assert check["continuity"]["applied_cells"] == 0
+    assert read(out / "routes.json")["frames"] == read(run / "routes.json")["frames"]
+    for flag in ("observer-continuity", "continuity"):
+        with pytest.raises(ValueError, match="full observer"):
+            expand_experiments([flag], {"p"})
+    with pytest.raises(ValueError, match="alone"):
+        expand_experiments(["observer-continuity", "observer-recovery"], None)

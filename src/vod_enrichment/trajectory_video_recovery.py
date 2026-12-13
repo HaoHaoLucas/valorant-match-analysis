@@ -482,7 +482,9 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
     if set(experiments) - EXPERIMENTS:
         raise ValueError("Unknown trajectory experiment")
     native_observations = None
-    if NATIVE_PATHS.intersection(experiments):
+    if "continuity" in experiments and scope is not None:
+        raise ValueError("Continuity requires the full observer minimap")
+    if NATIVE_PATHS.intersection(experiments) or "continuity" in experiments:
         from copy import deepcopy
         # Portrait lookback can overwrite votes and add synthetic boxes.
         native_observations = deepcopy(raw["observations"])
@@ -733,6 +735,14 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
         if temporal_history:
             receipt["temporal_solve_history"] = temporal_history
         receipt["alternative_decisions"] = decisions.alternatives(providers, native=native)
+        if "continuity" in experiments:
+            from .trajectory_branch_paths import refine
+
+            receipt["continuity"] = decisions.apply(
+                "continuity", refine, native, routes, source, surface=surface
+            )
+            if audit:
+                audit.emit("continuity", **receipt["continuity"])
     return routes, death_events, receipt
 
 

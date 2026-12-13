@@ -15,24 +15,23 @@ NATIVE_PATHS = frozenset(
     }
 )
 OBSERVER_RECOVERY = NATIVE_PATHS | {"template-marks", "weak-tracks", "decoy-votes"}
+OBSERVER_CONTINUITY = OBSERVER_RECOVERY | {"continuity"}
+PRESETS = {"observer-recovery": OBSERVER_RECOVERY, "observer-continuity": OBSERVER_CONTINUITY}
 BASELINE_REQUIRED = frozenset({"static-marks", "template-marks", "decoy-votes"})
 EXPERIMENTS = (
-    NATIVE_PATHS | BASELINE_REQUIRED | {"overlap", "regions", "temporal", "weak-tracks"}
+    NATIVE_PATHS | BASELINE_REQUIRED | {"overlap", "regions", "temporal", "weak-tracks", "continuity"}
 )
 
 
 def expand_experiments(experiments, scope):
     """A named, reproducible replay preset. Its full switch list goes in the receipt."""
     selected = frozenset(experiments)
-    if "observer-recovery" not in selected:
-        return selected
-    if len(selected) != 1:
-        raise ValueError(
-            "Use observer-recovery alone or specify individual experiments"
-        )
-    if scope is not None:
-        raise ValueError("observer-recovery requires the full observer minimap")
-    return OBSERVER_RECOVERY
+    presets = selected.intersection(PRESETS)
+    if presets and len(selected) != 1:
+        raise ValueError("Use a single observer preset alone or specify individual experiments")
+    if (presets or "continuity" in selected) and scope is not None:
+        raise ValueError("Observer recovery requires the full observer minimap")
+    return PRESETS[next(iter(presets))] if presets else selected
 
 
 def propose_paths(raw, routes, *, surface, experiments, source=None):
@@ -45,7 +44,7 @@ def propose_paths(raw, routes, *, surface, experiments, source=None):
     from .trajectory_team_paths import observer_timeline, propose_team_paths
 
     selected = NATIVE_PATHS.intersection(experiments)
-    if not selected:
+    if not selected and "continuity" not in experiments:
         return {}
     timeline = None
     if (
@@ -55,6 +54,12 @@ def propose_paths(raw, routes, *, surface, experiments, source=None):
     ):
         timeline = observer_timeline(raw, routes)
     reports = {}
+    if "continuity" in experiments:
+        from .trajectory_moving_priors import propose_moving_priors
+
+        reports["moving-priors"] = propose_moving_priors(
+            raw,routes,surface=surface,_timeline=timeline
+        )
     for key, provider in (
         ("team-paths", propose_team_paths),
         ("symbol-excursions", propose_excursions),
@@ -64,7 +69,8 @@ def propose_paths(raw, routes, *, surface, experiments, source=None):
         ("badge-paths", propose_badge_paths),
     ):
         if key in selected:
-            result = provider(raw, routes, surface=surface, _timeline=timeline)
+            options = {"carrier_overlap": True} if key == "team-paths" and "continuity" in experiments else {}
+            result = provider(raw, routes, surface=surface, _timeline=timeline, **options)
             if key == "prior-paths":
                 reports.update(result)
             else:
