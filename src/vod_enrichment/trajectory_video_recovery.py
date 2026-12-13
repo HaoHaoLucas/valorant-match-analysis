@@ -313,7 +313,7 @@ def sage_returns(bundle, feed):
     events = []
     for slot, member in enumerate(bundle["roster"]):
         uid = member["player_uid"]
-        if uid not in cards:
+        if uid not in cards or not killfeed.has_sage_teammate(bundle["roster"], member):
             continue
         victim_events = (e for e in feed["events"] if e["player_uid"] == uid)
         kills = [e["video_ms"] for e in killfeed.distinct_victim_kills(victim_events)]
@@ -421,6 +421,22 @@ def clove_returns(bundle, feed):
             )
     return events
 
+
+def collect_life_returns(bundle, feed, *, deaths, movements):
+    """Use one native return onset per victim and distinct kill."""
+    if deaths:
+        restored = sage_returns(bundle, feed)
+    else:
+        bundle.pop("return_cards", None)
+        restored = []
+    if not movements:
+        return restored
+    # Keep the complete native card witness list on collisions, never the
+    # one-frame marker that the HP reader sees after the restoration.
+    cards = {(e["player_uid"], e["killfeed_ms"]): e for e in restored}
+    events = [cards.pop((e["player_uid"], e["killfeed_ms"]), e)
+              for e in clove_returns(bundle, feed)]
+    return events + list(cards.values())
 
 
 def _portal_exit_points(routes, evidence_ids):
@@ -856,13 +872,7 @@ def run(
 
     if deaths and feed["status"] != "scanned":
         raise RuntimeError(f"--deaths requires killfeed OCR (status={feed['status']})")
-    returns = clove_returns(bundle, feed) if movements else []
-    if deaths:
-        returns.extend(e for e in sage_returns(bundle, feed)
-                       if not any(r["player_uid"] == e["player_uid"] and r["killfeed_ms"] == e["killfeed_ms"]
-                                  for r in returns))
-    else:
-        bundle.pop("return_cards", None)
+    returns = collect_life_returns(bundle, feed, deaths=deaths, movements=movements)
     if deaths or hud_only_deaths:
         constrain_life(bundle, feed)
     output.parent.mkdir(parents=True, exist_ok=True)
