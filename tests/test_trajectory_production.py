@@ -164,11 +164,10 @@ def test_map_export_preserves_both_teams_hud_on_disabled_killfeed(tmp_path, monk
     input_path.write_text(json.dumps(raw))
     monkeypatch.setattr(video, "timeline", lambda *args: raw)
 
-    def fake_detector(timeline, source, mapping, models, output, **kwargs):
-        output.mkdir()
-        (output / "raw.json").write_bytes(timeline.read_bytes())
+    def fake_detector(timeline, source, mapping, models, **kwargs):
+        return json.loads(json.dumps(timeline))
 
-    monkeypatch.setattr(video, "detect", fake_detector)
+    monkeypatch.setattr(video, "detect_bundle", fake_detector)
     output = tmp_path / "routes"
     receipt = exporter.run(input_path, config, output)
     assert receipt["killfeed_status"] == "layout_disabled"

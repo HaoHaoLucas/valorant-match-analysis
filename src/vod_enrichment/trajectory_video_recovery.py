@@ -19,7 +19,7 @@ from . import trajectory_route_deaths as casualties
 from . import trajectory_route_killfeed as killfeed
 from .trajectory_alias_review import require_resolved
 from . import trajectory_route_displacements as displacement
-from .trajectory_upstream import read, run as detect
+from .trajectory_upstream import detect_bundle, read, run as detect
 from .trajectory_reconstruction import map_image, sha
 from .trajectory_mirror_candidates import mirror_candidates
 from .trajectory_route_export import resolve_v2_models, write_viewer
@@ -50,7 +50,9 @@ from .trajectory_v2_team_groups import apply_team_groups, repair_isolated_bracke
 
 
 def dump(path, data):
-    with path.open("w", encoding="utf-8") as stream:
+    # Reduce small writes on USB drives and shared filesystems without
+    # constructing a second full route in memory.
+    with path.open("w", encoding="utf-8", buffering=1024 * 1024) as stream:
         json.dump(data, stream, separators=(",", ":"), allow_nan=False)
 
 
@@ -903,31 +905,39 @@ def run(
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         root = Path(temp)
-        for name, obj in [
-            ("input", bundle),
-            ("mapping", colors),
-            ("source", dict(sources={map_id: source})),
-        ]:
-            dump(root / (name + ".json"), obj)
         stage = root / "result"
-        detect(
-            root / "input.json",
-            root / "source.json",
-            root / "mapping.json",
-            models,
-            stage,
-            device=device,
-            direct=pipeline == "legacy",
-            evidence_only=pipeline == "v2",
-            color_chain=team_color_chain,
-            feed=feed if deaths or movements else color_feed,
-            **({"capture_native": True} if capture_evidence else {}),
-        )
-        if pipeline == "legacy":
-            from .trajectory_route_export import run as export
-            return export(stage / "raw.json", root / "source.json", output, pipeline="legacy",
-                          media_digests=media_digests)
-        raw = read(stage / "raw.json")
+        detector_feed = feed if deaths or movements else color_feed
+        if pipeline == "v2" and not capture_evidence:
+            stage.mkdir()
+            raw = detect_bundle(bundle, source, colors, models, device=device,
+                                color_chain=team_color_chain, feed=detector_feed)
+        else:
+            # Evidence exports retain the exact detector inputs in the native
+            # archive. The legacy exporter also consumes file-backed inputs.
+            for name, obj in [
+                ("input", bundle),
+                ("mapping", colors),
+                ("source", dict(sources={map_id: source})),
+            ]:
+                dump(root / (name + ".json"), obj)
+            detect(
+                root / "input.json",
+                root / "source.json",
+                root / "mapping.json",
+                models,
+                stage,
+                device=device,
+                direct=pipeline == "legacy",
+                evidence_only=pipeline == "v2",
+                color_chain=team_color_chain,
+                feed=detector_feed,
+                **({"capture_native": True} if capture_evidence else {}),
+            )
+            if pipeline == "legacy":
+                from .trajectory_route_export import run as export
+                return export(stage / "raw.json", root / "source.json", output, pipeline="legacy",
+                              media_digests=media_digests)
+            raw = read(stage / "raw.json")
         options = Options(deaths, hud_only_deaths, movements, team_groups, team_color_chain,
                           lookback, overlap_arcs, speed_window, scoring, bridge_dropouts)
         pins = dict(media_sha256=digest, models_sha256=sha(models), config_sha256=sha(config),

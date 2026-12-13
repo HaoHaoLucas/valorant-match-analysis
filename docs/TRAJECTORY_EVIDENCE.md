@@ -4,6 +4,19 @@ The V2 video exporter records a private evidence bundle when requested. Ordinary
 exports retain the original solver, repair sequence and output format. Use a new
 directory for each run. Do not commit captures, videos, model files or traces.
 
+## Disk activity during recovery
+
+Ordinary V2 exports pass the timeline, registration, team mapping and raw
+observations to the next stage in memory. The handoff keeps the same JSON
+key conversions and source digests as the file-backed detector. Final JSON
+uses a larger write buffer. The exporter still reads back the completed route
+to compute its receipt and publishes the round as one directory.
+
+Evidence capture keeps the file-backed path so the native archive includes
+the original detector inputs. Legacy exports retain their existing handoff.
+For sustained work on removable media, stage the verified inputs on another
+volume before starting multiple readers. See [paired observer evaluation](../experiments/trajectory_corridor/README.md#paired-observer-evaluation).
+
 ## Record and verify
 
 ```sh
