@@ -29,7 +29,7 @@ def encode(value):
     return json.dumps(value, separators=(",", ":"), allow_nan=False).encode()
 
 
-def freeze(stage, raw, options, source, colors, feed, returns, pins):
+def freeze(stage, raw, options, source, colors, feed, returns, pins, *, observer_experiments=()):
     """Snapshot before any scoped pruning, displacement or synthetic observation."""
     folder = stage / "evidence"
     folder.mkdir()
@@ -39,6 +39,8 @@ def freeze(stage, raw, options, source, colors, feed, returns, pins):
     meta = dict(schema="trajectory-evidence-1", options=asdict(options), source=source,
                 colors=colors, feed=feed, returns=returns, pins=pins, raw_sha256=sha(initial),
                 round_uid=raw["frames"][0]["round_uid"])
+    if observer_experiments:
+        meta["observer_experiments"] = sorted(observer_experiments)
     native = stage / "native-evidence" / "manifest.json"
     if native.exists():
         meta["native_manifest_sha256"] = sha(native)

@@ -12,7 +12,9 @@ from .media_digest import media_sha256
 from .alignment import segments_from
 from .trajectory_pipeline import Options, audit_log, freeze
 from .trajectory_decisions import Decisions
-from .trajectory_observer_paths import EXPERIMENTS, NATIVE_PATHS, propose_paths
+from .trajectory_observer_paths import (
+    BASELINE_REQUIRED, EXPERIMENTS, NATIVE_PATHS, OBSERVER_CONTINUITY, propose_paths,
+)
 from .trajectory_v2_continuity import reconcile
 from . import media, smoke_layout
 from . import trajectory_route_deaths as casualties
@@ -772,6 +774,22 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
     return routes, death_events, receipt
 
 
+def recover_with_reference(raw, *, experiments, audit, baseline=None, **context):
+    """Solve the original V2 reference in memory when it isn't already frozen."""
+    if baseline is None and BASELINE_REQUIRED.intersection(experiments):
+        from copy import deepcopy
+
+        # Both solves mutate observations. Only the published pass contributes
+        # to the decision trace and receives optional post-solve HUD readings.
+        original = deepcopy(raw)
+        original.pop("compact_life_readings", None)
+        baseline, events, receipt = recover_positions(original, **deepcopy(context))
+        baseline["death_events"] = events
+        baseline["provenance"]["video_recovery"] = receipt
+        del original
+    return recover_positions(raw, experiments=experiments, baseline=baseline, audit=audit, **context)
+
+
 def _write_round(stage, raw, routes, source, feed, death_events, receipt, evidence_digest=None):
     raw["killfeed_evidence"] = feed
     routes["death_events"] = death_events
@@ -812,6 +830,7 @@ def run(
     device="cpu",
     capture_evidence=False,
     compact_life=False,
+    observer_continuity=True,
 ):
     if capture_evidence and pipeline != "v2":
         raise ValueError("Evidence capture requires V2")
@@ -956,13 +975,19 @@ def run(
         pins = dict(media_sha256=digest, models_sha256=sha(models), config_sha256=sha(config),
                     hud_sha256=sha(hud) if hud else None, mapping_sha256=sha(mapping) if mapping else None,
                     killfeed_decode_threads=killfeed_decode_threads)
+        experiments = OBSERVER_CONTINUITY if observer_continuity and scope is None else ()
+        if experiments:
+            # Match evidence replay even if the config omitted the media digest.
+            source = dict(source, media_sha256=digest)
         evidence_digest = None
         if capture_evidence:
-            evidence_digest = freeze(stage, raw, options, source, colors, feed, returns, pins)
+            evidence_digest = freeze(stage, raw, options, source, colors, feed, returns, pins,
+                                     observer_experiments=experiments)
         with audit_log(stage, raw, capture_evidence) as audit:
-            routes, death_events, receipt = recover_positions(
+            routes, death_events, receipt = recover_with_reference(
                 raw, source=source, scope=scope, colors=colors, feed=feed, returns=returns,
-                bundle=bundle, options=options, pins=pins, audit=audit,
+                bundle={"spike_carrier_samples": bundle["spike_carrier_samples"]},
+                options=options, pins=pins, audit=audit, experiments=experiments,
             )
         _write_round(stage, raw, routes, source, feed, death_events, receipt, evidence_digest)
         stage.rename(output)
@@ -978,6 +1003,8 @@ def main():
     parser.add_argument("--compact-life", action="store_true",
                         help="Confirm unknown life after V2 position recovery on supported compact HUDs")
     parser.add_argument("--pipeline", choices=("v2", "legacy"), default="v2")
+    parser.add_argument("--observer-continuity", action=argparse.BooleanOptionalAction, default=True,
+                        help="Use continuity on full observer V2 rounds (disable for original V2)")
     parser.add_argument("--media-digests", type=Path)
     parser.add_argument("--map-id", required=True)
     parser.add_argument("--round", dest="number", type=int, required=True)

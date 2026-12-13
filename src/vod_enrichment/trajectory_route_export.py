@@ -163,7 +163,7 @@ def _native_round_number(map_uid, rid, *, stored=False):
 def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
         observation_path=None, transitions_path=None, portrait_rounds=(), round_uid=None, route_prior=None, camera_models=None,
         native_positions=None, center_recheck_models=None, overlap_arcs=None,
-        pipeline="v2", models=None, device="cpu", media_digests=None):
+        pipeline="v2", models=None, device="cpu", media_digests=None, observer_continuity=True):
     reconstruction, config, output = map(Path, (reconstruction, config, output))
     if output.exists():
         raise FileExistsError(output)
@@ -222,7 +222,8 @@ def run(reconstruction, config, output, *, cached=None, cache_sha256=None,
                                                      if f['video_ms'] in times
                                                      and f.get('round_uid', rid) in (rid, canonical)]})
                 return recover_video(source['media_path'], config, bundle['map_uid'], number,
-                                     models, target, hud=hud, device=device, media_digests=media_digests)
+                                     models, target, hud=hud, device=device, media_digests=media_digests,
+                                     observer_continuity=observer_continuity)
         minimap_team = source.get('minimap_team_uid')
         layouts = source.get('round_layouts', {})
         if any('minimap_team_uid' in layout for layout in layouts.values()):
