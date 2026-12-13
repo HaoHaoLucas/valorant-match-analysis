@@ -157,4 +157,30 @@ A path cannot cross a cut, a replay, a relocation or the player's death.
 The solver rejects conflicting windows together, including windows that
 would withdraw another path's template. Other experiments may change coverage.
 
+### Off-surface detections in the final observer pass
+
+If a short burst of detections falls outside the registered walkable area,
+`continuity.edges` counts local proposals and vetoes. Inspect the accepted
+entries in `continuity.windows` alongside the native video. This pass can only
+replace an existing, continuous interval for the affected player. It keeps
+the previous life timeline, other players' measurements, and the original
+detection IDs in the evidence archive.
+
+* `off_surface_local_bracket` requires two directly recognized portraits on
+  each side. A dynamic program searches nearby team detections between the
+  existing endpoints. A second plausible path, weak identity evidence, or a
+  match between the old location and the reference portrait vetoes the repair.
+* `off_surface_team_estimate` covers a narrower case after a prior expires.
+  The target must return near two strong reference portraits. The solver
+  traces a visible group backwards and checks a separately observed teammate
+  and a named carrier. The HUD may identify that carrier even when a moving
+  yellow background pattern resembles a minimap marker. Only a detached run
+  outside the surface that exceeds the movement bound can be set aside.
+  Its times remain in `detached_badges`. Conflicting names invalidate the
+  estimate.
+
+Both methods keep identity ambiguous. The first reports interpolation, and
+the second reports extrapolation. Neither method fills an empty cell, takes
+ownership of another portrait, nor changes the production defaults.
+
 For batch replays, see [paired observer evaluation](../experiments/trajectory_corridor/README.md#paired-observer-evaluation).

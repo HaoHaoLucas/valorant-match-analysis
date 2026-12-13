@@ -13,6 +13,7 @@ from .trajectory_observer_index import ObserverIndex, _allowed, _is_native, _con
 from .trajectory_mark_paths import mark_repairs
 from .trajectory_group_paths import group_repairs
 from .trajectory_dual_paths import dual_repairs
+from .trajectory_edge_paths import edge_repairs
 
 
 # These fields can keep a rejected detection alive across a long tracklet.
@@ -255,7 +256,10 @@ def _revision(scene, plan):
     changes = {}
     group = "peer" in plan
     mark = plan.get("visual_mark", False)
-    retired = set(plan["rejected_roots"] if group or mark else plan["original_support"])
+    edge = plan["kind"] in ("off_surface_local_bracket", "off_surface_team_estimate")
+    retired = set(
+        plan["rejected_roots"] if group or mark or edge else plan["original_support"]
+    )
     radius = plan["radius"]
     if (
         not retired
@@ -275,16 +279,19 @@ def _revision(scene, plan):
             or any(oid not in retired for oid in p.get("observation_ids", ()))
         ):
             return None
-        if mark:
+        if mark or edge:
             related = sorted({v for oid in ids for v in scene.owners[oid] if v != uid})
             changes[i] = _estimate(
                 p,
                 xy,
                 [*plan["anchors"], *ids],
-                "portrait_checked_team_path",
-                radius,
+                plan["kind"] if edge else "portrait_checked_team_path",
+                max(radius, (p.get("uncertainty") or {}).get("radius_percent", 0))
+                if edge
+                else radius,
                 related=related,
-                hold=plan["opening"],
+                hold=(mark and plan["opening"])
+                or plan["kind"] == "off_surface_team_estimate",
             )
         elif group:
             support = [*plan["anchors"], *ids]
@@ -312,7 +319,7 @@ def _revision(scene, plan):
                 related=related,
             )
     if not changes or (
-        not group and not mark and not _join_edges(scene, plan, changes, retired)
+        not (group or mark or edge) and not _join_edges(scene, plan, changes, retired)
     ):
         return None
     if carrier_conflict(
@@ -402,6 +409,7 @@ def refine(raw, routes, source, *, surface):
         or source.get("media_sha256") != digest
         or source.get("roster") != raw.get("roster")
         or source.get("map_id") != raw.get("map_uid")
+        or source.get("minimap_team_uid") is not None
         or raw.get("minimap_team_uid") is not None
         or routes.get("minimap_team_uid") is not None
         or not isinstance(diameter, (int, float))
@@ -418,8 +426,10 @@ def refine(raw, routes, source, *, surface):
     groups, group_stats = group_repairs(scene)
     twins, twin_stats = dual_repairs(scene)
     marks, mark_stats = mark_repairs(scene, routes, surface)
+    edges, edge_stats = edge_repairs(scene, routes, surface, _REFERENCES)
     return dict(
-        _arbitrate(scene, groups + twins + marks, surface=surface),
+        _arbitrate(scene, groups + twins + marks + edges, surface=surface),
+        edges=edge_stats,
         groups=group_stats,
         duplicates=twin_stats,
         marks=mark_stats,
