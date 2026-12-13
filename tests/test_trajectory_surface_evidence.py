@@ -180,3 +180,37 @@ def test_unsupported_exclusion_abstains_atomically(cause):
         == []
     )
     assert raw == before
+
+
+def test_no_suppression_beyond_the_disputed_neighborhood():
+    inputs = sample()
+    obs = inputs[0]["observations"]
+    dup = obs[4]["detections"][0]
+    obs[4]["detections"].append(dict(dup, detection_id="far", center_plot=[96, 66]))
+    obs[6]["detections"].append(dict(dup, detection_id="late"))
+    assert run(inputs)[0]["suppressed_ids"] == ["q1", "q2", "q3", "extra"]
+    for tick in (obs[4], obs[6]):
+        assert "suppressed_uids" not in tick["detections"][-1]
+
+
+@pytest.mark.parametrize(
+    "defect", ["badge_in_gap", "circular", "low_vote", "unassigned"]
+)
+def test_ambiguous_or_dependent_return_preserves_the_entire_track(defect):
+    inputs = sample()
+    raw, base, _ = inputs
+    if defect == "badge_in_gap":
+        raw["spike_carrier_samples"] = {"600": dict(player_uid="a", video_ms=600)}
+    for i in (7, 8):
+        p = base["frames"][i]["players"][0]
+        if defect == "circular":
+            p["identity_support_ids"] = ["q2"]
+        if defect == "low_vote":
+            raw["observations"][i]["detections"][0]["visual_identity_scores"] = {
+                "a": 0.02
+            }
+        if defect == "unassigned":
+            p["identity_status"] = "ambiguous"
+    before = deepcopy(raw)
+    assert run(inputs) == []
+    assert raw == before

@@ -18,7 +18,7 @@ from .trajectory_observer_index import ObserverIndex, _allowed, _is_native
 from .trajectory_selected_marker import (
     _POLAR_X,
     _POLAR_Y,
-    _has_white_wedge,
+    _wedge_shape,
     bind_selected_marker,
 )
 from .trajectory_visual_trials import transform
@@ -137,6 +137,74 @@ def _outline(roi, point, diameter):
     )
 
 
+def _isolated_flare(scene, t, uid, members, selected, rival):
+    """A background flare disappears while the chosen portrait stays put on both sides."""
+    oid = rival["detection_id"]
+    if (
+        not _is_native(rival)
+        or scene.owners.get(oid)
+        or any(
+            k in rival
+            for k in (
+                "mirror_candidate",
+                "lookback_evidence",
+                "native_portrait_evidence",
+                "named_pov_evidence",
+                "shared_uids",
+                "pov_uids",
+                "reappearance",
+                "casualty_evidence",
+                "native_arc_evidence",
+            )
+        )
+        or not 0 <= rival.get("detector_score", 1) < 0.60
+        or not all(
+            isinstance(rival.get(k), dict)
+            and rival[k]
+            and all(0 <= p < 0.01 for p in rival[k].values())
+            for k in ("identity_scores", "visual_identity_scores")
+        )
+    ):
+        return False
+    i = bisect_left(scene.ot, t)
+    if i == 0 or i + 1 >= len(scene.ot):
+        return False
+    diameter = scene.raw["avatar_diameter_px"]
+
+    def at(stamp, det):
+        return dict(player_uid=uid, video_ms=stamp, detection_id=det["detection_id"])
+
+    for j in (i - 1, i, i + 1):
+        s = scene.ot[j]
+        tick = scene.obs[s]
+        if abs(s - t) > 120 or any(
+            not d.get("center_px")
+            or dist(d["center_px"], rival["center_px"]) <= diameter
+            for d in tick["detections"]
+            if d is not rival
+        ):
+            return False
+        if j == i:
+            continue
+        matches = [
+            d
+            for d in tick["detections"]
+            if _is_native(d)
+            and _allowed(scene, uid, d["detection_id"])
+            and 0.6 <= d.get("detector_score", 0) <= 1
+            and 0.8
+            <= sum(d.get("visual_identity_scores", {}).get(u, 0) for u in members)
+            <= 1.00001
+            and dist(d["center_px"], selected["center_px"]) <= diameter / 2
+        ]
+        if len(matches) != 1:
+            return False
+        a, b = at(t, selected), at(s, matches[0])
+        if not (_connected(scene, a, b) if t < s else _connected(scene, b, a)):
+            return False
+    return True
+
+
 def _read_tick(scene, t, groups, image, card):
     if not card or card["player_uid"] not in groups:
         return None
@@ -161,20 +229,29 @@ def _read_tick(scene, t, groups, image, card):
         return None
     d, vote, cue = candidates[0]
     diameter = scene.raw["avatar_diameter_px"]
+    ignored = []
     for other in scene.obs[t]["detections"]:
         if other is d:
             continue
         center = other.get("center_px")
         if not center or dist(d["center_px"], center) < diameter / 2:
             return None
-        # Bright broadcast effects can produce several outline-shaped boxes
-        # with no portrait votes. A credible competing agent still vetoes.
+        # A single directional wedge always vetoes, regardless of classifier confidence.
+        shape = _wedge_shape(roi, center, diameter)
+        if shape:
+            if (
+                shape != "multiple"
+                or not cue["strong"]
+                or not _isolated_flare(scene, t, uid, peers, d, other)
+            ):
+                return None
+            ignored.append(other["detection_id"])
+            continue
         if max(other["visual_identity_scores"].values(), default=0) < 0.35:
             continue
         rival = _outline(roi, center, diameter)
         if (
-            _has_white_wedge(roi, center, diameter)
-            or rival
+            rival
             and rival["strong"]
             and rival["brightness"] >= cue["brightness"] - 3
             and (
@@ -201,6 +278,8 @@ def _read_tick(scene, t, groups, image, card):
     conflict = any(u != uid and u in scene.owners[oid] for u in peers)
     if len(peers) == 1:
         conflict = bool(p.get("position") and dist(p["position"], d["center_plot"]) > 3)
+    if ignored:
+        cue["background_wedges"] = ignored
     return dict(card, **cue, video_ms=t, detection_id=oid, disputed=conflict)
 
 
@@ -245,9 +324,8 @@ def _read(scene, planned, masks):
             else:
                 # A missing or conflicting cue cannot join two shorter runs.
                 section += 1
+            # Decode one more timestamp (or EOF) to reject a duplicate final PTS.
             i += 1
-            if i == len(times):
-                break
     return readings
 
 
@@ -340,6 +418,9 @@ def _confirmed(scene, readings):
                 and dist(pt, scene.dets[h["detection_id"]][1]["center_plot"]) < 3
             ]
             if len(supports) >= 2 and (hit["strong"] or supports[0] < t < supports[-1]):
+                if not hit["strong"]:
+                    k = bisect_left(supports, t)
+                    supports = supports[k - 1 : k + 1]
                 yield dict(
                     hit,
                     corroborating_ms=min(supports, key=lambda s: abs(s - t)),

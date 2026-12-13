@@ -299,10 +299,39 @@ def test_false_matches_are_not_applied(case):
     assert before == raw
 
 
-def test_cross_agent_directional_wedge_blocks_plain_ring(monkeypatch):
+@pytest.mark.parametrize("vote", [0.97, 0.34, 0.01])
+def test_cross_agent_directional_wedge_blocks_plain_ring(monkeypatch, vote):
     inputs = scene()
-    monkeypatch.setattr(focus, "_has_white_wedge", lambda roi, pt, d: pt == [188, 100])
+    for tick in inputs[0]["observations"]:
+        tick["detections"][1]["visual_identity_scores"] = {"p1": vote}
+    monkeypatch.setattr(
+        focus, "_wedge_shape", lambda roi, pt, d: "single" if pt == [188, 100] else None
+    )
     assert not play(inputs)["bindings"]
+
+
+def test_duplicate_last_native_frame_invalidates_selection():
+    inputs = scene()
+    im = inputs[-1]
+    stamps = [(i * 100, im) for i in range(7)] + [(600, np.zeros_like(im))]
+    assert not play(inputs, frames=SimpleNamespace(items=lambda: stamps))["bindings"]
+
+
+def test_cluster_of_weak_readings_reports_both_flanks(monkeypatch):
+    inputs = scene(9, step=50)
+    original = focus._read_tick
+
+    def render(data, t, groups, im, card):
+        row = original(data, t, groups, im, card)
+        if row and t in (200, 250, 300):
+            row["strong"] = False
+        return row
+
+    monkeypatch.setattr(focus, "_read_tick", render)
+    rows = play(inputs)["bindings"]
+    assert [sorted(r["supporting_times"]) for r in rows if not r["strong"]] == [
+        [150, 350]
+    ] * 3
 
 
 def test_corrupt_or_unmatched_video_is_never_used():
@@ -424,3 +453,69 @@ def test_bright_background_with_no_portrait_votes_is_not_a_competing_player():
     for tick in raw["observations"]:
         tick["detections"][1]["visual_identity_scores"] = {"p1": 0.002}
     assert len(play(inputs)["bindings"]) == 7
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "fleeting",
+        "clean",
+        "owned",
+        "strong_detector",
+        "portrait_vote",
+        "identity_vote",
+        "unknown_scores",
+        "before",
+        "after",
+        "mirror",
+        "weak_neighbor",
+        "missing_frame",
+    ],
+)
+def test_only_a_broken_ambiguous_and_isolated_flare_can_be_ignored(case, monkeypatch):
+    inputs = scene()
+    raw, base, _, _ = inputs
+    obs = raw["observations"]
+    det = dict(
+        obs[3]["detections"][1],
+        center_px=[340, 180],
+        center_plot=[85, 45],
+        detection_id="possible-flare",
+        detector_score=0.42,
+        identity_scores={"p1": 0.005},
+        visual_identity_scores={"p1": 0.005},
+    )
+    obs[3]["detections"].append(det)
+    if case == "owned":
+        base["frames"][3]["players"][3]["observation_ids"] = [det["detection_id"]]
+    if case == "strong_detector":
+        det["detector_score"] = 0.6
+    if case == "portrait_vote":
+        det["visual_identity_scores"]["p1"] = 0.01
+    if case == "identity_vote":
+        det["identity_scores"]["p1"] = 0.01
+    if case == "unknown_scores":
+        det["identity_scores"] = {}
+    if case in ("before", "after"):
+        obs[2 if case == "before" else 4]["detections"].append(
+            dict(det, detection_id="persists", center_px=[343, 183])
+        )
+    if case == "mirror":
+        det["mirror_candidate"] = True
+    if case == "weak_neighbor":
+        obs[2]["detections"][0]["detector_score"] = 0.51
+    if case == "missing_frame":
+        obs[2]["cut"] = True
+
+    def shape(roi, xy, diameter):
+        if xy == [340, 180]:
+            return "single" if case == "clean" else "multiple"
+        return None
+
+    monkeypatch.setattr(focus, "_wedge_shape", shape)
+    hits = play(inputs)["bindings"]
+    if case == "fleeting":
+        assert len(hits) == 7
+        assert hits[3]["background_wedges"] == ["possible-flare"]
+    else:
+        assert not hits

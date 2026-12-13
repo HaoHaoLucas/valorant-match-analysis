@@ -6,6 +6,7 @@ from math import dist
 from .alignment import valid_minimap_frame
 from .trajectory_observer_index import ObserverIndex, _allowed, _is_native
 from .trajectory_team_paths import anchored_measurements, observer_timeline, valid_point
+from .trajectory_v2 import SPEED
 
 
 def _protected(p):
@@ -40,6 +41,49 @@ def _ordinary(d):
     )
 
 
+def _independent_return(scene, timeline, uid, after, rejected, surface):
+    """Follow a weak return to a directly identified portrait, never back to the suspect."""
+    prior = None
+    verified = None
+    for t in scene.ot:
+        if t < after[0]:
+            continue
+        if t - after[0] > 2000:
+            break
+        p = scene.player(t, uid)
+        ids = anchored_measurements(timeline, scene.index[t], p)
+        if (
+            len(ids) != 1
+            or not _allowed(scene, uid, ids[0])
+            or surface.distance_at(p["position"]) > 0.75
+            or any(
+                rejected.intersection(p.get(k, ()))
+                for k in ("identity_support_ids", "support_ids", "native_neighbor_ids")
+            )
+        ):
+            return
+        if prior:
+            dt = t - prior[0]
+            if (
+                p.get("break_before")
+                or not 0 < dt <= 200
+                or dist(prior[1], p["position"]) > SPEED * dt + 0.5
+            ):
+                return
+        prior = t, p["position"]
+        d = scene.dets[ids[0]][1]
+        votes = d.get("visual_identity_scores", {})
+        if (
+            p.get("identity_status") == "assigned"
+            and d.get("detector_score", 0) >= 0.65
+            and votes.get(uid, 0) >= 0.8
+            and votes[uid] > max((v for u, v in votes.items() if u != uid), default=0)
+        ):
+            verified = ids[0]
+        if verified and t >= after[-1]:
+            return t, verified
+
+
 def _check(scene, timeline, uid, run, after, surface):
     """A single weak box is insufficient. Require an assigned root, a
     physically remote excursion, then two consecutive on-map measurements."""
@@ -69,11 +113,16 @@ def _check(scene, timeline, uid, run, after, surface):
             or not anchored_measurements(timeline, scene.index[t], p)
         ):
             return
+    rejected = {oid for p in points for oid in p.get("observation_ids", ())}
+    confirmed = _independent_return(scene, timeline, uid, after, rejected, surface)
+    if not confirmed:
+        return
+    checked_until, confirmation_id = confirmed
     segment = points[0].get("life_segment_id")
     view = scene.obs.get(first, {}).get("segment_id")
     if view is None:
         return
-    for i in range(scene.index[first], scene.index[after[-1]] + 1):
+    for i in range(scene.index[first], scene.index[checked_until] + 1):
         t = scene.times[i]
         p = scene.player(t, uid)
         f = scene.raw["frames"][i]
@@ -85,6 +134,8 @@ def _check(scene, timeline, uid, run, after, surface):
             or _protected(p)
             or p.get("life_segment_id") != segment
             or (uid, t) in scene.barriers
+            or t > after[0]
+            and p.get("break_before")
             or i > scene.index[first]
             and t - scene.times[i - 1] > 120
             or (
@@ -127,7 +178,7 @@ def _check(scene, timeline, uid, run, after, surface):
             return
         ids.append(oid)
     for t, s in scene.spk.items():
-        if first - 150 <= t <= last + 150 and s.get("player_uid") == uid:
+        if first - 150 <= t <= after[0] + 150 and s.get("player_uid") == uid:
             return
     return dict(
         player_uid=uid,
@@ -136,6 +187,7 @@ def _check(scene, timeline, uid, run, after, surface):
         anchor_ids=ids,
         nearest_surface=min(surface.distance_at(p["position"]) for p in points),
         reacquired_ms=after,
+        return_confirmation_id=confirmation_id,
         clearance=min(dist(end, p["position"]) for p in points),
     )
 
@@ -182,8 +234,12 @@ def exclude_surface_anchors(raw, baseline, source, *, surface):
     for w in windows:
         uid = w["player_uid"]
         excluded = []
+        roots = [scene.dets[oid] for oid in w["anchor_ids"]]
         for t in scene.ot:
-            if not w["start_ms"] <= t < w["reacquired_ms"][0]:
+            if (
+                not w["start_ms"] <= t <= w["end_ms"] + 200
+                or t >= w["reacquired_ms"][0]
+            ):
                 continue
             for d in scene.obs[t]["detections"]:
                 oid = d["detection_id"]
@@ -192,6 +248,11 @@ def exclude_surface_anchors(raw, baseline, source, *, surface):
                     and surface.distance_at(d["center_plot"]) > 4
                     and not set(scene.owners[oid]) - {uid}
                     and _allowed(scene, uid, oid)
+                    and any(
+                        abs(t - stamp) <= 200
+                        and dist(d["center_plot"], root["center_plot"]) <= 3
+                        for stamp, root in roots
+                    )
                 ):
                     d["suppressed_uids"] = sorted(
                         set(d.get("suppressed_uids", ())) | {uid}
