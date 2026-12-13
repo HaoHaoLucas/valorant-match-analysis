@@ -19,18 +19,20 @@ def test_empty_report_does_not_start_playback(tmp_path, monkeypatch):
     node = shutil.which("node")
     if not node:
         pytest.skip("Node.js is required to run the embedded report script")
-    script = html.split("<script>", 1)[1].split("</script>", 1)[0]
     harness = """
 const assert = require('node:assert/strict')
 const panel = {hidden:true}, menu = {}, button = {}, status = {}, slider = {}
 const controls = {select:menu, button, input:slider, '#score':status, '#comparison':panel}
 const document = {querySelector: selector => controls[selector]}
-const source = require('node:fs').readFileSync(0, 'utf8')
-require('node:vm').runInNewContext(source, {document, Image:class {}})
+const html = require('node:fs').readFileSync(process.argv[1], 'utf8')
+const source = html.split('<script>')[1].split('</script>')[0]
+require('node:vm').runInNewContext(source, {document, Image:class {}}, {timeout:2000})
 assert.equal(panel.hidden, true)
 assert.equal(menu.hidden, true)
 assert.equal(button.onclick, undefined)
 assert.equal(slider.oninput, undefined)
 assert.ok(status.textContent.length > 0)
 """
-    subprocess.run([node, "-e", harness], input=script.encode(), check=True, timeout=15)
+    subprocess.run(
+        [node, "-e", harness, str(page)], stdin=subprocess.DEVNULL, check=True, timeout=60
+    )
