@@ -1,9 +1,21 @@
 # Production trajectory recovery
 
 For a reproducible diagnostic run, use [capture, replay and frame attribution](TRAJECTORY_EVIDENCE.md).
-Recording is optional. Alternative ownership and region policies are only available on explicit replays.
+Recording is optional. The `overlap` and `regions` experiments require explicit replay switches.
 
-The broadcast exporter and the reconstruction `routes` command default to V2.
+The broadcast exporter and the reconstruction `routes` command default to V2
+with `observer-continuity` on full observer minimaps. Both run detection once,
+solve an original V2 reference in memory, and apply the continuity preset
+to an independent copy of the same detector input. This adds a position solve
+and pixel checks. The receipt lists the enabled switches under `experiments`
+and the continuity decisions under `continuity`.
+
+Use `--no-observer-continuity` on either command for the original single-pass
+V2 behavior, or pass `observer_continuity=False` to the Python exporter.
+The scope is resolved for each round. Team-only rounds retain scoped V2.
+Legacy exports, compact HUD confirmation and supplementary clock recovery
+keep their existing controls.
+
 A production round uses weighted-sum assignment, a 2,000 ms exclusion window,
 portrait lookback, killfeed deaths, verified movements, the team-color chain
 and visible team groups. Killfeed decoding uses one thread. Overlap arcs,

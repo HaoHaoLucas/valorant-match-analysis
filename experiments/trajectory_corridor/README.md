@@ -6,7 +6,7 @@ This offline experiment reads the direct detector evidence and the frozen V2 rou
 python -m experiments.trajectory_corridor.apply runs/capture runs/candidate
 ```
 
-The source directory must be an original V2 run with `--capture-evidence`. Use a new destination. It receives the candidate `routes.json`, an audit with the original and candidate hashes, and a comparison viewer when a path changed. A run with no eligible window copies the original route byte for byte. The candidate retains upstream provenance. Original solver diagnostics only describe the baseline.
+For an original V2 baseline, record the source directory with `--capture-evidence --no-observer-continuity`. Full observer exports otherwise include continuity repairs. Use a new destination. It receives the candidate `routes.json`, an audit with the original and candidate hashes, and a comparison viewer when a path changed. A run with no eligible window copies the original route byte for byte. The candidate retains upstream provenance. Original solver diagnostics only describe the baseline.
 
 ## Interpretation
 

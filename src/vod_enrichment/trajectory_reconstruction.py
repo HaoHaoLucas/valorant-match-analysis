@@ -314,6 +314,8 @@ def main(argv=None):
     for command in (routes, execute):
         command.add_argument('--media-digests', type=Path, help='Trusted batch media digest manifest')
     routes.add_argument('--pipeline', choices=('v2','legacy'), default='v2')
+    routes.add_argument('--observer-continuity', action=argparse.BooleanOptionalAction, default=True,
+                        help='Use continuity on full observer V2 rounds (disable for original V2)')
     routes.add_argument('--models', type=Path, help='V2 broadcast model manifest')
     routes.add_argument('--device', default='cpu')
     score = sub.add_parser('score-routes', help='Score frozen V2 routes on reviewed native minimap centers')
@@ -334,6 +336,7 @@ def main(argv=None):
         from .trajectory_route_export import run as export_routes
         result = export_routes(args.reconstruction, args.config, args.output,
                                pipeline=args.pipeline, models=args.models, device=args.device,
+                               observer_continuity=args.observer_continuity,
                                media_digests=read(args.media_digests) if args.media_digests else None,
                                cached=args.appearance, cache_sha256=args.appearance_sha256,
                                observation_path=args.observations, transitions_path=args.transitions,

@@ -11,7 +11,7 @@ from src.vod_enrichment.trajectory_explain import explain, _before_nms
 from src.vod_enrichment.trajectory_reconstruction import read, sha
 
 
-def _round(tmp_path, monkeypatch):
+def _round(tmp_path, monkeypatch, **options):
     media, config, models = [tmp_path / key for key in ("stream", "config", "models")]
     media.write_bytes(b"broadcast")
     config.write_bytes(encode({"sources": {"m": dict(map_id="m", registration=dict(rect=[0, 0, 200, 200], homography=[[.5, 0, 0], [0, .5, 0], [0, 0, 1]]), avatar_diameter_px=15)}}))
@@ -49,7 +49,7 @@ def _round(tmp_path, monkeypatch):
     monkeypatch.setattr(video, "detect_bundle", detect_bundle)
     for capture, name in [(False, "original"), (True, "captured")]:
         video.run(media, config, "m", 1, models, tmp_path / name, deaths=False, movements=False,
-                  team_groups=False, team_color_chain=False, lookback=False, capture_evidence=capture)
+                  team_groups=False, team_color_chain=False, lookback=False, capture_evidence=capture, **options)
     assert calls == ["memory", "file"]
     return tmp_path / "captured"
 
@@ -68,7 +68,8 @@ def test_freeze_reproduces_default_without_detection(tmp_path, monkeypatch):
         rows = [json.loads(row) for row in f]
     assert rows[0]["kind"] == "input"
     assert any(row.get("owner") == "p" for row in rows)
-    assert rows[-1]["stage"] == "expiry"
+    assert any(row.get("stage") == "expiry" for row in rows)
+    assert rows[-1]["kind"] == "continuity"
     trace = explain(new, "p", 100., capture=run)
     assert [d["detection_id"] for d in trace["detections"]] == ["0", "100", "200"]
     assert trace["changes"][-1]["player"]["observation_ids"] == ["100"]
@@ -93,6 +94,87 @@ def test_corruption_refused(tmp_path, monkeypatch, item):
     with pytest.raises(ValueError):
         replay(run, tmp_path / "new")
     assert not (tmp_path / "new").exists()
+
+
+def test_original_control_and_continuity_capture_share_the_same_frozen_input(tmp_path, monkeypatch):
+    from src.vod_enrichment.trajectory_observer_paths import OBSERVER_CONTINUITY
+
+    old_root = tmp_path / "old"
+    old_root.mkdir()
+    original = _round(old_root, monkeypatch, observer_continuity=False)
+    default = _round(tmp_path, monkeypatch)
+    assert "observer_experiments" not in read(original / "evidence/context.json")
+    assert "experiments" not in read(original / "receipt.json")
+    assert replay(original, tmp_path / "classic")["identical"]
+    assert read(default / "receipt.json")["experiments"] == sorted(OBSERVER_CONTINUITY)
+    assert read(default / "evidence/context.json")["observer_experiments"] == sorted(OBSERVER_CONTINUITY)
+    assert "compact_life" not in read(default / "receipt.json")
+    assert gzip.decompress((original / "evidence/initial.json.gz").read_bytes()) == gzip.decompress(
+        (default / "evidence/initial.json.gz").read_bytes()
+    )
+    # Config and model digests are identical in the two fixture directories.
+    replay(original, tmp_path / "upgrade", experiments=["observer-continuity"])
+    assert (default / "routes.json").read_bytes() == (tmp_path / "upgrade/routes.json").read_bytes()
+    assert replay(default, tmp_path / "explicit", experiments=["observer-continuity"])["identical"]
+
+
+def test_default_never_uses_a_refined_route_as_its_own_reference(tmp_path, monkeypatch):
+    import src.vod_enrichment.trajectory_focus_evidence as focus
+
+    verify = focus.verify_focus
+    seen = []
+
+    def check(raw, baseline, source):
+        assert "experiments" not in baseline["provenance"]["video_recovery"]
+        assert "death_events" in baseline
+        assert "visual_relocations" not in raw
+        assert source["media_sha256"] == raw["provenance"]["media_sha256"]
+        seen.append(True)
+        return verify(raw, baseline, source)
+
+    monkeypatch.setattr(focus, "verify_focus", check)
+    default = _round(tmp_path, monkeypatch)
+    assert replay(default, tmp_path / "control")["identical"]
+    assert seen == [True, True, True]
+
+
+def test_reference_does_not_mutate_native_inputs_or_use_optional_life(monkeypatch):
+    from src.vod_enrichment.trajectory_observer_paths import OBSERVER_CONTINUITY
+
+    native = {"observations": ["native"], "compact_life_readings": ["hud"]}
+    source = {"map_id": "map"}
+    audit = object()
+
+    def solve(raw, *, source, experiments=(), baseline=None, audit=None):
+        if not experiments:
+            assert "compact_life_readings" not in raw and audit is None
+            raw["observations"].append("synthetic")
+            source["map_id"] = "other"
+            return {"provenance": {}}, ["death"], {"pipeline": "v2"}
+        assert experiments == OBSERVER_CONTINUITY
+        assert raw == {"observations": ["native"], "compact_life_readings": ["hud"]}
+        assert source == {"map_id": "map"}
+        assert baseline["death_events"] == ["death"]
+        return audit
+
+    monkeypatch.setattr(video, "recover_positions", solve)
+    assert video.recover_with_reference(
+        native, source=source, experiments=OBSERVER_CONTINUITY, audit=audit,
+    ) is audit
+
+
+def test_default_control_cli_still_fails_on_drift(monkeypatch):
+    import sys
+    from src.vod_enrichment import trajectory_evidence_replay as cli
+
+    def drift(**kwargs):
+        return {"identical": False, "experiments": ["continuity"]}
+
+    monkeypatch.setattr(cli, "replay", drift)
+    monkeypatch.setattr(sys, "argv", ["replay", "capture", "output"])
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == 1
 
 
 def test_native_center_respects_capture_threshold_and_padding():

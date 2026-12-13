@@ -1,8 +1,12 @@
 # Replaying and diagnosing a broadcast round
 
-The V2 video exporter records a private evidence bundle when requested. Ordinary
-exports retain the original solver, repair sequence and output format. Use a new
-directory for each run. Do not commit captures, videos, model files or traces.
+Full observer V2 video and map exports use `observer-continuity` by default.
+The first position solve produces an in-memory V2 reference. A second solve
+uses the same native detections with continuity checks. Only the final pass
+writes a decision trace when capture is enabled. Team-only minimaps retain
+the scoped solver. Use `--no-observer-continuity` for a single original V2
+pass. Use a new directory for each run. Keep captures, videos, model files
+and traces private.
 
 ## Disk activity during recovery
 
@@ -54,8 +58,11 @@ and neural networks are skipped. Pixel checks for casualties, portraits,
 movement and empty locations still read the video. Use `--video` if it moved.
 The digest must match. Keep the same map artwork available.
 
-A control replay returns a nonzero exit status if the route file changed. Its
-new directory contains the replay, receipt and `comparison.json`. The optional
+A replay without `--experiment` reproduces the policy stored in the
+digest-checked evidence context. Older captures without a policy use the
+original V2 solver. A control replay returns a nonzero exit status if the
+route file changed. Its new directory contains the replay, receipt and
+`comparison.json`. The optional
 `--no-audit` skips tracing during replay. For archived runs lacking captures,
 the final route export alone cannot reproduce all intermediate decisions.
 
@@ -92,8 +99,8 @@ on each side. No reference position enters the solver.
 
 ## Controlled experiments
 
-Enable alternatives only on an explicit replay. Run each switch separately
-before combining them. The control receipt stays immutable.
+Use an explicit replay to select individual alternatives. Run each switch
+separately before combining them. The control receipt stays immutable.
 
 ```sh
 python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/votes --experiment temporal
@@ -151,10 +158,12 @@ Use independently named native reviews for identity and recovery times.
 
 ## Replaying a full observer minimap
 
-The two observer presets are opt-in and require a full-roster observer view.
-Use one preset per run. Keep the capture, its reference route and the video
-immutable. The receipt lists the expanded switches. Reproduce a result with
-the same source revision as well as the same switches.
+Both presets require a full-roster observer view. An explicit replay preset
+replaces the captured policy for that replay. For continuity captures, the
+replay rebuilds the original V2 reference from the frozen input before
+running any checks that depend on that reference. Use one preset per run.
+Keep the capture and video immutable. The receipt lists the expanded switches.
+Use the same source revision and switches to reproduce a result.
 
 ```sh
 python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/recovery --experiment observer-recovery
@@ -216,7 +225,7 @@ detection IDs in the evidence archive.
 
 Both methods keep identity ambiguous. The first reports interpolation, and
 the second reports extrapolation. Neither method fills an empty cell, takes
-ownership of another portrait, nor changes the production defaults.
+ownership of another portrait, or replaces a reviewed position.
 
 ## Persistent symbols and occluded portraits
 

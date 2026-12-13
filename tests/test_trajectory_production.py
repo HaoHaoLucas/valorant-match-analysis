@@ -89,6 +89,7 @@ def test_broadcast_cli_default_and_overrides(monkeypatch):
     ]
     expected = dict(
         pipeline="v2",
+        observer_continuity=True,
         scoring="weighted_sum",
         speed_window=2000,
         lookback=True,
@@ -107,10 +108,11 @@ def test_broadcast_cli_default_and_overrides(monkeypatch):
     video.main()
     assert {k: calls[-1][k] for k in expected} == expected
     monkeypatch.setattr(
-        sys, "argv", base + ["--no-lookback", "--killfeed-decode-threads", "3"]
+        sys, "argv", base + ["--no-lookback", "--killfeed-decode-threads", "3", "--no-observer-continuity"]
     )
     video.main()
     assert not calls[-1]["lookback"] and calls[-1]["killfeed_decode_threads"] == 3
+    assert calls[-1]["observer_continuity"] is False
 
 
 @pytest.mark.parametrize("layout,override,deaths,expected", [
@@ -171,6 +173,7 @@ def test_map_export_preserves_both_teams_hud_on_disabled_killfeed(tmp_path, monk
     output = tmp_path / "routes"
     receipt = exporter.run(input_path, config, output)
     assert receipt["killfeed_status"] == "layout_disabled"
+    assert "experiments" not in receipt and "continuity" not in receipt
     assert not receipt["death_constraints"] and receipt["hud_only_death_constraints"]
     players = json.loads((output / "routes.json").read_bytes())["frames"][0]["players"]
     assert [(p["life_state"], p["life_observed_at_ms"]) for p in players] == [("alive", 0), ("dead", 0)]
@@ -211,13 +214,21 @@ def test_route_export_dispatches_multi_round_and_legacy_video(tmp_path, monkeypa
         data = json.loads(hud.read_bytes())
         assert data["frames"] == data["route_hud"] == [frames[number - 1]]
         assert models == config.parent / "manifest"
-        calls.append(number)
+        calls.append((number, kwargs["observer_continuity"]))
         output.mkdir()
         return {"routes_sha256": "hash"}
 
     monkeypatch.setattr(video, "run", build)
     result = exporter.run(raw, config, tmp_path / "map")
-    assert calls == [1, 2] and len(result["rounds"]) == 2
+    assert calls == [(1, True), (2, True)] and len(result["rounds"]) == 2
+    from src.vod_enrichment import trajectory_reconstruction
+
+    calls.clear()
+    trajectory_reconstruction.main([
+        "routes", "--reconstruction", str(raw), "--config", str(config),
+        "--output", str(tmp_path / "rollback"), "--no-observer-continuity",
+    ])
+    assert calls == [(1, False), (2, False)]
     monkeypatch.setattr(exporter, "run", lambda *args, **kw: kw)
     fallback = real(
         clip, config, mid, 1, None, tmp_path / "legacy", pipeline="legacy", hud=raw
