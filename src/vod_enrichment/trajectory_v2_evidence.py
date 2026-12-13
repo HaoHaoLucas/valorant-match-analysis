@@ -64,7 +64,7 @@ def unsupported_times(routes, observations):
 
 def supplement(
     raw, routes, source, surface, *, lookback=False, overlap_arcs=False, mapping=None,
-    reject_portrait=None,
+    reject_portrait=None, excluded_seeds=(),
 ):
     targets = unsupported_times(routes, raw["observations"])
     observations = {o["video_ms"]: o for o in raw["observations"]}
@@ -73,7 +73,8 @@ def supplement(
         target_ticks=len(targets), lookback_added=0, lookback_confirmed=0, arcs_added=0
     )
     if lookback and targets:
-        bank = appearance.search(raw, source, timestamps=targets)
+        kwargs = {"excluded_seeds": excluded_seeds} if excluded_seeds else {}
+        bank = appearance.search(raw, source, timestamps=targets, **kwargs)
         for frame in bank["frames"]:
             t = frame["video_ms"]
             items = observations[t]["detections"]
@@ -104,7 +105,8 @@ def supplement(
                     det = nearby[0]
                     scores = det["identity_scores"]
                     if (
-                        any(v >= 0.5 for u, v in scores.items() if u != uid)
+                        uid in det.get("suppressed_uids", ())
+                        or any(v >= 0.5 for u, v in scores.items() if u != uid)
                         or scores.get(uid, 0) >= m["similarity"]
                     ):
                         continue
@@ -247,7 +249,9 @@ def death_observations(raw, events, diameter):
             ):
                 continue
             det = nearby[0]
-            if any(u != uid and v >= 0.5 for u, v in det["identity_scores"].items()):
+            if uid in det.get("suppressed_uids", ()) or any(
+                u != uid and v >= 0.5 for u, v in det["identity_scores"].items()
+            ):
                 continue
             det["identity_scores"][uid] = 1.0
             if "visual_identity_scores" in det:

@@ -8,18 +8,18 @@ import numpy as np
 
 from .hud_candidates import card_rect, health_bar_evidence, HudReader
 from .rings import name_visible
-from .trajectory_stage1_video import _hud_colour
+from .trajectory_stage1_video import _colour_evidence, _hud_colour
 from .trajectory_round_team_mapping import build_round_mapping
 
 
-def named_return_card(image, template, side):
-    """Read the compact name-over-HP card, in units of its calibrated name box."""
+def _compact_card(image, template, side):
+    """Read a name-over-HP card and isolate just the validated bar rows."""
     x, y, w, h = template["rect"]
     if side == "right":
         x = image.shape[1] - x - w
         image = image[:, ::-1]
-    if h < 12 or x < 3*h or x+8*h > image.shape[1] or y+2*h > image.shape[0]:
-        return None
+    if h < 12 or y < 0 or x < 3*h or x+8*h > image.shape[1] or y+2*h > image.shape[0]:
+        return None, None
     portrait = image[y:y+h, x-3*h:x-h]
     chroma = cv2.cvtColor(portrait, cv2.COLOR_BGR2HSV)[:, :, 1]
     # A thin, long, saturated health bar immediately follows bright HP digits.
@@ -31,13 +31,27 @@ def named_return_card(image, template, side):
     digits = (sat[:, h:2*h] < 65) & (val[:, h:2*h] > 195)
     if (h/8 <= len(rows) <= h/2 and rows[-1]-rows[0]+1 == len(rows)
             and digits.sum() >= h):
-        return "living_bar"
-    return "gray_portrait" if np.mean(chroma > 65) < .15 else None
+        return "living_bar", hp[rows[0]:rows[-1]+1, 3*h:7*h]
+    return ("gray_portrait" if np.mean(chroma > 65) < .15 else None), None
+
+
+def named_return_card(image, template, side):
+    return _compact_card(image, template, side)[0]
+
+
+def compact_bar_color(image, template, side):
+    """Ignore the card background, which can carry the opposite team's colour."""
+    _, pixels = _compact_card(image, template, side)
+    return _colour_evidence(pixels)["label"] if pixels is not None else None
 
 
 class RoundHUD:
     def __init__(self, source, options):
         self.roster = source["roster"]
+        profile = source.get("hud_card_profile", "standard")
+        if profile not in ("standard", "name_over_hp"):
+            raise ValueError("Unknown HUD card profile")
+        self.compact = profile == "name_over_hp"
         self.templates = source.get("name_templates", [])
         if self.templates and len(self.templates) != len(self.roster):
             raise ValueError("HUD name templates must match the ordered roster")
@@ -47,7 +61,7 @@ class RoundHUD:
         self.layout = json.loads(layout.read_bytes())
         self.reader = (
             HudReader(options["dependency"], str(layout))
-            if options.get("dependency")
+            if options.get("dependency") and not self.compact
             else None
         )
         self.observations = []
@@ -98,17 +112,22 @@ class RoundHUD:
             if not name_visible(image, template):
                 continue
             uid = member["player_uid"]
-            x, y, w, h = card_rect(self.layout, i)
             side = "left" if i < 5 else "right"
-            bar = health_bar_evidence(image[y : y + h, x : x + w], side, True)
-            cue = dict(
-                card_rect_px=[x, y, w, h], screen_side=side, health_bar_evidence=bar
-            )
-            if bar["active_candidate"]:
+            if self.compact:
+                color = compact_bar_color(image, template, side)
+                alive = color is not None
+            else:
+                x, y, w, h = card_rect(self.layout, i)
+                bar = health_bar_evidence(image[y : y + h, x : x + w], side, True)
+                cue = dict(
+                    card_rect_px=[x, y, w, h], screen_side=side, health_bar_evidence=bar
+                )
+                color = _hud_colour(cue, image)["label"]
+                alive = bar["active_candidate"]
+            if alive:
                 self.life[uid] = dict(
                     life_state="alive", life_segment_id=None, life_observed_at_ms=t
                 )
-            color = _hud_colour(cue, image)["label"]
             if color:
                 groups[color, member["team_uid"]].append(
                     dict(slot_index=i, identity_verified=True)

@@ -99,3 +99,51 @@ def test_static_marks_replay_keeps_unaffected_round(tmp_path, monkeypatch):
     assert check["static_marks"]["sites"] == []
     assert check["static_marks"] == read(out / "receipt.json")["static_marks"]
     assert check["experiments"] == ["static-marks"]
+
+
+@pytest.mark.parametrize("extras", [
+    (),
+    ("template-marks", "team-paths", "opening-paths", "prior-paths",
+     "symbol-excursions", "short-excursions", "weak-tracks"),
+])
+def test_replay_decoy_review_alone_or_with_all_paths(tmp_path, monkeypatch, extras):
+    run = _round(tmp_path, monkeypatch)
+    evidence = run / "evidence/initial.json.gz"
+    frozen = evidence.read_bytes()
+    original = (run / "routes.json").read_bytes()
+    out = tmp_path / "new"
+    monkeypatch.setattr(video, "detect", lambda *a, **kw: pytest.fail("unexpected inference"))
+    check = replay(run, out, experiments=("decoy-votes", *extras))
+    assert check == read(out / "comparison.json")
+    assert check["experiments"] == sorted(("decoy-votes", *extras))
+    receipt = read(out / "receipt.json")
+    assert receipt["decoy_reviews"] == check["decoy_reviews"] == []
+    assert receipt["disputed_death_locations"] == check["disputed_death_locations"] == 0
+    assert ("static_marks" in check) == bool(extras)
+    assert read(out / "routes.json")["frames"] == read(run / "routes.json")["frames"]
+    assert evidence.read_bytes() == frozen
+    assert (run / "routes.json").read_bytes() == original
+
+
+def test_observer_recovery_receipt_lists_the_exact_experiments(tmp_path, monkeypatch):
+    run = _round(tmp_path, monkeypatch)
+    expected = sorted((
+        "template-marks", "weak-tracks", "team-paths", "symbol-excursions", "opening-paths",
+        "short-excursions", "prior-paths", "decoy-votes", "last-slot-portraits", "mirror-slots",
+        "transient-marks", "transient-opening", "badge-paths",
+    ))
+    preset = tmp_path / "preset"
+    explicit = tmp_path / "explicit"
+    check = replay(run, preset, experiments=["observer-recovery"])
+    assert check == replay(run, explicit, experiments=expected)
+    assert check["experiments"] == read(preset / "receipt.json")["experiments"] == expected
+    assert (preset / "routes.json").read_bytes() == (explicit / "routes.json").read_bytes()
+    with pytest.raises(ValueError, match="alone"):
+        replay(run, tmp_path / "mixed", experiments=["observer-recovery", "regions"])
+
+
+def test_observer_recovery_rejects_single_team_minimaps():
+    from src.vod_enrichment.trajectory_observer_paths import expand_experiments
+
+    with pytest.raises(ValueError, match="full observer"):
+        expand_experiments(["observer-recovery"], {"p"})

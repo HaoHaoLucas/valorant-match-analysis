@@ -587,39 +587,83 @@ def scan(bundle, source, *, decode_threads=0):
                 special_banners=[e for e in events if e['victim_status_badge']], replay_banners=replays)
 
 
+def fresh_return_witnesses(native, states, start, stop, *, kill_ms):
+    """Distinguish a restored living card from the previous life lingering on air.
+
+    Invalid video cannot establish that a card went away. Once a new life has
+    independent support, early readings cannot turn it back into a stale card.
+    Return native indices so life clipping and relocation share one decision.
+    """
+    eps = 1e-6
+    onset = native[start]["video_ms"] if kill_ms is None else kill_ms
+    initial_segment = states[start].get("life_segment_id")
+    previous = early = hidden = None
+    stale = separated = False
+    witnesses = []
+    for i in range(start, stop):
+        f, p = native[i], states[i]
+        t = f["video_ms"]
+        if not valid(f) or f.get("cut"):
+            previous = early = hidden = None
+            witnesses.clear()
+            continue
+        if previous is not None and t - previous > 350 + eps:
+            early = hidden = None
+            witnesses.clear()
+        previous = t
+        segment = p.get("life_segment_id")
+        if (initial_segment and segment and initial_segment != segment):
+            separated = True
+        if p["life_state"] != "alive":
+            witnesses.clear()
+            early = None
+            if hidden is None:
+                hidden = t
+            # Two missed 5 Hz samples can be caused by an unreadable name.
+            if p["life_state"] == "dead" or t - hidden >= 600 - eps:
+                separated = True
+            continue
+        hidden = None
+        if kill_ms is not None and p.get("verified_return_from_kill_ms") == kill_ms:
+            return [i]
+        if p.get("life_observed_at_ms") != t:
+            continue
+        if t - onset < 1000 - eps:
+            if early is not None and t - early <= 350 + eps:
+                stale = True
+            early = t
+            continue
+        if stale and not separated:
+            continue
+        if witnesses and t - native[witnesses[-1]]["video_ms"] > 350 + eps:
+            witnesses.clear()
+        witnesses.append(i)
+        if t - native[witnesses[0]]["video_ms"] >= 600 - eps:
+            return witnesses
+    return []
+
+
 def _active_again(native, states, start, stop, *, fresh_return=False, kill_ms=None):
-    # A persistent positive living HUD reading can supersede a kill. This also
-    # protects temporary ability bodies and revivals without an explicit life ID.
-    t0 = native[start]['video_ms']
+    if fresh_return:
+        indices = fresh_return_witnesses(native, states, start, stop, kill_ms=kill_ms)
+        return indices[0] if indices else stop
+    # Preserve the original positive-HUD policy for legacy, unpinned inputs.
+    t0 = last_valid = native[start]['video_ms']
     first = None
-    last_witness = t0
-    last_valid = t0
     for i in range(start + 1, stop):
         t = native[i]['video_ms']
-        if t-last_valid > 1000:
+        if t - last_valid > 1000:
             first = None
         if not valid(native[i]):
             first = None
             continue
         last_valid = t
-        # An offline card sequence already confirmed this exact death and
-        # return. Keep its first observed living frame across a map dropout.
-        if (fresh_return and kill_ms is not None and states[i].get('verified_return_from_kill_ms') == kill_ms
-                and states[i]['life_state'] == 'alive'):
-            return i
-        if states[i]['life_state'] != 'alive' or t-t0 < 1000:
+        if states[i]['life_state'] != 'alive' or t - t0 < 1000:
             first = None
-        else:
-            if fresh_return:
-                if states[i].get('life_observed_at_ms') != t:
-                    continue
-                if t - last_witness > 350:
-                    first = None
-                last_witness = t
-            if first is None:
-                first = i
-            elif t-native[first]['video_ms'] >= 600:
-                return first
+        elif first is None:
+            first = i
+        elif t - native[first]['video_ms'] >= 600:
+            return first
     return stop
 
 
@@ -654,11 +698,16 @@ def apply(routes, evidence, *, fresh_return=False):
             continue
         states = [next(x for x in f['players'] if x['player_uid'] == uid) for f in native]
         may_return = not p.get('agent') or p['team_uid'] in sage_teams or p['agent'].casefold() in {'phoenix', 'clove', 'kayo', 'kay/o'}
-        for event in distinct_victim_kills(by_uid[uid]):
+        ordered = list(distinct_victim_kills(by_uid[uid]))
+        for n, event in enumerate(ordered):
             start = bisect_left(times, event['video_ms'] - .001)
             if start >= len(times):
                 continue
-            stop = _active_again(native, states, start, len(times), fresh_return=fresh_return, kill_ms=event['video_ms']) if may_return else len(times)
+            limit = len(times)
+            if fresh_return and may_return and n + 1 < len(ordered):
+                limit = bisect_left(times, ordered[n + 1]['video_ms'] - .001)
+            stop = (_active_again(native, states, start, limit, fresh_return=fresh_return,
+                                  kill_ms=event['video_ms']) if may_return else limit)
             for i in range(start, stop):
                 state = states[i]
                 if state.get('life_source') == 'named_opponent_killfeed':
@@ -670,5 +719,5 @@ def apply(routes, evidence, *, fresh_return=False):
                              method='named_opponent_killfeed', position=None, position_source=None,
                              identity_status='assigned', identity_candidates=[], observation_ids=[],
                              conditional_alive=False, uncertainty=None, break_before=True)
-            if stop < len(times):
+            if stop < limit:
                 states[stop]['break_before'] = True

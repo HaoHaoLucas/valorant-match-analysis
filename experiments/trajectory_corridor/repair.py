@@ -4,11 +4,11 @@ from bisect import bisect_left, bisect_right
 from itertools import pairwise
 import math
 from src.vod_enrichment.trajectory_route_appearance import valid
+from src.vod_enrichment.trajectory_team_paths import nodes, solve
 from src.vod_enrichment.trajectory_v2 import (
     MAX_SAMPLE_GAP,
     SPEED,
     movement_boundaries,
-    pov_eligibility,
 )
 
 SUPPORTED = {
@@ -57,84 +57,6 @@ def windows(states, times):
         gap = max(times[j] - times[i] for i, j in pairwise(hits))
         if gap >= 1200:
             yield a, b
-
-
-def nodes(o, frame, team, teams, uid):
-    """A teammate's center is spatial context only. Ownership never transfers."""
-    eligible = pov_eligibility(o, teams)
-    owned = {
-        did: p["player_uid"]
-        for p in frame["players"]
-        if p["position_source"] in ("observed", "tracked")
-        for did in p["observation_ids"]
-    }
-    candidates = []
-    for d in o["detections"]:
-        did = d["detection_id"]
-        owner = owned.get(did)
-        color = d.get("visual_team_uid")
-        if color is None:
-            color = teams.get(owner)
-        if color != team or owner is not None and teams[owner] != team:
-            continue
-        if did in eligible and uid not in eligible[did]:
-            continue
-        if "pov_uids" in d and uid not in d["pov_uids"]:
-            continue
-        xy = d["center_plot"]
-        if not all(0 <= v <= 100 for v in xy):
-            continue
-        candidates.append((xy, did, owner))
-    return [
-        (
-            xy,
-            did,
-            owner,
-            any(k != did and math.dist(xy, z) <= 6 for z, k, _ in candidates),
-        )
-        for xy, did, owner in candidates
-    ]
-
-
-def solve(layers):
-    """Find a connected minimum-cost path ending at a fixed observation."""
-    # Allow one or more missing detections up to the V2 sampling limit.
-    costs = [[(0.0, None) for _ in layers[0][1]]]
-    for i, (t, options) in enumerate(layers[1:], 1):
-        row = []
-        for xy, did, owner, close in options:
-            choices = []
-            for j in range(i - 1, -1, -1):
-                dt = t - layers[j][0]
-                if dt > MAX_SAMPLE_GAP:
-                    break
-                for k, (cost, _) in enumerate(costs[j]):
-                    if not math.isfinite(cost):
-                        continue
-                    dist = math.dist(layers[j][1][k][0], xy)
-                    if dist > dt * SPEED:
-                        continue
-                    choices.append(
-                        (
-                            cost
-                            + (i - j - 1) * 2
-                            + dist * dist * 30 / dt
-                            + (0 if close else 0.6)
-                            + (0.25 if owner else 0),
-                            (j, k),
-                        )
-                    )
-            row.append(min(choices, default=(math.inf, None)))
-        costs.append(row)
-    if not math.isfinite(costs[-1][0][0]):
-        return []
-    path = []
-    i, k = len(layers) - 1, 0
-    while True:
-        path.append((layers[i][0], *layers[i][1][k]))
-        if not i:
-            return path[::-1]
-        i, k = costs[i][k][1]
 
 
 def repair(raw, route, *, source=None, alternatives=False):

@@ -1,0 +1,97 @@
+"""Apply independent observer hypotheses to a single frozen V2 timeline."""
+
+NATIVE_PATHS = frozenset(
+    {
+        "team-paths",
+        "symbol-excursions",
+        "short-excursions",
+        "opening-paths",
+        "prior-paths",
+        "last-slot-portraits",
+        "mirror-slots",
+        "badge-paths",
+        "transient-marks",
+        "transient-opening",
+    }
+)
+OBSERVER_RECOVERY = NATIVE_PATHS | {"template-marks", "weak-tracks", "decoy-votes"}
+BASELINE_REQUIRED = frozenset({"static-marks", "template-marks", "decoy-votes"})
+EXPERIMENTS = (
+    NATIVE_PATHS | BASELINE_REQUIRED | {"overlap", "regions", "temporal", "weak-tracks"}
+)
+
+
+def expand_experiments(experiments, scope):
+    """A named, reproducible replay preset. Its full switch list goes in the receipt."""
+    selected = frozenset(experiments)
+    if "observer-recovery" not in selected:
+        return selected
+    if len(selected) != 1:
+        raise ValueError(
+            "Use observer-recovery alone or specify individual experiments"
+        )
+    if scope is not None:
+        raise ValueError("observer-recovery requires the full observer minimap")
+    return OBSERVER_RECOVERY
+
+
+def propose_paths(raw, routes, *, surface, experiments, source=None):
+    """Callers supply native detections and finalized life/relocation evidence."""
+    from .trajectory_badge_paths import propose_badge_paths
+    from .trajectory_opening_paths import propose_openings
+    from .trajectory_prior_paths import propose_prior_paths
+    from .trajectory_short_excursions import propose_short_excursions
+    from .trajectory_symbol_excursions import propose_excursions
+    from .trajectory_team_paths import observer_timeline, propose_team_paths
+
+    selected = NATIVE_PATHS.intersection(experiments)
+    if not selected:
+        return {}
+    timeline = None
+    if (
+        surface is not None
+        and raw.get("minimap_team_uid") is None
+        and routes.get("minimap_team_uid") is None
+    ):
+        timeline = observer_timeline(raw, routes)
+    reports = {}
+    for key, provider in (
+        ("team-paths", propose_team_paths),
+        ("symbol-excursions", propose_excursions),
+        ("short-excursions", propose_short_excursions),
+        ("opening-paths", propose_openings),
+        ("prior-paths", propose_prior_paths),
+        ("badge-paths", propose_badge_paths),
+    ):
+        if key in selected:
+            result = provider(raw, routes, surface=surface, _timeline=timeline)
+            if key == "prior-paths":
+                reports.update(result)
+            else:
+                reports[key] = result
+    if selected.intersection(
+        {"last-slot-portraits", "mirror-slots", "transient-marks", "transient-opening"}
+    ):
+        from .trajectory_last_slot_portraits import propose_last_slot_paths
+        from .trajectory_mirror_slots import propose_mirror_slots
+        from .trajectory_transient_marks import (
+            propose_transient_marks,
+            propose_transient_opening,
+        )
+
+        for key, provider in (
+            ("last-slot-portraits", propose_last_slot_paths),
+            ("mirror-slots", propose_mirror_slots),
+            ("transient-marks", propose_transient_marks),
+            ("transient-opening", propose_transient_opening),
+        ):
+            if key in selected:
+                reports[key] = provider(
+                    raw,
+                    routes,
+                    surface=surface,
+                    source=source,
+                    media=source.get("media_path") if source else None,
+                    _timeline=timeline,
+                )
+    return reports

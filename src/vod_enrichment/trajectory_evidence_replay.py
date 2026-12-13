@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 
 from .media_digest import media_sha256
+from .trajectory_observer_paths import BASELINE_REQUIRED, EXPERIMENTS, expand_experiments
 from .trajectory_pipeline import Options, audit_log, thaw
 from .trajectory_reconstruction import read, sha
 from .trajectory_v2 import minimap_players
@@ -19,6 +20,8 @@ def replay(run, output, *, video=None, audit=True, verify_native=False, experime
     if not receipt.get("evidence_sha256") or sha(run / "routes.json") != receipt["routes_sha256"]:
         raise ValueError("A captured round and its original route receipt are required")
     raw, meta = thaw(run / "evidence", receipt["evidence_sha256"])
+    scope = minimap_players(raw)
+    experiments = expand_experiments(experiments, scope)
     if verify_native:
         from .trajectory_native_evidence import replay_native_evidence
         if replay_native_evidence(run / "native-evidence") != raw:
@@ -28,18 +31,20 @@ def replay(run, output, *, video=None, audit=True, verify_native=False, experime
     if media_sha256(path) != pins["media_sha256"]:
         raise ValueError("Original broadcast required for pixel-level repairs")
     source["media_path"] = str(path)
+    if source.setdefault("media_sha256", pins["media_sha256"]) != pins["media_sha256"]:
+        raise ValueError("Source video binding disagrees with captured media")
     if receipt["round_uid"] != meta["round_uid"] or any(receipt[k] != v for k, v in pins.items()):
         raise ValueError("Captured provenance disagrees with receipt")
     # JSON object keys are strings, but the live HUD reader uses native timestamps.
     bundle = {"spike_carrier_samples": {float(k): v for k, v in raw["spike_carrier_samples"].items()}}
-    baseline = read(run / "routes.json") if "static-marks" in experiments else None
+    baseline = read(run / "routes.json") if BASELINE_REQUIRED.intersection(experiments) else None
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         stage = Path(temp) / "replay"
         stage.mkdir()
         with audit_log(stage, raw, audit) as log:
             routes, events, result = recover_positions(
-                raw, source=source, scope=minimap_players(raw), colors=meta["colors"],
+                raw, source=source, scope=scope, colors=meta["colors"],
                 feed=meta["feed"], returns=meta["returns"], bundle=bundle,
                 options=Options(**meta["options"]), pins=pins, audit=log, experiments=experiments, baseline=baseline,
             )
@@ -48,8 +53,9 @@ def replay(run, output, *, video=None, audit=True, verify_native=False, experime
                      expected_routes_sha256=receipt["routes_sha256"],
                      routes_sha256=result["routes_sha256"],
                      identical=result["routes_sha256"] == receipt["routes_sha256"])
-        if baseline is not None:
-            check["static_marks"] = result["static_marks"]
+        for field in ("static_marks", "decoy_reviews", "disputed_death_locations"):
+            if field in result:
+                check[field] = result[field]
         (stage / "comparison.json").write_text(json.dumps(check, indent=2), encoding="utf-8")
         stage.rename(output)
     return check
@@ -63,7 +69,7 @@ def main():
     parser.add_argument("--audit", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--verify-native", action="store_true")
     parser.add_argument("--experiment", action="append", dest="experiments", default=[],
-                        choices=("temporal", "regions", "overlap", "static-marks"))
+                        choices=sorted(EXPERIMENTS | {"observer-recovery"}))
     result = replay(**vars(parser.parse_args()))
     print(json.dumps(result))
     if not result["identical"] and not result["experiments"]:

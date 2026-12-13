@@ -189,7 +189,7 @@ def match_frame(roi, bank, features, disk, radius, registration):
         for other, q in selected.items())}
 
 
-def search(bundle, source, *, sample_hz=12, timestamps=None):
+def search(bundle, source, *, sample_hz=12, timestamps=None, excluded_seeds=()):
     frames = bundle['frames']
     registration = source['registration']
     diameter = float(source['avatar_diameter_px'])
@@ -199,6 +199,11 @@ def search(bundle, source, *, sample_hz=12, timestamps=None):
     yy, xx = np.ogrid[-radius:radius+1, -radius:radius+1]
     disk = xx*xx + yy*yy <= radius*radius
     seeds = seed_centers(frames, registration, diameter)
+    if excluded_seeds:
+        # Keep the original sampling schedule for all other players.
+        seeds = {t: [entry for entry in entries if entry[3] not in excluded_seeds]
+                 for t, entries in seeds.items()}
+        seeds = {t: entries for t, entries in seeds.items() if entries}
     path = Path(source['media_path'])
     samples = defaultdict(list)
     for t, roi in _crops_at(path, registration['rect'], seeds):
