@@ -160,7 +160,8 @@ def _safe(raw, timeline, states, uid, lo, a, stop):
     return True
 
 
-def _badges(raw, timeline, uid, a, b):
+def verified_badges(raw, timeline, uid, a, b):
+    """Check a single carrier and distinct HUD/minimap evidence on the native grid."""
     frames, times, index, teams, obs, ticks, barriers = timeline
     ids = set()
     rows = []
@@ -474,7 +475,7 @@ def propose_badge_paths(raw, routes, *, surface, _timeline=None):
             ):
                 continue
             row["status"] = "insufficient_badges"
-            badges = _badges(raw, timeline, uid, a, b)
+            badges = verified_badges(raw, timeline, uid, a, b)
             if not badges:
                 continue
             owner = badges[0][1]["player_uid"]

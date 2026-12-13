@@ -1,7 +1,7 @@
 """Local alternatives for short off-surface tracks on registered observer maps.
 
-Both flanks must be directly re-identified on the native clock.  No detector
-is removed, reassigned, or allowed to change a different player's inference.
+Use local brackets, continuity of a visible team, or independently exposed
+portrait pixels around a named carrier. No detector changes ownership.
 """
 
 from collections import Counter
@@ -12,6 +12,7 @@ from .alignment import valid_minimap_frame
 from .trajectory_covered_visual import eligible, registered_crops
 from .trajectory_edge_sites import component, islands, reaches_surface
 from .trajectory_edge_cohort import cohort_path, unsupported_island
+from .trajectory_edge_carrier import detached_plan
 from .trajectory_mark_paths import _sample
 from .trajectory_observer_index import _allowed
 from .trajectory_slot_visual import _patch
@@ -348,18 +349,31 @@ def edge_repairs(scene, routes, surface, references, *, read=None):
     stats = Counter()
     for island in islands(scene, surface, diameter):
         one_sided = unsupported_island(scene, island, diameter, surface)
-        if not one_sided and not _bracketed(scene, island, diameter):
+        bracketed = _bracketed(scene, island, diameter)
+        single = len(island.roots) == 1
+        if not (one_sided or bracketed or single):
             continue
         bounds = component(scene, island, references)
         if not bounds:
             stats["fragmented_dependencies"] += 1
             continue
         a, b = bounds
-        if (
-            a == 0
-            or b + 1 >= len(scene.times)
-            or scene.times[b] - scene.times[a] > (10000 if one_sided else 4000)
+        if a == 0 or b + 1 >= len(scene.times):
+            stats["unbounded"] += 1
+            continue
+        if single and all(
+            scene.player(scene.times[i], island.uid).get("position") is None
+            for i in (a - 1, b + 1)
         ):
+            plan = detached_plan(
+                scene, island, a, b, surface, diameter, stats, read, references
+            )
+            if plan:
+                plans.append(plan)
+            continue
+        if not (one_sided or bracketed):
+            continue
+        if scene.times[b] - scene.times[a] > (10000 if one_sided else 4000):
             stats["unbounded"] += 1
             continue
         rec = {}

@@ -14,6 +14,7 @@ class ObserverIndex:
     def __init__(self, raw, routes, source=None, *, timeline=None):
         self.raw = raw
         self.src = source
+        self.timeline = timeline or observer_timeline(raw, routes)
         (
             self.frames,
             self.times,
@@ -22,7 +23,7 @@ class ObserverIndex:
             self.obs,
             self.ot,
             self.barriers,
-        ) = timeline or observer_timeline(raw, routes)
+        ) = self.timeline
         self.tm = dict(zip(self.times, self.frames, strict=True))
         self.roster = {p["player_uid"]: p for p in routes["roster"]}
         self.slots = {

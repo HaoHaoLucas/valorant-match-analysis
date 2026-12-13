@@ -256,7 +256,11 @@ def _revision(scene, plan):
     changes = {}
     group = "peer" in plan
     mark = plan.get("visual_mark", False)
-    edge = plan["kind"] in ("off_surface_local_bracket", "off_surface_team_estimate")
+    masked = plan["kind"] == "masked_carrier_relative_estimate"
+    edge = masked or plan["kind"] in (
+        "off_surface_local_bracket",
+        "off_surface_team_estimate",
+    )
     retired = set(
         plan["rejected_roots"] if group or mark or edge else plan["original_support"]
     )
@@ -291,7 +295,10 @@ def _revision(scene, plan):
                 else radius,
                 related=related,
                 hold=(mark and plan["opening"])
-                or plan["kind"] == "off_surface_team_estimate",
+                or plan["kind"] == "off_surface_team_estimate"
+                or (
+                    masked and not plan["exposure_ms"][0] <= t <= plan["exposure_ms"][1]
+                ),
             )
         elif group:
             support = [*plan["anchors"], *ids]
