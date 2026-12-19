@@ -56,6 +56,7 @@ export function Home({
   navigate,
   onQueryChange,
   onLaunchFilm,
+  onOpenReplay,
   onOpenBrief,
   onOpenObservations,
 }: {
@@ -69,6 +70,7 @@ export function Home({
     snapshot: ObservationSnapshot,
     options?: { ms?: number; clipMode?: boolean; sourceLabel?: string },
   ) => void;
+  onOpenReplay: (mapId: string, roundNum: number, eventTime?: number) => void;
   onOpenBrief: (id: string) => void;
   onOpenObservations: () => void;
 }) {
@@ -107,10 +109,17 @@ export function Home({
   const [previewMs, setPreviewMs] = useState<number>(15_000);
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const previewMsRef = useRef(15_000);
-  const [stories, setStories] = useState<StoriesPayload | null>(null);
+  const [storiesState, setStoriesState] = useState<{ key: string; payload: StoriesPayload | null }>({
+    key: "",
+    payload: null,
+  });
   const [storiesTab, setStoriesTab] = useState<"swing" | "clutch" | "outlier">("swing");
   const [storiesScope, setStoriesScope] = useState<"team" | "league">("team");
   const [storiesLoading, setStoriesLoading] = useState(false);
+  const [storiesError, setStoriesError] = useState("");
+  const [storiesRetry, setStoriesRetry] = useState(0);
+  const activeStoriesKey = `${storiesScope}:${storiesScope === "team" ? team : "league"}`;
+  const stories = storiesState.key === activeStoriesKey ? storiesState.payload : null;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [backendStarting, setBackendStarting] = useState(false);
@@ -238,8 +247,10 @@ export function Home({
   // Fetch stories & anomaly radar (degrades gracefully if WPA snapshots unavailable)
   useEffect(() => {
     if (storiesScope === "team" && !team) return;
+    const reqKey = `${storiesScope}:${storiesScope === "team" ? team : "league"}`;
     const ctrl = new AbortController();
     setStoriesLoading(true);
+    setStoriesError("");
     api
       .stories(
         {
@@ -250,16 +261,19 @@ export function Home({
         ctrl.signal,
       )
       .then(payload => {
-        if (!ctrl.signal.aborted) setStories(payload);
+        if (!ctrl.signal.aborted) setStoriesState({ key: reqKey, payload });
       })
-      .catch(() => {
-        if (!ctrl.signal.aborted) setStories(null);
+      .catch((err: unknown) => {
+        if (!ctrl.signal.aborted) {
+          setStoriesState({ key: reqKey, payload: null });
+          setStoriesError(err instanceof Error ? err.message : "赛事焦点服务暂不可用");
+        }
       })
       .finally(() => {
         if (!ctrl.signal.aborted) setStoriesLoading(false);
       });
     return () => ctrl.abort();
-  }, [team, storiesScope]);
+  }, [team, storiesScope, storiesRetry]);
 
   const previewDurationMs = Math.max(1000, previewReplay?.duration_ms || 100_000);
 
@@ -699,145 +713,141 @@ export function Home({
         </aside>
       </section>
 
-      {/* Stories & Anomaly Radar */}
-      {(storiesLoading ||
-        (stories &&
-          (stories.swing_rounds.length > 0 ||
-            stories.top_clutches.length > 0 ||
-            stories.outliers.length > 0))) && (
-        <section className="ts-stories-band" aria-label="赛事焦点与异常">
-          <div className="ts-ed-section-head">
-            <div className="ts-group" style={{ gap: 10 }}>
-              <h2>
-                <Flame size={14} className="ts-ico-lead" style={{ color: "var(--signal)" }} />
-                赛事焦点与异常
-              </h2>
-              <SegmentedControl
-                ariaLabel="焦点范围"
-                value={storiesScope}
-                options={[
-                  { value: "team", label: "当前战队" },
-                  { value: "league", label: "全联盟 VCT" },
-                ]}
-                onValueChange={setStoriesScope}
-              />
-            </div>
+      {/* Stories & Anomaly Radar (always keeps scope switcher & retry reachable) */}
+      <section className="ts-stories-band" aria-label="赛事焦点与异常">
+        <div className="ts-ed-section-head">
+          <div className="ts-group" style={{ gap: 10 }}>
+            <h2>
+              <Flame size={14} className="ts-ico-lead" style={{ color: "var(--signal)" }} />
+              赛事焦点与异常
+            </h2>
             <SegmentedControl
-              ariaLabel="焦点类别"
-              value={storiesTab}
+              ariaLabel="焦点范围"
+              value={storiesScope}
               options={[
-                { value: "swing", label: `胜率反转 ${stories?.swing_rounds.length ?? 0}` },
-                { value: "clutch", label: `高价值残局 ${stories?.top_clutches.length ?? 0}` },
-                { value: "outlier", label: `数据异常 ${stories?.outliers.length ?? 0}` },
+                { value: "team", label: "当前战队" },
+                { value: "league", label: "全联盟 VCT" },
               ]}
-              onValueChange={setStoriesTab}
+              onValueChange={setStoriesScope}
             />
           </div>
+          <SegmentedControl
+            ariaLabel="焦点类别"
+            value={storiesTab}
+            options={[
+              { value: "swing", label: `胜率反转 ${stories?.swing_rounds.length ?? 0}` },
+              { value: "clutch", label: `高价值残局 ${stories?.top_clutches.length ?? 0}` },
+              { value: "outlier", label: `数据异常 ${stories?.outliers.length ?? 0}` },
+            ]}
+            onValueChange={setStoriesTab}
+          />
+        </div>
 
-          {storiesLoading && !stories ? (
-            <p className="ts-empty">加载赛事焦点中…</p>
-          ) : storiesTab === "swing" ? (
-            <div className="ts-stories-grid">
-              {(stories?.swing_rounds || []).map(row => (
-                <button
-                  key={`${row.map_id}-${row.round_num}`}
-                  type="button"
-                  className="ts-story-card"
-                  onClick={() =>
-                    navigate({
-                      view: "replay",
-                      map: row.map_id,
-                      round: String(row.round_num),
-                      event_t: String(Math.max(0, Math.round((row.action_s - 4) * 10) / 10)),
-                    })
-                  }
-                >
-                  <div className="sc-top">
-                    <span className={`sc-tag ${row.headline_tag === "逆境翻盘" ? "hot" : ""}`}>
-                      {row.headline_tag}
-                    </span>
-                    <span className="ts-mono sc-delta">±{(row.max_delta_wp * 100).toFixed(0)}%</span>
-                  </div>
-                  <div className="sc-title">
-                    {teamTag(row.team_a)} vs {teamTag(row.team_b)} · {displayMapName(row.map_name)} {formatRoundNum(row.round_num)}
-                  </div>
-                  <div className="sc-sub ts-mono">
-                    {row.actor_name} {eventTypeLabel(row.event_type)} · {formatClock(row.action_s * 1000)}
-                  </div>
-                </button>
-              ))}
-              {stories && stories.swing_rounds.length === 0 && (
-                <p className="ts-empty">当前范围暂无高波动反转回合</p>
-              )}
-            </div>
-          ) : storiesTab === "clutch" ? (
-            <div className="ts-stories-grid">
-              {(stories?.top_clutches || []).map(row => (
-                <button
-                  key={`${row.map_id}-${row.round_num}-${row.player_id}`}
-                  type="button"
-                  className="ts-story-card"
-                  onClick={() =>
-                    navigate({
-                      view: "replay",
-                      map: row.map_id,
-                      round: String(row.round_num),
-                      event_t: String(Math.max(0, Math.round((row.action_s - 2) * 10) / 10)),
-                    })
-                  }
-                >
-                  <div className="sc-top">
-                    <span className="sc-tag clutch">1v{row.vs_count}</span>
-                    <span className="ts-mono sc-delta pos">+{(row.wpa * 100).toFixed(0)}% WPA</span>
-                  </div>
-                  <div className="sc-title">
-                    {row.player_name} ({teamTag(row.team)})
-                  </div>
-                  <div className="sc-sub ts-mono">
-                    vs {teamTag(row.opponent)} · {displayMapName(row.map_name)} {formatRoundNum(row.round_num)}
-                  </div>
-                </button>
-              ))}
-              {stories && stories.top_clutches.length === 0 && (
-                <p className="ts-empty">当前范围暂无 1v2+ 胜出残局</p>
-              )}
-            </div>
-          ) : (
-            <div className="ts-stories-grid">
-              {(stories?.outliers || []).map((row, idx) => (
-                <button
-                  key={`${row.kind}-${row.entity}-${row.map_name}-${row.metric_id}-${idx}`}
-                  type="button"
-                  className="ts-story-card"
-                  onClick={() =>
-                    navigate({
-                      view: "replay",
-                      map: row.sample_round.map_id,
-                      round: String(row.sample_round.round_num),
-                    })
-                  }
-                >
-                  <div className="sc-top">
-                    <span className="sc-tag">{row.kind === "team" ? "战队" : "选手"} · {row.metric_label}</span>
-                    <span className={`ts-mono sc-delta ${row.delta >= 0 ? "pos" : "neg"}`}>
-                      {row.delta > 0 ? "+" : ""}{row.delta.toFixed(1)} pp
-                    </span>
-                  </div>
-                  <div className="sc-title">
-                    {row.entity} · {displayMapName(row.map_name)}
-                  </div>
-                  <div className="sc-sub ts-mono">
-                    {Math.round(row.value * 100)}% ({row.n}/{row.d}) · 基准 {Math.round(row.bench * 100)}% · z={row.z_score.toFixed(1)}
-                  </div>
-                </button>
-              ))}
-              {stories && stories.outliers.length === 0 && (
-                <p className="ts-empty">当前范围暂无显著统计异常</p>
-              )}
-            </div>
-          )}
-        </section>
-      )}
+        {storiesError ? (
+          <div role="alert" className="ts-alert" style={{ marginTop: 10 }}>
+            <span className="ts-grow">{storiesError}（可尝试切换全联盟或稍后重试）</span>
+            <button type="button" className="ts-ghost" onClick={() => setStoriesRetry(x => x + 1)}>
+              <RotateCcw size={13} />
+              重试
+            </button>
+          </div>
+        ) : storiesLoading && !stories ? (
+          <p className="ts-empty">加载赛事焦点中…</p>
+        ) : storiesTab === "swing" ? (
+          <div className="ts-stories-grid">
+            {(stories?.swing_rounds || []).map(row => (
+              <button
+                key={`${row.map_id}-${row.round_num}`}
+                type="button"
+                className="ts-story-card"
+                onClick={() =>
+                  onOpenReplay(
+                    row.map_id,
+                    row.round_num,
+                    Math.max(0, Math.round((row.action_s - 4) * 10) / 10),
+                  )
+                }
+              >
+                <div className="sc-top">
+                  <span className={`sc-tag ${row.headline_tag === "逆境翻盘" ? "hot" : ""}`}>
+                    {row.headline_tag}
+                  </span>
+                  <span className="ts-mono sc-delta">±{(row.max_delta_wp * 100).toFixed(0)}%</span>
+                </div>
+                <div className="sc-title">
+                  {teamTag(row.team_a)} vs {teamTag(row.team_b)} · {displayMapName(row.map_name)} {formatRoundNum(row.round_num)}
+                </div>
+                <div className="sc-sub ts-mono">
+                  {row.actor_name} {eventTypeLabel(row.event_type)} · {formatClock(row.action_s * 1000)}
+                </div>
+              </button>
+            ))}
+            {stories && stories.swing_rounds.length === 0 && (
+              <p className="ts-empty">当前范围暂无高波动反转回合</p>
+            )}
+          </div>
+        ) : storiesTab === "clutch" ? (
+          <div className="ts-stories-grid">
+            {(stories?.top_clutches || []).map(row => (
+              <button
+                key={`${row.map_id}-${row.round_num}-${row.player_id}`}
+                type="button"
+                className="ts-story-card"
+                onClick={() =>
+                  onOpenReplay(
+                    row.map_id,
+                    row.round_num,
+                    Math.max(0, Math.round((row.action_s - 2) * 10) / 10),
+                  )
+                }
+              >
+                <div className="sc-top">
+                  <span className="sc-tag clutch">1v{row.vs_count}</span>
+                  <span className="ts-mono sc-delta pos">+{(row.wpa * 100).toFixed(0)}% WPA</span>
+                </div>
+                <div className="sc-title">
+                  {row.player_name} ({teamTag(row.team)})
+                </div>
+                <div className="sc-sub ts-mono">
+                  vs {teamTag(row.opponent)} · {displayMapName(row.map_name)} {formatRoundNum(row.round_num)}
+                </div>
+              </button>
+            ))}
+            {stories && stories.top_clutches.length === 0 && (
+              <p className="ts-empty">当前范围暂无 1v2+ 胜出残局</p>
+            )}
+          </div>
+        ) : (
+          <div className="ts-stories-grid">
+            {(stories?.outliers || []).map((row, idx) => (
+              <button
+                key={`${row.kind}-${row.entity}-${row.map_name}-${row.metric_id}-${idx}`}
+                type="button"
+                className="ts-story-card"
+                onClick={() =>
+                  onOpenReplay(row.sample_round.map_id, row.sample_round.round_num)
+                }
+              >
+                <div className="sc-top">
+                  <span className="sc-tag">{row.kind === "team" ? "战队" : "选手"} · {row.metric_label}</span>
+                  <span className={`ts-mono sc-delta ${row.delta >= 0 ? "pos" : "neg"}`}>
+                    {row.delta > 0 ? "+" : ""}{row.delta.toFixed(1)} pp
+                  </span>
+                </div>
+                <div className="sc-title">
+                  {row.entity} · {displayMapName(row.map_name)}
+                </div>
+                <div className="sc-sub ts-mono">
+                  {Math.round(row.value * 100)}% ({row.n}/{row.d}) · 基准 {Math.round(row.bench * 100)}% · z={row.z_score.toFixed(1)}
+                </div>
+              </button>
+            ))}
+            {stories && stories.outliers.length === 0 && (
+              <p className="ts-empty">当前范围暂无显著统计异常</p>
+            )}
+          </div>
+        )}
+      </section>
 
       <section className="ts-editorial-grid ts-history">
         <div className="ts-ed-col-left">

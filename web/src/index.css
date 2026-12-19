@@ -434,6 +434,15 @@ td {
   }
 }
 
+@keyframes ts-hud-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .skeleton-shimmer {
   background: linear-gradient(100deg, var(--surface) 40%, var(--surface-2) 50%, var(--surface) 60%);
   background-size: 200% 100%;
@@ -445,7 +454,9 @@ td {
   *::before,
   *::after {
     scroll-behavior: auto !important;
+    animation: none !important;
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

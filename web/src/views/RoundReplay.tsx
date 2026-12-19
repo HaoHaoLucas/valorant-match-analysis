@@ -182,12 +182,19 @@ function eventDeltaAtk(points: CurvePoint[], actionMs: number): number | null {
   return after.p_atk - before.p_atk;
 }
 
-function inferTeamBuyLabel(loadout: number, roundNum: number | null): string {
-  if (roundNum === 1 || roundNum === 13) return "手枪";
-  if (loadout <= 0) return "—";
-  if (loadout < 7500) return "Eco";
-  if (loadout < 16500) return "强起/半起";
-  return "长枪";
+function buyTierLabel(tier: string | null | undefined): string {
+  if (tier === "pistol") return "手枪";
+  if (tier === "eco") return "Eco";
+  if (tier === "semi_eco") return "半起/Eco";
+  if (tier === "semi_buy") return "强起/半起";
+  if (tier === "full_buy") return "长枪";
+  return "开局未知";
+}
+
+function ecoSourceLabel(source: string | null | undefined): string {
+  if (source === "vlr") return "VLR 分级";
+  if (source === "rib") return "RIB 开局装（20k 阈值）";
+  return "数据不足";
 }
 
 function fmtPp(delta: number | null): string {
@@ -312,14 +319,7 @@ function RosterVitals({
   );
 }
 
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) {
-    return true;
-  }
-  return Boolean(target.closest('[role="combobox"], [role="listbox"], [role="option"]'));
-}
+import { hasOpenModal, isEditableTarget } from "../lib/modalStack";
 
 export function RoundReplay({
   deepLink,
@@ -340,7 +340,10 @@ export function RoundReplay({
   onReturn: (context?: ReplayReturnContext) => void;
   onDeepLinkConsumed: () => void;
   onQueryChange: (q: ResearchQuery) => void;
-  onSaveNote: (note: ObservationNote) => void;
+  onSaveNote: (
+    note: ObservationNote,
+    snapshotDataUrl?: string,
+  ) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string };
   onOpenSearch: () => void;
   onToast?: (msg: string) => void;
 }) {
@@ -349,6 +352,7 @@ export function RoundReplay({
   // Match/catalog picker state
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [modelId, setModelId] = useState<string>(boot.model || "");
+  const [modelsStatus, setModelsStatus] = useState<"loading" | "ready" | "unavailable">("loading");
   const [userPickedModel, setUserPickedModel] = useState(Boolean(boot.model));
   const [sourceMtime, setSourceMtime] = useState<string | null>(null);
   const [eventsCatalog, setEventsCatalog] = useState<EventRow[]>([]);
@@ -422,11 +426,35 @@ export function RoundReplay({
   }>({ active: false, pointerId: -1, startX: 0, startY: 0, originPanX: 0, originPanY: 0, moved: false });
   const suppressClickRef = useRef(false);
 
-  // Tactical Telestrator state
+  // Tactical Telestrator state (strictly scoped by mapId:roundNum)
   const [drawMode, setDrawMode] = useState(false);
   const [drawTool, setDrawTool] = useState<TelestratorTool>("arrow");
   const [drawColor, setDrawColor] = useState<TelestratorColor>("obj");
-  const [strokes, setStrokes] = useState<TelestratorStroke[]>(() => filmSession?.drawings || []);
+  const strokeContextKey = `${mapId}:${roundNum}`;
+  const [strokesByContext, setStrokesByContext] = useState<Record<string, TelestratorStroke[]>>(() => {
+    const initClip = filmSession?.queue[filmSession.index] || filmSession?.queue[0];
+    if (initClip && filmSession?.drawings?.length) {
+      return { [`${initClip.mapId}:${initClip.roundNum}`]: filmSession.drawings };
+    }
+    return {};
+  });
+  const strokes = useMemo(
+    () => strokesByContext[strokeContextKey] || [],
+    [strokesByContext, strokeContextKey],
+  );
+  const strokeContextKeyRef = useRef(strokeContextKey);
+  strokeContextKeyRef.current = strokeContextKey;
+  const setStrokes = useCallback(
+    (updater: TelestratorStroke[] | ((prev: TelestratorStroke[]) => TelestratorStroke[])) => {
+      const key = strokeContextKeyRef.current;
+      setStrokesByContext(all => {
+        const prev = all[key] || [];
+        const next = typeof updater === "function" ? updater(prev) : updater;
+        return { ...all, [key]: next };
+      });
+    },
+    [],
+  );
   const strokesRef = useRef<TelestratorStroke[]>(strokes);
   strokesRef.current = strokes;
   const draftStrokeRef = useRef<TelestratorStroke | null>(null);
@@ -435,6 +463,26 @@ export function RoundReplay({
     pointerId: -1,
     start: [0, 0],
   });
+  const cancelDrawing = useCallback(() => {
+    if (drawPointerRef.current.active) {
+      const pid = drawPointerRef.current.pointerId;
+      drawPointerRef.current.active = false;
+      drawPointerRef.current.pointerId = -1;
+      try {
+        mapCanvasRef.current?.releasePointerCapture(pid);
+      } catch {
+        /* ignore if already released */
+      }
+    }
+    if (draftStrokeRef.current) {
+      draftStrokeRef.current = null;
+      drawMapAtRef.current(msRef.current);
+    }
+  }, []);
+  useEffect(() => {
+    cancelDrawing();
+    return () => cancelDrawing();
+  }, [strokeContextKey, cancelDrawing]);
   const noteSnapshotUrlRef = useRef<string | undefined>(undefined);
 
   // Stage mode: pure 3-col map | broadcast VOD | local video split
@@ -496,13 +544,16 @@ export function RoundReplay({
     setSnapshot(filmSession.snapshot);
     setClipMode(Boolean(filmSession.clipMode));
     setPlaying(false);
-    setStrokes(filmSession.drawings || []);
     if (clip) {
       const targetMs = filmSession.ms ?? clip.startMs;
       pendingSeekMsRef.current = targetMs;
       syncMs(targetMs);
       setMapId(clip.mapId);
       setRoundNum(clip.roundNum);
+      if (filmSession.drawings?.length) {
+        const key = `${clip.mapId}:${clip.roundNum}`;
+        setStrokesByContext(all => ({ ...all, [key]: filmSession.drawings! }));
+      }
       setVodMountSec(broadcastVideoSec(clip.mapId, clip.roundNum, targetMs));
       setVodFrameKey(k => k + 1);
     }
@@ -525,7 +576,7 @@ export function RoundReplay({
   // Load models & events catalog + 5s refresh guard
   useEffect(() => {
     Promise.all([api.models().catch(() => null), api.events().catch(() => [])]).then(([m, ev]) => {
-      if (m) {
+      if (m && m.models.length > 0) {
         setModels(m.models);
         setModelId(cur =>
           m.models.some(row => row.id === (cur || boot.model))
@@ -533,6 +584,9 @@ export function RoundReplay({
             : m.default || m.models[0]?.id || "",
         );
         setSourceMtime(m.source_mtime);
+        setModelsStatus("ready");
+      } else {
+        setModelsStatus("unavailable");
       }
       setEventsCatalog(ev);
       if (!mapId && !deepLink && !filmSession && !boot.map && !boot.event && ev[0]) {
@@ -1293,7 +1347,9 @@ export function RoundReplay({
     const onKey = (ev: KeyboardEvent) => {
       if (
         ev.defaultPrevented ||
-        isTypingTarget(ev.target) ||
+        ev.isComposing ||
+        hasOpenModal() ||
+        isEditableTarget(ev.target) ||
         pickerOpen ||
         noteOpen ||
         deltaModalOpen ||
@@ -1313,6 +1369,7 @@ export function RoundReplay({
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
       if (ev.key === "Escape" && drawMode) {
         ev.preventDefault();
+        cancelDrawing();
         setDrawMode(false);
         return;
       }
@@ -1682,32 +1739,44 @@ export function RoundReplay({
                 <b style={{ color: "var(--def)" }}>{defAlive}</b>
               </span>
             </div>
-            {(atkLoadout > 0 || defLoadout > 0) && (
-              <div className="ts-eco-bar" aria-label="双方装备经济对比">
-                <div className="ts-eco-bar-head ts-mono">
-                  <span style={{ color: "var(--atk)" }}>
-                    {(atkLoadout / 1000).toFixed(1)}k · {inferTeamBuyLabel(atkLoadout, roundNum)}
-                  </span>
-                  <span style={{ color: "var(--def)" }}>
-                    {inferTeamBuyLabel(defLoadout, roundNum)} · {(defLoadout / 1000).toFixed(1)}k
-                  </span>
+            {(atkLoadout > 0 || defLoadout > 0 || replay?.opening_economy) && (() => {
+              const atkSide = replay?.attacker === "B" ? "B" : "A";
+              const defSide = atkSide === "A" ? "B" : "A";
+              const atkEco = replay?.opening_economy?.[atkSide];
+              const defEco = replay?.opening_economy?.[defSide];
+              return (
+                <div className="ts-eco-bar" aria-label="双方开局购买与实时装备">
+                  <div className="ts-eco-bar-head ts-mono">
+                    <span
+                      style={{ color: "var(--atk)" }}
+                      title={`开局判定：${ecoSourceLabel(atkEco?.source)}${atkEco?.loadout != null ? `（开局装 ${(atkEco.loadout / 1000).toFixed(1)}k，${atkEco.known_players}/${atkEco.total_players} 人）` : ""} · 实时装备 ${(atkLoadout / 1000).toFixed(1)}k`}
+                    >
+                      {buyTierLabel(atkEco?.buy_tier)} · 现 {(atkLoadout / 1000).toFixed(1)}k
+                    </span>
+                    <span
+                      style={{ color: "var(--def)" }}
+                      title={`开局判定：${ecoSourceLabel(defEco?.source)}${defEco?.loadout != null ? `（开局装 ${(defEco.loadout / 1000).toFixed(1)}k，${defEco.known_players}/${defEco.total_players} 人）` : ""} · 实时装备 ${(defLoadout / 1000).toFixed(1)}k`}
+                    >
+                      现 {(defLoadout / 1000).toFixed(1)}k · {buyTierLabel(defEco?.buy_tier)}
+                    </span>
+                  </div>
+                  <div className="ts-eco-bar-track">
+                    <i
+                      className="atk"
+                      style={{
+                        width: `${Math.round((atkLoadout / Math.max(1, atkLoadout + defLoadout)) * 100)}%`,
+                      }}
+                    />
+                    <i
+                      className="def"
+                      style={{
+                        width: `${Math.round((defLoadout / Math.max(1, atkLoadout + defLoadout)) * 100)}%`,
+                      }}
+                    />
+                  </div>
                 </div>
-                <div className="ts-eco-bar-track">
-                  <i
-                    className="atk"
-                    style={{
-                      width: `${Math.round((atkLoadout / Math.max(1, atkLoadout + defLoadout)) * 100)}%`,
-                    }}
-                  />
-                  <i
-                    className="def"
-                    style={{
-                      width: `${Math.round((defLoadout / Math.max(1, atkLoadout + defLoadout)) * 100)}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            )}
+              );
+            })()}
             <div className="ts-roster-scroll">
               <div className="ts-roster-group is-atk">
                 <div className="ts-roster-head atk">
@@ -1914,7 +1983,7 @@ export function RoundReplay({
             </div>
           </div>
 
-          <div className="ts-film-map-wrap">
+          <div className={`ts-film-map-wrap ${drawMode ? "drawing" : ""}`}>
             {error && !replay ? (
               <div className="ts-video-empty ts-video-empty-pad">
                 <AlertTriangle size={24} className="ts-ico-danger" />
@@ -2783,7 +2852,12 @@ export function RoundReplay({
           players={replay?.players}
           showCasts={showCasts}
           aliveSeries={aliveSeries}
-          loading={loadingCurve || loadingReplay || !modelId}
+          loading={loadingCurve || loadingReplay || modelsStatus === "loading"}
+          emptyMessage={
+            modelsStatus === "unavailable"
+              ? "胜率模型当前不可用（2D 回放正常可用）"
+              : undefined
+          }
           onPauseForScrub={() => setPlaying(false)}
           onSeek={nextMs => syncMs(nextMs)}
           onSeekCommit={() => saveResume(msRef.current)}
@@ -2936,10 +3010,13 @@ export function RoundReplay({
           durationMs={durationMs}
           drawings={strokes.length > 0 ? strokes : undefined}
           snapshotDataUrl={noteSnapshotUrlRef.current}
-          onSave={note => {
-            onSaveNote(note);
-            noteSnapshotUrlRef.current = undefined;
-            setNoteOpen(false);
+          onSave={async (note, snap) => {
+            const res = await onSaveNote(note, snap);
+            if (res.ok) {
+              noteSnapshotUrlRef.current = undefined;
+              setNoteOpen(false);
+            }
+            return res;
           }}
           onClose={() => {
             noteSnapshotUrlRef.current = undefined;

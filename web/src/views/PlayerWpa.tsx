@@ -754,8 +754,11 @@ export function PlayerWpa({
                     {detail.sample.date_from || "—"} 至 {detail.sample.date_to || "—"}
                   </p>
                   <div className="ts-group" style={{ marginTop: 8, gap: 6 }}>
-                    {crosswalkLink && onJumpToVlr && (
-                      <button
+                    {crosswalkLink &&
+                      onJumpToVlr &&
+                      detail.player.player_id === playerId &&
+                      crosswalkLink.rib_player_id === playerId && (
+                        <button
                         type="button"
                         className="ts-ghost ts-btn-xs"
                         title="基于已验证 Crosswalk 映射跳转到该选手的 VLR 比赛表现页"

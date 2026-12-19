@@ -3688,7 +3688,7 @@ kbd {
   backdrop-filter: blur(10px);
   color: #f1f3f5;
   pointer-events: none;
-  animation: ts-view-in 180ms var(--ease-out-expo);
+  animation: ts-hud-fade 180ms var(--ease-out-expo);
 }
 .ts-spike-hud.urgent {
   border-color: rgba(224, 90, 82, 0.72);
@@ -3824,7 +3824,10 @@ kbd {
   border: 1px solid var(--hud-border);
   background: var(--hud-bg);
   backdrop-filter: blur(10px);
-  animation: ts-view-in 160ms var(--ease-out-expo);
+  animation: ts-hud-fade 160ms var(--ease-out-expo);
+}
+.ts-film-map-wrap.drawing .ts-map-canvas {
+  touch-action: none;
 }
 .ts-telestrator-rail button {
   width: 28px;
@@ -4396,6 +4399,29 @@ button.ts-trade-tile:hover {
   border-color: var(--obj-line);
   color: var(--obj);
 }
+.ts-veto-chip.unknown {
+  border-style: dashed;
+  color: var(--ink-3);
+}
+.ts-row-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ts-row-btn:hover,
+.ts-row-btn:focus-visible {
+  background: var(--surface-2);
+  text-decoration: underline;
+}
 
 /* Matchup Prep Workspace */
 .ts-mu-body {
@@ -4821,5 +4847,28 @@ button.ts-trade-tile:hover {
   }
   .ts-spike-hud {
     width: 160px;
+  }
+  .ts-telestrator-rail {
+    top: auto;
+    bottom: 46px;
+    left: 8px;
+    transform: none;
+    flex-direction: row;
+    max-width: calc(100% - 16px);
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 3px;
+    padding: 4px;
+  }
+  .ts-telestrator-rail::-webkit-scrollbar {
+    display: none;
+  }
+  .ts-telestrator-rail button {
+    flex: 0 0 auto;
+  }
+  .ts-telestrator-rail .ts-tr-sep {
+    width: 1px;
+    height: 18px;
+    margin: 0 2px;
   }
 }

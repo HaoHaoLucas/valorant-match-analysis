@@ -271,6 +271,35 @@ export type TradeSummary = {
   opening_traded_d: number;
 };
 
+export type DeathEvidenceRow = {
+  map_id: string;
+  round_num: number;
+  map_name: string;
+  start_date: string | null;
+  opponent: string;
+  score: string;
+  side: "atk" | "def";
+  won: boolean;
+  action_ms: number;
+  victim_id: string;
+  victim_name: string;
+  killer_id: string;
+  killer_name: string;
+  traded: boolean;
+  trader_id: string;
+  trader_name: string;
+  trade_action_ms: number | null;
+  opening: boolean;
+};
+
+export type AnalysisRoundsPayload = {
+  rounds: AnalysisRound[];
+  count: number;
+  evidence_unit?: "round" | "death";
+  death_events?: DeathEvidenceRow[];
+  evidence_summary?: { hit: number; den: number };
+};
+
 export type AnalysisPayload = {
   team: string;
   map_name: string;
@@ -284,6 +313,8 @@ export type AnalysisPayload = {
   available_patches?: string[];
   plant_sites?: PlantSiteSummary[];
   unclassified_plants?: number;
+  def_plant_sites?: PlantSiteSummary[];
+  def_unclassified_plants?: number;
   trade_summary?: TradeSummary;
 };
 
@@ -365,6 +396,14 @@ export type ReplayStateTuple = [
 
 export type ReplayAbilitySnapshot = [number, [string, number][]];
 
+export type OpeningEconomyTeam = {
+  loadout: number | null;
+  known_players: number;
+  total_players: number;
+  buy_tier: "pistol" | "eco" | "semi_eco" | "semi_buy" | "full_buy" | null | string;
+  source: "vlr" | "rib" | "unknown" | string;
+};
+
 export type RoundReplayPayload = {
   map_id: string;
   map_name: string;
@@ -394,6 +433,7 @@ export type RoundReplayPayload = {
     }
   >;
   events: ReplayEvent[];
+  opening_economy?: Record<"A" | "B", OpeningEconomyTeam>;
 };
 
 export class ApiError extends Error {
@@ -479,7 +519,7 @@ export const api = {
   analysisStances: (q: AnalysisQuery, signal?: AbortSignal) =>
     getJson<StancesPayload>(`/api/analysis/stances?${analysisParams(q)}`, 120_000, signal),
   analysisRounds: (q: AnalysisQuery, signal?: AbortSignal) =>
-    getJson<{ rounds: AnalysisRound[]; count: number }>(`/api/analysis/rounds?${analysisParams(q)}`, 45_000, signal),
+    getJson<AnalysisRoundsPayload>(`/api/analysis/rounds?${analysisParams(q)}`, 45_000, signal),
   analysisEvents: (q: AnalysisQuery, signal?: AbortSignal) =>
     getJson<EventsPayload>(`/api/analysis/events?${analysisParams(q)}`, 120_000, signal),
   analysisExportUrl: (q: AnalysisQuery) => `/api/analysis/export.csv?${analysisParams(q)}`,
@@ -724,6 +764,7 @@ export type VetoStep = {
   team: string;
   action: "ban" | "pick" | "decider" | string;
   map_name: string;
+  side?: "self" | "opp" | "decider" | "unknown";
 };
 
 export type VetoMapRow = {
@@ -792,7 +833,24 @@ export type MatchupKeyPlayer = {
   name: string;
   wpa: number;
   rounds: number;
-  vlr: { player_id: number; maps: number; acs: number | null; adr: number | null } | null;
+  vlr: {
+    player_id: number;
+    maps: number;
+    rounds?: number;
+    acs: number | null;
+    adr: number | null;
+  } | null;
+};
+
+export type MatchupScope = {
+  veto_last_n_series: number;
+  veto_series_a: number;
+  veto_series_b: number;
+  tactics_last_n_maps: number;
+  tactics_maps_a: number;
+  tactics_maps_b: number;
+  h2h_total_maps: number;
+  decider_min_sample: number;
 };
 
 export type MatchupHistoryRow = {
@@ -816,6 +874,7 @@ export type MatchupPayload = {
   b_atk_vs_a_def?: { attack: MatchupSideSummary; defense: MatchupSideSummary };
   key_players?: { team_a: MatchupKeyPlayer[]; team_b: MatchupKeyPlayer[] };
   head_to_head?: MatchupHistoryRow[];
+  scope?: MatchupScope;
 };
 
 export type SwingRoundStory = {
@@ -873,12 +932,15 @@ export type StoriesPayload = {
 
 export type CrosswalkSummary = {
   catalog_maps?: number;
-  mapped_maps?: number;
+  maps_read?: number;
+  matched_maps?: number;
+  ambiguous_maps?: number;
   unmapped_maps?: number | null;
-  mapped_players?: number;
+  players?: number;
   player_conflicts?: number;
   teams?: number;
   built_at?: string;
+  skipped?: Record<string, string>;
   [key: string]: unknown;
 };
 
@@ -887,8 +949,16 @@ export type CrosswalkPlayerLink = {
   vlr_player_id: number | string;
   rib_name?: string;
   vlr_name?: string;
-  confidence?: number;
-  evidence_maps?: number;
+  matched_maps?: number;
+  [key: string]: unknown;
+};
+
+export type CrosswalkMapPlayerEntry = {
+  vlr_player_id: number | string;
+  rib_name?: string;
+  vlr_name?: string;
+  agent?: string;
+  global_conflict?: boolean;
   [key: string]: unknown;
 };
 
@@ -896,7 +966,12 @@ export type CrosswalkMapLink = {
   game_id?: number;
   rib_series_id?: string | number;
   vlr_match_id?: number;
-  players?: Record<string, CrosswalkPlayerLink>;
+  patch?: string;
+  veto?: string;
+  rib_teams?: string[];
+  vlr_teams?: string[];
+  vlr_abbrs?: string[];
+  players?: Record<string, CrosswalkMapPlayerEntry>;
   [key: string]: unknown;
 };
 

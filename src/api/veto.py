@@ -146,6 +146,14 @@ def veto_payload(team,event_id,patch,date_from,date_to,last_n_series,names):
                 focal = token in names[s["team_" + own]]
                 opp = token in names[opponent]
                 action = step["action"]
+                if action == "decider":
+                    step["side"] = "decider"
+                elif focal and not opp:
+                    step["side"] = "self"
+                elif opp and not focal:
+                    step["side"] = "opp"
+                else:
+                    step["side"] = "unknown"
                 if action != "decider" and focal == opp:
                     continue
                 counts = pools.setdefault(name, map_counts(name))

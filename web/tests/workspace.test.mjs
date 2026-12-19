@@ -145,4 +145,13 @@ test("matchup view, mappool panel, and deep analytics filters preserve valid que
   assert.equal(readQuery("?view=team&team=Wolves&panel=mappool&eco=bogus").eco, undefined);
   assert.equal(readQuery("?view=team&team=Wolves&panel=mappool").panel, "mappool");
   assert.equal(sourceFromUrl("?view=matchup&team_a=A&team_b=B")?.query.view, "matchup");
+
+  const store = new Map();
+  globalThis.localStorage = { getItem: k => store.get(k) || null, setItem: (k, v) => store.set(k, v) };
+  rememberResearch({ view: "matchup", team_a: "Alpha", team_b: "Beta", map: "sunset" });
+  rememberResearch({ view: "matchup", team_a: "Alpha", team_b: "Gamma", map: "sunset" });
+  const recent = readRecent();
+  assert.equal(recent.length, 2);
+  assert.equal(recent[0].query.team_b, "Gamma");
+  assert.equal(recent[1].query.team_b, "Beta");
 });

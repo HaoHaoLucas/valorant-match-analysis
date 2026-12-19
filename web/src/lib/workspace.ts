@@ -193,6 +193,8 @@ export function rememberResearch(query: ResearchQuery, display?: { title?: strin
       !(
         r.query.view === query.view &&
         r.query.team === query.team &&
+        r.query.team_a === query.team_a &&
+        r.query.team_b === query.team_b &&
         r.query.map === query.map &&
         r.query.player === query.player &&
         r.query.vlr_player === query.vlr_player &&

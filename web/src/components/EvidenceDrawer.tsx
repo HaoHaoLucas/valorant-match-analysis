@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { ListVideo, Table2, X } from "lucide-react";
 import { SegmentedControl } from "./ui/segmented";
 import { formatClock, formatRoundNum, mapName } from "../lib/display";
+import { isTopModal, popModal, pushModal, trapFocusKeyDown } from "../lib/modalStack";
 import { clipRefId, type FilmClipRef } from "../lib/studioStore";
 
 export type EvidenceRow = {
@@ -67,24 +68,35 @@ export function EvidenceDrawer({
   onClose,
 }: EvidenceDrawerProps) {
   const bodyRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const modalId = useId();
 
   useEffect(() => {
     if (!open) return;
+    const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    pushModal(modalId);
     const onKey = (ev: KeyboardEvent) => {
+      if (!isTopModal(modalId)) return;
       if (ev.key === "Escape") {
         ev.preventDefault();
         onClose();
+        return;
       }
+      trapFocusKeyDown(ev, dialogRef.current);
     };
     window.addEventListener("keydown", onKey);
-    const body = bodyRef.current;
-    if (body && initialScrollTop > 0) {
-      requestAnimationFrame(() => {
-        if (bodyRef.current) bodyRef.current.scrollTop = initialScrollTop;
-      });
-    }
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose, initialScrollTop]);
+    requestAnimationFrame(() => {
+      dialogRef.current?.querySelector<HTMLElement>("button, input, [tabindex]:not([tabindex='-1'])")?.focus();
+      if (bodyRef.current && initialScrollTop > 0) {
+        bodyRef.current.scrollTop = initialScrollTop;
+      }
+    });
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      popModal(modalId);
+      prevFocus?.focus?.();
+    };
+  }, [open, onClose, initialScrollTop, modalId]);
 
   if (!open) return null;
 
@@ -104,6 +116,7 @@ export function EvidenceDrawer({
       }}
     >
       <div
+        ref={dialogRef}
         className="ts-dialog drawer"
         role="dialog"
         aria-modal="true"

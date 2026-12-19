@@ -11,6 +11,9 @@ from .veto import veto_payload,alias_index
 router = APIRouter()
 
 
+DECIDER_MIN_SAMPLE = 3
+
+
 def side_summary(frame):
     metrics = {
         k: dict(n=n, d=d, pct=n / d if d else None)
@@ -23,11 +26,12 @@ def side_summary(frame):
         pct=float(retake.won.mean()) if len(retake) else None,
     )
     sites = breakdown(frame, frame)
+    is_def = (not frame.empty) and (~frame.is_atk).all()
     return dict(
         metrics=metrics,
         tempo=frame.tempo.value_counts().to_dict(),
-        plant_sites=sites["plant_sites"],
-        unclassified_plants=sites["unclassified_plants"],
+        plant_sites=sites["def_plant_sites"] if is_def else sites["plant_sites"],
+        unclassified_plants=sites["def_unclassified_plants"] if is_def else sites["unclassified_plants"],
     )
 
 
@@ -71,7 +75,14 @@ def key_players(sample, links, conn):
         mapping = links.get("players", {}).get(str(pid))
         if mapping and ids:
             sql = (
-                "select count(*) maps,avg(acs_both) acs,avg(adr_both) adr from player_map_stats where player_id=? and game_id in ("
+                "select count(*) maps, "
+                "coalesce(sum(case when m.score_a + m.score_b > 0 then m.score_a + m.score_b end), 0) rounds, "
+                "sum(p.acs_both * (case when m.score_a + m.score_b > 0 then m.score_a + m.score_b end)) * 1.0 "
+                "/ nullif(sum(case when p.acs_both is not null and m.score_a + m.score_b > 0 then m.score_a + m.score_b end), 0) acs, "
+                "sum(p.adr_both * (case when m.score_a + m.score_b > 0 then m.score_a + m.score_b end)) * 1.0 "
+                "/ nullif(sum(case when p.adr_both is not null and m.score_a + m.score_b > 0 then m.score_a + m.score_b end), 0) adr "
+                "from player_map_stats p join maps m on m.game_id = p.game_id "
+                "where p.player_id=? and p.game_id in ("
                 + ",".join("?" for _ in ids)
                 + ")"
             )
@@ -118,7 +129,10 @@ def matchup(
                 ),
                 clash_pick=bool(a.get("picks") and b.get("picks")),
                 decider_edge=("A" if edge[0] > edge[1] else "B")
-                if None not in edge and edge[0] != edge[1]
+                if None not in edge
+                and edge[0] != edge[1]
+                and a.get("deciders", 0) >= DECIDER_MIN_SAMPLE
+                and b.get("deciders", 0) >= DECIDER_MIN_SAMPLE
                 else None,
             )
         )
@@ -199,4 +213,14 @@ def matchup(
             for k, s in zip(("team_a", "team_b"), samples)
         }
     result["head_to_head"] = merge_history(rib_rows, vlr_rows)
+    result["scope"] = dict(
+        veto_last_n_series=last_n,
+        veto_series_a=pools[0]["series_count"],
+        veto_series_b=pools[1]["series_count"],
+        tactics_last_n_maps=last_n,
+        tactics_maps_a=int(samples[0]["map_id"].nunique()) if not samples[0].empty else 0,
+        tactics_maps_b=int(samples[1]["map_id"].nunique()) if not samples[1].empty else 0,
+        h2h_total_maps=len(result["head_to_head"]),
+        decider_min_sample=DECIDER_MIN_SAMPLE,
+    )
     return result

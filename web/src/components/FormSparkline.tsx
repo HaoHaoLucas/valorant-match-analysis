@@ -118,8 +118,18 @@ export function FormSparkline({
             <g
               key={p.id}
               className="ts-spark-hit"
+              role={onSelect ? "button" : undefined}
+              tabIndex={onSelect ? 0 : undefined}
+              aria-label={`${p.label} ${p.sublabel} ACS ${p.formatted}`}
               onMouseEnter={() => setHoverIdx(i)}
+              onFocus={() => setHoverIdx(i)}
               onClick={() => onSelect?.(p.id)}
+              onKeyDown={ev => {
+                if (onSelect && (ev.key === "Enter" || ev.key === " ")) {
+                  ev.preventDefault();
+                  onSelect(p.id);
+                }
+              }}
             >
               <rect x={x - 16} y={0} width={32} height={h} fill="transparent" />
               <circle

@@ -40,7 +40,16 @@ export type ObservationNote = {
   clips: FilmClipRef[];
   at?: { mapId: string; mapName?: string; roundNum: number; ms: number };
   drawings?: TelestratorStroke[];
+  /** Legacy inline Base64 PNG snapshot (kept for backward compatibility). */
   snapshotDataUrl?: string;
+  /** IndexedDB key storing the snapshot PNG separately from localStorage metadata. */
+  snapshotKey?: string;
+};
+
+export type PersistenceResult = {
+  ok: boolean;
+  notes: ObservationNote[];
+  error?: string;
 };
 
 export type RecentFilmSession = {
@@ -155,16 +164,22 @@ export function writeObservations(notes: ObservationNote[]): boolean {
   }
 }
 
-export function addObservation(note: ObservationNote): ObservationNote[] {
-  const next = [note, ...readObservations().filter(n => n.id !== note.id)];
-  writeObservations(next);
-  return next;
+export function addObservation(note: ObservationNote): PersistenceResult {
+  const prev = readObservations();
+  const next = [note, ...prev.filter(n => n.id !== note.id)];
+  if (!writeObservations(next)) {
+    return { ok: false, notes: prev, error: "本地存储空间不足，笔记未能保存。可尝试不附带截图重试。" };
+  }
+  return { ok: true, notes: next };
 }
 
-export function deleteObservation(id: string): ObservationNote[] {
-  const next = readObservations().filter(n => n.id !== id);
-  writeObservations(next);
-  return next;
+export function deleteObservation(id: string): PersistenceResult {
+  const prev = readObservations();
+  const next = prev.filter(n => n.id !== id);
+  if (!writeObservations(next)) {
+    return { ok: false, notes: prev, error: "删除未能写入本地存储。" };
+  }
+  return { ok: true, notes: next };
 }
 
 export function readRecentFilm(): RecentFilmSession | null {

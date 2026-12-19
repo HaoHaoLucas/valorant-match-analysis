@@ -222,9 +222,13 @@ export function computeMapFrame(
   return { players, marks };
 }
 
+export const MAX_TRACK_GAP_MS = 2600;
+export const MAX_CURVE_GAP_MS = 1500;
+
 /**
- * Compute full-round movement storyboard polylines with normalized time `[0,1]`
- * and all discrete objective/kill marks for tactical overview mode (`全景路线`).
+ * Compute full-round movement storyboard polylines with normalized time `[0,1]`,
+ * splitting segments on gaps > MAX_TRACK_GAP_MS or dead/revive transitions so
+ * nonexistent teleports are never drawn.
  */
 export function computeStoryboardFrame(
   replay: RoundReplayPayload | null,
@@ -235,18 +239,41 @@ export function computeStoryboardFrame(
   const tracks: StoryboardTrack[] = [];
 
   for (const p of Object.values(replay.players)) {
-    const pts = replay.tracks[p.id]?.p || [];
+    const tr = replay.tracks[p.id];
+    const pts = tr?.p || [];
+    const states = tr?.s || [];
     if (pts.length < 2) continue;
-    const normPts: [number, number, number][] = [];
+    const segments: [number, number, number][][] = [];
+    let current: [number, number, number][] = [];
+    let prevT: number | null = null;
     for (let i = 0; i < pts.length; i++) {
       const sample = pts[i];
-      if (sample[0] < 0 || sample[0] > maxT + 1500) continue;
+      const tMs = sample[0];
+      if (tMs < 0 || tMs > maxT + 1500) continue;
+      const alive = states.length ? stateAt(states, tMs).alive : true;
+      if (!alive) {
+        if (current.length >= 2) segments.push(current);
+        current = [];
+        prevT = null;
+        continue;
+      }
+      if (prevT != null && tMs - prevT > MAX_TRACK_GAP_MS) {
+        if (current.length >= 2) segments.push(current);
+        current = [];
+      }
       const [ux, uy] = ribToUnit(sample[1], sample[2], bounds, replay.map_name);
-      const tNorm = Math.max(0, Math.min(1, sample[0] / maxT));
-      normPts.push([ux, uy, tNorm]);
+      const tNorm = Math.max(0, Math.min(1, tMs / maxT));
+      current.push([ux, uy, tNorm]);
+      prevT = tMs;
     }
-    if (normPts.length >= 2) {
-      tracks.push({ id: p.id, team: p.team, points: normPts });
+    if (current.length >= 2) segments.push(current);
+    if (segments.length > 0) {
+      tracks.push({
+        id: p.id,
+        team: p.team,
+        points: segments.flat(),
+        segments,
+      });
     }
   }
 
@@ -272,11 +299,13 @@ export type TurningPoint = {
   deltaView: number;
   actionMs: number;
   pAfter: number;
+  sharedCount?: number;
 };
 
 /**
  * Identify top-N largest absolute win-probability swing events in the round
- * for smart curve callouts and one-click pre-roll jumping.
+ * for smart curve callouts and one-click pre-roll jumping. Rejects pairs
+ * spanning gaps > MAX_CURVE_GAP_MS to avoid false cross-gap attribution.
  */
 export function findTurningPoints(
   points: CurvePoint[],
@@ -286,7 +315,8 @@ export function findTurningPoints(
 ): TurningPoint[] {
   if (!points.length || !events.length || limit <= 0) return [];
   const sortedPts = [...points].sort((a, b) => a.action_s - b.action_s);
-  const candidates: TurningPoint[] = [];
+  const candidates: (TurningPoint & { windowKey: string })[] = [];
+  const windowCounts = new Map<string, number>();
 
   for (const ev of events) {
     if (!["kill", "plant", "defuse", "explode"].includes(ev.type)) continue;
@@ -301,14 +331,19 @@ export function findTurningPoints(
       }
     }
     if (!before || !after) continue;
+    const gapMs = Math.round((after.action_s - before.action_s) * 1000);
+    if (gapMs > MAX_CURVE_GAP_MS) continue;
     const dAtk = after.p_atk - before.p_atk;
     const dView = perspective === "atk" ? dAtk : -dAtk;
     if (Math.abs(dView) < 0.05) continue;
+    const windowKey = `${Math.round(before.action_s * 1000)}:${Math.round(after.action_s * 1000)}`;
+    windowCounts.set(windowKey, (windowCounts.get(windowKey) || 0) + 1);
     candidates.push({
       event: ev,
       deltaView: dView,
       actionMs: ev.action_ms,
       pAfter: perspective === "atk" ? after.p_atk : 1 - after.p_atk,
+      windowKey,
     });
   }
 
@@ -317,7 +352,14 @@ export function findTurningPoints(
   for (const c of candidates) {
     // Keep turning points temporally separated so badges do not stack on top of each other.
     if (picked.some(p => Math.abs(p.actionMs - c.actionMs) < 3500)) continue;
-    picked.push(c);
+    const shared = windowCounts.get(c.windowKey) || 1;
+    picked.push({
+      event: c.event,
+      deltaView: c.deltaView,
+      actionMs: c.actionMs,
+      pAfter: c.pAfter,
+      ...(shared > 1 ? { sharedCount: shared } : {}),
+    });
     if (picked.length >= limit) break;
   }
   return picked.sort((a, b) => a.actionMs - b.actionMs);

@@ -16,6 +16,7 @@ import {
   type AnalysisPayload,
   type AnalysisQuery,
   type AnalysisRound,
+  type DeathEvidenceRow,
   type HistBin,
   type MapDetail,
   type RateStat,
@@ -209,59 +210,94 @@ const METRIC_META: Record<string, MetricMeta> = {
     isHit: r => r.won,
   },
   trade_rate: {
-    apiSituation: "traded_death",
-    hitLabel: "胜",
-    otherLabel: "负",
-    unit: "有补枪阵亡",
+    apiSituation: "trade_rate",
+    hitLabel: "被补",
+    otherLabel: "未补",
+    unit: "阵亡",
     isHit: r => r.won,
   },
   traded_death: {
     apiSituation: "traded_death",
-    hitLabel: "胜",
-    otherLabel: "负",
-    unit: "有补枪阵亡",
+    hitLabel: "被补",
+    otherLabel: "未补",
+    unit: "阵亡",
     isHit: r => r.won,
   },
   untraded_death_rate: {
-    apiSituation: "untraded_death",
-    hitLabel: "胜",
-    otherLabel: "负",
-    unit: "存在未补阵亡",
+    apiSituation: "untraded_death_rate",
+    hitLabel: "未补",
+    otherLabel: "被补",
+    unit: "阵亡",
     isHit: r => r.won,
   },
   untraded_death: {
     apiSituation: "untraded_death",
-    hitLabel: "胜",
-    otherLabel: "负",
-    unit: "存在未补阵亡",
+    hitLabel: "未补",
+    otherLabel: "被补",
+    unit: "阵亡",
+    isHit: r => r.won,
+  },
+  opening_death: {
+    apiSituation: "opening_death",
+    hitLabel: "被补",
+    otherLabel: "未补",
+    unit: "首死",
+    isHit: r => r.won,
+  },
+  opening_traded: {
+    apiSituation: "opening_traded",
+    hitLabel: "被补",
+    otherLabel: "未补",
+    unit: "首死",
     isHit: r => r.won,
   },
   untraded_fk: {
     apiSituation: "untraded_fk",
-    hitLabel: "胜",
-    otherLabel: "负",
-    unit: "首死未被补枪",
+    hitLabel: "未补",
+    otherLabel: "被补",
+    unit: "首死",
     isHit: r => r.won,
   },
   site_a: {
     apiSituation: "site_a",
     hitLabel: "胜",
     otherLabel: "负",
-    unit: "A点下包",
+    unit: "进攻A点下包",
     isHit: r => r.won,
   },
   site_b: {
     apiSituation: "site_b",
     hitLabel: "胜",
     otherLabel: "负",
-    unit: "B点下包",
+    unit: "进攻B点下包",
     isHit: r => r.won,
   },
   site_c: {
     apiSituation: "site_c",
     hitLabel: "胜",
     otherLabel: "负",
-    unit: "C点下包",
+    unit: "进攻C点下包",
+    isHit: r => r.won,
+  },
+  def_site_a: {
+    apiSituation: "def_site_a",
+    hitLabel: "胜",
+    otherLabel: "负",
+    unit: "防守遇A点下包",
+    isHit: r => r.won,
+  },
+  def_site_b: {
+    apiSituation: "def_site_b",
+    hitLabel: "胜",
+    otherLabel: "负",
+    unit: "防守遇B点下包",
+    isHit: r => r.won,
+  },
+  def_site_c: {
+    apiSituation: "def_site_c",
+    hitLabel: "胜",
+    otherLabel: "负",
+    unit: "防守遇C点下包",
     isHit: r => r.won,
   },
 };
@@ -427,9 +463,28 @@ function HistPanel({ title, bins, unit = "回合" }: { title: string; bins: Hist
   );
 }
 
-function roundToEvidenceRow(r: AnalysisRound, isHit: boolean): EvidenceRow {
-  const anchorS = r.first_kill_s ?? r.plant_s ?? 0;
-  const kind = r.first_kill_s != null ? "kill" : r.plant_s != null ? "plant" : "end";
+const PLANT_ANCHOR_SITUATIONS = new Set([
+  "plant_atk",
+  "plant_wr",
+  "retake",
+  "site_a",
+  "site_b",
+  "site_c",
+  "def_site_a",
+  "def_site_b",
+  "def_site_c",
+]);
+
+function roundToEvidenceRow(r: AnalysisRound, isHit: boolean, situation?: string): EvidenceRow {
+  const preferPlant = Boolean(situation && PLANT_ANCHOR_SITUATIONS.has(situation) && r.plant_s != null);
+  const anchorS = preferPlant ? r.plant_s! : (r.first_kill_s ?? r.plant_s ?? 0);
+  const kind = preferPlant
+    ? "plant"
+    : r.first_kill_s != null
+      ? "kill"
+      : r.plant_s != null
+        ? "plant"
+        : "end";
   const clip = buildClipRef({
     mapId: r.map_id,
     mapName: r.map_name,
@@ -437,8 +492,9 @@ function roundToEvidenceRow(r: AnalysisRound, isHit: boolean): EvidenceRow {
     tMs: anchorS * 1000,
     durationMs: r.duration_s != null ? r.duration_s * 1000 : undefined,
     kind,
-    label:
-      r.first_kill_s != null
+    label: preferPlant
+      ? `下包 ${formatClock(r.plant_s! * 1000)}`
+      : r.first_kill_s != null
         ? `${r.got_fk ? "本队" : "对手"}首杀 ${formatClock(r.first_kill_s * 1000)}`
         : r.plant_s != null
           ? `下包 ${formatClock(r.plant_s * 1000)}`
@@ -457,6 +513,34 @@ function roundToEvidenceRow(r: AnalysisRound, isHit: boolean): EvidenceRow {
     subtitle: `${r.start_date || "—"} · ${r.side === "atk" ? "进攻" : "防守"}${why}`,
     clockMs: anchorS * 1000,
     won: r.won,
+    hit: isHit,
+  };
+}
+
+function deathEventToEvidenceRow(ev: DeathEvidenceRow, invertHit: boolean): EvidenceRow {
+  const isHit = invertHit ? !ev.traded : ev.traded;
+  const clip = buildClipRef({
+    mapId: ev.map_id,
+    mapName: ev.map_name,
+    roundNum: ev.round_num,
+    tMs: ev.action_ms,
+    kind: "kill",
+    actorId: ev.killer_id,
+    targetId: ev.victim_id,
+    label: `${ev.victim_name} 阵亡${ev.traded ? `（${ev.trader_name} 补枪）` : "（未补）"}`,
+    opponent: ev.opponent,
+    side: ev.side,
+    won: ev.won,
+  });
+  return {
+    clip,
+    mapId: ev.map_id,
+    mapName: ev.map_name,
+    roundNum: ev.round_num,
+    title: `${ev.victim_name} ← ${ev.killer_name}`,
+    subtitle: `${displayMapName(ev.map_name)} vs ${ev.opponent} · ${ev.traded ? `${ev.trader_name} 补枪` : "未补"}${ev.opening ? " · 首死" : ""}`,
+    clockMs: ev.action_ms,
+    won: ev.won,
     hit: isHit,
   };
 }
@@ -611,6 +695,7 @@ export function TeamAnalysis({
   const roundsRequest = useRef<AbortController | null>(null);
   const evidenceRequest = useRef<AbortController | null>(null);
   const [roundsLoading, setRoundsLoading] = useState(false);
+  const [plantView, setPlantView] = useState<"atk" | "def">("atk");
   const [drawer, setDrawer] = useState<DrawerState>(EMPTY_DRAWER);
 
   // Overview Right-Column Live 2D Tactical Preview state
@@ -961,7 +1046,26 @@ export function TeamAnalysis({
         )
         .then(res => {
           if (ctrl.signal.aborted) return;
-          const evRows = res.rounds.map(r => roundToEvidenceRow(r, meta.isHit(r)));
+          if (res.evidence_unit === "death" && Array.isArray(res.death_events)) {
+            const invertHit =
+              meta.apiSituation === "untraded_death" ||
+              meta.apiSituation === "untraded_death_rate" ||
+              meta.apiSituation === "untraded_fk";
+            const evRows = res.death_events.map(ev => deathEventToEvidenceRow(ev, invertHit));
+            const hitCount = res.evidence_summary?.hit ?? evRows.filter(r => r.hit).length;
+            const denCount = res.evidence_summary?.den ?? evRows.length;
+            setDrawer(prev => ({
+              ...prev,
+              rows: evRows,
+              hitCount,
+              denCount,
+              loading: false,
+            }));
+            return;
+          }
+          const evRows = res.rounds.map(r =>
+            roundToEvidenceRow(r, meta.isHit(r), meta.apiSituation),
+          );
           const hitCount = evRows.filter(r => r.hit).length;
           setDrawer(prev => ({
             ...prev,
@@ -1029,7 +1133,19 @@ export function TeamAnalysis({
         if (!controller.signal.aborted) setWholeMapLoading(false);
       });
     return () => controller.abort();
-  }, [query?.team, query?.map, query?.last_n, query?.date_from, query?.date_to, query?.tier, query?.opponent, retry]);
+  }, [
+    query?.team,
+    query?.map,
+    query?.last_n,
+    query?.date_from,
+    query?.date_to,
+    query?.tier,
+    query?.opponent,
+    query?.eco,
+    query?.patch,
+    query?.comp,
+    retry,
+  ]);
 
   const restoredRounds = useRef(false);
   useEffect(() => {
@@ -1046,12 +1162,15 @@ export function TeamAnalysis({
     );
   }, [query, data, panel, roundsLoading, rounds.length, roundScope, loadRounds]);
 
-  const scopeKey = JSON.stringify([team, mapName, lastN, dateFrom, dateTo, tier, opponent, side]);
+  const scopeKey = JSON.stringify([team, mapName, lastN, dateFrom, dateTo, tier, opponent, eco, patch, comp, side]);
   const previousScope = useRef(scopeKey);
   useEffect(() => {
     if (previousScope.current === scopeKey) return;
     previousScope.current = scopeKey;
+    evidenceRequest.current?.abort();
+    roundsRequest.current?.abort();
     restoredRounds.current = false;
+    setRounds([]);
     setRoundScope({ source: "", situation: "", won: "" });
     setDrawer(EMPTY_DRAWER);
   }, [scopeKey]);
@@ -1854,7 +1973,7 @@ export function TeamAnalysis({
                     <button
                       type="button"
                       className="ts-text-btn"
-                      onClick={() => openEvidence("untraded_death", "未补阵亡")}
+                      onClick={() => openEvidence("untraded_death_rate", "未补阵亡")}
                     >
                       查看未补 →
                     </button>
@@ -1863,7 +1982,7 @@ export function TeamAnalysis({
                     <button
                       type="button"
                       className="ts-trade-tile"
-                      onClick={() => openEvidence("traded_death", "有补枪阵亡")}
+                      onClick={() => openEvidence("trade_rate", "补枪率")}
                     >
                       <span className="tt-label">补枪率</span>
                       <strong className="ts-mono">
@@ -1878,7 +1997,7 @@ export function TeamAnalysis({
                     <button
                       type="button"
                       className="ts-trade-tile"
-                      onClick={() => openEvidence("untraded_fk", "首死未被补枪")}
+                      onClick={() => openEvidence("opening_death", "首死被补")}
                     >
                       <span className="tt-label">首死被补</span>
                       <strong className="ts-mono">
@@ -1905,39 +2024,81 @@ export function TeamAnalysis({
                 </div>
               )}
 
-              {/* Plant Sites A / B / C */}
-              {data.plant_sites && data.plant_sites.some(s => s.n > 0) && (
-                <div className="ts-deep-card">
-                  <div className="ts-ed-section-head">
-                    <h3>下包点倾向</h3>
-                    {Boolean(data.unclassified_plants) && (
-                      <span className="ts-tiny">未归类 {data.unclassified_plants} 次</span>
-                    )}
+              {/* Plant Sites A / B / C (strictly split by ATK plant vs DEF faced plant) */}
+              {(() => {
+                const activeMode: "atk" | "def" =
+                  side === "def" ? "def" : side === "atk" ? "atk" : plantView;
+                const activeSites =
+                  activeMode === "def" ? data.def_plant_sites || [] : data.plant_sites || [];
+                const activeUnclassified =
+                  activeMode === "def"
+                    ? data.def_unclassified_plants || 0
+                    : data.unclassified_plants || 0;
+                const hasAny =
+                  activeSites.some(s => s.n > 0) ||
+                  activeUnclassified > 0 ||
+                  (side === "all" &&
+                    ((data.plant_sites || []).some(s => s.n > 0) ||
+                      (data.def_plant_sites || []).some(s => s.n > 0) ||
+                      (data.unclassified_plants || 0) > 0 ||
+                      (data.def_unclassified_plants || 0) > 0));
+                if (!hasAny) return null;
+                return (
+                  <div className="ts-deep-card">
+                    <div className="ts-ed-section-head">
+                      <h3>{activeMode === "def" ? "防守遭遇下包点" : "进攻下包点倾向"}</h3>
+                      <div className="ts-group" style={{ gap: 8 }}>
+                        {activeUnclassified > 0 && (
+                          <span className="ts-tiny">未归类 {activeUnclassified} 次</span>
+                        )}
+                        {side === "all" && (
+                          <SegmentedControl
+                            ariaLabel="下包点攻防视角"
+                            value={activeMode}
+                            options={[
+                              { value: "atk", label: "进攻下包" },
+                              { value: "def", label: "防守遇包" },
+                            ]}
+                            onValueChange={setPlantView}
+                          />
+                        )}
+                      </div>
+                    </div>
+                    <div className="ts-site-strip">
+                      {activeSites
+                        .filter(s => s.n > 0 || s.site !== "C")
+                        .map(s => (
+                          <button
+                            key={`${activeMode}-${s.site}`}
+                            type="button"
+                            className="ts-site-card"
+                            disabled={s.n === 0}
+                            onClick={() =>
+                              openEvidence(
+                                activeMode === "def"
+                                  ? `def_site_${s.site.toLowerCase()}`
+                                  : `site_${s.site.toLowerCase()}`,
+                                activeMode === "def"
+                                  ? `防守遇 ${s.site} 点下包`
+                                  : `进攻 ${s.site} 点下包`,
+                              )
+                            }
+                          >
+                            <div className="st-head">
+                              <span className="st-letter">{s.site}</span>
+                              <span className="ts-mono ts-tiny">{s.n} 次</span>
+                            </div>
+                            <strong className="ts-mono">{fmtPct(s.pct)}</strong>
+                            <small className="ts-mono">
+                              {activeMode === "def" ? "回防胜率" : "下包胜率"}{" "}
+                              {s.n > 0 ? `${fmtPct(s.win_pct)} (${s.win_n}/${s.n})` : "—"}
+                            </small>
+                          </button>
+                        ))}
+                    </div>
                   </div>
-                  <div className="ts-site-strip">
-                    {data.plant_sites
-                      .filter(s => s.n > 0 || s.site !== "C")
-                      .map(s => (
-                        <button
-                          key={s.site}
-                          type="button"
-                          className="ts-site-card"
-                          disabled={s.n === 0}
-                          onClick={() => openEvidence(`site_${s.site.toLowerCase()}`, `${s.site} 点下包`)}
-                        >
-                          <div className="st-head">
-                            <span className="st-letter">{s.site}</span>
-                            <span className="ts-mono ts-tiny">{s.n} 次</span>
-                          </div>
-                          <strong className="ts-mono">{fmtPct(s.pct)}</strong>
-                          <small className="ts-mono">
-                            下包胜率 {s.n > 0 ? `${fmtPct(s.win_pct)} (${s.win_n}/${s.n})` : "—"}
-                          </small>
-                        </button>
-                      ))}
-                  </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* Top Agent Compositions */}
               {data.comps && data.comps.length > 0 && (

@@ -137,6 +137,47 @@ def test_build_persists_only_unique_maps(tmp_path):
     assert data["vlr_to_rib_maps"] == {"17": "7-m1"}
 
 
+def test_build_facts_excludes_team_order_conflict_maps(tmp_path, monkeypatch):
+    import pandas as pd
+    import team_analysis.build_facts as bf
+
+    _, replay, _, _ = case()
+    replay["rounds"] = [
+        {
+            "roundNum": 1,
+            "attackerTeam": "A",
+            "winner": "A",
+            "winType": "opponentEliminated",
+            "durationMs": 45000,
+            "freezetimeEndT": 25000,
+            "playerStates": {},
+            "events": [],
+        }
+    ]
+    rows = [
+        {"map_id": "ok-m1", "map_name": "haven", "map_number": 1, "teams": ["Alpha", "Beta"], "tier": "VCT"},
+        {"map_id": "bad-m1", "map_name": "haven", "map_number": 1, "teams": ["Beta", "Alpha"], "tier": "VCT"},
+    ]
+    monkeypatch.setattr(bf, "read_catalog", lambda _root: rows)
+    monkeypatch.setattr(bf, "replays", lambda _root, _rows, _skipped: [(r, tmp_path / "r.json", replay) for r in rows])
+    monkeypatch.setattr(
+        bf,
+        "load",
+        lambda: {
+            "built_at": "2026-01-01T00:00:00Z",
+            "maps": {},
+            "team_order_conflicts": {"bad-m1": {"game_id": 99, "catalog_teams": ["Beta", "Alpha"]}},
+        },
+    )
+    out_dir = tmp_path / "out"
+    summary = bf.build(out_dir)
+    assert summary["skipped"]["team_order_conflict"] == 1
+    assert [m["map_id"] for m in summary["excluded_maps"]] == ["bad-m1"]
+    df = pd.read_parquet(out_dir / "rounds.parquet")
+    assert set(df["map_id"]) == {"ok-m1"}
+    assert "trade_events_a" in df.columns and "trade_events_b" in df.columns
+
+
 def test_frozen_database_reads_without_creating_wal_files(tmp_path):
     from contextlib import closing
     from crosswalk.store import database

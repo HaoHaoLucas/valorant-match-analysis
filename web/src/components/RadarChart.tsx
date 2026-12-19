@@ -2,7 +2,7 @@ import { useState } from "react";
 
 export type RadarAxis = {
   label: string;
-  value: number;
+  value: number | null;
   max: number;
   min?: number;
   display: string;
@@ -39,7 +39,10 @@ export function RadarChart({
   const n = axes.length;
 
   const angleAt = (i: number) => -Math.PI / 2 + (Math.PI * 2 * i) / n;
+  const isPresent = (ax: RadarAxis): ax is RadarAxis & { value: number } =>
+    ax.value != null && Number.isFinite(ax.value);
   const norm = (ax: RadarAxis) => {
+    if (!isPresent(ax)) return 0;
     const lo = ax.min ?? 0;
     const span = ax.max - lo || 1;
     return Math.max(0.06, Math.min(1, (ax.value - lo) / span));
@@ -48,6 +51,7 @@ export function RadarChart({
     const a = angleAt(i);
     return [cx + Math.cos(a) * radius * rNorm, cy + Math.sin(a) * radius * rNorm];
   };
+  const canDrawPoly = (list: RadarAxis[]) => list.every(isPresent);
   const poly = (list: RadarAxis[]) =>
     list.map((ax, i) => vertex(i, norm(ax)).map(v => v.toFixed(1)).join(",")).join(" ");
 
@@ -91,17 +95,20 @@ export function RadarChart({
         })}
 
         {/* Comparison player polygon */}
-        {compareAxes && compareAxes.length === n && (
+        {compareAxes && compareAxes.length === n && canDrawPoly(compareAxes) && (
           <polygon className="ts-radar-poly compare" points={poly(compareAxes)} />
         )}
 
         {/* Primary player polygon */}
-        <polygon className="ts-radar-poly primary" points={poly(axes)} />
+        {canDrawPoly(axes) && (
+          <polygon className="ts-radar-poly primary" points={poly(axes)} />
+        )}
 
         {/* Vertices */}
         {compareAxes &&
           compareAxes.length === n &&
           compareAxes.map((ax, i) => {
+            if (!isPresent(ax)) return null;
             const [x, y] = vertex(i, norm(ax));
             return (
               <circle
@@ -115,6 +122,7 @@ export function RadarChart({
           })}
 
         {axes.map((ax, i) => {
+          if (!isPresent(ax)) return null;
           const [x, y] = vertex(i, norm(ax));
           return (
             <circle
@@ -179,7 +187,9 @@ export function RadarChart({
               )}
             </>
           ) : (
-            <span className="ts-tiny">悬停维度查看数值</span>
+            <span className="ts-tiny">
+              {canDrawPoly(axes) ? "悬停维度查看数值" : "部分维度缺失，悬停查看"}
+            </span>
           )}
         </div>
       </div>

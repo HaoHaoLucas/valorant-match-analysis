@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Bookmark,
   Clapperboard,
@@ -19,7 +19,9 @@ import {
 } from "lucide-react";
 import { api, type TeamRow } from "../api";
 import { formatClock, formatRoundNum, mapName } from "../lib/display";
+import { isTopModal, popModal, pushModal, trapFocusKeyDown } from "../lib/modalStack";
 import { exportBriefCardPng, formatAllNotesMarkdown, formatNoteMarkdown } from "../lib/playbookExport";
+import { loadSnapshot } from "../lib/snapshotStore";
 import { playerStatsApi } from "../playerStatsApi";
 import type { FilmClipRef, ObservationNote, ObservationSnapshot } from "../lib/studioStore";
 import type { TelestratorStroke } from "../lib/telestrator";
@@ -38,16 +40,33 @@ function ModalFrame({
   children: React.ReactNode;
   footer?: React.ReactNode;
 }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const modalId = useId();
+
   useEffect(() => {
+    const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    pushModal(modalId);
     const onKey = (ev: KeyboardEvent) => {
+      if (!isTopModal(modalId)) return;
       if (ev.key === "Escape") {
         ev.preventDefault();
         onClose();
+        return;
       }
+      trapFocusKeyDown(ev, dialogRef.current);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    requestAnimationFrame(() => {
+      if (dialogRef.current && !dialogRef.current.contains(document.activeElement)) {
+        dialogRef.current.querySelector<HTMLElement>("input, textarea, button, [tabindex]:not([tabindex='-1'])")?.focus();
+      }
+    });
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      popModal(modalId);
+      prevFocus?.focus?.();
+    };
+  }, [onClose, modalId]);
 
   return (
     <div
@@ -58,6 +77,7 @@ function ModalFrame({
       }}
     >
       <div
+        ref={dialogRef}
         className={`ts-dialog ${wide ? "wide" : ""}`}
         role="dialog"
         aria-modal="true"
@@ -162,6 +182,26 @@ export function BriefModal({
   onToast?: (msg: string) => void;
   onClose: () => void;
 }) {
+  const [resolvedSnap, setResolvedSnap] = useState<string | undefined>(note.snapshotDataUrl);
+
+  useEffect(() => {
+    let active = true;
+    if (note.snapshotDataUrl) {
+      setResolvedSnap(note.snapshotDataUrl);
+      return;
+    }
+    if (!note.snapshotKey) {
+      setResolvedSnap(undefined);
+      return;
+    }
+    void loadSnapshot(note.snapshotKey).then(url => {
+      if (active) setResolvedSnap(url);
+    });
+    return () => {
+      active = false;
+    };
+  }, [note.id, note.snapshotDataUrl, note.snapshotKey]);
+
   const copyMd = () => {
     const md = formatNoteMarkdown(note);
     if (navigator.clipboard?.writeText) {
@@ -176,7 +216,7 @@ export function BriefModal({
   return (
     <ModalFrame
       title="复盘简报"
-      wide={Boolean(note.snapshotDataUrl)}
+      wide={Boolean(resolvedSnap)}
       onClose={onClose}
       footer={
         <>
@@ -193,7 +233,10 @@ export function BriefModal({
               type="button"
               className="ts-ghost"
               onClick={() => {
-                void exportBriefCardPng(note, theme);
+                void exportBriefCardPng(
+                  resolvedSnap ? { ...note, snapshotDataUrl: resolvedSnap } : note,
+                  theme,
+                );
                 onToast?.("正在导出简报卡片 PNG");
               }}
             >
@@ -212,9 +255,9 @@ export function BriefModal({
         <span className="ts-tiny ts-mono">{note.snapshot.scopeLabel}</span>
         <h3>{note.title}</h3>
         {note.note && <p>{note.note}</p>}
-        {note.snapshotDataUrl && (
+        {resolvedSnap && (
           <div className="ts-brief-snap">
-            <img src={note.snapshotDataUrl} alt="保存的战术帧截图" />
+            <img src={resolvedSnap} alt="保存的战术帧截图" />
           </div>
         )}
         <div
@@ -281,7 +324,10 @@ export function SaveNoteModal({
   durationMs: number;
   drawings?: TelestratorStroke[];
   snapshotDataUrl?: string;
-  onSave: (note: ObservationNote) => void;
+  onSave: (
+    note: ObservationNote,
+    snapshotDataUrl?: string,
+  ) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string };
   onClose: () => void;
 }) {
   const activeClip = clips[activeIndex] || clips[0];
@@ -293,21 +339,22 @@ export function SaveNoteModal({
   const [startSec, setStartSec] = useState(() => (activeClip ? (activeClip.startMs / 1000).toFixed(3) : "0"));
   const [endSec, setEndSec] = useState(() => (activeClip ? (activeClip.endMs / 1000).toFixed(3) : "15"));
   const [err, setErr] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const toggleIdx = (idx: number) => {
     setSelected(cur => (cur.includes(idx) ? cur.filter(x => x !== idx) : [...cur, idx].sort((a, b) => a - b)));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitWithOptions = async (includeSnapshot: boolean) => {
     const clean = title.trim();
     if (!clean || selected.length === 0) {
       setErr("请填写标题并至少选择一段回放");
       return;
     }
+    const includesActive = selected.includes(activeIndex);
     const begin = Math.max(0, Math.round(Number(startSec) * 1000));
     const end = Math.max(0, Math.round(Number(endSec) * 1000));
-    if (selected.includes(activeIndex) && (!Number.isFinite(begin) || !Number.isFinite(end) || end <= begin)) {
+    if (includesActive && (!Number.isFinite(begin) || !Number.isFinite(end) || end <= begin)) {
       setErr("终点必须晚于起点");
       return;
     }
@@ -318,24 +365,42 @@ export function SaveNoteModal({
     );
     const id =
       globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    onSave({
-      id,
-      title: clean,
-      note: noteText.trim(),
-      created: new Date().toISOString(),
-      snapshot,
-      clips: savedClips,
-      at: activeClip
-        ? {
-            mapId: activeClip.mapId,
-            mapName: activeClip.mapName,
-            roundNum: activeClip.roundNum,
-            ms: Math.round(currentMs),
-          }
-        : undefined,
-      ...(drawings && drawings.length > 0 ? { drawings } : {}),
-      ...(snapshotDataUrl ? { snapshotDataUrl } : {}),
-    });
+    setSaving(true);
+    setErr("");
+    try {
+      const res = await onSave(
+        {
+          id,
+          title: clean,
+          note: noteText.trim(),
+          created: new Date().toISOString(),
+          snapshot,
+          clips: savedClips,
+          ...(includesActive && activeClip
+            ? {
+                at: {
+                  mapId: activeClip.mapId,
+                  mapName: activeClip.mapName,
+                  roundNum: activeClip.roundNum,
+                  ms: Math.round(currentMs),
+                },
+                ...(drawings && drawings.length > 0 ? { drawings } : {}),
+              }
+            : {}),
+        },
+        includeSnapshot && includesActive ? snapshotDataUrl : undefined,
+      );
+      if (!res.ok) {
+        setErr(res.error || "保存失败，请重试");
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void submitWithOptions(true);
   };
 
   return (
@@ -345,9 +410,21 @@ export function SaveNoteModal({
       footer={
         <>
           <span className="ts-tiny ts-mono">{formatClock(currentMs, 1)}</span>
-          <button type="submit" form="ts-note-form" className="ts-btn">
-            保存
-          </button>
+          <div className="ts-group">
+            {err && snapshotDataUrl && (
+              <button
+                type="button"
+                className="ts-ghost"
+                disabled={saving}
+                onClick={() => void submitWithOptions(false)}
+              >
+                不附带截图重试
+              </button>
+            )}
+            <button type="submit" form="ts-note-form" className="ts-btn" disabled={saving}>
+              {saving ? "保存中…" : "保存"}
+            </button>
+          </div>
         </>
       }
     >

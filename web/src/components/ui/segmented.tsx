@@ -55,8 +55,35 @@ export function SegmentedControl<T extends string>({
     return () => ro.disconnect();
   }, [value, options.length]);
 
+  const handleKeyDown = (ev: React.KeyboardEvent<HTMLDivElement>) => {
+    const idx = options.findIndex(o => o.value === value);
+    if (idx < 0) return;
+    let nextIdx = -1;
+    if (ev.key === "ArrowRight" || ev.key === "ArrowDown") {
+      nextIdx = (idx + 1) % options.length;
+    } else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") {
+      nextIdx = (idx - 1 + options.length) % options.length;
+    } else if (ev.key === "Home") {
+      nextIdx = 0;
+    } else if (ev.key === "End") {
+      nextIdx = options.length - 1;
+    }
+    if (nextIdx >= 0) {
+      ev.preventDefault();
+      const targetOpt = options[nextIdx];
+      onValueChange(targetOpt.value);
+      btnRefs.current[targetOpt.value]?.focus();
+    }
+  };
+
   return (
-    <div ref={groupRef} role="radiogroup" aria-label={ariaLabel} className={cn("ts-seg", className)}>
+    <div
+      ref={groupRef}
+      role="radiogroup"
+      aria-label={ariaLabel}
+      className={cn("ts-seg", className)}
+      onKeyDown={handleKeyDown}
+    >
       {thumb.ready && (
         <span
           aria-hidden="true"
@@ -64,8 +91,9 @@ export function SegmentedControl<T extends string>({
           style={{ transform: `translateX(${thumb.left - 2}px)`, width: thumb.width }}
         />
       )}
-      {options.map(opt => {
+      {options.map((opt, idx) => {
         const active = opt.value === value;
+        const tabbable = active || (options.every(o => o.value !== value) && idx === 0);
         return (
           <button
             key={opt.value}
@@ -75,6 +103,7 @@ export function SegmentedControl<T extends string>({
             type="button"
             role="radio"
             aria-checked={active}
+            tabIndex={tabbable ? 0 : -1}
             data-active={active ? "true" : "false"}
             onClick={() => onValueChange(opt.value)}
           >

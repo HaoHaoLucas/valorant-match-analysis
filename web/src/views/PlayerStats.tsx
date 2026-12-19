@@ -91,14 +91,14 @@ function MatchCard({ match }: { match: StatsMatch }) {
 }
 
 function buildVlrRadarAxes(summary: StatsSummary): RadarAxis[] {
-  const fkPerMap = summary.maps > 0 && summary.fk != null ? summary.fk / summary.maps : 0;
+  const fkPerMap = summary.maps > 0 && summary.fk != null ? summary.fk / summary.maps : null;
   return [
-    { label: "ACS", value: summary.acs ?? 0, min: 130, max: 270, display: number(summary.acs, 1) },
-    { label: "ADR", value: summary.adr ?? 0, min: 90, max: 180, display: number(summary.adr, 1) },
-    { label: "K/D", value: summary.kd ?? 0, min: 0.6, max: 1.5, display: number(summary.kd, 2) },
-    { label: "KAST", value: summary.kast ?? 0, min: 55, max: 85, display: percent(summary.kast) },
-    { label: "首杀/图", value: fkPerMap, min: 0.5, max: 5.5, display: number(fkPerMap, 2) },
-    { label: "HS%", value: summary.hs ?? 0, min: 12, max: 42, display: percent(summary.hs) },
+    { label: "ACS", value: summary.acs ?? null, min: 130, max: 270, display: number(summary.acs, 1) },
+    { label: "ADR", value: summary.adr ?? null, min: 90, max: 180, display: number(summary.adr, 1) },
+    { label: "K/D", value: summary.kd ?? null, min: 0.6, max: 1.5, display: number(summary.kd, 2) },
+    { label: "KAST", value: summary.kast ?? null, min: 55, max: 85, display: percent(summary.kast) },
+    { label: "首杀/图", value: fkPerMap, min: 0.5, max: 5.5, display: fkPerMap != null ? number(fkPerMap, 2) : "—" },
+    { label: "HS%", value: summary.hs ?? null, min: 12, max: 42, display: percent(summary.hs) },
   ];
 }
 
@@ -136,7 +136,7 @@ function Profile({
         .filter(m => m.acs != null && Number.isFinite(m.acs))
         .map(m => ({
           id: String(m.vlr_match_id),
-          label: `vs ${m.team_b === m.team ? m.team_a : m.team_b}`,
+          label: m.opponent ? `vs ${m.opponent}` : `${m.team_a} vs ${m.team_b}`,
           sublabel: (m.played_at || "").slice(5, 10) || "—",
           value: m.acs ?? 0,
           formatted: number(m.acs, 1),
@@ -147,7 +147,10 @@ function Profile({
     const el = document.querySelector<HTMLDetailsElement>(`.ps-match[data-match-id="${CSS.escape(id)}"]`);
     if (el) {
       el.open = true;
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      const reduced =
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
     }
   };
   return <>
@@ -174,8 +177,10 @@ function Profile({
         </Select>
       </div>
       <div className="ts-group" style={{ gap: 10 }}>
-        {crosswalkLink && onJumpToRib && (
-          <button
+        {crosswalkLink &&
+          onJumpToRib &&
+          String(crosswalkLink.vlr_player_id) === String(profile.player.player_id) && (
+            <button
             type="button"
             className="ts-ghost ts-btn-xs"
             title="基于已验证 Crosswalk 映射跳转到该选手的 RIB 回合影响页"

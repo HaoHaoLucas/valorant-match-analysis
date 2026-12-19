@@ -22,7 +22,7 @@ const playbookUrl = await loadTsModule("../src/lib/playbookExport.ts", {
 });
 
 const { computeMapLayout, canvasPointToUnit } = await import(telestratorUrl);
-const { formatNoteMarkdown, formatAllNotesMarkdown } = await import(playbookUrl);
+const { formatNoteMarkdown, formatAllNotesMarkdown, fitContainRect } = await import(playbookUrl);
 
 test("canvasPointToUnit maps center and corners accurately at zoom 1x and 2x", () => {
   const layout1 = computeMapLayout(600, 600, "replay", { zoom: 1, panX: 0, panY: 0 });
@@ -67,4 +67,38 @@ test("formatNoteMarkdown and formatAllNotesMarkdown produce structured briefs", 
   const all = formatAllNotesMarkdown([sample]);
   assert.ok(all.includes("共 1 条记录"));
   assert.ok(formatAllNotesMarkdown([]).includes("暂无笔记"));
+});
+
+test("formatNoteMarkdown escapes HTML/pipes/newlines and fitContainRect preserves aspect ratio", () => {
+  const note = {
+    id: "n2",
+    title: "Test <script>alert(1)</script>",
+    note: "Line 1\n**bold** `code`",
+    created: "2026-12-19T12:00:00Z",
+    snapshot: { title: "M | A", hit: 1, den: 2, scopeLabel: "S <x>" },
+    clips: [
+      {
+        mapId: "360-m1",
+        mapName: "sunset",
+        roundNum: 2,
+        tMs: 1000,
+        startMs: 0,
+        endMs: 5000,
+        kind: "kill",
+        label: "A | B\n<img onerror=1>",
+      },
+    ],
+  };
+  const md = formatNoteMarkdown(note);
+  assert.ok(!md.includes("<script>"));
+  assert.ok(!md.includes("<img "));
+  assert.ok(md.includes("A \\| B &lt;img"));
+
+  const sq = fitContainRect(800, 800, 768, 420);
+  assert.equal(sq.width, 420);
+  assert.equal(sq.height, 420);
+  assert.equal(sq.x, Math.round((768 - 420) / 2));
+
+  const nonSq = canvasPointToUnit(400, 200, 800, 400, { zoom: 1, panX: 0, panY: 0 });
+  assert.deepEqual(nonSq, [0.5, 0.5]);
 });

@@ -3,6 +3,7 @@
 from bisect import bisect_left
 from collections import Counter, defaultdict
 from itertools import groupby
+import json
 from math import dist, nan, isfinite
 from typing import NamedTuple
 
@@ -146,7 +147,16 @@ def deep_facts(rnd, replay, events, teams, plant_xy, timeline):
         first_death_player="",
         first_death_side="",
     )
+    roster = replay.get("roster") or {}
+
+    def roster_name(pid: str) -> str:
+        info = roster.get(pid)
+        if not isinstance(info, dict) and pid.isdigit():
+            info = roster.get(int(pid))
+        return str(info.get("name") or pid) if isinstance(info, dict) else pid
+
     deaths, traded, distances = Counter(), Counter(), defaultdict(list)
+    trade_events: dict[str, list[dict]] = {"A": [], "B": []}
     for i, observation in enumerate(timeline):
         event = observation.event
         t, actor, victim = event["t"], str(event["actorId"]), str(event["targetId"])
@@ -164,12 +174,31 @@ def deep_facts(rnd, replay, events, teams, plant_xy, timeline):
             and teams.get(str(killer_death.event["actorId"])) == side
         )
         traded[side] += int(refrag)
-        if enemy_kill and not result["first_death_player"]:
+        is_opening = bool(enemy_kill and not result["first_death_player"])
+        if is_opening:
             result.update(
                 first_kill_traded=int(refrag),
                 first_kill_weapon=event.get("weapon") or "",
                 first_death_player=victim,
                 first_death_side=side or "",
+            )
+        if side in ("A", "B"):
+            trader_id = str(killer_death.event["actorId"]) if refrag and killer_death is not None else ""
+            trade_events[side].append(
+                {
+                    "action_ms": int(round(t - freeze)),
+                    "victim_id": victim,
+                    "victim_name": roster_name(victim),
+                    "killer_id": actor,
+                    "killer_name": roster_name(actor),
+                    "traded": bool(refrag),
+                    "trader_id": trader_id,
+                    "trader_name": roster_name(trader_id) if trader_id else "",
+                    "trade_action_ms": int(round(killer_death.event["t"] - freeze))
+                    if refrag and killer_death is not None
+                    else None,
+                    "opening": is_opening,
+                }
             )
         victim_xy = nearest(snaps[victim], t)
         if victim_xy:
@@ -223,6 +252,7 @@ def deep_facts(rnd, replay, events, teams, plant_xy, timeline):
             deaths=deaths[side],
             traded_deaths=traded[side],
             untraded_deaths=deaths[side] - traded[side],
+            trade_events=json.dumps(trade_events[side], ensure_ascii=False, separators=(",", ":")),
             early_casts=casts[side],
             death_ally_dist_n=len(distances[side]),
             avg_death_ally_dist=sum(distances[side]) / len(distances[side])

@@ -14,6 +14,7 @@ export type StoryboardTrack = {
   id: string;
   team: string;
   points: [number, number, number][]; // [ux, uy, tNorm 0..1]
+  segments?: [number, number, number][][];
 };
 
 export type StudioMapSite = {
@@ -920,32 +921,36 @@ function drawStoryboardTracks(
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   for (const tr of tracks) {
-    if (tr.points.length < 2) continue;
+    const segs = tr.segments && tr.segments.length ? tr.segments : tr.points.length >= 2 ? [tr.points] : [];
+    if (!segs.length) continue;
     const isAtk = tr.team === atk;
     const isFocus = focusId != null && tr.id === focusId;
     const dimmed = focusId != null && !isFocus;
     const baseColor = isAtk ? [224, 90, 82] : [52, 179, 160];
-    for (let i = 1; i < tr.points.length; i++) {
-      const a = tr.points[i - 1];
-      const b = tr.points[i];
-      const tNorm = b[2];
-      const alpha = dimmed
-        ? 0.08 + tNorm * 0.14
-        : isFocus
-          ? 0.34 + tNorm * 0.6
-          : 0.16 + tNorm * 0.48;
-      ctx.strokeStyle = `rgba(${baseColor[0]}, ${baseColor[1]}, ${baseColor[2]}, ${alpha.toFixed(3)})`;
-      ctx.lineWidth = (isFocus ? 2.4 : 1.55) * scale;
+    for (const seg of segs) {
+      if (seg.length < 2) continue;
+      for (let i = 1; i < seg.length; i++) {
+        const a = seg[i - 1];
+        const b = seg[i];
+        const tNorm = b[2];
+        const alpha = dimmed
+          ? 0.08 + tNorm * 0.14
+          : isFocus
+            ? 0.34 + tNorm * 0.6
+            : 0.16 + tNorm * 0.48;
+        ctx.strokeStyle = `rgba(${baseColor[0]}, ${baseColor[1]}, ${baseColor[2]}, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = (isFocus ? 2.4 : 1.55) * scale;
+        ctx.beginPath();
+        ctx.moveTo(ox + a[0] * side, oy + a[1] * side);
+        ctx.lineTo(ox + b[0] * side, oy + b[1] * side);
+        ctx.stroke();
+      }
+      const start = seg[0];
+      ctx.fillStyle = `rgba(${baseColor[0]}, ${baseColor[1]}, ${baseColor[2]}, ${dimmed ? 0.25 : 0.72})`;
       ctx.beginPath();
-      ctx.moveTo(ox + a[0] * side, oy + a[1] * side);
-      ctx.lineTo(ox + b[0] * side, oy + b[1] * side);
-      ctx.stroke();
+      ctx.arc(ox + start[0] * side, oy + start[1] * side, 2.2 * scale, 0, Math.PI * 2);
+      ctx.fill();
     }
-    const start = tr.points[0];
-    ctx.fillStyle = `rgba(${baseColor[0]}, ${baseColor[1]}, ${baseColor[2]}, ${dimmed ? 0.25 : 0.72})`;
-    ctx.beginPath();
-    ctx.arc(ox + start[0] * side, oy + start[1] * side, 2.2 * scale, 0, Math.PI * 2);
-    ctx.fill();
   }
   ctx.restore();
 }

@@ -156,7 +156,7 @@ function KeyPlayersColumn({
           <Users size={13} className="ts-ico-lead" />
           {teamTag(teamName)} 核心贡献选手
         </h3>
-        <span className="ts-tiny">Top 5 WPA</span>
+        <span className="ts-tiny">Top 5 WPA · VLR 整图 ACS</span>
       </div>
       {players.length === 0 ? (
         <p className="ts-empty compact">暂无 WPA 选手样本</p>
@@ -184,7 +184,7 @@ function KeyPlayersColumn({
               <button
                 type="button"
                 className="ts-chip ts-mono ts-mu-vlr-pill"
-                title={`已验证 Crosswalk 关联：VLR ${p.vlr.maps} 图`}
+                title={`已验证 Crosswalk 关联：VLR ${p.vlr.maps} 图${p.vlr.rounds ? ` / ${p.vlr.rounds} 回合加权` : ""}（不含经济筛选）`}
                 onClick={() => onOpenVlr(p.vlr!.player_id)}
               >
                 ACS {p.vlr.acs != null ? p.vlr.acs.toFixed(0) : "—"}
@@ -216,13 +216,21 @@ export function MatchupPrep({
   const [tier, setTier] = useState(initial.tier || "");
   const [eco, setEco] = useState(initial.eco || "");
   const [patch, setPatch] = useState(initial.patch || "");
-  const [data, setData] = useState<MatchupPayload | null>(null);
+  const [dataState, setDataState] = useState<{ key: string; payload: MatchupPayload | null }>({
+    key: "",
+    payload: null,
+  });
+  const [teamsError, setTeamsError] = useState("");
+  const [teamsRetry, setTeamsRetry] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const reqKey = `${teamA}|${teamB}|${map}|${lastN}|${tier}|${eco}|${patch}`;
+  const data = dataState.key === reqKey ? dataState.payload : null;
 
   useEffect(() => {
     const ctrl = new AbortController();
+    setTeamsError("");
     api
       .teams(ctrl.signal)
       .then(rows => {
@@ -235,9 +243,13 @@ export function MatchupPrep({
           return fallback?.name || rows[1]?.name || "";
         });
       })
-      .catch(() => {});
+      .catch((err: unknown) => {
+        if (!ctrl.signal.aborted) {
+          setTeamsError(err instanceof Error ? err.message : "战队列表加载失败");
+        }
+      });
     return () => ctrl.abort();
-  }, [initial.team_a]);
+  }, [initial.team_a, teamsRetry]);
 
   useEffect(() => {
     if (!teamA || !teamB) return;
@@ -255,7 +267,9 @@ export function MatchupPrep({
 
   useEffect(() => {
     if (!teamA || !teamB || teamA === teamB) {
-      setData(null);
+      setDataState({ key: reqKey, payload: null });
+      setLoading(false);
+      setError("");
       return;
     }
     const ctrl = new AbortController();
@@ -275,19 +289,19 @@ export function MatchupPrep({
         ctrl.signal,
       )
       .then(res => {
-        if (!ctrl.signal.aborted) setData(res);
+        if (!ctrl.signal.aborted) setDataState({ key: reqKey, payload: res });
       })
       .catch((err: unknown) => {
         if (!ctrl.signal.aborted) {
           setError(err instanceof Error ? err.message : "赛前对位数据加载失败");
-          setData(null);
+          setDataState({ key: reqKey, payload: null });
         }
       })
       .finally(() => {
         if (!ctrl.signal.aborted) setLoading(false);
       });
     return () => ctrl.abort();
-  }, [teamA, teamB, map, lastN, tier, eco, patch, retry]);
+  }, [teamA, teamB, map, lastN, tier, eco, patch, retry, reqKey]);
 
   const teamOptions = useMemo(
     () =>
@@ -417,6 +431,16 @@ export function MatchupPrep({
         </div>
       )}
 
+      {teamsError && (
+        <div role="alert" className="ts-alert" style={{ marginTop: 12 }}>
+          <span className="ts-grow">{teamsError}</span>
+          <button type="button" className="ts-ghost" onClick={() => setTeamsRetry(x => x + 1)}>
+            <RotateCcw size={13} />
+            重试
+          </button>
+        </div>
+      )}
+
       {teamA && teamA === teamB && (
         <p className="ts-empty">请选择两支不同的战队进行赛前对位分析。</p>
       )}
@@ -434,7 +458,11 @@ export function MatchupPrep({
           <section className="ts-mu-section">
             <div className="ts-ed-section-head">
               <h2>地图池 &amp; BP 博弈矩阵</h2>
-              <span className="ts-tiny">点击任意地图行直接进入该图攻防不对称拆解</span>
+              <span className="ts-tiny ts-mono">
+                {data.scope
+                  ? `BP 近 ${data.scope.veto_last_n_series} 系列赛（${data.scope.veto_series_a}/${data.scope.veto_series_b}）· 攻防近 ${data.scope.tactics_last_n_maps} 图（${data.scope.tactics_maps_a}/${data.scope.tactics_maps_b}）· 交手全量（${data.scope.h2h_total_maps}）`
+                  : "点击任意地图按钮直接进入该图攻防不对称拆解"}
+              </span>
             </div>
             <div className="ts-table-scroll">
               <table className="ts-table ts-mu-veto-table">
@@ -458,7 +486,6 @@ export function MatchupPrep({
                       <tr
                         key={row.map_name}
                         className={`clickable ${isSelected ? "active" : ""}`}
-                        onClick={() => setMap(cur => (cur === row.map_name ? "" : row.map_name))}
                       >
                         <td className="right ts-mono cell-muted">
                           {row.team_a ? `${row.team_a.first_bans}/${row.team_a.total_bans}` : "—"}
@@ -477,16 +504,24 @@ export function MatchupPrep({
                           </div>
                         </td>
                         <td style={{ textAlign: "center" }}>
-                          <div className="ts-mu-map-mid">
+                          <button
+                            type="button"
+                            className="ts-row-btn ts-mu-map-mid"
+                            aria-pressed={isSelected}
+                            onClick={() => setMap(cur => (cur === row.map_name ? "" : row.map_name))}
+                          >
                             <b>{displayMapName(row.map_name)}</b>
                             {row.shared_permaban && <span className="ts-mu-tag ban">共同首禁</span>}
                             {row.clash_pick && <span className="ts-mu-tag clash">抢图冲突</span>}
                             {row.decider_edge && (
                               <span className="ts-mu-tag edge">
                                 决胜优势 {row.decider_edge === "A" ? tagA : tagB}
+                                {row.team_a?.deciders != null && row.team_b?.deciders != null
+                                  ? ` (${row.team_a.decider_wins}-${row.team_a.decider_losses} vs ${row.team_b.decider_wins}-${row.team_b.decider_losses})`
+                                  : ""}
                               </span>
                             )}
-                          </div>
+                          </button>
                         </td>
                         <td>
                           <div className="ts-mu-bar-cell left">

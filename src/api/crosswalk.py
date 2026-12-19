@@ -23,7 +23,8 @@ def summary():
 
 @router.get("/map/{map_id}")
 def map_link(map_id: str):
-    data = load()
+    if not (data := load()):
+        raise HTTPException(503, "Crosswalk unavailable")
     key = data.get("vlr_to_rib_maps", {}).get(map_id, map_id)
     if key not in data.get("maps", {}):
         raise HTTPException(404, "Unknown map")
@@ -39,7 +40,8 @@ def map_link(map_id: str):
 
 @router.get("/player/{source}/{player_id}")
 def player_link(source: Literal["rib", "vlr"], player_id: str):
-    data = load()
+    if not (data := load()):
+        raise HTTPException(503, "Crosswalk unavailable")
     key = (
         player_id
         if source == "rib"

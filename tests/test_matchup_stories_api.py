@@ -274,6 +274,58 @@ def test_pick_outcomes_both_perspectives(client,tmp_path):
     assert a["haven"]["opp_pick_wins"]==b["haven"]["pick_losses"]==1
     assert a["split"]["decider_losses"]==b["split"]["decider_wins"]==1
 
+
+def test_crosswalk_503_when_missing_and_veto_step_sides(client, tmp_path):
+    veto = client.get("/api/teams/Alpha/veto").json()
+    assert veto["recent_series"][0]["veto_steps"][0]["side"] in {"self", "opp", "decider", "unknown"}
+
+    matchup = client.get("/api/matchup", params=dict(team_a="Alpha", team_b="Beta", map="lotus")).json()
+    assert "scope" in matchup and matchup["scope"]["decider_min_sample"] == 3
+    for row in matchup["veto_compare"]:
+        assert row["decider_edge"] is None
+
+    (tmp_path / "exports/crosswalk/vlr_rib_crosswalk.json").unlink()
+    assert client.get("/api/crosswalk/summary").status_code == 503
+    assert client.get("/api/crosswalk/map/7-m1").status_code == 503
+    assert client.get("/api/crosswalk/player/rib/0").status_code == 503
+
+
+def test_unknown_situation_returns_422(client):
+    res = client.get("/api/analysis/rounds", params=dict(team="Alpha", map="lotus", situation="no_such_situation"))
+    assert res.status_code == 422
+
+
+def test_matchup_key_players_round_weighted_acs(client, tmp_path):
+    db = tmp_path / "exports/vlr/vct_2026.sqlite"
+    conn = sqlite3.connect(db)
+    # Add a second map with different round count so unweighted avg != round-weighted avg.
+    conn.execute("update maps set score_a=13, score_b=11 where game_id=17")  # 24 rounds
+    conn.execute("update player_map_stats set acs_both=200 where game_id=17 and player_id=12")
+    conn.execute("insert into maps values(20,71,'Lotus',13,1)")  # 14 rounds
+    conn.execute("insert into player_map_stats values(20,'X',12,100,100)")
+    conn.commit()
+    conn.close()
+    cw_path = tmp_path / "exports/crosswalk/vlr_rib_crosswalk.json"
+    cw = json.loads(cw_path.read_text(encoding="utf-8"))
+    cw["maps"]["7-m2"] = {**cw["maps"]["7-m1"], "game_id": 20, "rib_map_id": "7-m2"}
+    cw_path.write_text(json.dumps(cw), encoding="utf-8")
+    rpath = tmp_path / "exports/rounds.parquet"
+    df = pd.read_parquet(rpath)
+    extra = df.iloc[[0]].copy()
+    extra["map_id"] = "7-m2"
+    pd.concat([df, extra], ignore_index=True).to_parquet(rpath, index=False)
+    team_analysis.ensure_fresh()
+    wpa_path = tmp_path / "exports/wpa/player_rounds.parquet"
+    wdf = pd.read_parquet(wpa_path)
+    wextra = wdf[wdf["map_id"] == "7-m1"].head(1).copy()
+    wextra["map_id"] = "7-m2"
+    pd.concat([wdf, wextra], ignore_index=True).to_parquet(wpa_path, index=False)
+    m = client.get("/api/matchup", params=dict(team_a="Alpha", team_b="Beta", map="lotus")).json()
+    p = next(x for x in m["key_players"]["team_a"] if x["rib_player_id"] == "2")
+    expected = (200 * 24 + 100 * 14) / (24 + 14)
+    assert p["vlr"] is not None and abs(p["vlr"]["acs"] - expected) < 1e-6
+    assert p["vlr"]["rounds"] == 38
+
 def test_h2h_keeps_unverified_same_score_rematch_separate(client,tmp_path):
     (tmp_path/"exports/crosswalk/vlr_rib_crosswalk.json").unlink()
     conn=sqlite3.connect(tmp_path/"exports/vlr/vct_2026.sqlite")

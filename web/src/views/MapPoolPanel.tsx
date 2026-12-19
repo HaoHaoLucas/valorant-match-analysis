@@ -29,11 +29,16 @@ export function MapPoolPanel({
   onSelectMap: (map: string) => void;
   onOpenSeries?: (seriesId: string | number) => void;
 }) {
-  const [veto, setVeto] = useState<VetoPayload | null>(null);
+  const [vetoState, setVetoState] = useState<{ key: string; payload: VetoPayload | null }>({
+    key: "",
+    payload: null,
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [sortKey, setSortKey] = useState<SortKey>("played");
+  const reqKey = `${team}:${patch || ""}`;
+  const veto = vetoState.key === reqKey ? vetoState.payload : null;
 
   useEffect(() => {
     if (!team) return;
@@ -43,19 +48,19 @@ export function MapPoolPanel({
     api
       .teamVeto(team, { patch: patch || undefined, last_n_series: 24 }, ctrl.signal)
       .then(payload => {
-        if (!ctrl.signal.aborted) setVeto(payload);
+        if (!ctrl.signal.aborted) setVetoState({ key: reqKey, payload });
       })
       .catch((err: unknown) => {
         if (!ctrl.signal.aborted) {
           setError(err instanceof Error ? err.message : "BP 数据加载失败");
-          setVeto(null);
+          setVetoState({ key: reqKey, payload: null });
         }
       })
       .finally(() => {
         if (!ctrl.signal.aborted) setLoading(false);
       });
     return () => ctrl.abort();
-  }, [team, patch, retry]);
+  }, [team, patch, retry, reqKey]);
 
   const ribByMap = useMemo(
     () => new Map(ribMaps.map(m => [m.map_name.toLowerCase(), m])),
@@ -164,8 +169,20 @@ export function MapPoolPanel({
               {mergedRows.map(({ map, v, rib }) => {
                 const wrPct = v?.wr != null ? Math.round(v.wr * 100) : null;
                 return (
-                  <tr key={map} className={rib ? "clickable" : ""} onClick={() => rib && onSelectMap(map)}>
-                    <td className="cell-label">{displayMapName(map)}</td>
+                  <tr key={map} className={rib ? "clickable" : ""}>
+                    <td className="cell-label">
+                      {rib ? (
+                        <button
+                          type="button"
+                          className="ts-row-btn"
+                          onClick={() => onSelectMap(map)}
+                        >
+                          {displayMapName(map)}
+                        </button>
+                      ) : (
+                        displayMapName(map)
+                      )}
+                    </td>
                     <td className="right ts-mono cell-muted">
                       {v ? fmtWL(v.wins, v.losses) : "—"}
                     </td>
@@ -199,9 +216,13 @@ export function MapPoolPanel({
                     </td>
                     <td className="right">
                       {rib && (
-                        <span className="ts-text-btn">
+                        <button
+                          type="button"
+                          className="ts-text-btn"
+                          onClick={() => onSelectMap(map)}
+                        >
                           深挖 <ArrowRight size={12} />
-                        </span>
+                        </button>
                       )}
                     </td>
                   </tr>
@@ -240,24 +261,28 @@ export function MapPoolPanel({
                 </div>
                 <div className="ts-veto-steps">
                   {s.veto_steps.map((st, idx) => {
-                    const self = isSelfStep(st.team);
+                    const side =
+                      st.side ??
+                      (st.action === "decider" ? "decider" : isSelfStep(st.team) ? "self" : "unknown");
                     const cls =
-                      st.action === "decider"
+                      side === "decider"
                         ? "decider"
-                        : st.action === "pick"
-                          ? self
-                            ? "pick-self"
-                            : "pick-opp"
-                          : self
-                            ? "ban-self"
-                            : "ban-opp";
+                        : side === "unknown"
+                          ? "unknown"
+                          : st.action === "pick"
+                            ? side === "self"
+                              ? "pick-self"
+                              : "pick-opp"
+                            : side === "self"
+                              ? "ban-self"
+                              : "ban-opp";
                     const actLabel =
                       st.action === "decider" ? "决" : st.action === "pick" ? "选" : "禁";
                     return (
                       <span
                         key={`${st.map_name}-${idx}`}
                         className={`ts-veto-chip ${cls}`}
-                        title={`${st.team} ${st.action} ${displayMapName(st.map_name)}`}
+                        title={`${st.team} ${st.action} ${displayMapName(st.map_name)}${side === "unknown" ? "（操作方待确认）" : ""}`}
                       >
                         <em>{actLabel}</em>
                         {displayMapName(st.map_name)}

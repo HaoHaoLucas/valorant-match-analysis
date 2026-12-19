@@ -59,6 +59,8 @@ def build(out_dir: Path | None = None) -> dict[str, Any]:
     skipped_rounds = []
     crosswalk = load()
     links = crosswalk.get("maps", {})
+    team_order_conflicts = crosswalk.get("team_order_conflicts", {})
+    excluded_maps: list[dict[str, Any]] = []
     economy = {}
     if links:
         with closing(database()) as conn:
@@ -79,6 +81,18 @@ def build(out_dir: Path | None = None) -> dict[str, Any]:
         maps_read += 1
         team_a, team_b = _teams(catalog)
         map_id = str(catalog.get("map_id") or "")
+        if map_id in team_order_conflicts:
+            skipped["team_order_conflict"] = skipped.get("team_order_conflict", 0) + 1
+            excluded_maps.append(
+                {
+                    "map_id": map_id,
+                    "team_a": team_a,
+                    "team_b": team_b,
+                    "reason": "team_order_conflict",
+                    "conflict": team_order_conflicts[map_id],
+                }
+            )
+            continue
         map_name = (
             str(replay.get("map") or catalog.get("map_name") or "").strip().lower()
         )
@@ -165,6 +179,7 @@ def build(out_dir: Path | None = None) -> dict[str, Any]:
         "catalog_maps": len(catalog_rows),
         "maps_read": maps_read,
         "skipped": skipped,
+        "excluded_maps": excluded_maps,
         "rounds": int(len(rounds_df)),
         "position_rows": int(len(pos_df)),
         "dropped_rounds": dropped,

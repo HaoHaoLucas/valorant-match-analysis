@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from typing import Any
 
@@ -63,6 +64,28 @@ def _finite(series: pd.Series) -> pd.Series:
     return series.notna() & series.map(lambda v: isinstance(v, (int, float)) and math.isfinite(float(v)))
 
 
+ECO_BUCKETS: tuple[tuple[str, str], ...] = (
+    ("pistol", "手枪局"),
+    ("full_vs_full", "长枪对决"),
+    ("anti_eco", "反经济局"),
+    ("even_low", "低装对决"),
+    ("unknown", "经济未知"),
+    ("force_thrifty", "强起翻盘"),
+)
+ECO_BUCKET_IDS: frozenset[str] = frozenset(k for k, _ in ECO_BUCKETS)
+TRADE_SITUATIONS: frozenset[str] = frozenset(
+    {
+        "trade_rate",
+        "traded_death",
+        "untraded_death",
+        "untraded_death_rate",
+        "opening_death",
+        "opening_traded",
+        "untraded_fk",
+    }
+)
+
+
 def expand_focals(rounds: pd.DataFrame) -> pd.DataFrame:
     """One row per (team, round) so metrics and the league baseline share definitions."""
     if rounds.empty:
@@ -86,12 +109,15 @@ def expand_focals(rounds: pd.DataFrame) -> pd.DataFrame:
                 "deaths",
                 "traded_deaths",
                 "untraded_deaths",
+                "trade_events",
                 "early_casts",
                 "death_ally_dist_n",
                 "avg_death_ally_dist",
             ):
                 default = (
-                    "" if key in ("comp", "buy_tier", "archetype") else float("nan")
+                    "[]"
+                    if key == "trade_events"
+                    else ("" if key in ("comp", "buy_tier", "archetype") else float("nan"))
                 )
                 part[f"{prefix}_{key}"] = part.get(f"{key}_{suffix}", default)
             vlr = part.get("vlr_buy_tier_" + suffix)
@@ -261,10 +287,15 @@ def situation_mask(frame: pd.DataFrame, situation_id: str) -> pd.Series:
         return pd.Series(dtype=bool)
     won = frame["won"]
     buckets = {"full_buy_wr": "full_vs_full", "thrifty_rate": "force_thrifty"}
-    if situation_id in ("full_vs_full", "anti_eco", "force_thrifty", *buckets):
-        return frame.eco_bucket.eq(buckets.get(situation_id, situation_id))
+    eco_id = buckets.get(situation_id, situation_id)
+    if eco_id in ECO_BUCKET_IDS:
+        return frame.eco_bucket.eq(eco_id)
     if situation_id == "pistol_convert":
         return frame.is_pistol_convert_round
+    if situation_id == "opening_death":
+        return frame.first_death_focal
+    if situation_id == "opening_traded":
+        return frame.first_death_focal & frame.first_kill_traded.eq(1)
     if situation_id == "untraded_fk":
         return frame.first_death_focal & frame.first_kill_traded.eq(0)
     if situation_id in ("traded_death", "trade_rate"):
@@ -272,7 +303,9 @@ def situation_mask(frame: pd.DataFrame, situation_id: str) -> pd.Series:
     if situation_id in ("untraded_death", "untraded_death_rate"):
         return frame.focal_untraded_deaths.gt(0)
     if situation_id in ("site_a", "site_b", "site_c"):
-        return frame.plant_site.eq(situation_id[-1].upper())
+        return frame["is_atk"] & frame.plant_site.eq(situation_id[-1].upper())
+    if situation_id in ("def_site_a", "def_site_b", "def_site_c"):
+        return (~frame["is_atk"]) & frame.plant_site.eq(situation_id[-1].upper())
     if situation_id == "5v4":
         return frame["got_fk"]
     if situation_id == "4v5":
@@ -343,16 +376,33 @@ def metric_values(frame: pd.DataFrame) -> dict[str, tuple[int, int]]:
     return out
 
 
+def _plant_site_breakdown(frame: pd.DataFrame) -> tuple[list[dict[str, Any]], int]:
+    if frame.empty:
+        return [
+            dict(site=site, n=0, d=0, pct=None, win_n=0, win_pct=None)
+            for site in "ABC"
+        ], 0
+    plants = frame[frame.plant_site.isin(["A", "B", "C"])]
+    sites = []
+    for site in "ABC":
+        sub = plants[plants.plant_site.eq(site)]
+        sites.append(
+            dict(
+                site=site,
+                n=len(sub),
+                d=len(plants),
+                pct=len(sub) / len(plants) if len(plants) else None,
+                win_n=int(sub.won.sum()),
+                win_pct=float(sub.won.mean()) if len(sub) else None,
+            )
+        )
+    unclassified = int((frame.planted.eq(1) & ~frame.plant_site.isin(["A", "B", "C"])).sum())
+    return sites, unclassified
+
+
 def breakdown(sample, bench):
     eco = []
-    for key, label in (
-        ("pistol", "手枪局"),
-        ("full_vs_full", "长枪对决"),
-        ("anti_eco", "反经济局"),
-        ("even_low","低装对决"),
-        ("unknown","经济未知"),
-        ("force_thrifty", "强起翻盘"),
-    ):
+    for key, label in ECO_BUCKETS:
         counts = []
         for frame in (sample, bench):
             subset = frame[frame.eco_bucket.eq(key)]
@@ -366,20 +416,8 @@ def breakdown(sample, bench):
         .rename(columns={"focal_comp": "comp", "focal_archetype": "archetype"})
     )
     comps["wr"] = comps.won / comps.rounds
-    sites = []
-    plants = sample[sample.plant_site.isin(["A", "B", "C"])]
-    for site in "ABC":
-        sub = plants[plants.plant_site.eq(site)]
-        sites.append(
-            dict(
-                site=site,
-                n=len(sub),
-                d=len(plants),
-                pct=len(sub) / len(plants) if len(plants) else None,
-                win_n=int(sub.won.sum()),
-                win_pct=float(sub.won.mean()) if len(sub) else None,
-            )
-        )
+    atk_sites, atk_unclassified = _plant_site_breakdown(sample[sample["is_atk"]] if not sample.empty else sample)
+    def_sites, def_unclassified = _plant_site_breakdown(sample[~sample["is_atk"]] if not sample.empty else sample)
     deaths = int(sample.focal_deaths.sum())
     traded = int(sample.focal_traded_deaths.sum())
     untraded = int(sample.focal_untraded_deaths.sum())
@@ -396,8 +434,10 @@ def breakdown(sample, bench):
         eco_breakdown=eco,
         comps=comps.sort_values("rounds", ascending=False).to_dict("records"),
         available_patches=sorted(set(sample.patch.dropna()) - {""}),
-        plant_sites=sites,
-        unclassified_plants=int((sample.planted.eq(1) & ~sample.plant_site.isin(["A","B","C"])).sum()),
+        plant_sites=atk_sites,
+        unclassified_plants=atk_unclassified,
+        def_plant_sites=def_sites,
+        def_unclassified_plants=def_unclassified,
         trade_summary=dict(
             deaths=deaths,
             traded=traded,
@@ -624,6 +664,63 @@ def sample_meta(sample: pd.DataFrame, map_name: str) -> dict[str, Any]:
     }
 
 
+def trade_evidence_rows(sample: pd.DataFrame, situation: str) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Expand per-death trade events matching trade_summary denominators exactly."""
+    if sample.empty:
+        return [], {"hit": 0, "den": 0}
+    opening_only = situation in {"opening_death", "opening_traded", "untraded_fk"}
+    rows: list[dict[str, Any]] = []
+    for rec in sample.itertuples(index=False):
+        raw = getattr(rec, "focal_trade_events", "[]")
+        if isinstance(raw, str):
+            try:
+                events = json.loads(raw) if raw else []
+            except (TypeError, ValueError):
+                events = []
+        elif isinstance(raw, list):
+            events = raw
+        else:
+            events = []
+        score_a = getattr(rec, "score_a", None)
+        score_b = getattr(rec, "score_b", None)
+        if rec.focal_side == "A":
+            score = f"{int(score_a) if pd.notna(score_a) else '?'}–{int(score_b) if pd.notna(score_b) else '?'}"
+        else:
+            score = f"{int(score_b) if pd.notna(score_b) else '?'}–{int(score_a) if pd.notna(score_a) else '?'}"
+        won_flag = bool(rec.won)
+        for ev in events:
+            if not isinstance(ev, dict):
+                continue
+            if opening_only and not ev.get("opening"):
+                continue
+            rows.append(
+                {
+                    "map_id": str(rec.map_id),
+                    "round_num": int(rec.round_num),
+                    "map_name": str(rec.map_name),
+                    "start_date": str(rec.start_date) if pd.notna(rec.start_date) else None,
+                    "opponent": str(rec.opponent),
+                    "score": score,
+                    "side": "atk" if bool(rec.is_atk) else "def",
+                    "won": won_flag,
+                    "action_ms": int(ev.get("action_ms") or 0),
+                    "victim_id": str(ev.get("victim_id") or ""),
+                    "victim_name": str(ev.get("victim_name") or ""),
+                    "killer_id": str(ev.get("killer_id") or ""),
+                    "killer_name": str(ev.get("killer_name") or ""),
+                    "traded": bool(ev.get("traded")),
+                    "trader_id": str(ev.get("trader_id") or ""),
+                    "trader_name": str(ev.get("trader_name") or ""),
+                    "trade_action_ms": ev.get("trade_action_ms"),
+                    "opening": bool(ev.get("opening")),
+                }
+            )
+    rows.sort(key=lambda r: (r.get("start_date") or "", r["map_id"], r["round_num"], r["action_ms"]))
+    invert_hit = situation in {"untraded_death", "untraded_death_rate", "untraded_fk"}
+    hit = sum(1 for r in rows if ((not r["traded"]) if invert_hit else r["traded"]))
+    return rows, {"hit": hit, "den": len(rows)}
+
+
 def round_rows(
     sample: pd.DataFrame,
     *,
@@ -632,16 +729,50 @@ def round_rows(
 ) -> list[dict[str, Any]]:
     frame = sample
     if situation:
-        if frame.empty:
-            return []
         if situation == "map_record":
             # All rounds; callers who want only map-loss maps can filter later.
             pass
+        elif frame.empty:
+            # Still validate unknown situation IDs even on empty frames.
+            if situation not in {
+                *ECO_BUCKET_IDS,
+                "full_buy_wr",
+                "thrifty_rate",
+                "pistol_convert",
+                "opening_death",
+                "opening_traded",
+                "untraded_fk",
+                "traded_death",
+                "trade_rate",
+                "untraded_death",
+                "untraded_death_rate",
+                "site_a",
+                "site_b",
+                "site_c",
+                "def_site_a",
+                "def_site_b",
+                "def_site_c",
+                "5v4",
+                "4v5",
+                "3v3",
+                "2v2",
+                "1v1",
+                "plant_atk",
+                "retake",
+                "man_adv_loss",
+                "fk_convert",
+                "comeback_4v5",
+                "plant_wr",
+                "pistol",
+                "fk_rate",
+                "atk_wr",
+                "def_wr",
+                "round_wr",
+            }:
+                raise KeyError(situation)
+            return []
         else:
-            try:
-                frame = frame[situation_mask(frame, situation)]
-            except KeyError:
-                return []
+            frame = frame[situation_mask(frame, situation)]
     if won is not None and not frame.empty:
         frame = frame[frame["won"] == bool(won)]
     rows: list[dict[str, Any]] = []

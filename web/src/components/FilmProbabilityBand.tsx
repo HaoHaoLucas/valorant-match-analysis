@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CurvePoint, ReplayEvent, ReplayPlayer } from "../api";
 import { eventTypeLabel, formatClock } from "../lib/display";
-import { findTurningPoints } from "../lib/replayFrame";
+import { findTurningPoints, MAX_CURVE_GAP_MS } from "../lib/replayFrame";
 import type { FilmClipRef } from "../lib/studioStore";
 
 export type AliveSnapshot = {
@@ -24,6 +24,7 @@ type FilmProbabilityBandProps = {
   showCasts: boolean;
   aliveSeries: AliveSnapshot[];
   loading?: boolean;
+  emptyMessage?: string;
   onSeek: (ms: number) => void;
   onSeekCommit?: () => void;
   onPauseForScrub?: () => void;
@@ -66,6 +67,7 @@ export function FilmProbabilityBand({
   showCasts,
   aliveSeries,
   loading = false,
+  emptyMessage,
   onSeek,
   onSeekCommit,
   onPauseForScrub,
@@ -161,7 +163,7 @@ export function FilmProbabilityBand({
     loading && !samples.length
       ? "正在读取胜率快照…"
       : !samples.length
-        ? "本回合缺少模型快照"
+        ? emptyMessage || "本回合缺少模型快照"
         : !activeSample
           ? "等待首个快照"
           : stale
@@ -315,7 +317,7 @@ export function FilmProbabilityBand({
         current = [];
         break;
       }
-      if (current.length && t - current[current.length - 1][0] > 1500) {
+      if (current.length && t - current[current.length - 1][0] > MAX_CURVE_GAP_MS) {
         segments.push(current);
         current = [];
       }

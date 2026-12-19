@@ -257,4 +257,38 @@ test("computeStoryboardFrame and findTurningPoints return clean tactical summari
 
   const defTps = findTurningPoints(pts, sampleReplay.events, "def", 2);
   assert.ok(Math.abs(defTps[0].deltaView + 0.32) < 1e-6);
+
+  // Reject cross-gap attribution (> 1500ms between bracketing snapshots)
+  const gappedPts = [
+    { t_ms: 29000, action_s: 0.2, p_atk: 0.2, is_terminal: false },
+    { t_ms: 33000, action_s: 4.2, p_atk: 0.9, is_terminal: false },
+  ];
+  assert.equal(findTurningPoints(gappedPts, sampleReplay.events, "atk", 2).length, 0);
+
+  // Storyboard splits tracks across gaps > 2600ms
+  const gappedReplay = {
+    ...sampleReplay,
+    duration_ms: 10000,
+    terminal_action_ms: 10000,
+    tracks: {
+      ...sampleReplay.tracks,
+      p1: {
+        ...sampleReplay.tracks.p1,
+        s: [[0, 1, 100, 50, "vandal", 1000, 3900]],
+        p: [
+          [0, 0, 0, 1, 0],
+          [1000, 100, 0, 1, 0],
+          [6000, 500, 500, 1, 0],
+          [7000, 600, 500, 1, 0],
+        ],
+      },
+    },
+  };
+  const gappedSb = computeStoryboardFrame(gappedReplay);
+  const tr1 = gappedSb.tracks.find(t => t.id === "p1");
+  assert.ok(tr1 && tr1.segments.length === 2);
+
+  // Zero-vector safety in interpolateHeading
+  const [zx, zy] = interpolateHeading(0, 0, 0, 1, 0.5);
+  assert.ok(Number.isFinite(zx) && Number.isFinite(zy));
 });

@@ -118,6 +118,11 @@ def test_build_round_replay_extracts_tracks_events_and_score_before(monkeypatch)
 
     out = rr.build_round_replay("999-m1", 2)
     assert out is not None
+    # Fewer than 5 known players on each side -> buy_tier must be None / unknown (no partial guess).
+    assert out["opening_economy"]["A"]["source"] == "unknown"
+    assert out["opening_economy"]["A"]["buy_tier"] is None
+    assert out["opening_economy"]["A"]["loadout"] == 4300
+    assert out["opening_economy"]["A"]["known_players"] == 1
     assert out["map_id"] == "999-m1"
     assert out["score_before"] == [1, 0]
     assert out["freeze_ms"] == 20000
@@ -201,3 +206,47 @@ def test_clutch_summary_includes_individual_cases():
     assert out["cases"][0]["round_num"] == 9
     assert out["cases"][0]["vs"] == 2
     assert out["cases"][0]["action_s"] == 31.5
+
+
+def test_opening_economy_uses_20k_threshold_for_full_five(monkeypatch):
+    roster = {str(i): {"name": f"P{i}", "team": "A" if i < 5 else "B"} for i in range(10)}
+    agents = {str(i): "omen" for i in range(10)}
+    pstates = {
+        str(i): [{"t": 0, "alive": True, "loadoutValue": 3670 if i < 5 else 4200}]
+        for i in range(10)
+    }
+    replay_data = {
+        "map": "sunset",
+        "bounds": {"min": {"x": -6000, "y": -5800}, "max": {"x": 6450, "y": 6000}},
+        "roster": roster,
+        "agents": agents,
+        "rounds": [
+            {
+                "roundNum": 2,
+                "attackerTeam": "A",
+                "winner": "A",
+                "winType": "opponentEliminated",
+                "durationMs": 45000,
+                "freezetimeEndT": 20000,
+                "playerStates": pstates,
+                "events": [],
+            }
+        ],
+    }
+    row = {
+        "map_id": "998-m1",
+        "map_name": "sunset",
+        "map_number": 1,
+        "series_id": 998,
+        "teams": ["Team A", "Team B"],
+    }
+    monkeypatch.setattr(rr, "_load_replay", lambda map_id: (row, replay_data) if map_id == "998-m1" else None)
+    out = rr.build_round_replay("998-m1", 2)
+    assert out is not None
+    # Team A: 5 * 3670 = 18350 -> semi_buy (matches deep_facts 20k threshold)
+    assert out["opening_economy"]["A"]["loadout"] == 18350
+    assert out["opening_economy"]["A"]["buy_tier"] == "semi_buy"
+    assert out["opening_economy"]["A"]["source"] == "rib"
+    # Team B: 5 * 4200 = 21000 -> full_buy
+    assert out["opening_economy"]["B"]["loadout"] == 21000
+    assert out["opening_economy"]["B"]["buy_tier"] == "full_buy"

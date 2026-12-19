@@ -6,30 +6,50 @@ import { formatClock, formatRoundNum, mapName } from "./display";
 import type { ObservationNote } from "./studioStore";
 import { downloadDataUrl } from "./telestrator";
 
+function escapeMdInline(text: string): string {
+  return String(text || "")
+    .replace(/\\/g, "\\\\")
+    .replace(/([<>`*_[\]])/g, "\\$1");
+}
+
+function escapeMdCell(text: string): string {
+  return String(text || "")
+    .replace(/\r?\n/g, " ")
+    .replace(/\\/g, "\\\\")
+    .replace(/\|/g, "\\|")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/`/g, "\\`");
+}
+
+function escapeMdCode(text: string): string {
+  return String(text || "").replace(/`/g, "'").replace(/\r?\n/g, " ");
+}
+
 export function formatNoteMarkdown(note: ObservationNote): string {
   const metricText =
     note.snapshot.hit != null
       ? `${note.snapshot.hit} / ${note.snapshot.den}`
       : `${note.snapshot.den} ${note.snapshot.unit || "回合"}`;
   const lines: string[] = [
-    `## ${note.title}`,
+    `## ${escapeMdInline(note.title.replace(/\r?\n/g, " "))}`,
     "",
-    `- **样本范围**：${note.snapshot.scopeLabel}`,
-    `- **关联指标**：${note.snapshot.title} · \`${metricText}\``,
+    `- **样本范围**：${escapeMdInline(note.snapshot.scopeLabel)}`,
+    `- **关联指标**：${escapeMdInline(note.snapshot.title)} · \`${escapeMdCode(metricText)}\``,
   ];
   if (note.at) {
     lines.push(
-      `- **批注时刻**：${mapName(note.at.mapName || note.at.mapId)} ${formatRoundNum(note.at.roundNum)} \`T+${formatClock(note.at.ms, 3)}\``,
+      `- **批注时刻**：${escapeMdInline(mapName(note.at.mapName || note.at.mapId))} ${formatRoundNum(note.at.roundNum)} \`T+${formatClock(note.at.ms, 3)}\``,
     );
   }
   if (note.note) {
-    lines.push("", note.note.trim());
+    lines.push("", escapeMdInline(note.note.trim()));
   }
   if (note.clips.length) {
     lines.push("", "| 回合 | 地图 | 窗口 | 标签 |", "|---|---|---|---|");
     for (const c of note.clips) {
       lines.push(
-        `| ${formatRoundNum(c.roundNum)} | ${mapName(c.mapName || c.mapId)} | \`${formatClock(c.startMs)}–${formatClock(c.endMs)}\` | ${c.label || "—"} |`,
+        `| ${formatRoundNum(c.roundNum)} | ${escapeMdCell(mapName(c.mapName || c.mapId))} | \`${formatClock(c.startMs)}–${formatClock(c.endMs)}\` | ${escapeMdCell(c.label || "—")} |`,
       );
     }
   }
@@ -73,6 +93,25 @@ function wrapText(
   return lines;
 }
 
+export function fitContainRect(
+  srcW: number,
+  srcH: number,
+  maxW: number,
+  maxH: number,
+): { x: number; y: number; width: number; height: number } {
+  const safeW = Math.max(1, srcW);
+  const safeH = Math.max(1, srcH);
+  const scale = Math.min(maxW / safeW, maxH / safeH);
+  const width = Math.max(1, Math.round(safeW * scale));
+  const height = Math.max(1, Math.round(safeH * scale));
+  return {
+    x: Math.round((maxW - width) / 2),
+    y: Math.round((maxH - height) / 2),
+    width,
+    height,
+  };
+}
+
 export async function exportBriefCardPng(
   note: ObservationNote,
   theme: "dark" | "light" = "dark",
@@ -94,7 +133,11 @@ export async function exportBriefCardPng(
   if (!tctx) return;
 
   tctx.font = '400 15px "Inter Variable", Inter, "PingFang SC", "Microsoft YaHei UI", sans-serif';
-  const bodyLines = note.note ? wrapText(tctx, note.note, innerW - 40).slice(0, 6) : [];
+  const rawBodyLines = note.note ? wrapText(tctx, note.note, innerW - 40) : [];
+  const bodyTruncated = rawBodyLines.length > 6;
+  const bodyLines = bodyTruncated
+    ? [...rawBodyLines.slice(0, 5), `${rawBodyLines[5].slice(0, Math.max(0, rawBodyLines[5].length - 1))}…`]
+    : rawBodyLines;
 
   let img: HTMLImageElement | null = null;
   if (note.snapshotDataUrl) {
@@ -106,13 +149,16 @@ export async function exportBriefCardPng(
     });
   }
 
-  const snapH = img ? Math.round((innerW - 40) * (img.height / Math.max(1, img.width))) : 0;
+  const maxSnapW = innerW - 40;
+  const maxSnapH = 420;
+  const snapRect = img ? fitContainRect(img.width, img.height, maxSnapW, maxSnapH) : null;
+  const snapH = snapRect ? snapRect.height : 0;
   const clipsH = Math.min(note.clips.length, 6) * 28;
   const H =
     148 +
     (bodyLines.length ? bodyLines.length * 24 + 14 : 0) +
     62 +
-    (snapH ? Math.min(420, snapH) + 20 : 0) +
+    (snapH ? snapH + 20 : 0) +
     (clipsH ? clipsH + 40 : 0) +
     52;
 
@@ -142,7 +188,7 @@ export async function exportBriefCardPng(
   y += 30;
   ctx.fillStyle = ink;
   ctx.font = '700 22px "Inter Variable", Inter, "PingFang SC", "Microsoft YaHei UI", sans-serif';
-  ctx.fillText(note.title.slice(0, 42), pad + 20, y);
+  ctx.fillText(note.title.length > 42 ? `${note.title.slice(0, 41)}…` : note.title, pad + 20, y);
 
   if (bodyLines.length) {
     y += 28;
@@ -170,12 +216,13 @@ export async function exportBriefCardPng(
   ctx.fillText(`${note.snapshot.title} · ${metricText}`, pad + 34, y + 27);
   y += 62;
 
-  if (img && snapH) {
-    const drawH = Math.min(420, snapH);
-    ctx.drawImage(img, pad + 20, y, innerW - 40, drawH);
+  if (img && snapRect) {
+    ctx.fillStyle = dark ? "#121519" : "#f4f2ec";
+    ctx.fillRect(pad + 20, y, maxSnapW, snapRect.height);
+    ctx.drawImage(img, pad + 20 + snapRect.x, y, snapRect.width, snapRect.height);
     ctx.strokeStyle = line;
-    ctx.strokeRect(pad + 20.5, y + 0.5, innerW - 41, drawH - 1);
-    y += drawH + 20;
+    ctx.strokeRect(pad + 20.5 + snapRect.x, y + 0.5, snapRect.width - 1, snapRect.height - 1);
+    y += snapRect.height + 20;
   }
 
   if (note.clips.length) {

@@ -21,6 +21,7 @@ from fastapi.responses import StreamingResponse
 from .analytics_inputs import dates, enum, tier_key, eco_key
 from team_analysis.build_facts import OUT_DIR
 from team_analysis.metrics import (
+    TRADE_SITUATIONS,
     baseline_sample,
     compute_attack,
     breakdown,
@@ -31,6 +32,7 @@ from team_analysis.metrics import (
     filter_sample,
     round_rows,
     sample_meta,
+    trade_evidence_rows,
 )
 from team_analysis.events import build_events, prepared_events
 from team_analysis.stances import build_stances, clear_stance_caches
@@ -260,8 +262,18 @@ def analysis_rounds(
         comp=comp,
         patch=patch,
     )
-    rows = round_rows(sample, situation=situation or None, won=won)
-    return {"rounds": rows, "count": len(rows)}
+    sit = (situation or "").strip() or None
+    try:
+        rows = round_rows(sample, situation=sit, won=won)
+    except KeyError as exc:
+        raise HTTPException(422, f"unknown situation: {sit}") from exc
+    payload: dict[str, Any] = {"rounds": rows, "count": len(rows)}
+    if sit in TRADE_SITUATIONS:
+        death_events, ev_summary = trade_evidence_rows(sample, sit)
+        payload["evidence_unit"] = "death"
+        payload["death_events"] = death_events
+        payload["evidence_summary"] = ev_summary
+    return payload
 
 
 def analysis_stances(

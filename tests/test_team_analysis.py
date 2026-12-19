@@ -632,8 +632,65 @@ def test_complete_map_outcome_pistols_and_unknown_site():
     assert own.is_pistol_convert_round.tolist()==[False,False,True,False]
     assert metric_values(own[own.is_atk & own.map_id.eq("a")])["map_record"]==(1,1)
     info=breakdown(own,own)
-    assert info["unclassified_plants"]==3 and sum(x["d"] for x in info["eco_breakdown"])==len(own)
+    assert info["unclassified_plants"]==1 and info["def_unclassified_plants"]==2
+    assert sum(x["d"] for x in info["eco_breakdown"])==len(own)
     own=own.copy()
     own["focal_avg_death_ally_dist"]=[20,float("inf"),float("nan"),10]
     own["focal_death_ally_dist_n"]=[2,5,7,1]
     assert breakdown(own,own)["trade_summary"]["avg_death_ally_dist"]==50/3
+
+
+def test_even_low_unknown_drill_and_death_trade_evidence():
+    from team_analysis.metrics import breakdown, round_rows, trade_evidence_rows
+    import pytest
+
+    r1 = _round(
+        map_id="m1",
+        round_num=2,
+        winner="A",
+        attacker="A",
+        buy_tier_a="eco",
+        buy_tier_b="eco",
+        planted=1,
+        plant_site="A",
+        deaths_a=2,
+        traded_deaths_a=1,
+        untraded_deaths_a=1,
+        first_death_side="A",
+        first_kill_traded=1,
+        trade_events_a='[{"action_ms":10000,"victim_id":"1","victim_name":"P1","killer_id":"6","killer_name":"E1","traded":true,"trader_id":"2","trader_name":"P2","trade_action_ms":11500,"opening":true},{"action_ms":20000,"victim_id":"2","victim_name":"P2","killer_id":"7","killer_name":"E2","traded":false,"trader_id":"","trader_name":"","trade_action_ms":null,"opening":false}]',
+    )
+    r2 = _round(
+        map_id="m1",
+        round_num=3,
+        winner="B",
+        attacker="B",
+        buy_tier_a="",
+        buy_tier_b="full_buy",
+        planted=1,
+        plant_site="B",
+    )
+    frame = _frame([r1, r2])
+    own = frame[frame.focal.eq("Alpha")]
+    info = breakdown(own, own)
+    for row in info["eco_breakdown"]:
+        assert len(round_rows(own, situation=row["id"])) == row["d"]
+    assert len(round_rows(own, situation="site_a")) == 1
+    assert len(round_rows(own, situation="site_b")) == 0
+    assert len(round_rows(own, situation="def_site_b")) == 1
+    with pytest.raises(KeyError):
+        round_rows(own, situation="does_not_exist")
+
+    ev_rows, ev_sum = trade_evidence_rows(own, "trade_rate")
+    assert ev_sum == {"hit": 1, "den": 2}
+    assert ev_sum["hit"] == info["trade_summary"]["traded"]
+    assert ev_sum["den"] == info["trade_summary"]["deaths"]
+    assert len(ev_rows) == 2
+
+    op_rows, op_sum = trade_evidence_rows(own, "opening_death")
+    assert op_sum == {"hit": 1, "den": 1}
+    assert len(op_rows) == 1 and op_rows[0]["traded"] is True
+
+    ut_rows, ut_sum = trade_evidence_rows(own, "untraded_fk")
+    assert ut_sum == {"hit": 0, "den": 1}
+    assert len(ut_rows) == 1
