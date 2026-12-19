@@ -1,15 +1,49 @@
 import type {
+  CurvePoint,
   ReplayAbilitySnapshot,
   ReplayEvent,
   ReplayStateTuple,
   RoundReplayPayload,
 } from "../api";
+import { abilityName } from "./display";
 import { ribHeadingToPlotAngle, ribToUnit } from "./projection";
-import type { StudioMapHit, StudioMapMark, StudioMapPlayer, StudioMapViewport } from "./studioMap";
+import type {
+  StoryboardTrack,
+  StudioMapHit,
+  StudioMapMark,
+  StudioMapPlayer,
+  StudioMapViewport,
+} from "./studioMap";
 
 export const DEFAULT_VIEWPORT: StudioMapViewport = { zoom: 1, panX: 0, panY: 0 };
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 3.5;
+
+/**
+ * Shortest-arc angular interpolation (Slerp) for 2D facing vectors.
+ * Prevents view cones from collapsing through zero during 180-degree snap turns.
+ */
+export function interpolateHeading(
+  vxA: number | null,
+  vyA: number | null,
+  vxB: number | null,
+  vyB: number | null,
+  f: number,
+): [number | null, number | null] {
+  if (vxA == null || vyA == null) return [vxB, vyB];
+  if (vxB == null || vyB == null) return [vxA, vyA];
+  const lenA = Math.hypot(vxA, vyA);
+  const lenB = Math.hypot(vxB, vyB);
+  if (lenA < 1e-6) return [vxB, vyB];
+  if (lenB < 1e-6) return [vxA, vyA];
+  const a0 = Math.atan2(vyA, vxA);
+  const a1 = Math.atan2(vyB, vxB);
+  let delta = a1 - a0;
+  while (delta > Math.PI) delta -= Math.PI * 2;
+  while (delta < -Math.PI) delta += Math.PI * 2;
+  const angle = a0 + delta * f;
+  return [Math.cos(angle), Math.sin(angle)];
+}
 
 export function posAt(
   pts: [number, number, number, number | null, number | null][],
@@ -31,11 +65,12 @@ export function posAt(
   const gap = b[0] - a[0];
   if (gap <= 0 || gap > 2600) return { x: a[1], y: a[2], vx: a[3], vy: a[4] };
   const f = (ms - a[0]) / gap;
+  const [vx, vy] = interpolateHeading(a[3], a[4], b[3], b[4], f);
   return {
     x: a[1] + (b[1] - a[1]) * f,
     y: a[2] + (b[2] - a[2]) * f,
-    vx: a[3] != null && b[3] != null ? a[3] + (b[3] - a[3]) * f : (a[3] ?? b[3]),
-    vy: a[4] != null && b[4] != null ? a[4] + (b[4] - a[4]) * f : (a[4] ?? b[4]),
+    vx,
+    vy,
   };
 }
 
@@ -160,9 +195,16 @@ export function computeMapFrame(
     const raw = ev.target_pos || ev.pos;
     if (!raw) continue;
     const [ux, uy] = ribToUnit(raw[0], raw[1], bounds, replay.map_name);
-    const mark: StudioMapMark = { x: ux, y: uy, kind: ev.type };
+    const mark: StudioMapMark = {
+      x: ux,
+      y: uy,
+      kind: ev.type,
+      actorName: replay.players[ev.actor_id]?.name,
+      targetName: replay.players[ev.target_id]?.name,
+    };
     if (ev.type === "kill") {
       mark.age = Math.max(0, Math.min(1, dt / 2200));
+      mark.progress = Math.max(0, Math.min(1, dt / 220));
       if (ev.pos && ev.target_pos) {
         const [fx, fy] = ribToUnit(ev.pos[0], ev.pos[1], bounds, replay.map_name);
         mark.fromX = fx;
@@ -170,6 +212,7 @@ export function computeMapFrame(
       }
     } else if (ev.type === "ability") {
       mark.age = Math.max(0, Math.min(1, dt / 2200));
+      if (ev.ability) mark.abilityName = abilityName(ev.ability);
     } else if (ev.type === "plant") {
       mark.elapsedMs = Math.max(0, dt);
     }
@@ -177,6 +220,192 @@ export function computeMapFrame(
   }
 
   return { players, marks };
+}
+
+export const MAX_TRACK_GAP_MS = 2600;
+export const MAX_CURVE_GAP_MS = 1500;
+
+/**
+ * Compute full-round movement storyboard polylines with normalized time `[0,1]`,
+ * splitting segments on gaps > MAX_TRACK_GAP_MS or dead/revive transitions so
+ * nonexistent teleports are never drawn.
+ */
+export function computeStoryboardFrame(
+  replay: RoundReplayPayload | null,
+): { tracks: StoryboardTrack[]; marks: StudioMapMark[] } {
+  if (!replay) return { tracks: [], marks: [] };
+  const bounds = replay.geometry.bounds;
+  const maxT = Math.max(1000, replay.terminal_action_ms ?? replay.duration_ms ?? 1000);
+  const tracks: StoryboardTrack[] = [];
+
+  for (const p of Object.values(replay.players)) {
+    const tr = replay.tracks[p.id];
+    const pts = tr?.p || [];
+    const states = tr?.s || [];
+    if (pts.length < 2) continue;
+    const segments: [number, number, number][][] = [];
+    let current: [number, number, number][] = [];
+    let prevT: number | null = null;
+    for (let i = 0; i < pts.length; i++) {
+      const sample = pts[i];
+      const tMs = sample[0];
+      if (tMs < 0 || tMs > maxT + 1500) continue;
+      const alive = states.length ? stateAt(states, tMs).alive : true;
+      if (!alive) {
+        if (current.length >= 2) segments.push(current);
+        current = [];
+        prevT = null;
+        continue;
+      }
+      if (prevT != null && tMs - prevT > MAX_TRACK_GAP_MS) {
+        if (current.length >= 2) segments.push(current);
+        current = [];
+      }
+      const [ux, uy] = ribToUnit(sample[1], sample[2], bounds, replay.map_name);
+      const tNorm = Math.max(0, Math.min(1, tMs / maxT));
+      current.push([ux, uy, tNorm]);
+      prevT = tMs;
+    }
+    if (current.length >= 2) segments.push(current);
+    if (segments.length > 0) {
+      tracks.push({
+        id: p.id,
+        team: p.team,
+        points: segments.flat(),
+        segments,
+      });
+    }
+  }
+
+  const marks: StudioMapMark[] = [];
+  for (const ev of replay.events) {
+    if (ev.type === "ability") continue;
+    const raw = ev.target_pos || ev.pos;
+    if (!raw) continue;
+    const [ux, uy] = ribToUnit(raw[0], raw[1], bounds, replay.map_name);
+    const mark: StudioMapMark = { x: ux, y: uy, kind: ev.type, age: 0.55, progress: 1 };
+    if (ev.type === "kill" && ev.pos && ev.target_pos) {
+      const [fx, fy] = ribToUnit(ev.pos[0], ev.pos[1], bounds, replay.map_name);
+      mark.fromX = fx;
+      mark.fromY = fy;
+    }
+    marks.push(mark);
+  }
+  return { tracks, marks };
+}
+
+export type TurningPoint = {
+  event: ReplayEvent;
+  deltaView: number;
+  actionMs: number;
+  pAfter: number;
+  sharedCount?: number;
+};
+
+/**
+ * Identify top-N largest absolute win-probability swing events in the round
+ * for smart curve callouts and one-click pre-roll jumping. Rejects pairs
+ * spanning gaps > MAX_CURVE_GAP_MS to avoid false cross-gap attribution.
+ */
+export type EventWpAttribution = {
+  deltaAtk: number;
+  deltaView: number;
+  pAfterView: number;
+  sharedCount: number;
+  windowKey: string;
+};
+
+/**
+ * Shared snapshot-window ΔWP attribution used by turning points, Kill-Feed, and key-event modal.
+ * Rejects intervals wider than MAX_CURVE_GAP_MS so missing snapshots cannot be falsely attributed,
+ * and annotates `sharedCount` when multiple discrete events fall inside the same snapshot window.
+ */
+export function resolveEventWpAttribution(
+  points: CurvePoint[],
+  events: ReplayEvent[],
+  perspective: "atk" | "def",
+): Map<ReplayEvent, EventWpAttribution> {
+  const result = new Map<ReplayEvent, EventWpAttribution>();
+  if (!points.length || !events.length) return result;
+  const sortedPts = [...points].sort((a, b) => a.action_s - b.action_s);
+  const windowCounts = new Map<string, number>();
+  const matched: {
+    ev: ReplayEvent;
+    dAtk: number;
+    dView: number;
+    pAfterView: number;
+    windowKey: string;
+  }[] = [];
+
+  for (const ev of events) {
+    if (!["kill", "plant", "defuse", "explode"].includes(ev.type)) continue;
+    let before: CurvePoint | undefined;
+    let after: CurvePoint | undefined;
+    for (const pt of sortedPts) {
+      const ptMs = Math.round(pt.action_s * 1000);
+      if (ptMs < ev.action_ms) before = pt;
+      else {
+        after = pt;
+        break;
+      }
+    }
+    if (!before || !after) continue;
+    const gapMs = Math.round((after.action_s - before.action_s) * 1000);
+    if (gapMs > MAX_CURVE_GAP_MS) continue;
+    const dAtk = after.p_atk - before.p_atk;
+    const dView = perspective === "atk" ? dAtk : -dAtk;
+    const windowKey = `${Math.round(before.action_s * 1000)}:${Math.round(after.action_s * 1000)}`;
+    windowCounts.set(windowKey, (windowCounts.get(windowKey) || 0) + 1);
+    matched.push({
+      ev,
+      dAtk,
+      dView,
+      pAfterView: perspective === "atk" ? after.p_atk : 1 - after.p_atk,
+      windowKey,
+    });
+  }
+
+  for (const m of matched) {
+    result.set(m.ev, {
+      deltaAtk: m.dAtk,
+      deltaView: m.dView,
+      pAfterView: m.pAfterView,
+      sharedCount: windowCounts.get(m.windowKey) || 1,
+      windowKey: m.windowKey,
+    });
+  }
+  return result;
+}
+
+export function findTurningPoints(
+  points: CurvePoint[],
+  events: ReplayEvent[],
+  perspective: "atk" | "def",
+  limit = 2,
+): TurningPoint[] {
+  if (!points.length || !events.length || limit <= 0) return [];
+  const attrs = resolveEventWpAttribution(points, events, perspective);
+  const candidates: TurningPoint[] = [];
+  for (const [ev, attr] of attrs.entries()) {
+    if (Math.abs(attr.deltaView) < 0.05) continue;
+    candidates.push({
+      event: ev,
+      deltaView: attr.deltaView,
+      actionMs: ev.action_ms,
+      pAfter: attr.pAfterView,
+      ...(attr.sharedCount > 1 ? { sharedCount: attr.sharedCount } : {}),
+    });
+  }
+
+  candidates.sort((a, b) => Math.abs(b.deltaView) - Math.abs(a.deltaView));
+  const picked: TurningPoint[] = [];
+  for (const c of candidates) {
+    // Keep turning points temporally separated so badges do not stack on top of each other.
+    if (picked.some(p => Math.abs(p.actionMs - c.actionMs) < 3500)) continue;
+    picked.push(c);
+    if (picked.length >= limit) break;
+  }
+  return picked.sort((a, b) => a.actionMs - b.actionMs);
 }
 
 /** True when any discrete state-changing event falls in `(fromMs, toMs]`. */

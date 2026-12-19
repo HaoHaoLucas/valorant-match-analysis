@@ -1,4 +1,5 @@
 import type { RateStat } from "../api";
+import { AnimatedNumber } from "./AnimatedNumber";
 
 export function pointDifference(pct: number, benchmark: number) {
   const points = Number(((pct - benchmark) * 100).toFixed(1));
@@ -32,7 +33,13 @@ export function RateHeadline({
         {!small && <span className="ts-mono">{ratio}</span>}
       </span>
       <strong className="ts-headline-val">
-        {small ? ratio : pct == null ? "—" : `${Math.round(pct * 100)}%`}
+        {small ? (
+          ratio
+        ) : pct == null ? (
+          "—"
+        ) : (
+          <AnimatedNumber value={pct * 100} format={n => `${Math.round(n)}%`} />
+        )}
       </strong>
       <span className="ts-rate-comparison">
         {diff != null ? (

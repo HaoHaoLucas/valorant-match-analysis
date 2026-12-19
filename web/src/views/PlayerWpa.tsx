@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Crosshair,
   Inbox,
+  Link2,
   ListVideo,
   Play,
   Users,
@@ -13,6 +14,7 @@ import {
 import {
   api,
   type ClutchCase,
+  type CrosswalkPlayerLink,
   type PlayerDetailPayload,
   type PlayerFilterPayload,
   type PlayerListPayload,
@@ -21,6 +23,7 @@ import {
 } from "../api";
 import { DateInput } from "../components/DateInput";
 import { EvidenceDrawer, type EvidenceRow } from "../components/EvidenceDrawer";
+import { RadarChart, type RadarAxis } from "../components/RadarChart";
 import { EmptyState } from "@/components/EmptyState";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -151,6 +154,17 @@ const EMPTY_DRAWER: DrawerState = {
   scrollTop: 0,
 };
 
+function buildRibRadarAxes(d: PlayerDetailPayload): RadarAxis[] {
+  const rds = Math.max(1, d.sample.rounds);
+  return [
+    { label: "WPA/回合", value: d.wpa.per_round * 100, min: -4, max: 4, display: fmtPp(d.wpa.per_round) },
+    { label: "击杀贡献", value: (d.wpa.kill / rds) * 100, min: 0, max: 14, display: fmtPp(d.wpa.kill / rds) },
+    { label: "生存控制", value: (d.wpa.death / rds) * 100, min: -14, max: 0, display: fmtPp(d.wpa.death / rds) },
+    { label: "目标贡献", value: ((d.wpa.plant + d.wpa.defuse) / rds) * 100, min: -1, max: 2.5, display: fmtPp((d.wpa.plant + d.wpa.defuse) / rds) },
+    { label: "残局超额", value: d.clutch.overperform, min: -3, max: 4, display: fmtWins(d.clutch.overperform) },
+  ];
+}
+
 export function PlayerWpa({
   initial,
   onQueryChange,
@@ -158,6 +172,7 @@ export function PlayerWpa({
   onLaunchFilm,
   restoreEvidence,
   onRestoreEvidenceConsumed,
+  onJumpToVlr,
 }: {
   initial: PlayerViewQuery;
   onQueryChange: QueryChangeHandler;
@@ -175,6 +190,7 @@ export function PlayerWpa({
   ) => void;
   restoreEvidence?: EvidenceDrawerReturn | null;
   onRestoreEvidenceConsumed?: () => void;
+  onJumpToVlr?: (vlrPlayerId: string | number) => void;
 }) {
   const [tier, setTier] = useState(initial.tier || "VCT");
   const [region, setRegion] = useState(initial.region || "");
@@ -195,6 +211,22 @@ export function PlayerWpa({
   const [detailLoading, setDetailLoading] = useState(false);
   const [retry, setRetry] = useState(0);
   const [drawer, setDrawer] = useState<DrawerState>(EMPTY_DRAWER);
+  const [crosswalkLink, setCrosswalkLink] = useState<CrosswalkPlayerLink | null>(null);
+
+  useEffect(() => {
+    setCrosswalkLink(null);
+    if (!playerId) return;
+    const ctrl = new AbortController();
+    api
+      .crosswalkPlayer("rib", playerId, ctrl.signal)
+      .then(res => {
+        if (!ctrl.signal.aborted) setCrosswalkLink(res);
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setCrosswalkLink(null);
+      });
+    return () => ctrl.abort();
+  }, [playerId]);
 
   const emittedQuery = useRef("");
   const notify = useRef(onQueryChange);
@@ -721,6 +753,48 @@ export function PlayerWpa({
                     {detail.player.team || "—"} · {detail.sample.maps} 张图 · {detail.sample.rounds} 回合 ·{" "}
                     {detail.sample.date_from || "—"} 至 {detail.sample.date_to || "—"}
                   </p>
+                  <div className="ts-group" style={{ marginTop: 8, gap: 6 }}>
+                    {crosswalkLink &&
+                      onJumpToVlr &&
+                      detail.player.player_id === playerId &&
+                      crosswalkLink.rib_player_id === playerId && (
+                        <button
+                        type="button"
+                        className="ts-ghost ts-btn-xs"
+                        title="基于已验证 Crosswalk 映射跳转到该选手的 VLR 比赛表现页"
+                        onClick={() => onJumpToVlr(crosswalkLink.vlr_player_id)}
+                      >
+                        <Link2 size={12} />
+                        已验证关联 · 查看 VLR 比赛表现 →
+                      </button>
+                    )}
+                    {detail.clutch.cases && detail.clutch.cases.length > 0 && (
+                      <button
+                        type="button"
+                        className="ts-ghost ts-btn-xs"
+                        onClick={() => {
+                          const clips = (detail.clutch.cases || []).map(c => clutchCaseToRow(c).clip);
+                          launchClips(clips, 0, true);
+                        }}
+                      >
+                        <Play size={11} />
+                        连播 1vX 残局 ({detail.clutch.cases.length})
+                      </button>
+                    )}
+                    {detail.review.length > 0 && (
+                      <button
+                        type="button"
+                        className="ts-ghost ts-btn-xs"
+                        onClick={() => {
+                          const clips = detail.review.map(r => reviewRoundToRow(r).clip);
+                          launchClips(clips, 0, true);
+                        }}
+                      >
+                        <ListVideo size={11} />
+                        连播待复盘 ({detail.review.length})
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="ts-field" style={{ minWidth: 210, maxWidth: 280 }}>
@@ -836,8 +910,21 @@ export function PlayerWpa({
                 </section>
               )}
 
-              {/* 5-Stat Strip */}
-              <section className="ts-stat-grid" aria-label="核心回合影响指标">
+              {/* 5-Axis Impact Radar + 5-Stat Strip */}
+              <div className="ts-player-visual-row">
+                <RadarChart
+                  axes={buildRibRadarAxes(detail)}
+                  compareAxes={
+                    compareDetail && compareDetail.sample.rounds > 0
+                      ? buildRibRadarAxes(compareDetail)
+                      : undefined
+                  }
+                  primaryLabel={detail.player.name || detail.player.player_id}
+                  compareLabel={compareDetail?.player.name}
+                  size={224}
+                  ariaLabel={`${detail.player.name} 五维回合影响雷达图`}
+                />
+                <section className="ts-stat-grid" aria-label="核心回合影响指标">
                 <div>
                   <b className={toneClass(detail.wpa.per_round)}>{fmtPp(detail.wpa.per_round)}</b>
                   <span>WPA / 回合（合计 {fmtPp(detail.wpa.total)}）</span>
@@ -871,6 +958,7 @@ export function PlayerWpa({
                   </span>
                 </div>
               </section>
+              </div>
 
               {/* Split: Clutch Calibration (Left) + Review Queue (Right) */}
               <div className="ts-player-split">

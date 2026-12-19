@@ -44,8 +44,36 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, [preference, resolved]);
 
+  const setPreferenceAnimated = useMemo(() => {
+    return (next: ThemePreference) => {
+      const reduced =
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      const doc = document as Document & {
+        startViewTransition?: (cb: () => void) => {
+          ready?: Promise<unknown>;
+          finished?: Promise<unknown>;
+          updateCallbackDone?: Promise<unknown>;
+        };
+      };
+      if (!reduced && typeof doc.startViewTransition === "function") {
+        const vt = doc.startViewTransition(() => setPreference(next));
+        vt?.ready?.catch(() => {});
+        vt?.finished?.catch(() => {});
+        vt?.updateCallbackDone?.catch(() => {});
+      } else {
+        setPreference(next);
+      }
+    };
+  }, []);
+
   return (
-    <ThemeContext.Provider value={useMemo(() => ({ preference, resolved, setPreference }), [preference, resolved])}>
+    <ThemeContext.Provider
+      value={useMemo(
+        () => ({ preference, resolved, setPreference: setPreferenceAnimated }),
+        [preference, resolved, setPreferenceAnimated],
+      )}
+    >
       {children}
     </ThemeContext.Provider>
   );

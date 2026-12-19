@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Bookmark,
   Clapperboard,
@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Search,
   Shield,
+  Swords,
   UserRound,
 } from "lucide-react";
 
@@ -19,12 +20,16 @@ import {
   ObservationsModal,
   SourcesModal,
 } from "./components/StudioDialogs";
+import { formatAllNotesMarkdown } from "./lib/playbookExport";
+import { hasOpenModal } from "./lib/modalStack";
+import { deleteSnapshot, saveSnapshot } from "./lib/snapshotStore";
 import { SegmentedControl } from "./components/ui/segmented";
 import { Skeleton } from "./components/ui/skeleton";
 import { mapName } from "./lib/display";
 import {
   addObservation,
   deleteObservation,
+  noteMatchesClip,
   readObservations,
   type EvidenceDrawerReturn,
   type FilmClipRef,
@@ -55,10 +60,14 @@ const RoundReplay = lazy(() =>
 const TeamAnalysis = lazy(() =>
   import("./views/TeamAnalysis").then(m => ({ default: m.TeamAnalysis })),
 );
+const MatchupPrep = lazy(() =>
+  import("./views/MatchupPrep").then(m => ({ default: m.MatchupPrep })),
+);
 
 const navigation = [
   { id: "home", label: "工作台", icon: LayoutDashboard },
   { id: "team", label: "战队", icon: Shield },
+  { id: "matchup", label: "对位", icon: Swords },
   { id: "replay", label: "回放", icon: Clapperboard },
   { id: "player", label: "选手", icon: UserRound },
 ] as const;
@@ -117,16 +126,21 @@ function rememberCurrent(query: ResearchQuery) {
   if (query.view === "home") return;
   const root = document.querySelector(`[data-workspace="${query.view}"]`);
   const identity = root?.querySelector<HTMLElement>("[data-research-title]");
-  const title = identity?.dataset.researchTitle || root?.querySelector("h1")?.textContent?.trim();
+  const title =
+    query.view === "matchup" && query.team_a && query.team_b
+      ? `${query.team_a} vs ${query.team_b}${query.map ? ` · ${mapName(query.map)}` : ""}`
+      : identity?.dataset.researchTitle || root?.querySelector("h1")?.textContent?.trim();
   const summary = [
     query.view === "team"
       ? panels.find(p => p.id === query.panel)?.label
-      : query.view === "player"
-        ? query.source === "rib"
-          ? "回合影响"
-          : "比赛表现"
-        : "回放",
-    query.view === "team" && query.map ? mapName(query.map) : "",
+      : query.view === "matchup"
+        ? "赛前对位"
+        : query.view === "player"
+          ? query.source === "rib"
+            ? "回合影响"
+            : "比赛表现"
+          : "回放",
+    (query.view === "team" || query.view === "matchup") && query.map ? mapName(query.map) : "",
     query.date_from || query.date_to
       ? `${query.date_from || "最早"} — ${query.date_to || "最新"}`
       : "",
@@ -146,6 +160,7 @@ function defaultSourceLabel(src: Source | null): string {
     if (src.query.panel === "spatial") return "空间观察";
     return "战队";
   }
+  if (src.query.view === "matchup") return "赛前对位";
   if (src.query.view === "player") return "选手";
   return "工作台";
 }
@@ -192,14 +207,63 @@ export default function App() {
 
   const { resolved, setPreference } = useTheme();
 
+  // Sliding top-navigation inkbar
+  const topnavRef = useRef<HTMLElement>(null);
+  const navBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const navMountedRef = useRef(false);
+  const [navInk, setNavInk] = useState<{ left: number; width: number; ready: boolean; animate: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+    animate: false,
+  });
+
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(""), 2400);
   }, []);
 
+  const exportAllNotes = useCallback(() => {
+    const md = formatAllNotesMarkdown(observations);
+    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `tactical-studio-notes-${new Date().toISOString().slice(0, 10)}.md`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast(`已导出 ${observations.length} 条复盘笔记 (Markdown)`);
+  }, [observations, showToast]);
+
   const active = query.view;
   const title = navigation.find(n => n.id === active)?.label || "工作台";
+
+  useLayoutEffect(() => {
+    const measure = (animate: boolean) => {
+      const btn = navBtnRefs.current[active];
+      if (!btn || btn.offsetWidth <= 0) {
+        setNavInk(prev => (prev.ready ? { ...prev, ready: false } : prev));
+        return;
+      }
+      const nextLeft = btn.offsetLeft + 11;
+      const nextWidth = Math.max(0, btn.offsetWidth - 22);
+      setNavInk(prev => {
+        if (prev.ready && prev.left === nextLeft && prev.width === nextWidth) return prev;
+        return { left: nextLeft, width: nextWidth, ready: true, animate };
+      });
+    };
+    const shouldAnim = navMountedRef.current;
+    navMountedRef.current = true;
+    measure(shouldAnim);
+    const nav = topnavRef.current;
+    if (!nav || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => measure(false));
+    ro.observe(nav);
+    return () => ro.disconnect();
+  }, [active]);
 
   const save = useCallback((q: ResearchQuery, push = false, position?: Source) => {
     try {
@@ -256,10 +320,17 @@ export default function App() {
   function navigate(
     rawQ: ResearchQuery,
     reset = false,
-    sourceOverride?: { label?: string; evidenceReturn?: EvidenceDrawerReturn | null },
+    sourceOverride?: {
+      label?: string;
+      evidenceReturn?: EvidenceDrawerReturn | null;
+      preserveFilmSession?: boolean;
+    },
   ) {
     let q = readQuery(queryUrl(rawQ));
     if (!reset && queryUrl(q) === queryUrl(current.current)) return;
+    if (q.view === "replay" && !sourceOverride?.preserveFilmSession) {
+      setFilmSession(null);
+    }
     clearInterval(restoration.current);
     restoration.current = undefined;
     rememberCurrent(current.current);
@@ -351,6 +422,7 @@ export default function App() {
 
   const homeChanged = useCallback((q: ResearchQuery) => updateQuery("home", q), [updateQuery]);
   const teamChanged = useCallback((q: ResearchQuery) => updateQuery("team", q), [updateQuery]);
+  const matchupChanged = useCallback((q: ResearchQuery) => updateQuery("matchup", q), [updateQuery]);
   const playerChanged = useCallback(
     (q: ResearchQuery, options?: QueryChangeOptions) => updateQuery("player", q, options),
     [updateQuery],
@@ -385,6 +457,7 @@ export default function App() {
         clipMode?: boolean;
         sourceLabel?: string;
         evidenceReturn?: EvidenceDrawerReturn | null;
+        drawings?: FilmSessionInput["drawings"];
       },
     ) => {
       if (!clips.length) return;
@@ -400,6 +473,7 @@ export default function App() {
         ms: startMs,
         clipMode: options?.clipMode,
         snapshot,
+        drawings: options?.drawings,
       });
       navigate(
         {
@@ -413,6 +487,7 @@ export default function App() {
         {
           label: options?.sourceLabel,
           evidenceReturn: options?.evidenceReturn,
+          preserveFilmSession: true,
         },
       );
     },
@@ -448,6 +523,14 @@ export default function App() {
       setSeeds(s => ({ ...s, [q.view]: q }));
       setVisited(new Set([q.view]));
       setEpoch(e => e + 1);
+      setFilmSession(prev => {
+        if (q.view !== "replay" || !prev) return null;
+        const activeClip = prev.queue[prev.index];
+        if (!activeClip || activeClip.mapId !== q.map || String(activeClip.roundNum) !== String(q.round || "")) {
+          return null;
+        }
+        return prev;
+      });
       setReplayLink(
         q.view === "replay" && q.map
           ? {
@@ -490,7 +573,9 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
+      if (ev.isComposing) return;
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
+        if (hasOpenModal()) return;
         ev.preventDefault();
         setSearchOpen(true);
       }
@@ -541,10 +626,13 @@ export default function App() {
             <span>Tactical Studio</span>
           </button>
 
-          <nav className="ts-topnav" aria-label="主导航">
+          <nav className="ts-topnav" ref={topnavRef} aria-label="主导航">
             {navigation.map(item => (
               <button
                 key={item.id}
+                ref={el => {
+                  navBtnRefs.current[item.id] = el;
+                }}
                 type="button"
                 className={`ts-topnav-item ${active === item.id ? "active" : ""}`}
                 aria-current={active === item.id ? "page" : undefined}
@@ -553,6 +641,13 @@ export default function App() {
                 {item.label}
               </button>
             ))}
+            {navInk.ready && (
+              <span
+                aria-hidden="true"
+                className={`ts-topnav-ink ${navInk.animate ? "is-animated" : ""}`}
+                style={{ transform: `translateX(${navInk.left}px)`, width: navInk.width }}
+              />
+            )}
           </nav>
         </div>
 
@@ -630,6 +725,7 @@ export default function App() {
               navigate={q => navigate(q, true)}
               onQueryChange={homeChanged}
               onLaunchFilm={launchFilm}
+              onOpenReplay={openReplay}
               onOpenBrief={id => setBriefId(id)}
               onOpenObservations={() => setObsOpen(true)}
             />
@@ -671,6 +767,18 @@ export default function App() {
               )}
             </div>
 
+            <div data-workspace="matchup" hidden={query.view !== "matchup"}>
+              {visited.has("matchup") && (
+                <MatchupPrep
+                  key={`matchup-${epoch}`}
+                  initial={seeds.matchup || {}}
+                  onQueryChange={matchupChanged}
+                  onOpenReplay={openReplay}
+                  onNavigate={q => navigate(q, true)}
+                />
+              )}
+            </div>
+
             <div data-workspace="player" hidden={query.view !== "player"}>
               {visited.has("player") && (
                 <PlayerResearch
@@ -696,9 +804,25 @@ export default function App() {
                   onReturn={returnToSource}
                   onDeepLinkConsumed={consumed}
                   onQueryChange={replayChanged}
-                  onSaveNote={note => {
-                    setObservations(addObservation(note));
-                    showToast(`已保存：${note.title}`);
+                  onSaveNote={async (note, snapshotDataUrl) => {
+                    let finalNote = note;
+                    if (snapshotDataUrl) {
+                      const key = `snap:${note.id}`;
+                      const storedInIdb = await saveSnapshot(key, snapshotDataUrl);
+                      if (storedInIdb) {
+                        finalNote = { ...note, snapshotKey: key };
+                      } else {
+                        finalNote = { ...note, snapshotDataUrl };
+                      }
+                    }
+                    const res = addObservation(finalNote);
+                    if (!res.ok) {
+                      if (finalNote.snapshotKey) void deleteSnapshot(finalNote.snapshotKey);
+                      return { ok: false, error: res.error };
+                    }
+                    setObservations(res.notes);
+                    showToast(`已保存：${finalNote.title}`);
+                    return { ok: true };
                   }}
                   onOpenSearch={() => setSearchOpen(true)}
                   onToast={showToast}
@@ -734,9 +858,17 @@ export default function App() {
             setBriefId(id);
           }}
           onDelete={id => {
-            setObservations(deleteObservation(id));
+            const target = observations.find(n => n.id === id);
+            const res = deleteObservation(id);
+            if (!res.ok) {
+              showToast(res.error || "删除失败");
+              return;
+            }
+            if (target?.snapshotKey) void deleteSnapshot(target.snapshotKey);
+            setObservations(res.notes);
             showToast("已删除笔记");
           }}
+          onExportAll={exportAllNotes}
           onClose={() => setObsOpen(false)}
         />
       )}
@@ -744,24 +876,30 @@ export default function App() {
       {activeBrief && (
         <BriefModal
           note={activeBrief}
+          theme={resolved}
           onOpenList={() => {
             setBriefId(null);
             setObsOpen(true);
           }}
           onPlayClip={(note, clipIdx) => {
             setBriefId(null);
+            const clip = note.clips[clipIdx];
+            const { matched, restoreMs } = noteMatchesClip(note, clip);
             launchFilm(note.clips, clipIdx, note.snapshot, {
-              ms: note.clips[clipIdx]?.startMs,
+              ms: restoreMs,
               clipMode: note.clips.length > 1,
               sourceLabel: "复盘简报",
+              drawings: matched ? note.drawings : undefined,
             });
           }}
+          onToast={showToast}
           onClose={() => setBriefId(null)}
         />
       )}
 
       {searchOpen && (
         <GlobalSearchModal
+          resolvedTheme={resolved}
           onSelectTeam={(team, map) =>
             navigate(
               { view: "team", team, ...(map ? { map } : {}), panel: "overview", last_n: "10" },
@@ -771,7 +909,14 @@ export default function App() {
           onSelectPlayer={pid =>
             navigate({ view: "player", source: "rib", player: pid }, true)
           }
+          onSelectVlrPlayer={pid =>
+            navigate({ view: "player", source: "vlr", vlr_player: pid }, true)
+          }
           onOpenReplay={(mapId, rn) => openReplay(mapId, rn)}
+          onOpenMatchup={() => navigate({ view: "matchup" }, true)}
+          onToggleTheme={() => setPreference(resolved === "dark" ? "light" : "dark")}
+          onExportAllNotes={observations.length > 0 ? exportAllNotes : undefined}
+          onOpenHelp={() => setHelpOpen(true)}
           onNavigate={q => navigate(q, true)}
           onClose={() => setSearchOpen(false)}
         />

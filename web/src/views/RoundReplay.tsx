@@ -3,8 +3,10 @@ import {
   AlertTriangle,
   ArrowLeft,
   Bookmark,
+  Camera,
   ChevronLeft,
   ChevronRight,
+  Circle,
   Clapperboard,
   Columns2,
   Database,
@@ -13,18 +15,25 @@ import {
   FolderOpen,
   Layers,
   ListFilter,
+  LocateFixed,
+  MapPin,
   Minus,
+  MoveUpRight,
   Pause,
+  PenTool,
   Play,
   Plus,
   RefreshCw,
   RotateCcw,
+  Route,
   Search,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
+  Trash2,
   TrendingUp,
   Tv,
+  Undo2,
   Users,
   X,
 } from "lucide-react";
@@ -32,7 +41,6 @@ import {
 import {
   api,
   type AnalysisRound,
-  type CurvePoint,
   type EventRow,
   type MapDetail,
   type ModelInfo,
@@ -46,7 +54,7 @@ import {
 import { AgentAvatar } from "../components/AgentAvatar";
 import { FilmProbabilityBand, type AliveSnapshot } from "../components/FilmProbabilityBand";
 import { RoundRibbon, type RoundRibbonItem } from "../components/RoundRibbon";
-import { SaveNoteModal } from "../components/StudioDialogs";
+import { ModalFrame, SaveNoteModal } from "../components/StudioDialogs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import {
   broadcastVideoSec,
@@ -70,11 +78,13 @@ import {
   abilitiesAt,
   clampViewport,
   computeMapFrame,
+  computeStoryboardFrame,
   DEFAULT_VIEWPORT,
   findHitPlayer,
   hasDiscreteEventBetween,
   MAX_ZOOM,
   MIN_ZOOM,
+  resolveEventWpAttribution,
   stateAt,
   zoomViewportAt,
 } from "../lib/replayFrame";
@@ -86,7 +96,17 @@ import {
   type StudioMapViewport,
 } from "../lib/studioMap";
 import {
+  buildCompositeFrameDataUrl,
+  canvasPointToUnit,
+  downloadDataUrl,
+  TELESTRATOR_COLORS,
+  type TelestratorColor,
+  type TelestratorStroke,
+  type TelestratorTool,
+} from "../lib/telestrator";
+import {
   buildClipRef,
+  clipRefId,
   writeRecentFilm,
   type FilmClipRef,
   type ObservationNote,
@@ -112,6 +132,7 @@ export type FilmSessionInput = {
   ms?: number;
   clipMode?: boolean;
   snapshot: ObservationSnapshot;
+  drawings?: TelestratorStroke[];
 };
 
 type ViewMode = "map" | "vod" | "split";
@@ -147,19 +168,19 @@ function buildAliveSeries(replay: RoundReplayPayload | null): AliveSnapshot[] {
   });
 }
 
-function eventDeltaAtk(points: CurvePoint[], actionMs: number): number | null {
-  let before: CurvePoint | undefined;
-  let after: CurvePoint | undefined;
-  for (const pt of points) {
-    const ptMs = Math.round(pt.action_s * 1000);
-    if (ptMs < actionMs) before = pt;
-    else {
-      after = pt;
-      break;
-    }
-  }
-  if (!before || !after) return null;
-  return after.p_atk - before.p_atk;
+function buyTierLabel(tier: string | null | undefined): string {
+  if (tier === "pistol") return "手枪";
+  if (tier === "eco") return "Eco";
+  if (tier === "semi_eco") return "半起/Eco";
+  if (tier === "semi_buy") return "强起/半起";
+  if (tier === "full_buy") return "长枪";
+  return "开局未知";
+}
+
+function ecoSourceLabel(source: string | null | undefined): string {
+  if (source === "vlr") return "VLR 分级";
+  if (source === "rib") return "RIB 开局装（20k 阈值）";
+  return "数据不足";
 }
 
 function fmtPp(delta: number | null): string {
@@ -284,14 +305,7 @@ function RosterVitals({
   );
 }
 
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) {
-    return true;
-  }
-  return Boolean(target.closest('[role="combobox"], [role="listbox"], [role="option"]'));
-}
+import { hasOpenModal, isEditableTarget } from "../lib/modalStack";
 
 export function RoundReplay({
   deepLink,
@@ -312,7 +326,10 @@ export function RoundReplay({
   onReturn: (context?: ReplayReturnContext) => void;
   onDeepLinkConsumed: () => void;
   onQueryChange: (q: ResearchQuery) => void;
-  onSaveNote: (note: ObservationNote) => void;
+  onSaveNote: (
+    note: ObservationNote,
+    snapshotDataUrl?: string,
+  ) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string };
   onOpenSearch: () => void;
   onToast?: (msg: string) => void;
 }) {
@@ -321,6 +338,7 @@ export function RoundReplay({
   // Match/catalog picker state
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [modelId, setModelId] = useState<string>(boot.model || "");
+  const [modelsStatus, setModelsStatus] = useState<"loading" | "ready" | "unavailable">("loading");
   const [userPickedModel, setUserPickedModel] = useState(Boolean(boot.model));
   const [sourceMtime, setSourceMtime] = useState<string | null>(null);
   const [eventsCatalog, setEventsCatalog] = useState<EventRow[]>([]);
@@ -343,6 +361,7 @@ export function RoundReplay({
   const [replay, setReplay] = useState<RoundReplayPayload | null>(null);
   const [curve, setCurve] = useState<RoundCurve | null>(null);
   const [loadingCurve, setLoadingCurve] = useState(false);
+  const [curveFailed, setCurveFailed] = useState(false);
   const [loadingReplay, setLoadingReplay] = useState(false);
   const [error, setError] = useState("");
 
@@ -375,9 +394,13 @@ export function RoundReplay({
   const [showFacing, setShowFacing] = useState(true);
   const [showLabels, setShowLabels] = useState(false);
   const [showCasts, setShowCasts] = useState(false);
+  const [showStoryboard, setShowStoryboard] = useState(false);
+  const [followSelected, setFollowSelected] = useState(false);
   const [basemapTick, setBasemapTick] = useState(0);
   const [zoomLevel, setZoomLevel] = useState(1);
+  const [hoverCard, setHoverCard] = useState<{ id: string; x: number; y: number } | null>(null);
   const viewportRef = useRef<StudioMapViewport>(DEFAULT_VIEWPORT);
+  const viewportAnimRef = useRef<number>(0);
   const hoveredPlayerRef = useRef<string | null>(null);
   const dragStateRef = useRef<{
     active: boolean;
@@ -389,6 +412,70 @@ export function RoundReplay({
     moved: boolean;
   }>({ active: false, pointerId: -1, startX: 0, startY: 0, originPanX: 0, originPanY: 0, moved: false });
   const suppressClickRef = useRef(false);
+
+  // Tactical Telestrator state (strictly scoped by active clip ID or mapId:roundNum)
+  const [drawMode, setDrawMode] = useState(false);
+  const [drawTool, setDrawTool] = useState<TelestratorTool>("arrow");
+  const [drawColor, setDrawColor] = useState<TelestratorColor>("obj");
+  const activeClip = useMemo<FilmClipRef | null>(() => {
+    const c = queue[queueIndex];
+    if (c && c.mapId === mapId && c.roundNum === roundNum) return c;
+    return null;
+  }, [queue, queueIndex, mapId, roundNum]);
+  const strokeContextKey = activeClip ? clipRefId(activeClip) : `${mapId}:${roundNum}`;
+  const [strokesByContext, setStrokesByContext] = useState<Record<string, TelestratorStroke[]>>(() => {
+    const initClip = filmSession?.queue[filmSession.index] || filmSession?.queue[0];
+    if (initClip && filmSession?.drawings?.length) {
+      return { [clipRefId(initClip)]: filmSession.drawings };
+    }
+    return {};
+  });
+  const strokes = useMemo(
+    () => strokesByContext[strokeContextKey] || [],
+    [strokesByContext, strokeContextKey],
+  );
+  const strokeContextKeyRef = useRef(strokeContextKey);
+  strokeContextKeyRef.current = strokeContextKey;
+  const setStrokes = useCallback(
+    (updater: TelestratorStroke[] | ((prev: TelestratorStroke[]) => TelestratorStroke[])) => {
+      const key = strokeContextKeyRef.current;
+      setStrokesByContext(all => {
+        const prev = all[key] || [];
+        const next = typeof updater === "function" ? updater(prev) : updater;
+        return { ...all, [key]: next };
+      });
+    },
+    [],
+  );
+  const strokesRef = useRef<TelestratorStroke[]>(strokes);
+  strokesRef.current = strokes;
+  const draftStrokeRef = useRef<TelestratorStroke | null>(null);
+  const drawPointerRef = useRef<{ active: boolean; pointerId: number; start: [number, number] }>({
+    active: false,
+    pointerId: -1,
+    start: [0, 0],
+  });
+  const cancelDrawing = useCallback(() => {
+    if (drawPointerRef.current.active) {
+      const pid = drawPointerRef.current.pointerId;
+      drawPointerRef.current.active = false;
+      drawPointerRef.current.pointerId = -1;
+      try {
+        mapCanvasRef.current?.releasePointerCapture(pid);
+      } catch {
+        /* ignore if already released */
+      }
+    }
+    if (draftStrokeRef.current) {
+      draftStrokeRef.current = null;
+      drawMapAtRef.current(msRef.current);
+    }
+  }, []);
+  useEffect(() => {
+    cancelDrawing();
+    return () => cancelDrawing();
+  }, [strokeContextKey, cancelDrawing]);
+  const noteSnapshotUrlRef = useRef<string | undefined>(undefined);
 
   // Stage mode: pure 3-col map | broadcast VOD | local video split
   const [viewMode, setViewMode] = useState<ViewMode>("map");
@@ -455,6 +542,10 @@ export function RoundReplay({
       syncMs(targetMs);
       setMapId(clip.mapId);
       setRoundNum(clip.roundNum);
+      if (filmSession.drawings?.length) {
+        const key = clipRefId(clip);
+        setStrokesByContext(all => ({ ...all, [key]: filmSession.drawings! }));
+      }
       setVodMountSec(broadcastVideoSec(clip.mapId, clip.roundNum, targetMs));
       setVodFrameKey(k => k + 1);
     }
@@ -474,43 +565,67 @@ export function RoundReplay({
     onDeepLinkConsumed();
   }, [deepLink, onDeepLinkConsumed]);
 
-  // Load models & events catalog + 5s refresh guard
+  // Load models & events catalog, then chain 5s serial refresh (single chain: no overlap or lost default init)
+  const userPickedModelRef = useRef(userPickedModel);
+  userPickedModelRef.current = userPickedModel;
+  const pollSeqRef = useRef(0);
   useEffect(() => {
-    Promise.all([api.models().catch(() => null), api.events().catch(() => [])]).then(([m, ev]) => {
-      if (m) {
-        setModels(m.models);
-        setModelId(cur =>
-          m.models.some(row => row.id === (cur || boot.model))
-            ? cur || boot.model
-            : m.default || m.models[0]?.id || "",
-        );
-        setSourceMtime(m.source_mtime);
-      }
-      setEventsCatalog(ev);
-      if (!mapId && !deepLink && !filmSession && !boot.map && !boot.event && ev[0]) {
-        setEventId(ev[0].event_id);
-      }
-    });
+    let cancelled = false;
+    let timer: number | undefined;
+    let isInitial = true;
+    const scheduleNext = () => {
+      if (cancelled) return;
+      timer = window.setTimeout(runFetch, 5000);
+    };
+    const runFetch = () => {
+      const seq = ++pollSeqRef.current;
+      const initial = isInitial;
+      isInitial = false;
+      Promise.all([api.models().catch(() => null), api.events().catch(() => null)])
+        .then(([m, ev]) => {
+          if (cancelled || seq !== pollSeqRef.current) return;
+          if (ev) {
+            setEventsCatalog(ev);
+            if (initial && !mapId && !deepLink && !filmSession && !boot.map && !boot.event && ev[0]) {
+              setEventId(ev[0].event_id);
+            }
+          } else if (initial) {
+            setEventsCatalog([]);
+          }
+          if (!m || m.models.length === 0) {
+            setModelsStatus("unavailable");
+            setModels([]);
+            return;
+          }
+          setModelsStatus("ready");
+          setModels(m.models);
+          const ids = new Set(m.models.map(r => r.id));
+          if (initial) {
+            setModelId(cur =>
+              m.models.some(row => row.id === (cur || boot.model))
+                ? cur || boot.model
+                : m.default || m.models[0]?.id || "",
+            );
+            setSourceMtime(m.source_mtime);
+          } else {
+            setModelId(current => {
+              if (current && ids.has(current) && userPickedModelRef.current) return current;
+              if (current && ids.has(current)) return current;
+              if (m.default && ids.has(m.default)) return m.default;
+              return m.models[0]?.id || current;
+            });
+            setSourceMtime(prev => (prev === m.source_mtime ? prev : m.source_mtime));
+          }
+        })
+        .finally(scheduleNext);
+    };
+    runFetch();
+    return () => {
+      cancelled = true;
+      if (timer != null) window.clearTimeout(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      Promise.all([api.models().catch(() => null), api.events().catch(() => null)]).then(([m, ev]) => {
-        if (ev) setEventsCatalog(ev);
-        if (!m) return;
-        setModels(m.models);
-        const ids = new Set(m.models.map(r => r.id));
-        setModelId(current => {
-          if (current && ids.has(current) && userPickedModel) return current;
-          if (m.default && ids.has(m.default)) return m.default;
-          return m.models[0]?.id || current;
-        });
-        setSourceMtime(prev => (prev === m.source_mtime ? prev : m.source_mtime));
-      });
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [userPickedModel]);
 
   const presentTiers = useMemo(() => {
     const have = new Map<string, string>();
@@ -653,6 +768,7 @@ export function RoundReplay({
   // Fetch win-probability curve
   useEffect(() => {
     setCurve(null);
+    setCurveFailed(false);
     if (!mapId || roundNum == null || !modelId) {
       setLoadingCurve(false);
       return;
@@ -662,10 +778,16 @@ export function RoundReplay({
     api
       .curve(mapId, roundNum, modelId)
       .then(c => {
-        if (!cancelled) setCurve(c);
+        if (!cancelled) {
+          setCurve(c);
+          setCurveFailed(false);
+        }
       })
       .catch(() => {
-        if (!cancelled) setCurve(null);
+        if (!cancelled) {
+          setCurve(null);
+          setCurveFailed(true);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoadingCurve(false);
@@ -738,30 +860,22 @@ export function RoundReplay({
 
   // Derived data
   const durationMs = replay?.duration_ms || 100_000;
-  const activeClip = useMemo<FilmClipRef | null>(() => {
-    const c = queue[queueIndex];
-    if (c && c.mapId === mapId && c.roundNum === roundNum) return c;
-    return null;
-  }, [queue, queueIndex, mapId, roundNum]);
+  const replayMatchesContext = Boolean(replay && replay.map_id === mapId && replay.round_num === roundNum);
 
-  const effectiveQueue = useMemo<FilmClipRef[]>(() => {
-    if (queue.length > 0) return queue;
-    if (!mapId || roundNum == null) return [];
-    return [
-      buildClipRef({
-        mapId,
-        mapName: replay?.map_name || mapDetail?.map_name,
-        roundNum,
-        tMs: ms,
-        durationMs,
-        kind: "manual",
-        label: "单回合浏览",
-      }),
-    ];
-  }, [queue, mapId, roundNum, replay?.map_name, mapDetail?.map_name, ms, durationMs]);
+  const manualClip = useMemo<FilmClipRef | null>(() => {
+    if (activeClip || !mapId || roundNum == null) return null;
+    return buildClipRef({
+      mapId,
+      mapName: replay?.map_name || mapDetail?.map_name,
+      roundNum,
+      tMs: ms,
+      durationMs,
+      kind: "manual",
+      label: "单回合浏览",
+    });
+  }, [activeClip, mapId, roundNum, replay?.map_name, mapDetail?.map_name, ms, durationMs]);
 
-  const effectiveSnapshot = useMemo<ObservationSnapshot>(() => {
-    if (snapshot) return snapshot;
+  const manualSnapshot = useMemo<ObservationSnapshot>(() => {
     const mName = replay?.map_name || mapDetail?.map_name || mapId;
     return {
       title: replay?.match_name || mapDetail?.match_name || "回放观察",
@@ -770,22 +884,34 @@ export function RoundReplay({
       unit: "回合",
       scopeLabel: `${replay?.match_name || mapDetail?.match_name || mapId} · ${mapName(mName)}`,
     };
-  }, [snapshot, replay, mapDetail, mapId]);
+  }, [replay, mapDetail, mapId]);
+
+  const effectiveQueue = useMemo<FilmClipRef[]>(() => {
+    if (activeClip) return queue;
+    return manualClip ? [manualClip] : [];
+  }, [activeClip, queue, manualClip]);
+
+  const effectiveActiveIndex = activeClip ? queueIndex : 0;
+
+  const effectiveSnapshot = useMemo<ObservationSnapshot>(() => {
+    if (activeClip && snapshot) return snapshot;
+    return manualSnapshot;
+  }, [activeClip, snapshot, manualSnapshot]);
 
   const saveResume = useCallback(
     (nextMs: number) => {
-      if (!effectiveQueue.length) return;
+      if (!replayMatchesContext || !effectiveQueue.length) return;
       writeRecentFilm({
         queue: effectiveQueue,
-        index: Math.min(queueIndex, effectiveQueue.length - 1),
+        index: Math.min(effectiveActiveIndex, effectiveQueue.length - 1),
         ms: Math.round(nextMs),
-        clipMode,
+        clipMode: Boolean(activeClip && clipMode),
         snapshot: effectiveSnapshot,
         label: `${mapName(replay?.map_name || mapDetail?.map_name || mapId).toUpperCase()} ${roundNum != null ? formatRoundNum(roundNum) : ""}`,
         at: Date.now(),
       });
     },
-    [effectiveQueue, queueIndex, clipMode, effectiveSnapshot, replay?.map_name, mapDetail?.map_name, mapId, roundNum],
+    [replayMatchesContext, effectiveQueue, effectiveActiveIndex, activeClip, clipMode, effectiveSnapshot, replay?.map_name, mapDetail?.map_name, mapId, roundNum],
   );
 
   const saveResumeRef = useRef(saveResume);
@@ -962,6 +1088,10 @@ export function RoundReplay({
   }, [replay, ms, enrichment]);
 
   const bumpBasemapTick = useCallback(() => setBasemapTick(t => t + 1), []);
+  const storyboardFrame = useMemo(
+    () => (showStoryboard ? computeStoryboardFrame(replay) : null),
+    [showStoryboard, replay],
+  );
 
   // Direct canvas draw for any timestamp `tMs` (called at 60fps in rAF and on UI option changes)
   const drawMapAt = useCallback(
@@ -970,6 +1100,29 @@ export function RoundReplay({
       if (!canvas || !replay) return;
       const img = getStudioBasemap(replay.map_name, bumpBasemapTick);
       const { players, marks } = computeMapFrame(replay, tMs, { showTrails, showCasts });
+
+      // Smooth follow-player camera when zoomed and follow mode is enabled
+      if (followSelected && selectedPlayerId && viewportRef.current.zoom > 1.01) {
+        const target = players.find(p => p.id === selectedPlayerId);
+        if (target) {
+          const cssW = canvas.clientWidth || 500;
+          const cssH = canvas.clientHeight || 500;
+          const baseSide = Math.max(40, Math.floor(Math.min(cssW - 8, cssH - 8)));
+          const side = baseSide * viewportRef.current.zoom;
+          const desiredPanX = -(target.x - 0.5) * side;
+          const desiredPanY = -(target.y - 0.5) * side;
+          viewportRef.current = clampViewport(
+            {
+              zoom: viewportRef.current.zoom,
+              panX: viewportRef.current.panX + (desiredPanX - viewportRef.current.panX) * 0.22,
+              panY: viewportRef.current.panY + (desiredPanY - viewportRef.current.panY) * 0.22,
+            },
+            cssW,
+            cssH,
+          );
+        }
+      }
+
       mapHitsRef.current = drawStudioMap(canvas, {
         variant: "replay",
         image: img,
@@ -981,23 +1134,40 @@ export function RoundReplay({
         labels: showLabels ? "all" : "none",
         trails: showTrails,
         facing: showFacing,
-        marks,
+        marks: storyboardFrame ? [...storyboardFrame.marks, ...marks] : marks,
+        storyboard: storyboardFrame?.tracks,
+        telestrator: { strokes: strokesRef.current, draft: draftStrokeRef.current },
+        spotlightDim: true,
         viewport: viewportRef.current,
         onAssetReady: bumpBasemapTick,
       });
     },
-    [replay, sites, selectedPlayerId, showLabels, showTrails, showFacing, showCasts, bumpBasemapTick],
+    [
+      replay,
+      sites,
+      selectedPlayerId,
+      showLabels,
+      showTrails,
+      showFacing,
+      showCasts,
+      storyboardFrame,
+      followSelected,
+      bumpBasemapTick,
+    ],
   );
 
   drawMapAtRef.current = drawMapAt;
 
-  // Redraw when static options, selection, basemap, layout, or zoom change (playback & seeks draw directly)
+  // Match JSX canvas mount condition so ResizeObserver & wheel listeners always rebind after round switches
+  const hasReplayCanvas = !referenceOnly && !(error && !replay) && !loadingReplay && replayMatchesContext;
+
+  // Redraw when static options, selection, basemap, layout, strokes, zoom, or canvas mount change
   useEffect(() => {
+    if (!hasReplayCanvas) return;
     drawMapAt(msRef.current);
-  }, [drawMapAt, basemapTick, viewMode, smallPane, zoomLevel, referenceOnly]);
+  }, [drawMapAt, basemapTick, viewMode, smallPane, zoomLevel, strokes, referenceOnly, hasReplayCanvas]);
 
   // Mount ResizeObserver ONCE per canvas mount (never reconnect on playback ticks)
-  const hasReplayCanvas = !referenceOnly && !(error && !replay) && !(loadingReplay && !replay);
   useEffect(() => {
     const canvas = mapCanvasRef.current;
     if (!canvas || typeof ResizeObserver === "undefined") return;
@@ -1035,21 +1205,106 @@ export function RoundReplay({
     return () => canvas.removeEventListener("wheel", onWheel);
   }, [viewMode, hasReplayCanvas]);
 
-  const stepZoom = useCallback((delta: number) => {
-    const canvas = mapCanvasRef.current;
-    const w = canvas?.clientWidth || 500;
-    const h = canvas?.clientHeight || 500;
-    const next = zoomViewportAt(viewportRef.current, viewportRef.current.zoom + delta, w / 2, h / 2, w, h);
-    viewportRef.current = next;
-    setZoomLevel(Number(next.zoom.toFixed(2)));
-    drawMapAtRef.current(msRef.current);
+  const animateViewportTo = useCallback((target: StudioMapViewport) => {
+    cancelAnimationFrame(viewportAnimRef.current);
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      viewportRef.current = target;
+      setZoomLevel(Number(target.zoom.toFixed(2)));
+      drawMapAtRef.current(msRef.current);
+      return;
+    }
+    const start = { ...viewportRef.current };
+    const t0 = performance.now();
+    const dur = 190;
+    const step = (now: number) => {
+      const p = Math.min(1, (now - t0) / dur);
+      const e = 1 - Math.pow(1 - p, 3);
+      viewportRef.current = {
+        zoom: start.zoom + (target.zoom - start.zoom) * e,
+        panX: start.panX + (target.panX - start.panX) * e,
+        panY: start.panY + (target.panY - start.panY) * e,
+      };
+      drawMapAtRef.current(msRef.current);
+      if (p < 1) {
+        viewportAnimRef.current = requestAnimationFrame(step);
+      } else {
+        viewportRef.current = target;
+        setZoomLevel(Number(target.zoom.toFixed(2)));
+      }
+    };
+    viewportAnimRef.current = requestAnimationFrame(step);
   }, []);
 
+  useEffect(() => () => cancelAnimationFrame(viewportAnimRef.current), []);
+
+  const stepZoom = useCallback(
+    (delta: number) => {
+      const canvas = mapCanvasRef.current;
+      const w = canvas?.clientWidth || 500;
+      const h = canvas?.clientHeight || 500;
+      const next = zoomViewportAt(viewportRef.current, viewportRef.current.zoom + delta, w / 2, h / 2, w, h);
+      animateViewportTo(next);
+    },
+    [animateViewportTo],
+  );
+
   const resetZoom = useCallback(() => {
-    viewportRef.current = DEFAULT_VIEWPORT;
-    setZoomLevel(1);
-    drawMapAtRef.current(msRef.current);
-  }, []);
+    setFollowSelected(false);
+    animateViewportTo(DEFAULT_VIEWPORT);
+  }, [animateViewportTo]);
+
+  const exportMapFramePng = useCallback(() => {
+    const canvas = mapCanvasRef.current;
+    if (!canvas || !replay || !replayMatchesContext) return;
+    const aTag = teamTag(replay.teams[0] || "A");
+    const bTag = teamTag(replay.teams[1] || "B");
+    const url = buildCompositeFrameDataUrl(canvas, {
+      matchLabel: replay.match_name || `${aTag} vs ${bTag}`,
+      mapLabel: mapName(replay.map_name),
+      roundLabel: formatRoundNum(replay.round_num),
+      scoreLabel: `${aTag} ${replay.score_before[0]}:${replay.score_before[1]} ${bTag}`,
+      clockLabel: formatClock(msRef.current),
+    });
+    if (!url) {
+      onToast?.("导出失败：画布不可用");
+      return;
+    }
+    downloadDataUrl(url, `${replay.map_id}-R${String(replay.round_num).padStart(2, "0")}-${Math.round(msRef.current / 1000)}s.png`);
+    onToast?.("已导出高清战术帧 PNG");
+  }, [replay, replayMatchesContext, onToast]);
+
+  const captureNoteSnapshot = useCallback(() => {
+    const canvas = mapCanvasRef.current;
+    if (!canvas || !replay || !replayMatchesContext) return undefined;
+    const aTag = teamTag(replay.teams[0] || "A");
+    const bTag = teamTag(replay.teams[1] || "B");
+    return (
+      buildCompositeFrameDataUrl(
+        canvas,
+        {
+          matchLabel: replay.match_name || `${aTag} vs ${bTag}`,
+          mapLabel: mapName(replay.map_name),
+          roundLabel: formatRoundNum(replay.round_num),
+          scoreLabel: `${aTag} ${replay.score_before[0]}:${replay.score_before[1]} ${bTag}`,
+          clockLabel: formatClock(msRef.current),
+        },
+        720,
+      ) || undefined
+    );
+  }, [replay, replayMatchesContext]);
+
+  const openSaveNote = useCallback(() => {
+    if (!replayMatchesContext) {
+      onToast?.("当前回合数据加载中，请稍候再保存笔记");
+      return;
+    }
+    setPlaying(false);
+    noteSnapshotUrlRef.current = captureNoteSnapshot();
+    setNoteOpen(true);
+  }, [replayMatchesContext, captureNoteSnapshot, onToast]);
 
   // Navigation & queue actions
   const selectRound = useCallback(
@@ -1088,7 +1343,7 @@ export function RoundReplay({
 
   const jumpEvent = useCallback(
     (dir: -1 | 1) => {
-      if (!keyEvents.length) return;
+      if (!keyEvents.length || !replayMatchesContext) return;
       setPlaying(false);
       if (dir > 0) {
         const next = keyEvents.find(e => e.action_ms > msRef.current + 120);
@@ -1098,7 +1353,7 @@ export function RoundReplay({
         if (prev) syncMs(prev.action_ms);
       }
     },
-    [keyEvents],
+    [keyEvents, replayMatchesContext],
   );
 
   const toggleVodMode = useCallback(() => {
@@ -1129,7 +1384,9 @@ export function RoundReplay({
     const onKey = (ev: KeyboardEvent) => {
       if (
         ev.defaultPrevented ||
-        isTypingTarget(ev.target) ||
+        ev.isComposing ||
+        hasOpenModal() ||
+        isEditableTarget(ev.target) ||
         pickerOpen ||
         noteOpen ||
         deltaModalOpen ||
@@ -1139,10 +1396,31 @@ export function RoundReplay({
       ) {
         return;
       }
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "z" && !ev.shiftKey) {
+        if (strokesRef.current.length > 0) {
+          ev.preventDefault();
+          setStrokes(prev => prev.slice(0, -1));
+        }
+        return;
+      }
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      if (ev.key === "Escape" && drawMode) {
+        ev.preventDefault();
+        cancelDrawing();
+        setDrawMode(false);
+        return;
+      }
       if (ev.code === "Space") {
         ev.preventDefault();
         setPlaying(p => !p);
+      } else if (ev.key === "d" || ev.key === "D") {
+        ev.preventDefault();
+        setPlaying(false);
+        setDrawMode(v => {
+          if (v) cancelDrawing();
+          return !v;
+        });
+        setHoverCard(null);
       } else if (ev.key === "j" || ev.key === "J") {
         jumpQueue(1);
       } else if (ev.key === "k" || ev.key === "K") {
@@ -1160,8 +1438,7 @@ export function RoundReplay({
         setViewMode(m => (m === "split" ? "map" : "split"));
       } else if (ev.key === "m" || ev.key === "M") {
         ev.preventDefault();
-        setPlaying(false);
-        setNoteOpen(true);
+        openSaveNote();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -1173,6 +1450,9 @@ export function RoundReplay({
     similarOpen,
     lineupModalOpen,
     enrichmentOpen,
+    drawMode,
+    cancelDrawing,
+    openSaveNote,
     jumpQueue,
     jumpEvent,
     durationMs,
@@ -1235,15 +1515,66 @@ export function RoundReplay({
       .finally(() => setSimilarLoading(false));
   }, [replay, teamAName, teamBName, mapId, roundNum]);
 
+  // Shared snapshot-window ΔWP attribution (matches FilmProbabilityBand turning points)
+  const eventWpMap = useMemo(
+    () => resolveEventWpAttribution(curve?.points || [], replay?.events || [], perspective),
+    [curve, replay?.events, perspective],
+  );
+
   // Event ΔWP rows for modal
   const deltaRows = useMemo(() => {
-    const pts = curve?.points || [];
     return keyEvents.map(ev => {
-      const dAtk = eventDeltaAtk(pts, ev.action_ms);
-      const dView = dAtk == null ? null : perspective === "atk" ? dAtk : -dAtk;
-      return { ev, dView };
+      const attr = eventWpMap.get(ev);
+      return {
+        ev,
+        dView: attr ? attr.deltaView : null,
+        sharedCount: attr ? attr.sharedCount : 0,
+      };
     });
-  }, [curve, keyEvents, perspective]);
+  }, [eventWpMap, keyEvents]);
+
+  // Broadcast Kill-Feed Ticker: kills active within [action_ms, action_ms + 5500ms]
+  const liveKillFeed = useMemo(() => {
+    if (!replay) return [];
+    return replay.events
+      .filter(ev => ev.type === "kill" && ms >= ev.action_ms - 80 && ms <= ev.action_ms + 5500)
+      .slice(-4)
+      .map(ev => {
+        const attr = eventWpMap.get(ev);
+        return {
+          ev,
+          actor: replay.players[ev.actor_id],
+          target: replay.players[ev.target_id],
+          dView: attr ? attr.deltaView : null,
+          sharedCount: attr ? attr.sharedCount : 0,
+        };
+      });
+  }, [replay, ms, eventWpMap]);
+
+  // 45.0s Precision Spike Countdown HUD
+  const activeSpike = useMemo(() => {
+    if (!replay) return null;
+    const plant = replay.events.find(ev => ev.type === "plant" && ms >= ev.action_ms);
+    if (!plant) return null;
+    const resolved = replay.events.some(
+      ev => (ev.type === "defuse" || ev.type === "explode") && ev.action_ms >= plant.action_ms && ms >= ev.action_ms,
+    );
+    if (resolved) return null;
+    const elapsedS = Math.max(0, (ms - plant.action_ms) / 1000);
+    if (elapsedS > 46) return null;
+    const remainS = Math.max(0, 45 - elapsedS);
+    return {
+      remainS,
+      pct: Math.max(0, Math.min(100, (remainS / 45) * 100)),
+      urgent: remainS <= 7,
+      critical: remainS <= 3.5,
+    };
+  }, [replay, ms]);
+
+  const hoveredRosterPlayer = useMemo(() => {
+    if (!hoverCard || drawMode) return null;
+    return [...atkPlayers, ...defPlayers].find(p => p.id === hoverCard.id) || null;
+  }, [hoverCard, drawMode, atkPlayers, defPlayers]);
 
   const currentModelName = models.find(m => m.id === modelId)?.name || modelId || "Enhanced";
   const currentEnrichment = enrichment?.map_id === mapId && enrichment.round_num === roundNum ? enrichment : null;
@@ -1282,9 +1613,11 @@ export function RoundReplay({
     );
   }
 
+  const hasConflict = Boolean(replay?.team_order_conflict || mapDetail?.team_order_conflict);
+
   return (
     <main
-      className="ts-film"
+      className={`ts-film ${hasConflict ? "has-conflict" : ""}`}
       data-research-title={
         replay?.match_name
           ? `${replay.match_name} · ${mapName(replay.map_name)}`
@@ -1385,10 +1718,8 @@ export function RoundReplay({
           <button
             type="button"
             className="ts-film-note-btn"
-            onClick={() => {
-              setPlaying(false);
-              setNoteOpen(true);
-            }}
+            disabled={!replayMatchesContext}
+            onClick={openSaveNote}
             title="保存复盘笔记 (M)"
           >
             <Bookmark />
@@ -1418,6 +1749,16 @@ export function RoundReplay({
       </header>
 
       {/* Row 2: Frameless 30px Round Ribbon */}
+      {(replay?.team_order_conflict || mapDetail?.team_order_conflict) && (
+        <div className="ts-alert" role="status" style={{ margin: "6px 12px 0" }}>
+          <AlertTriangle size={14} />
+          <span>
+            {replay?.team_order_warning ||
+              mapDetail?.team_order_warning ||
+              "该地图在跨源校验中存在队序冲突，已暂用 A/B 代号展示。"}
+          </span>
+        </div>
+      )}
       <div className="ts-film-rounds">
         {ribbonItems.length > 0 ? (
           <RoundRibbon
@@ -1453,6 +1794,44 @@ export function RoundReplay({
                 <b style={{ color: "var(--def)" }}>{defAlive}</b>
               </span>
             </div>
+            {(atkLoadout > 0 || defLoadout > 0 || replay?.opening_economy) && (() => {
+              const atkSide = replay?.attacker === "B" ? "B" : "A";
+              const defSide = atkSide === "A" ? "B" : "A";
+              const atkEco = replay?.opening_economy?.[atkSide];
+              const defEco = replay?.opening_economy?.[defSide];
+              return (
+                <div className="ts-eco-bar" aria-label="双方开局购买与实时装备">
+                  <div className="ts-eco-bar-head ts-mono">
+                    <span
+                      style={{ color: "var(--atk)" }}
+                      title={`开局判定：${ecoSourceLabel(atkEco?.source)}${atkEco?.loadout != null ? `（开局装 ${(atkEco.loadout / 1000).toFixed(1)}k，${atkEco.known_players}/${atkEco.total_players} 人）` : ""} · 实时装备 ${(atkLoadout / 1000).toFixed(1)}k`}
+                    >
+                      {buyTierLabel(atkEco?.buy_tier)} · 现 {(atkLoadout / 1000).toFixed(1)}k
+                    </span>
+                    <span
+                      style={{ color: "var(--def)" }}
+                      title={`开局判定：${ecoSourceLabel(defEco?.source)}${defEco?.loadout != null ? `（开局装 ${(defEco.loadout / 1000).toFixed(1)}k，${defEco.known_players}/${defEco.total_players} 人）` : ""} · 实时装备 ${(defLoadout / 1000).toFixed(1)}k`}
+                    >
+                      现 {(defLoadout / 1000).toFixed(1)}k · {buyTierLabel(defEco?.buy_tier)}
+                    </span>
+                  </div>
+                  <div className="ts-eco-bar-track">
+                    <i
+                      className="atk"
+                      style={{
+                        width: `${Math.round((atkLoadout / Math.max(1, atkLoadout + defLoadout)) * 100)}%`,
+                      }}
+                    />
+                    <i
+                      className="def"
+                      style={{
+                        width: `${Math.round((defLoadout / Math.max(1, atkLoadout + defLoadout)) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })()}
             <div className="ts-roster-scroll">
               <div className="ts-roster-group is-atk">
                 <div className="ts-roster-head atk">
@@ -1621,6 +2000,34 @@ export function RoundReplay({
               >
                 施放
               </button>
+              <button
+                type="button"
+                className={`ts-tooltoggle ${showStoryboard ? "on" : ""}`}
+                aria-pressed={showStoryboard}
+                title="叠加显示整回合全员移动路线"
+                onClick={() => setShowStoryboard(v => !v)}
+              >
+                <Route size={12} className="ts-ico-lead" />
+                全景路线
+              </button>
+              <button
+                type="button"
+                className={`ts-tooltoggle ${drawMode ? "on" : ""}`}
+                aria-pressed={drawMode}
+                title="战术画板 (D)"
+                onClick={() => {
+                  setPlaying(false);
+                  setDrawMode(v => {
+                    if (v) cancelDrawing();
+                    return !v;
+                  });
+                  setHoverCard(null);
+                }}
+              >
+                <PenTool size={12} className="ts-ico-lead" />
+                画板
+                {strokes.length > 0 && <span className="ts-mono" style={{ marginLeft: 3 }}>{strokes.length}</span>}
+              </button>
               {viewMode === "map" && broadcastBase && (
                 <button
                   type="button"
@@ -1634,7 +2041,7 @@ export function RoundReplay({
             </div>
           </div>
 
-          <div className="ts-film-map-wrap">
+          <div className={`ts-film-map-wrap ${drawMode ? "drawing" : ""}`}>
             {error && !replay ? (
               <div className="ts-video-empty ts-video-empty-pad">
                 <AlertTriangle size={24} className="ts-ico-danger" />
@@ -1643,7 +2050,7 @@ export function RoundReplay({
                   选择其他比赛
                 </button>
               </div>
-            ) : loadingReplay && !replay ? (
+            ) : loadingReplay || !replayMatchesContext ? (
               <div className="ts-video-empty ts-video-empty-pad">
                 <p className="ts-mono">加载回合轨迹中…</p>
               </div>
@@ -1652,12 +2059,41 @@ export function RoundReplay({
                 <canvas
                   ref={mapCanvasRef}
                   className="ts-map-canvas"
-                  style={{ cursor: zoomLevel > 1 ? "grab" : undefined }}
+                  style={{ cursor: drawMode ? "crosshair" : zoomLevel > 1 ? "grab" : undefined }}
                   aria-label="二维战术回放地图，支持滚轮缩放、拖拽平移，点击选手标记可高亮该选手轨迹与朝向"
                   onPointerDown={e => {
                     suppressClickRef.current = false;
-                    if (e.button !== 0 || viewportRef.current.zoom <= 1.001) return;
+                    if (e.button !== 0 || !replayMatchesContext) return;
                     const canvas = e.currentTarget;
+                    if (drawMode) {
+                      const rect = canvas.getBoundingClientRect();
+                      const pt = canvasPointToUnit(
+                        e.clientX - rect.left,
+                        e.clientY - rect.top,
+                        rect.width,
+                        rect.height,
+                        viewportRef.current,
+                        "replay",
+                      );
+                      const id = `s-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+                      if (drawTool === "pin") {
+                        const pinIdx = strokesRef.current.filter(s => s.kind === "pin").length + 1;
+                        setStrokes(prev => [...prev, { id, kind: "pin", color: drawColor, pos: pt, index: pinIdx }]);
+                        return;
+                      }
+                      canvas.setPointerCapture(e.pointerId);
+                      drawPointerRef.current = { active: true, pointerId: e.pointerId, start: pt };
+                      if (drawTool === "arrow") {
+                        draftStrokeRef.current = { id, kind: "arrow", color: drawColor, from: pt, to: pt };
+                      } else if (drawTool === "freehand") {
+                        draftStrokeRef.current = { id, kind: "freehand", color: drawColor, points: [pt] };
+                      } else {
+                        draftStrokeRef.current = { id, kind: "zone", color: drawColor, center: pt, radius: 0.03 };
+                      }
+                      drawMapAtRef.current(msRef.current);
+                      return;
+                    }
+                    if (viewportRef.current.zoom <= 1.001) return;
                     canvas.setPointerCapture(e.pointerId);
                     dragStateRef.current = {
                       active: true,
@@ -1672,6 +2108,35 @@ export function RoundReplay({
                   }}
                   onPointerMove={e => {
                     const canvas = e.currentTarget;
+                    if (drawMode) {
+                      if (drawPointerRef.current.active && drawPointerRef.current.pointerId === e.pointerId && draftStrokeRef.current) {
+                        const rect = canvas.getBoundingClientRect();
+                        const pt = canvasPointToUnit(
+                          e.clientX - rect.left,
+                          e.clientY - rect.top,
+                          rect.width,
+                          rect.height,
+                          viewportRef.current,
+                          "replay",
+                        );
+                        const d = draftStrokeRef.current;
+                        if (d.kind === "arrow") {
+                          draftStrokeRef.current = { ...d, to: pt };
+                        } else if (d.kind === "freehand") {
+                          const last = d.points[d.points.length - 1];
+                          if (!last || Math.hypot(pt[0] - last[0], pt[1] - last[1]) > 0.008) {
+                            draftStrokeRef.current = { ...d, points: [...d.points, pt] };
+                          }
+                        } else if (d.kind === "zone") {
+                          draftStrokeRef.current = {
+                            ...d,
+                            radius: Math.max(0.025, Math.min(0.28, Math.hypot(pt[0] - d.center[0], pt[1] - d.center[1]))),
+                          };
+                        }
+                        drawMapAtRef.current(msRef.current);
+                      }
+                      return;
+                    }
                     const drag = dragStateRef.current;
                     if (drag.active && drag.pointerId === e.pointerId) {
                       const dx = e.clientX - drag.startX;
@@ -1681,6 +2146,7 @@ export function RoundReplay({
                         suppressClickRef.current = true;
                       }
                       if (drag.moved) {
+                        setFollowSelected(false);
                         viewportRef.current = clampViewport(
                           {
                             zoom: viewportRef.current.zoom,
@@ -1695,15 +2161,47 @@ export function RoundReplay({
                       return;
                     }
                     const rect = canvas.getBoundingClientRect();
-                    const hit = findHitPlayer(mapHitsRef.current, e.clientX - rect.left, e.clientY - rect.top);
+                    const mx = e.clientX - rect.left;
+                    const my = e.clientY - rect.top;
+                    const hit = findHitPlayer(mapHitsRef.current, mx, my);
                     const nextHover = hit?.id ?? null;
                     canvas.style.cursor = nextHover ? "pointer" : viewportRef.current.zoom > 1.001 ? "grab" : "default";
                     if (nextHover !== hoveredPlayerRef.current) {
                       hoveredPlayerRef.current = nextHover;
                       drawMapAtRef.current(msRef.current);
                     }
+                    if (hit) {
+                      setHoverCard({ id: hit.id, x: mx, y: my });
+                    } else {
+                      setHoverCard(cur => (cur ? null : cur));
+                    }
                   }}
                   onPointerUp={e => {
+                    if (drawPointerRef.current.active && drawPointerRef.current.pointerId === e.pointerId) {
+                      const wasDrawing = drawMode;
+                      drawPointerRef.current.active = false;
+                      drawPointerRef.current.pointerId = -1;
+                      try {
+                        e.currentTarget.releasePointerCapture(e.pointerId);
+                      } catch {
+                        /* ignore */
+                      }
+                      const finished = draftStrokeRef.current;
+                      draftStrokeRef.current = null;
+                      if (wasDrawing && finished) {
+                        const valid =
+                          finished.kind === "arrow"
+                            ? Math.hypot(finished.to[0] - finished.from[0], finished.to[1] - finished.from[1]) > 0.015
+                            : finished.kind === "freehand"
+                              ? finished.points.length >= 2
+                              : true;
+                        if (valid) setStrokes(prev => [...prev, finished]);
+                        else drawMapAtRef.current(msRef.current);
+                      } else if (finished) {
+                        drawMapAtRef.current(msRef.current);
+                      }
+                      return;
+                    }
                     const drag = dragStateRef.current;
                     if (drag.active && drag.pointerId === e.pointerId) {
                       drag.active = false;
@@ -1716,6 +2214,11 @@ export function RoundReplay({
                     }
                   }}
                   onPointerCancel={e => {
+                    if (drawPointerRef.current.active && drawPointerRef.current.pointerId === e.pointerId) {
+                      drawPointerRef.current.active = false;
+                      draftStrokeRef.current = null;
+                      drawMapAtRef.current(msRef.current);
+                    }
                     const drag = dragStateRef.current;
                     if (drag.active && drag.pointerId === e.pointerId) {
                       drag.active = false;
@@ -1729,13 +2232,17 @@ export function RoundReplay({
                     }
                   }}
                   onPointerLeave={() => {
+                    setHoverCard(null);
                     if (hoveredPlayerRef.current !== null) {
                       hoveredPlayerRef.current = null;
                       drawMapAtRef.current(msRef.current);
                     }
                   }}
-                  onDoubleClick={() => resetZoom()}
+                  onDoubleClick={() => {
+                    if (!drawMode) resetZoom();
+                  }}
                   onClick={e => {
+                    if (drawMode) return;
                     if (suppressClickRef.current) {
                       suppressClickRef.current = false;
                       return;
@@ -1745,6 +2252,193 @@ export function RoundReplay({
                     setSelectedPlayerId(cur => (best ? (cur === best.id ? null : best.id) : null));
                   }}
                 />
+
+                {/* 45.0s Precision Spike Countdown HUD */}
+                {activeSpike && (
+                  <div
+                    className={`ts-spike-hud ${activeSpike.urgent ? "urgent" : ""} ${activeSpike.critical ? "critical" : ""}`}
+                    role="status"
+                    aria-label={`爆能器剩余 ${activeSpike.remainS.toFixed(1)} 秒`}
+                  >
+                    <div className="ts-spike-hud-row">
+                      <SpikeGlyph label="爆能器已安放" />
+                      <span className="ts-spike-hud-label">SPIKE</span>
+                      <strong className="ts-mono">{activeSpike.remainS.toFixed(1)}s</strong>
+                    </div>
+                    <div className="ts-spike-hud-track">
+                      <i className="fill" style={{ width: `${activeSpike.pct}%` }} />
+                      <span className="notch full" style={{ left: `${(7 / 45) * 100}%` }} title="7.0s 完整拆包临界点" />
+                      <span className="notch half" style={{ left: `${(3.5 / 45) * 100}%` }} title="3.5s 半拆临界点" />
+                    </div>
+                  </div>
+                )}
+
+                {/* Broadcast Kill-Feed Ticker */}
+                {liveKillFeed.length > 0 && (
+                  <div className="ts-killfeed" aria-label="实时击杀播报">
+                    {liveKillFeed.map(({ ev, actor, target, dView, sharedCount }, idx) => {
+                      const actorIsAtk = actor?.team === replay?.attacker;
+                      const targetIsAtk = target?.team === replay?.attacker;
+                      return (
+                        <button
+                          key={`${ev.action_ms}-${ev.actor_id}-${ev.target_id}-${idx}`}
+                          type="button"
+                          className="ts-killfeed-item"
+                          onClick={() => setSelectedPlayerId(actor?.id || null)}
+                        >
+                          <span className={`kf-name ${actorIsAtk ? "atk" : "def"}`}>
+                            <AgentAvatar agent={actor?.agent} size={18} decorative />
+                            {actor?.name || "?"}
+                          </span>
+                          <span className="kf-wp ts-mono">{ev.weapon ? weaponName(ev.weapon) : "技能"}</span>
+                          <span className={`kf-name ${targetIsAtk ? "atk" : "def"}`}>
+                            {target?.name || "?"}
+                            <AgentAvatar agent={target?.agent} size={18} decorative />
+                          </span>
+                          {dView != null && Math.abs(dView) >= 0.01 && (
+                            <span
+                              className={`kf-delta ts-mono ${dView > 0 ? "pos" : "neg"}`}
+                              title={
+                                sharedCount > 1
+                                  ? `同快照窗口共 ${sharedCount} 个事件共同变化`
+                                  : "事件前后相邻模型快照胜率变化"
+                              }
+                            >
+                              {fmtPp(dView)}
+                              {sharedCount > 1 ? `×${sharedCount}` : ""}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Tactical Telestrator Left-Edge Tool Rail */}
+                {drawMode && (
+                  <div className="ts-telestrator-rail" role="toolbar" aria-label="战术画板工具">
+                    {(
+                      [
+                        { id: "arrow", label: "箭头", icon: MoveUpRight },
+                        { id: "freehand", label: "路线", icon: PenTool },
+                        { id: "zone", label: "区域", icon: Circle },
+                        { id: "pin", label: "标点", icon: MapPin },
+                      ] as const
+                    ).map(t => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className={drawTool === t.id ? "active" : ""}
+                        title={t.label}
+                        aria-label={t.label}
+                        aria-pressed={drawTool === t.id}
+                        onClick={() => {
+                          cancelDrawing();
+                          setDrawTool(t.id);
+                        }}
+                      >
+                        <t.icon size={14} />
+                      </button>
+                    ))}
+                    <span className="ts-tr-sep" aria-hidden="true" />
+                    {(Object.keys(TELESTRATOR_COLORS) as TelestratorColor[]).map(cid => (
+                      <button
+                        key={cid}
+                        type="button"
+                        className={`ts-tr-swatch ${drawColor === cid ? "active" : ""}`}
+                        title={TELESTRATOR_COLORS[cid].label}
+                        aria-label={TELESTRATOR_COLORS[cid].label}
+                        onClick={() => {
+                          cancelDrawing();
+                          setDrawColor(cid);
+                        }}
+                      >
+                        <i style={{ background: TELESTRATOR_COLORS[cid].stroke }} />
+                      </button>
+                    ))}
+                    <span className="ts-tr-sep" aria-hidden="true" />
+                    <button
+                      type="button"
+                      disabled={strokes.length === 0}
+                      title="撤销 (Ctrl+Z)"
+                      aria-label="撤销"
+                      onClick={() => {
+                        cancelDrawing();
+                        setStrokes(prev => prev.slice(0, -1));
+                      }}
+                    >
+                      <Undo2 size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={strokes.length === 0}
+                      title="清空画板"
+                      aria-label="清空画板"
+                      onClick={() => {
+                        cancelDrawing();
+                        setStrokes([]);
+                      }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!replayMatchesContext}
+                      title="导出当前战术帧 PNG"
+                      aria-label="导出战术帧 PNG"
+                      onClick={exportMapFramePng}
+                    >
+                      <Camera size={14} />
+                    </button>
+                  </div>
+                )}
+
+                {/* Floating Tactical Hover Card */}
+                {hoveredRosterPlayer && hoverCard && (
+                  <div
+                    className="ts-map-hovercard"
+                    style={{
+                      left: Math.min(Math.max(12, hoverCard.x + 16), Math.max(12, (mapCanvasRef.current?.clientWidth || 400) - 210)),
+                      top: Math.min(Math.max(12, hoverCard.y + 16), Math.max(12, (mapCanvasRef.current?.clientHeight || 400) - 108)),
+                    }}
+                    aria-hidden="true"
+                  >
+                    <div className="hc-head">
+                      <AgentAvatar
+                        agent={hoveredRosterPlayer.agent}
+                        side={hoveredRosterPlayer.team === replay?.attacker ? "atk" : "def"}
+                        size={24}
+                        decorative
+                      />
+                      <div>
+                        <b>{hoveredRosterPlayer.name}</b>
+                        <small>{hoveredRosterPlayer.alive ? (hoveredRosterPlayer.weapon ? weaponName(hoveredRosterPlayer.weapon) : "存活") : "已阵亡"}</small>
+                      </div>
+                      {hoveredRosterPlayer.alive && (
+                        <span className="hc-hp ts-mono">
+                          {hoveredRosterPlayer.hp ?? 100}
+                          {hoveredRosterPlayer.armor ? `+${hoveredRosterPlayer.armor}` : ""}
+                        </span>
+                      )}
+                    </div>
+                    {(hoveredRosterPlayer.money != null || hoveredRosterPlayer.loadout != null) && (
+                      <div className="hc-eco ts-mono">
+                        <span>剩 {formatCredits(hoveredRosterPlayer.money)}</span>
+                        <span>装 {formatCredits(hoveredRosterPlayer.loadout)}</span>
+                      </div>
+                    )}
+                    {hoveredRosterPlayer.abilities.length > 0 && (
+                      <div className="hc-abs">
+                        {hoveredRosterPlayer.abilities.map(([aid, chg]) => (
+                          <span key={aid} className={chg === 0 ? "empty" : ""}>
+                            {abilityName(aid)} {chg}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="ts-map-zoom" role="group" aria-label="地图缩放控制">
                   <button
                     type="button"
@@ -1766,6 +2460,26 @@ export function RoundReplay({
                     onClick={() => stepZoom(0.4)}
                   >
                     <Plus size={13} />
+                  </button>
+                  {selectedPlayerId && zoomLevel > 1.01 && (
+                    <button
+                      type="button"
+                      className={followSelected ? "is-on" : ""}
+                      aria-label="跟随选中选手"
+                      aria-pressed={followSelected}
+                      title="缩放视角跟随选中选手"
+                      onClick={() => setFollowSelected(v => !v)}
+                    >
+                      <LocateFixed size={12} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="导出当前战术帧 PNG"
+                    title="导出当前战术帧 PNG"
+                    onClick={exportMapFramePng}
+                  >
+                    <Camera size={12} />
                   </button>
                   {zoomLevel > 1.01 && (
                     <button
@@ -1799,8 +2513,10 @@ export function RoundReplay({
                     key={`${ev.action_ms}-${ev.type}-${idx}`}
                     type="button"
                     className="ts-event-line"
+                    disabled={!replayMatchesContext}
                     aria-current={idx === activeEventIdx ? "time" : undefined}
                     onClick={() => {
+                      if (!replayMatchesContext) return;
                       setPlaying(false);
                       syncMs(ev.action_ms);
                       saveResume(ev.action_ms);
@@ -2218,9 +2934,17 @@ export function RoundReplay({
           currentMs={ms}
           clip={activeClip}
           events={replay?.events || []}
+          players={replay?.players}
           showCasts={showCasts}
           aliveSeries={aliveSeries}
-          loading={loadingCurve || loadingReplay || !modelId}
+          loading={loadingCurve || loadingReplay || modelsStatus === "loading"}
+          emptyMessage={
+            modelsStatus === "unavailable"
+              ? "胜率模型当前不可用（2D 回放正常可用）"
+              : curveFailed
+                ? "当前回合胜率曲线加载失败（2D 回放正常可用）"
+                : undefined
+          }
           onPauseForScrub={() => setPlaying(false)}
           onSeek={nextMs => syncMs(nextMs)}
           onSeekCommit={() => saveResume(msRef.current)}
@@ -2229,138 +2953,128 @@ export function RoundReplay({
 
       {/* Modal 1: Match & Model Picker */}
       {pickerOpen && (
-        <div
-          className="ts-backdrop"
-          role="presentation"
-          onMouseDown={e => {
-            if (e.target === e.currentTarget) setPickerOpen(false);
-          }}
-        >
-          <div className="ts-dialog wide" role="dialog" aria-modal="true" aria-label="选择比赛与地图">
-            <div className="ts-dialog-head">
-              <h2>选择比赛和地图</h2>
-              <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={() => setPickerOpen(false)}>
-                <X />
-              </button>
-            </div>
-            <div className="ts-dialog-body">
-              <div className="ts-filters" role="group" aria-label="赛事级别">
-                <button
-                  type="button"
-                  className={tierId === "all" ? "active" : ""}
-                  onClick={() => setTierId("all")}
-                >
-                  全部级别
-                </button>
-                {presentTiers.map(t => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    className={tierId === t.id ? "active" : ""}
-                    onClick={() => setTierId(t.id)}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="ts-form">
-                <div className="ts-field">
-                  <span>赛事</span>
-                  <Select
-                    value={eventId === "" ? undefined : String(eventId)}
-                    onValueChange={v => setEventId(v ? Number(v) : "")}
-                  >
-                    <SelectTrigger aria-label="赛事">
-                      <SelectValue placeholder="选择赛事" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {filteredEvents.map(ev => (
-                        <SelectItem key={ev.event_id} value={String(ev.event_id)}>
-                          {ev.event_name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="ts-field">
-                  <span>比赛系列赛</span>
-                  <Select value={seriesId || undefined} onValueChange={setSeriesId}>
-                    <SelectTrigger aria-label="比赛系列赛">
-                      <SelectValue placeholder="选择系列赛" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {seriesList.map(s => (
-                        <SelectItem key={String(s.series_id)} value={String(s.series_id)}>
-                          {s.start_date || "—"} · {s.match_name} ({s.stage || "—"})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="ts-field">
-                  <span>地图</span>
-                  <Select
-                    value={mapId || undefined}
-                    onValueChange={nextMap => {
-                      setMapId(nextMap);
-                      setRoundNum(1);
-                      setQueue([]);
-                      setQueueIndex(0);
-                      setSnapshot(null);
-                      pendingSeekMsRef.current = 0;
-                    }}
-                  >
-                    <SelectTrigger aria-label="地图">
-                      <SelectValue placeholder="选择地图" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(series?.maps || []).map(m => (
-                        <SelectItem key={m.map_id} value={m.map_id}>
-                          地图 {m.map_number} · {mapName(m.map_name)} ({m.rounds} 回合)
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {models.length > 0 && (
-                  <div className="ts-field">
-                    <span>胜率模型</span>
-                    <Select
-                      value={modelId || undefined}
-                      onValueChange={v => {
-                        setUserPickedModel(true);
-                        setModelId(v);
-                      }}
-                    >
-                      <SelectTrigger aria-label="胜率模型">
-                        <SelectValue placeholder="选择模型" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {models.map(m => (
-                          <SelectItem key={m.id} value={m.id}>
-                            {m.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-              </div>
-            </div>
-            <div className="ts-dialog-foot">
+        <ModalFrame
+          title="选择比赛和地图"
+          wide
+          onClose={() => setPickerOpen(false)}
+          footer={
+            <>
               <span className="ts-tiny ts-mono">
                 当前：{mapId || "—"} {roundNum != null ? formatRoundNum(roundNum) : ""}
               </span>
               <button type="button" className="ts-btn" onClick={() => setPickerOpen(false)}>
                 完成
               </button>
-            </div>
+            </>
+          }
+        >
+          <div className="ts-filters" role="group" aria-label="赛事级别">
+            <button
+              type="button"
+              className={tierId === "all" ? "active" : ""}
+              onClick={() => setTierId("all")}
+            >
+              全部级别
+            </button>
+            {presentTiers.map(t => (
+              <button
+                key={t.id}
+                type="button"
+                className={tierId === t.id ? "active" : ""}
+                onClick={() => setTierId(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
-        </div>
+
+          <div className="ts-form">
+            <div className="ts-field">
+              <span>赛事</span>
+              <Select
+                value={eventId === "" ? undefined : String(eventId)}
+                onValueChange={v => setEventId(v ? Number(v) : "")}
+              >
+                <SelectTrigger aria-label="赛事">
+                  <SelectValue placeholder="选择赛事" />
+                </SelectTrigger>
+                <SelectContent>
+                  {filteredEvents.map(ev => (
+                    <SelectItem key={ev.event_id} value={String(ev.event_id)}>
+                      {ev.event_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="ts-field">
+              <span>比赛系列赛</span>
+              <Select value={seriesId || undefined} onValueChange={setSeriesId}>
+                <SelectTrigger aria-label="比赛系列赛">
+                  <SelectValue placeholder="选择系列赛" />
+                </SelectTrigger>
+                <SelectContent>
+                  {seriesList.map(s => (
+                    <SelectItem key={String(s.series_id)} value={String(s.series_id)}>
+                      {s.start_date || "—"} · {s.match_name} ({s.stage || "—"})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="ts-field">
+              <span>地图</span>
+              <Select
+                value={mapId || undefined}
+                onValueChange={nextMap => {
+                  setMapId(nextMap);
+                  setRoundNum(1);
+                  setQueue([]);
+                  setQueueIndex(0);
+                  setSnapshot(null);
+                  pendingSeekMsRef.current = 0;
+                }}
+              >
+                <SelectTrigger aria-label="地图">
+                  <SelectValue placeholder="选择地图" />
+                </SelectTrigger>
+                <SelectContent>
+                  {(series?.maps || []).map(m => (
+                    <SelectItem key={m.map_id} value={m.map_id}>
+                      地图 {m.map_number} · {mapName(m.map_name)} ({m.rounds} 回合)
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {models.length > 0 && (
+              <div className="ts-field">
+                <span>胜率模型</span>
+                <Select
+                  value={modelId || undefined}
+                  onValueChange={v => {
+                    setUserPickedModel(true);
+                    setModelId(v);
+                  }}
+                >
+                  <SelectTrigger aria-label="胜率模型">
+                    <SelectValue placeholder="选择模型" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {models.map(m => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </div>
+        </ModalFrame>
       )}
 
       {/* Modal 2: Save Observation Note (M) */}
@@ -2368,252 +3082,231 @@ export function RoundReplay({
         <SaveNoteModal
           snapshot={effectiveSnapshot}
           clips={effectiveQueue}
-          activeIndex={Math.min(queueIndex, Math.max(0, effectiveQueue.length - 1))}
+          activeIndex={Math.min(effectiveActiveIndex, Math.max(0, effectiveQueue.length - 1))}
           currentMs={ms}
           durationMs={durationMs}
-          onSave={note => {
-            onSaveNote(note);
+          drawings={strokes.length > 0 ? strokes : undefined}
+          snapshotDataUrl={noteSnapshotUrlRef.current}
+          onSave={async (note, snap) => {
+            const res = await onSaveNote(note, snap);
+            if (res.ok) {
+              noteSnapshotUrlRef.current = undefined;
+              setNoteOpen(false);
+            }
+            return res;
+          }}
+          onClose={() => {
+            noteSnapshotUrlRef.current = undefined;
             setNoteOpen(false);
           }}
-          onClose={() => setNoteOpen(false)}
         />
       )}
 
       {/* Modal 3: Event-by-Event ΔWP */}
       {deltaModalOpen && (
-        <div
-          className="ts-backdrop"
-          role="presentation"
-          onMouseDown={e => {
-            if (e.target === e.currentTarget) setDeltaModalOpen(false);
-          }}
+        <ModalFrame
+          title={`关键事件胜率变化（${perspective === "atk" ? "攻方视角" : "守方视角"} · ${currentModelName}）`}
+          wide
+          onClose={() => setDeltaModalOpen(false)}
         >
-          <div className="ts-dialog wide" role="dialog" aria-modal="true" aria-label="关键事件胜率变化">
-            <div className="ts-dialog-head">
-              <h2>
-                关键事件胜率变化（{perspective === "atk" ? "攻方视角" : "守方视角"} · {currentModelName}）
-              </h2>
-              <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={() => setDeltaModalOpen(false)}>
-                <X />
+          <p className="ts-tiny" style={{ marginBottom: 10 }}>
+            ΔWP 为事件前后相邻模型快照（间隔 ≤ 1.5s）的胜率变化（%），点击行跳转到对应时刻。
+          </p>
+          {deltaRows.length === 0 ? (
+            <p className="ts-empty">本回合无击杀或安拆包事件</p>
+          ) : (
+            deltaRows.map(({ ev, dView, sharedCount }, i) => (
+              <button
+                key={`${ev.action_ms}-${i}`}
+                type="button"
+                className="ts-round-row inset"
+                onClick={() => {
+                  syncMs(ev.action_ms);
+                  setDeltaModalOpen(false);
+                }}
+              >
+                <span className="ts-mono ts-tiny ts-round-time">
+                  {formatClock(ev.action_ms)}
+                </span>
+                <span className="ts-grow ts-mainline">
+                  {formatEventText(ev, replay?.players || {})}
+                </span>
+                <span
+                  className={`ts-ev-delta ${dView != null && dView > 0 ? "def" : dView != null && dView < 0 ? "atk" : ""}`}
+                  title={
+                    dView == null
+                      ? "快照缺失或前后间隔超过 1.5s，无法归因"
+                      : sharedCount > 1
+                        ? `同快照窗口共 ${sharedCount} 个事件共同变化`
+                        : undefined
+                  }
+                >
+                  {dView == null ? "不可归因" : `${fmtPp(dView)}${sharedCount > 1 ? ` · 共${sharedCount}事` : ""}`}
+                </span>
               </button>
-            </div>
-            <div className="ts-dialog-body">
-              <p className="ts-tiny" style={{ marginBottom: 10 }}>
-                ΔWP 为事件前后相邻模型快照的胜率变化（%），点击行跳转到对应时刻。
-              </p>
-              {deltaRows.length === 0 ? (
-                <p className="ts-empty">本回合无击杀或安拆包事件</p>
-              ) : (
-                deltaRows.map(({ ev, dView }, i) => (
-                  <button
-                    key={`${ev.action_ms}-${i}`}
-                    type="button"
-                    className="ts-round-row inset"
-                    onClick={() => {
-                      syncMs(ev.action_ms);
-                      setDeltaModalOpen(false);
-                    }}
-                  >
-                    <span className="ts-mono ts-tiny ts-round-time">
-                      {formatClock(ev.action_ms)}
-                    </span>
-                    <span className="ts-grow ts-mainline">
-                      {formatEventText(ev, replay?.players || {})}
-                    </span>
-                    <span className={`ts-ev-delta ${dView != null && dView > 0 ? "def" : dView != null && dView < 0 ? "atk" : ""}`}>
-                      {fmtPp(dView)}
-                    </span>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
+            ))
+          )}
+        </ModalFrame>
       )}
 
       {/* Modal 4: Similar Rounds */}
       {similarOpen && (
-        <div
-          className="ts-backdrop"
-          role="presentation"
-          onMouseDown={e => {
-            if (e.target === e.currentTarget) setSimilarOpen(false);
-          }}
+        <ModalFrame
+          titleNode={
+            <>
+              <ListFilter size={15} className="ts-ico-lead-md" />
+              同图进攻回合样本（{replay ? mapName(replay.map_name) : ""}）
+            </>
+          }
+          wide
+          onClose={() => setSimilarOpen(false)}
         >
-          <div className="ts-dialog wide" role="dialog" aria-modal="true" aria-label="同图同类回合">
-            <div className="ts-dialog-head">
-              <h2>
-                <ListFilter size={15} className="ts-ico-lead-md" />
-                同图进攻回合样本（{replay ? mapName(replay.map_name) : ""}）
-              </h2>
-              <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={() => setSimilarOpen(false)}>
-                <X />
+          {similarLoading ? (
+            <p className="ts-empty">查找同队同图回合中…</p>
+          ) : similarRounds.length === 0 ? (
+            <p className="ts-empty">没有更多同图回合</p>
+          ) : (
+            similarRounds.map(r => (
+              <button
+                key={`${r.map_id}-${r.round_num}`}
+                type="button"
+                className="ts-round-row inset"
+                onClick={() => {
+                  setSimilarOpen(false);
+                  setPlaying(false);
+                  setClipMode(false);
+                  if (r.map_id !== mapId) {
+                    setQueue([]);
+                    setQueueIndex(0);
+                    setSnapshot(null);
+                  }
+                  pendingSeekMsRef.current = r.first_kill_s != null ? Math.max(0, (r.first_kill_s - 5) * 1000) : 0;
+                  syncMs(pendingSeekMsRef.current);
+                  setMapId(r.map_id);
+                  setRoundNum(r.round_num);
+                }}
+              >
+                <span className="ts-rnum">{formatRoundNum(r.round_num)}</span>
+                <span className="ts-grow">
+                  <b className="ts-mainline">
+                    {r.match_name} · {r.score}
+                  </b>
+                  <span className="ts-subline">
+                    {r.start_date || "—"} · 首杀 {r.first_kill_s != null ? `${r.first_kill_s.toFixed(1)}s` : "—"} · 下包{" "}
+                    {r.plant_s != null ? `${r.plant_s.toFixed(1)}s` : "—"}
+                  </span>
+                </span>
+                <span className={`ts-result ${r.won ? "win" : "loss"}`}>{r.won ? "胜" : "负"}</span>
               </button>
-            </div>
-            <div className="ts-dialog-body">
-              {similarLoading ? (
-                <p className="ts-empty">查找同队同图回合中…</p>
-              ) : similarRounds.length === 0 ? (
-                <p className="ts-empty">没有更多同图回合</p>
-              ) : (
-                similarRounds.map(r => (
-                  <button
-                    key={`${r.map_id}-${r.round_num}`}
-                    type="button"
-                    className="ts-round-row inset"
-                    onClick={() => {
-                      setSimilarOpen(false);
-                      pendingSeekMsRef.current = r.first_kill_s != null ? Math.max(0, (r.first_kill_s - 5) * 1000) : 0;
-                      setMapId(r.map_id);
-                      setRoundNum(r.round_num);
-                    }}
-                  >
-                    <span className="ts-rnum">{formatRoundNum(r.round_num)}</span>
-                    <span className="ts-grow">
-                      <b className="ts-mainline">
-                        {r.match_name} · {r.score}
-                      </b>
-                      <span className="ts-subline">
-                        {r.start_date || "—"} · 首杀 {r.first_kill_s != null ? `${r.first_kill_s.toFixed(1)}s` : "—"} · 下包{" "}
-                        {r.plant_s != null ? `${r.plant_s.toFixed(1)}s` : "—"}
-                      </span>
-                    </span>
-                    <span className={`ts-result ${r.won ? "win" : "loss"}`}>{r.won ? "胜" : "负"}</span>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
+            ))
+          )}
+        </ModalFrame>
       )}
 
       {/* Modal 5: Split Mode 10-Player Lineup Inspector */}
       {lineupModalOpen && (
-        <div
-          className="ts-backdrop"
-          role="presentation"
-          onMouseDown={e => {
-            if (e.target === e.currentTarget) setLineupModalOpen(false);
-          }}
+        <ModalFrame
+          title={`选手实时状态（${formatClock(ms)} · ${atkAlive} v ${defAlive}）`}
+          bodyClassName="flush"
+          onClose={() => setLineupModalOpen(false)}
         >
-          <div className="ts-dialog" role="dialog" aria-modal="true" aria-label="10 人实时状态">
-            <div className="ts-dialog-head">
-              <h2>
-                选手实时状态（{formatClock(ms)} · {atkAlive} v {defAlive}）
-              </h2>
-              <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={() => setLineupModalOpen(false)}>
-                <X />
-              </button>
+          <div className="ts-roster-group is-atk">
+            <div className="ts-roster-head atk">
+              <span>{attackerTag} · 进攻</span>
+              <span>{atkAlive} / 5</span>
             </div>
-            <div className="ts-dialog-body flush">
-              <div className="ts-roster-group is-atk">
-                <div className="ts-roster-head atk">
-                  <span>{attackerTag} · 进攻</span>
-                  <span>{atkAlive} / 5</span>
+            {atkPlayers.map(p => (
+              <button
+                key={p.id}
+                type="button"
+                className={`ts-roster-row ${!p.alive ? "dead" : ""} ${selectedPlayerId === p.id ? "chosen" : ""}`}
+                onClick={() => {
+                  setSelectedPlayerId(cur => (cur === p.id ? null : p.id));
+                  setLineupModalOpen(false);
+                }}
+              >
+                <div className="ts-roster-main">
+                  <AgentAvatar agent={p.agent} side="atk" />
+                  <b>{p.name}</b>
+                  <RosterVitals alive={p.alive} hp={p.hp} armor={p.armor} weapon={p.weapon} />
                 </div>
-                {atkPlayers.map(p => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className={`ts-roster-row ${!p.alive ? "dead" : ""} ${selectedPlayerId === p.id ? "chosen" : ""}`}
-                    onClick={() => {
-                      setSelectedPlayerId(cur => (cur === p.id ? null : p.id));
-                      setLineupModalOpen(false);
-                    }}
-                  >
-                    <div className="ts-roster-main">
-                      <AgentAvatar agent={p.agent} side="atk" />
-                      <b>{p.name}</b>
-                      <RosterVitals alive={p.alive} hp={p.hp} armor={p.armor} weapon={p.weapon} />
-                    </div>
-                    {(p.money != null || p.loadout != null || p.abilities.length > 0) && (
-                      <div className="ts-roster-sub">
-                        {p.money != null && <span>剩 {formatCredits(p.money)}</span>}
-                        {p.loadout != null && <span>装 {formatCredits(p.loadout)}</span>}
-                        {p.abilities.map(([aid, chg]) => (
-                          <span key={aid} className={`ts-ab-pill ${chg === 0 ? "empty" : ""}`}>
-                            {abilityName(aid)} {chg}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </button>
-                ))}
-              </div>
-              <div className="ts-roster-head">
-                <span>{defenderTag} · 防守</span>
-                <span>{defAlive} / 5</span>
-              </div>
-              {defPlayers.map(p => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={`ts-roster-row ${!p.alive ? "dead" : ""} ${selectedPlayerId === p.id ? "chosen" : ""}`}
-                  onClick={() => {
-                    setSelectedPlayerId(cur => (cur === p.id ? null : p.id));
-                    setLineupModalOpen(false);
-                  }}
-                >
-                  <div className="ts-roster-main">
-                    <AgentAvatar agent={p.agent} side="def" />
-                    <b>{p.name}</b>
-                    <RosterVitals alive={p.alive} hp={p.hp} armor={p.armor} weapon={p.weapon} />
+                {(p.money != null || p.loadout != null || p.abilities.length > 0) && (
+                  <div className="ts-roster-sub">
+                    {p.money != null && <span>剩 {formatCredits(p.money)}</span>}
+                    {p.loadout != null && <span>装 {formatCredits(p.loadout)}</span>}
+                    {p.abilities.map(([aid, chg]) => (
+                      <span key={aid} className={`ts-ab-pill ${chg === 0 ? "empty" : ""}`}>
+                        {abilityName(aid)} {chg}
+                      </span>
+                    ))}
                   </div>
-                  {(p.money != null || p.loadout != null || p.abilities.length > 0) && (
-                    <div className="ts-roster-sub">
-                      {p.money != null && <span>剩 {formatCredits(p.money)}</span>}
-                      {p.loadout != null && <span>装 {formatCredits(p.loadout)}</span>}
-                      {p.abilities.map(([aid, chg]) => (
-                        <span key={aid} className={`ts-ab-pill ${chg === 0 ? "empty" : ""}`}>
-                          {abilityName(aid)} {chg}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </button>
-              ))}
-            </div>
+                )}
+              </button>
+            ))}
           </div>
-        </div>
+          <div className="ts-roster-head">
+            <span>{defenderTag} · 防守</span>
+            <span>{defAlive} / 5</span>
+          </div>
+          {defPlayers.map(p => (
+            <button
+              key={p.id}
+              type="button"
+              className={`ts-roster-row ${!p.alive ? "dead" : ""} ${selectedPlayerId === p.id ? "chosen" : ""}`}
+              onClick={() => {
+                setSelectedPlayerId(cur => (cur === p.id ? null : p.id));
+                setLineupModalOpen(false);
+              }}
+            >
+              <div className="ts-roster-main">
+                <AgentAvatar agent={p.agent} side="def" />
+                <b>{p.name}</b>
+                <RosterVitals alive={p.alive} hp={p.hp} armor={p.armor} weapon={p.weapon} />
+              </div>
+              {(p.money != null || p.loadout != null || p.abilities.length > 0) && (
+                <div className="ts-roster-sub">
+                  {p.money != null && <span>剩 {formatCredits(p.money)}</span>}
+                  {p.loadout != null && <span>装 {formatCredits(p.loadout)}</span>}
+                  {p.abilities.map(([aid, chg]) => (
+                    <span key={aid} className={`ts-ab-pill ${chg === 0 ? "empty" : ""}`}>
+                      {abilityName(aid)} {chg}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </button>
+          ))}
+        </ModalFrame>
       )}
 
       {/* Drawer 6: Preserved VOD Enrichment Evidence Panel */}
       {enrichmentOpen && (
-        <div
-          className="ts-backdrop drawer-backdrop"
-          role="presentation"
-          onMouseDown={e => {
-            if (e.target === e.currentTarget) setEnrichmentOpen(false);
-          }}
+        <ModalFrame
+          titleNode={
+            <>
+              <Clapperboard size={16} className="ts-ico-lead-md" />
+              视频补充数据（{mapId} {roundNum != null ? formatRoundNum(roundNum) : ""}）
+            </>
+          }
+          backdropClassName="drawer-backdrop"
+          dialogClassName="drawer drawer-wide"
+          onClose={() => setEnrichmentOpen(false)}
         >
-          <div className="ts-dialog drawer drawer-wide" role="dialog" aria-modal="true" aria-label="视频补充证据">
-            <div className="ts-dialog-head">
-              <h2>
-                <Clapperboard size={16} className="ts-ico-lead-md" />
-                视频补充数据（{mapId} {roundNum != null ? formatRoundNum(roundNum) : ""}）
-              </h2>
-              <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={() => setEnrichmentOpen(false)}>
-                <X />
-              </button>
-            </div>
-            <div className="ts-dialog-body">
-              <EnrichmentPanel
-                data={currentEnrichment}
-                error={enrichmentError}
-                loading={enrichmentLoading}
-                time={ms / 1000}
-                onTime={sec => syncMs(Math.max(0, Math.round(sec * 1000)))}
-                onData={setEnrichment}
-                onRetry={() => setEnrichmentRefresh(n => n + 1)}
-                onOmenSelect={id => setOmenSelection({ map: mapId, round: String(roundNum), id })}
-                onLocationSelect={id => setLocationSelection({ map: mapId, round: String(roundNum), id })}
-                onSmokeSelect={(id, cast) =>
-                  setSmokeSelection({ map: mapId, round: String(roundNum), id: id || "", cast: cast || "" })
-                }
-              />
-            </div>
-          </div>
-        </div>
+          <EnrichmentPanel
+            data={currentEnrichment}
+            error={enrichmentError}
+            loading={enrichmentLoading}
+            time={ms / 1000}
+            onTime={sec => syncMs(Math.max(0, Math.round(sec * 1000)))}
+            onData={setEnrichment}
+            onRetry={() => setEnrichmentRefresh(n => n + 1)}
+            onOmenSelect={id => setOmenSelection({ map: mapId, round: String(roundNum), id })}
+            onLocationSelect={id => setLocationSelection({ map: mapId, round: String(roundNum), id })}
+            onSmokeSelect={(id, cast) =>
+              setSmokeSelection({ map: mapId, round: String(roundNum), id: id || "", cast: cast || "" })
+            }
+          />
+        </ModalFrame>
       )}
     </main>
   );

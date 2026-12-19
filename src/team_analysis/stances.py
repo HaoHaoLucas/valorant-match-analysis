@@ -14,6 +14,7 @@ from lightgbm.labels import invalid_round_reasons
 from lightgbm.normalize import normalize_round_clock
 from lightgbm.players import active_by_side, active_player_ids, player_teams
 
+from .metrics import filter_context
 from .occupancy import OCCUPANCY_NOTE, geometry_payload, occupancy_for
 
 ReplayLoader = Callable[[str], dict[str, Any] | None]
@@ -293,11 +294,15 @@ def build_stances(
     map_name: str,
     *,
     replay_loader: ReplayLoader | None = None,
+    eco: str | None = None,
+    comp: str | None = None,
+    patch: str | None = None,
 ) -> dict[str, Any]:
     name = str(map_name or "").strip().lower()
     if sample is None or sample.empty:
         return _empty_payload(name)
 
+    sample = filter_context(sample, eco=eco, comp=comp, patch=patch)
     occ = occupancy_for(name)
     players: list[dict[str, str]] = []
     player_index: dict[tuple[str, str], int] = {}
@@ -357,10 +362,17 @@ def build_stances(
                 continue
             round_idx = len(rounds)
             end_s = facts["end_s"]
+            context = dict(
+                plant_site=getattr(rec, "plant_site", ""),
+                eco_bucket=getattr(rec, "eco_bucket", ""),
+                focal_comp=getattr(rec, "focal_comp", ""),
+                is_pistol=bool(getattr(rec, "is_pistol", False)),
+            )
             rounds.append(
                 {
                     "key": f"{map_id}:{int(rec.round_num)}",
                     "map_id": str(map_id),
+                    **context,
                     "round_num": int(rec.round_num),
                     "lineup_id": fingerprint,
                     "end_s": end_s,
@@ -385,6 +397,7 @@ def build_stances(
                         "player_idx": pidx,
                         "x": x,
                         "y": y,
+                        **context,
                         "z": occ.zone_index(x, y),
                         "area": occ.assign(x, y),
                     }

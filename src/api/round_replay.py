@@ -11,9 +11,10 @@ SRC = Path(__file__).resolve().parents[1]
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
+from team_analysis.deep_facts import buy_tier
 from team_analysis.occupancy import geometry_payload
 
-from .catalog_index import _teams
+from .catalog_index import TEAM_ORDER_CONFLICT_WARNING, _teams, team_order_conflict
 from .models.base import TERMINAL_SLACK_MS
 from .round_events import (
     _load_replay,
@@ -213,14 +214,91 @@ def build_round_replay(map_id: str, round_num: int) -> dict[str, Any] | None:
 
         tracks[pid]["eco"] = {"money": eco_money, "loadout": eco_loadout}
 
-    teams = _teams(row)
-    return {
+    # Compute unified opening team economy (aligned with deep_facts.py 20k threshold + optional VLR override).
+    contact_t = float("inf")
+    for ev in raw_events:
+        if float(ev["t"]) >= freeze and str(ev.get("type") or "") in {"kill", "damage"}:
+            contact_t = min(contact_t, float(ev["t"]))
+
+    conflict = team_order_conflict(str(map_id))
+    vlr_buy_map: dict[str, str] = {}
+    if not conflict:
+        try:
+            from crosswalk.store import database, load as load_crosswalk
+
+            cw = load_crosswalk()
+            link = cw.get("maps", {}).get(str(map_id))
+            if link and link.get("game_id"):
+                abbrs = link.get("vlr_abbrs", [])
+                with database() as conn:
+                    for side_idx, side_key in enumerate(("A", "B")):
+                        if side_idx >= len(abbrs):
+                            continue
+                        row_buy = conn.execute(
+                            "select buy_type from economy_rounds where game_id=? and round_num=? and team=?",
+                            (link["game_id"], int(round_num), abbrs[side_idx]),
+                        ).fetchone()
+                        if row_buy and row_buy[0]:
+                            mapped = {"$": "semi_eco", "$$": "semi_buy", "$$$": "full_buy"}.get(
+                                row_buy[0], row_buy[0]
+                            )
+                            if mapped in {"eco", "semi_eco", "semi_buy", "full_buy", "pistol"}:
+                                vlr_buy_map[side_key] = "pistol" if int(round_num) in (1, 13) else mapped
+        except Exception:
+            pass
+
+    opening_economy: dict[str, dict[str, Any]] = {}
+    for side_key in ("A", "B"):
+        side_pids = [pid for pid, p in players.items() if p["team"] == side_key]
+        values: list[int] = []
+        for pid in side_pids:
+            states = [
+                s
+                for s in (_lookup(pstates, pid) or [])
+                if isinstance(s, dict)
+                and _finite(s.get("t"))
+                and _finite(s.get("loadoutValue"))
+                and float(s["loadoutValue"]) >= 0
+            ]
+            prior = [s for s in states if float(s["t"]) <= freeze and float(s["t"]) < contact_t]
+            chosen = (
+                max(reversed(prior), key=lambda s: float(s["t"]))
+                if prior
+                else min(
+                    (s for s in states if freeze < float(s["t"]) < contact_t),
+                    key=lambda s: float(s["t"]),
+                    default=None,
+                )
+            )
+            if chosen is not None:
+                values.append(int(chosen["loadoutValue"]))
+        loadout_total = sum(values) if len(values) == 5 else (sum(values) if values else None)
+        vlr_tier = vlr_buy_map.get(side_key)
+        if vlr_tier:
+            tier_val: str | None = vlr_tier
+            source_val = "vlr"
+        elif len(values) == 5:
+            tier_val = buy_tier(sum(values), int(round_num))
+            source_val = "rib"
+        else:
+            tier_val = None
+            source_val = "unknown"
+        opening_economy[side_key] = {
+            "loadout": loadout_total,
+            "known_players": len(values),
+            "total_players": len(side_pids),
+            "buy_tier": tier_val,
+            "source": source_val,
+        }
+
+    teams = ["A", "B"] if conflict else _teams(row)
+    payload: dict[str, Any] = {
         "map_id": str(map_id),
         "map_name": map_name,
         "map_number": row.get("map_number"),
         "series_id": row.get("series_id"),
         "event_name": row.get("event_name") or "",
-        "match_name": row.get("match_name") or f"{teams[0]} vs {teams[1]}",
+        "match_name": "A vs B" if conflict else (row.get("match_name") or f"{teams[0]} vs {teams[1]}"),
         "start_date": row.get("start_date"),
         "teams": teams,
         "round_num": int(round_num),
@@ -235,4 +313,9 @@ def build_round_replay(map_id: str, round_num: int) -> dict[str, Any] | None:
         "players": players,
         "tracks": tracks,
         "events": events,
+        "opening_economy": opening_economy,
     }
+    if conflict:
+        payload["team_order_conflict"] = True
+        payload["team_order_warning"] = TEAM_ORDER_CONFLICT_WARNING
+    return payload

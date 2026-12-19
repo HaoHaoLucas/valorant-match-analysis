@@ -118,6 +118,11 @@ def test_build_round_replay_extracts_tracks_events_and_score_before(monkeypatch)
 
     out = rr.build_round_replay("999-m1", 2)
     assert out is not None
+    # Fewer than 5 known players on each side -> buy_tier must be None / unknown (no partial guess).
+    assert out["opening_economy"]["A"]["source"] == "unknown"
+    assert out["opening_economy"]["A"]["buy_tier"] is None
+    assert out["opening_economy"]["A"]["loadout"] == 4300
+    assert out["opening_economy"]["A"]["known_players"] == 1
     assert out["map_id"] == "999-m1"
     assert out["score_before"] == [1, 0]
     assert out["freeze_ms"] == 20000
@@ -201,3 +206,158 @@ def test_clutch_summary_includes_individual_cases():
     assert out["cases"][0]["round_num"] == 9
     assert out["cases"][0]["vs"] == 2
     assert out["cases"][0]["action_s"] == 31.5
+
+
+def test_opening_economy_uses_20k_threshold_for_full_five(monkeypatch):
+    roster = {str(i): {"name": f"P{i}", "team": "A" if i < 5 else "B"} for i in range(10)}
+    agents = {str(i): "omen" for i in range(10)}
+    pstates = {
+        str(i): [{"t": 0, "alive": True, "loadoutValue": 3670 if i < 5 else 4200}]
+        for i in range(10)
+    }
+    replay_data = {
+        "map": "sunset",
+        "bounds": {"min": {"x": -6000, "y": -5800}, "max": {"x": 6450, "y": 6000}},
+        "roster": roster,
+        "agents": agents,
+        "rounds": [
+            {
+                "roundNum": 2,
+                "attackerTeam": "A",
+                "winner": "A",
+                "winType": "opponentEliminated",
+                "durationMs": 45000,
+                "freezetimeEndT": 20000,
+                "playerStates": pstates,
+                "events": [],
+            }
+        ],
+    }
+    row = {
+        "map_id": "998-m1",
+        "map_name": "sunset",
+        "map_number": 1,
+        "series_id": 998,
+        "teams": ["Team A", "Team B"],
+    }
+    monkeypatch.setattr(rr, "_load_replay", lambda map_id: (row, replay_data) if map_id == "998-m1" else None)
+    out = rr.build_round_replay("998-m1", 2)
+    assert out is not None
+    # Team A: 5 * 3670 = 18350 -> semi_buy (matches deep_facts 20k threshold)
+    assert out["opening_economy"]["A"]["loadout"] == 18350
+    assert out["opening_economy"]["A"]["buy_tier"] == "semi_buy"
+    assert out["opening_economy"]["A"]["source"] == "rib"
+    # Team B: 5 * 4200 = 21000 -> full_buy
+    assert out["opening_economy"]["B"]["loadout"] == 21000
+    assert out["opening_economy"]["B"]["buy_tier"] == "full_buy"
+
+
+def test_conflict_map_degrades_to_ab_and_vlr_buy_override_or_fallback(monkeypatch):
+    from contextlib import contextmanager
+    import api.catalog_index as ci
+    import crosswalk.store as cw_store
+
+    roster = {str(i): {"name": f"P{i}", "team": "A" if i < 5 else "B"} for i in range(10)}
+    agents = {str(i): "omen" for i in range(10)}
+    pstates = {str(i): [{"t": 0, "alive": True, "loadoutValue": 3600}] for i in range(10)}
+    replay_data = {
+        "map": "sunset",
+        "bounds": {"min": {"x": -6000, "y": -5800}, "max": {"x": 6450, "y": 6000}},
+        "roster": roster,
+        "agents": agents,
+        "rounds": [
+            {
+                "roundNum": 2,
+                "attackerTeam": "A",
+                "winner": "A",
+                "winType": "opponentEliminated",
+                "durationMs": 45000,
+                "freezetimeEndT": 20000,
+                "playerStates": pstates,
+                "events": [],
+            }
+        ],
+    }
+    row = {
+        "map_id": "528-m1",
+        "map_name": "sunset",
+        "map_number": 1,
+        "series_id": 528,
+        "match_name": "TYLOO vs Wolves Esports",
+        "teams": ["TYLOO", "Wolves Esports"],
+    }
+
+    class _FakeCursor:
+        def __init__(self, val):
+            self._val = val
+
+        def fetchone(self):
+            return (self._val,) if self._val is not None else None
+
+    class _FakeConn:
+        def execute(self, sql, params):
+            # VLR marks team A as full_buy ($$$) even though RIB loadout is 18,000 (semi_buy)
+            return _FakeCursor("$$$" if params[2] == "TYL" else "$")
+
+    @contextmanager
+    def _fake_db():
+        yield _FakeConn()
+
+    # 1. Conflict map must NOT use catalog club names and must skip VLR buy overlay.
+    monkeypatch.setattr(rr, "_load_replay", lambda mid: (row, replay_data) if mid == "528-m1" else None)
+    monkeypatch.setattr(
+        cw_store,
+        "load",
+        lambda: {
+            "team_order_conflicts": {"528-m1": {"reason": "score_swap"}},
+            "maps": {"528-m1": {"game_id": 999, "vlr_abbrs": ["TYL", "WOL"]}},
+        },
+    )
+    monkeypatch.setattr(cw_store, "database", _fake_db)
+    conflict_out = rr.build_round_replay("528-m1", 2)
+    assert conflict_out["teams"] == ["A", "B"]
+    assert conflict_out["match_name"] == "A vs B"
+    assert conflict_out["team_order_conflict"] is True
+    assert conflict_out["opening_economy"]["A"]["source"] == "rib"
+    assert conflict_out["opening_economy"]["A"]["buy_tier"] == "semi_buy"
+
+    # catalog_index.map_rounds must also degrade conflict maps to A/B
+    monkeypatch.setattr(ci, "catalog_by_map", lambda: {"528-m1": row})
+    monkeypatch.setattr(
+        ci,
+        "usable_rounds",
+        lambda: pd.DataFrame(
+            [{"map_id": "528-m1", "round_num": 1, "attacker": "A", "winner": "B", "win_type": "opponentEliminated", "y": 0}]
+        ),
+    )
+    mr = ci.map_rounds("528-m1")
+    assert mr["teams"] == ["A", "B"]
+    assert mr["rounds"][0]["attacker_name"] == "A"
+    assert mr["rounds"][0]["winner_name"] == "B"
+    assert mr["team_order_conflict"] is True
+
+    # 2. Non-conflict map with VLR override differing from RIB loadout uses VLR source.
+    monkeypatch.setattr(
+        cw_store,
+        "load",
+        lambda: {
+            "team_order_conflicts": {},
+            "maps": {"528-m1": {"game_id": 999, "vlr_abbrs": ["TYL", "WOL"]}},
+        },
+    )
+    vlr_out = rr.build_round_replay("528-m1", 2)
+    assert vlr_out["teams"] == ["TYLOO", "Wolves Esports"]
+    assert vlr_out["opening_economy"]["A"]["source"] == "vlr"
+    assert vlr_out["opening_economy"]["A"]["buy_tier"] == "full_buy"
+    assert vlr_out["opening_economy"]["B"]["buy_tier"] == "semi_eco"
+
+    # 3. When VLR DB is unavailable, gracefully falls back to RIB 20k threshold.
+    @contextmanager
+    def _broken_db():
+        raise RuntimeError("sqlite unavailable")
+        yield
+
+    monkeypatch.setattr(cw_store, "database", _broken_db)
+    fb_out = rr.build_round_replay("528-m1", 2)
+    assert fb_out["opening_economy"]["A"]["source"] == "rib"
+    assert fb_out["opening_economy"]["A"]["buy_tier"] == "semi_buy"

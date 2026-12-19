@@ -63,6 +63,8 @@ export type StatsDirectory = {
 };
 export type StatsMatch = StatsSummary & {
   vlr_match_id: number;
+  player_side?: "A" | "B" | null;
+  opponent?: string | null;
   event_id: number;
   event_name: string;
   stage: string | null;

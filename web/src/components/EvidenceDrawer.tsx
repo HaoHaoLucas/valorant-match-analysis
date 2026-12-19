@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { ListVideo, Table2, X } from "lucide-react";
 import { SegmentedControl } from "./ui/segmented";
 import { formatClock, formatRoundNum, mapName } from "../lib/display";
+import { isTopModal, popModal, pushModal, trapFocusKeyDown } from "../lib/modalStack";
 import { clipRefId, type FilmClipRef } from "../lib/studioStore";
 
 export type EvidenceRow = {
@@ -33,6 +34,7 @@ export type EvidenceDrawerProps = {
   onGroupChange: (g: "hit" | "other" | "all") => void;
   picks: FilmClipRef[];
   onTogglePick: (clip: FilmClipRef) => void;
+  onSelectGroup?: (clips: FilmClipRef[]) => void;
   onClearPicks?: () => void;
   initialScrollTop?: number;
   onScrollTopChange?: (top: number) => void;
@@ -57,6 +59,7 @@ export function EvidenceDrawer({
   onGroupChange,
   picks,
   onTogglePick,
+  onSelectGroup,
   onClearPicks,
   initialScrollTop = 0,
   onScrollTopChange,
@@ -65,24 +68,42 @@ export function EvidenceDrawer({
   onClose,
 }: EvidenceDrawerProps) {
   const bodyRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const modalId = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const initialScrollTopRef = useRef(initialScrollTop);
+  initialScrollTopRef.current = initialScrollTop;
 
   useEffect(() => {
     if (!open) return;
+    const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    pushModal(modalId);
     const onKey = (ev: KeyboardEvent) => {
+      if (ev.defaultPrevented || ev.isComposing) return;
+      if (!isTopModal(modalId)) return;
       if (ev.key === "Escape") {
         ev.preventDefault();
-        onClose();
+        onCloseRef.current();
+        return;
       }
+      trapFocusKeyDown(ev, dialogRef.current);
     };
     window.addEventListener("keydown", onKey);
-    const body = bodyRef.current;
-    if (body && initialScrollTop > 0) {
-      requestAnimationFrame(() => {
-        if (bodyRef.current) bodyRef.current.scrollTop = initialScrollTop;
-      });
-    }
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose, initialScrollTop]);
+    requestAnimationFrame(() => {
+      if (dialogRef.current && !dialogRef.current.contains(document.activeElement)) {
+        dialogRef.current.querySelector<HTMLElement>("button, input, [tabindex]:not([tabindex='-1'])")?.focus();
+      }
+      if (bodyRef.current && initialScrollTopRef.current > 0) {
+        bodyRef.current.scrollTop = initialScrollTopRef.current;
+      }
+    });
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      popModal(modalId);
+      prevFocus?.focus?.();
+    };
+  }, [open, modalId]);
 
   if (!open) return null;
 
@@ -102,6 +123,7 @@ export function EvidenceDrawer({
       }}
     >
       <div
+        ref={dialogRef}
         className="ts-dialog drawer"
         role="dialog"
         aria-modal="true"
@@ -150,11 +172,22 @@ export function EvidenceDrawer({
           ) : (
             <span className="ts-mono ts-tiny">{scopeLabel}</span>
           )}
-          {picks.length > 0 && onClearPicks && (
-            <button type="button" className="ts-text-btn" onClick={onClearPicks}>
-              清空 ({picks.length})
-            </button>
-          )}
+          <div className="ts-group" style={{ gap: 10 }}>
+            {onSelectGroup && visibleRows.length > 0 && (
+              <button
+                type="button"
+                className="ts-text-btn"
+                onClick={() => onSelectGroup(visibleRows.map(r => r.clip))}
+              >
+                全选当前组
+              </button>
+            )}
+            {picks.length > 0 && onClearPicks && (
+              <button type="button" className="ts-text-btn" onClick={onClearPicks}>
+                清空 ({picks.length})
+              </button>
+            )}
+          </div>
         </div>
 
         <div
@@ -180,11 +213,15 @@ export function EvidenceDrawer({
             <p className="ts-empty">暂无回合</p>
           ) : (
             <div>
-              {visibleRows.map(row => {
+              {visibleRows.map((row, idx) => {
                 const id = clipRefId(row.clip);
                 const checked = pickedIds.has(id);
                 return (
-                  <label key={`${row.mapId}:${row.roundNum}:${id}`} className="ts-pick-row">
+                  <label
+                    key={`${row.mapId}:${row.roundNum}:${id}`}
+                    className="ts-pick-row ts-stagger-row"
+                    style={{ "--i": Math.min(idx, 7) } as React.CSSProperties}
+                  >
                     <input
                       type="checkbox"
                       checked={checked}

@@ -313,6 +313,30 @@ def profile(player_id: int, filters: Filters, *, recent_limit: int = 10, recent_
             item["agents"] = _split(item["agents"])
             item["event_name"] = event_names.get(item["event_id"], "")
             item["map_results"] = by_series[item["vlr_match_id"]]
+        try:
+            from crosswalk.build import normal as norm_team
+            from crosswalk.store import load as load_cw
+            from .veto import team_aliases
+
+            cw_aliases = team_aliases(conn, load_cw())
+        except Exception:
+            cw_aliases = {}
+            norm_team = lambda s: (s or "").strip().lower()
+        for item in recent:
+            tok = norm_team(item.get("team") or "")
+            ta = item.get("team_a") or ""
+            tb = item.get("team_b") or ""
+            in_a = bool(tok) and tok in cw_aliases.get(ta, {norm_team(ta)})
+            in_b = bool(tok) and tok in cw_aliases.get(tb, {norm_team(tb)})
+            if in_a and not in_b:
+                item["player_side"] = "A"
+                item["opponent"] = tb
+            elif in_b and not in_a:
+                item["player_side"] = "B"
+                item["opponent"] = ta
+            else:
+                item["player_side"] = None
+                item["opponent"] = None
         events = [dict(r) for r in conn.execute(f"""{sample} SELECT event_id,
             COUNT(*) AS maps, COUNT(DISTINCT series_id) AS matches FROM sample
             GROUP BY event_id ORDER BY MAX(played_at) DESC, event_id DESC""", params)]

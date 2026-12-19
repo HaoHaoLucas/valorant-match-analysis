@@ -108,6 +108,7 @@ def test_stances_payload_focal_attackers_and_names():
     assert {m["player_id"] for m in members} == {"0", "1", "2", "3", "4"}
     assert all(m["name"].startswith("p") for m in members)
     assert payload["rounds"][0]["end_s"] == 40
+    assert {"plant_site","eco_bucket","focal_comp","is_pistol"} <= payload["rounds"][0].keys()
     assert "opponent" in payload["rounds"][0]
     assert "result" in payload["rounds"][0]
     atk_idx = {i for i, p in enumerate(payload["players"]) if p["player_id"] in {"0", "1", "2", "3", "4"}}

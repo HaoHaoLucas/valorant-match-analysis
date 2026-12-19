@@ -9,11 +9,12 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from .deep_facts import deep_facts, validated_kills
 from lightgbm.index import RoundIndex
 from lightgbm.labels import invalid_round_reasons
 from lightgbm.normalize import normalize_round_clock
 from lightgbm.players import active_by_side, active_player_ids, player_teams
-from lightgbm.sample import first_zero_alive_kill_t
+from lightgbm.sample import attack_clock_end_t
 
 POSITION_OFFSETS_S = (15, 30, 45)
 MAX_ACTION_S = 90
@@ -65,17 +66,36 @@ def extract_round_facts(
     duration = rnd.get("durationMs")
     duration_ms = float(duration) if duration is not None else None
     teams = player_teams(replay)
-    events = list(rnd.get("events") or [])
+    events = sorted(rnd.get("events") or [], key=lambda e: e.get("t", 0))
 
+    timeline = list(validated_kills(rnd, replay, events))
+    valid = {id(observation.event) for observation in timeline if observation.credited}
     first_damage_t: float | None = None
     first_kill_t: float | None = None
     first_kill_side: str | None = None
     first_kill_player: str | None = None
     plant_t: float | None = None
     plant_xy: tuple[float, float] | None = None
-    wipe_t = first_zero_alive_kill_t(events, replay, attacker, freeze)
+    by_side = active_by_side(replay)
+    even_ms = {}
+    plant_cutoff = None
+    if rnd.get("winType") == "timeExpired":
+        plant_cutoff = attack_clock_end_t(rnd)
+    elif rnd.get("winType") == "opponentEliminated":
+        losing_side = "B" if winner == "A" else "A"
+        losers = set(by_side[losing_side])
+        # Establish the terminal elimination from the defeated roster. A
+        # revived player can have a later death in the same round.
+        if timeline and losers and losers <= timeline[-1].killed_this_life:
+            plant_cutoff = max(o.event["t"] for o in timeline if str(o.event["targetId"]) in losers)
+    for observation in timeline:
+        # Count exchanges from credited deaths. RIB can flag other players
+        # dead while they still have subsequent kills or a plant.
+        a, b = (sum(pid not in observation.killed_this_life for pid in by_side[side])
+                for side in ("A", "B"))
+        if a == b and a in EVEN_ALIVE:
+            even_ms.setdefault(a, observation.event["t"] - freeze)
 
-    kills: list[tuple[float, str, str]] = []
     for event in events:
         if "t" not in event:
             continue
@@ -85,38 +105,20 @@ def extract_round_facts(
             continue
         if etype == "damage" and first_damage_t is None:
             first_damage_t = t
-        elif etype == "kill":
+        elif etype == "kill" and id(event) in valid:
             actor = str(event.get("actorId") or "")
-            target = str(event.get("targetId") or "")
             side = teams.get(actor)
-            if first_kill_t is None:
+            if first_kill_t is None and side and side != teams.get(str(event.get("targetId"))):
                 first_kill_t = t
                 first_kill_side = side
                 first_kill_player = actor or None
-            if target:
-                kills.append((t, actor, target))
         elif etype == "plant" and plant_t is None:
-            # Ignore plants after a wipe: the round is already over (victory plant).
-            if wipe_t is not None and t > wipe_t + 1e-6:
+            if plant_cutoff is not None and t > plant_cutoff + 1e-6:
                 continue
             if duration_ms is not None and t > duration_ms + 1e-6:
                 continue
             plant_t = t
             plant_xy = _xy(event.get("pos"))
-
-    kills.sort(key=lambda row: row[0])
-    by_side = active_by_side(replay)
-    alive = {side: len(by_side.get(side) or []) for side in ("A", "B")}
-    if alive["A"] == 0 and alive["B"] == 0:
-        alive = {"A": 5, "B": 5}
-    even_ms: dict[int, float] = {}
-    for t, _actor, target in kills:
-        tgt_side = teams.get(target)
-        if tgt_side in alive:
-            alive[tgt_side] = max(0, alive[tgt_side] - 1)
-        n_a, n_b = alive["A"], alive["B"]
-        if n_a == n_b and n_a in EVEN_ALIVE and n_a not in even_ms:
-            even_ms[n_a] = t - freeze
 
     contact_t = first_damage_t
     if first_kill_t is not None and (contact_t is None or first_kill_t < contact_t):
@@ -130,6 +132,7 @@ def extract_round_facts(
 
     return {
         "round_num": round_num,
+        **deep_facts(rnd, replay, events, teams, plant_xy, timeline),
         "attacker": attacker,
         "winner": winner,
         "win_type": str(rnd.get("winType") or ""),
@@ -278,18 +281,13 @@ def extract_kills(
         if isinstance(event, dict) and str(event.get("type") or "") == "kill" and "t" in event
     ]
     events.sort(key=lambda event: float(event["t"]))
-    dead: set[str] = set()
-    rows: list[dict[str, Any]] = []
-    for event in events:
-        t = float(event["t"])
-        if t < freeze - 1e-6:
+    rows = []
+    for observation in validated_kills(rnd, replay, events):
+        if not observation.credited:
             continue
-        actor = str(event.get("actorId") or "")
-        target = str(event.get("targetId") or "")
-        if target and target in dead:
-            continue
-        if actor and actor in dead:
-            continue
+        event = observation.event
+        t = event["t"]
+        actor, target = str(event["actorId"]), str(event["targetId"])
         kill_xy = _xy(event.get("pos"))
         death_xy = _xy(event.get("targetPos")) or kill_xy
         rows.append(
@@ -305,6 +303,4 @@ def extract_kills(
                 "death_y": death_xy[1] if death_xy else None,
             }
         )
-        if target:
-            dead.add(target)
     return rows

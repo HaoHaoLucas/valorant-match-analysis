@@ -43,7 +43,15 @@ export function RoundRibbon({
         const box = scroller.getBoundingClientRect();
         const tile = active.getBoundingClientRect();
         const target = scroller.scrollLeft + (tile.left - box.left) - (box.width - tile.width) / 2;
-        scroller.scrollLeft = Math.max(0, Math.min(scroller.scrollWidth - scroller.clientWidth, Math.round(target)));
+        const clamped = Math.max(0, Math.min(scroller.scrollWidth - scroller.clientWidth, Math.round(target)));
+        const reduced =
+          typeof window !== "undefined" &&
+          window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        if (typeof scroller.scrollTo === "function" && !reduced) {
+          scroller.scrollTo({ left: clamped, behavior: "smooth" });
+        } else {
+          scroller.scrollLeft = clamped;
+        }
       }
     }
     updateOverflow();

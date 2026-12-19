@@ -6,6 +6,16 @@
  */
 
 import { agentInitials, agentKey, agentPortraitUrl, agentTint } from "./display";
+import { computeMapLayout, drawTelestratorLayer, type TelestratorStroke } from "./telestrator";
+
+export type { TelestratorStroke };
+
+export type StoryboardTrack = {
+  id: string;
+  team: string;
+  points: [number, number, number][]; // [ux, uy, tNorm 0..1]
+  segments?: [number, number, number][][];
+};
 
 export type StudioMapSite = {
   label: string;
@@ -33,7 +43,11 @@ export type StudioMapMark = {
   fromX?: number; // optional origin unit [0, 1] (e.g. killer position)
   fromY?: number;
   age?: number; // normalized [0, 1] freshness for fading micro-feedback
+  progress?: number; // normalized [0, 1] ballistic tracer flight progress
   elapsedMs?: number; // elapsed ms since objective trigger (e.g. spike plant)
+  abilityName?: string;
+  actorName?: string;
+  targetName?: string;
 };
 
 export type StudioMapHit = {
@@ -62,6 +76,9 @@ export type StudioMapOptions = {
   facing?: boolean;
   density?: [number, number][];
   marks?: StudioMapMark[];
+  storyboard?: StoryboardTrack[];
+  telestrator?: { strokes: TelestratorStroke[]; draft?: TelestratorStroke | null };
+  spotlightDim?: boolean;
   viewport?: StudioMapViewport;
   onAssetReady?: () => void;
 };
@@ -499,8 +516,9 @@ function drawMarks(
     if (m.kind === "kill") {
       const age = m.age ?? 0.35;
       const fade = Math.max(0, 1 - age);
+      const flight = Math.max(0, Math.min(1, m.progress ?? 1));
       if (
-        fade > 0.12 &&
+        fade > 0.1 &&
         typeof m.fromX === "number" &&
         typeof m.fromY === "number" &&
         Number.isFinite(m.fromX) &&
@@ -509,26 +527,42 @@ function drawMarks(
         const fx = ox + m.fromX * side;
         const fy = oy + m.fromY * side;
         if (Math.hypot(x - fx, y - fy) > 8) {
-          const lineGrad = ctx.createLinearGradient(fx, fy, x, y);
+          const tx = fx + (x - fx) * flight;
+          const ty = fy + (y - fy) * flight;
+          const lineGrad = ctx.createLinearGradient(fx, fy, tx, ty);
           lineGrad.addColorStop(0, `rgba(224, 90, 82, ${(0.08 * fade).toFixed(3)})`);
-          lineGrad.addColorStop(1, `rgba(224, 90, 82, ${(0.56 * fade).toFixed(3)})`);
+          lineGrad.addColorStop(1, `rgba(245, 232, 198, ${(0.82 * fade).toFixed(3)})`);
           ctx.strokeStyle = lineGrad;
-          ctx.lineWidth = 1.4 * scale;
-          ctx.setLineDash([4, 3]);
+          ctx.lineWidth = (flight < 1 ? 1.9 : 1.45) * scale;
+          ctx.setLineDash(flight < 1 ? [] : [4, 3]);
           ctx.beginPath();
           ctx.moveTo(fx, fy);
-          ctx.lineTo(x, y);
+          ctx.lineTo(tx, ty);
           ctx.stroke();
           ctx.setLineDash([]);
+          if (flight < 1) {
+            ctx.fillStyle = "#f5e8c6";
+            ctx.beginPath();
+            ctx.arc(tx, ty, 2.4 * scale, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
       }
-      if (fade > 0.15) {
-        const pulseR = r * (1.25 + age * 2.1);
-        ctx.strokeStyle = `rgba(224, 90, 82, ${(0.52 * fade).toFixed(3)})`;
-        ctx.lineWidth = 1.25;
+      if (fade > 0.14 && flight >= 0.85) {
+        const pulseR = r * (1.15 + age * 2.35);
+        ctx.strokeStyle = `rgba(224, 90, 82, ${(0.58 * fade).toFixed(3)})`;
+        ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.arc(x, y, pulseR, 0, Math.PI * 2);
         ctx.stroke();
+        if (age < 0.72) {
+          const innerR = r * (0.9 + age * 1.45);
+          ctx.strokeStyle = `rgba(245, 232, 198, ${(0.34 * (1 - age / 0.72)).toFixed(3)})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(x, y, innerR, 0, Math.PI * 2);
+          ctx.stroke();
+        }
       }
       ctx.lineCap = "round";
       ctx.strokeStyle = COLORS.halo;
@@ -549,13 +583,29 @@ function drawMarks(
       ctx.lineTo(x - r, y + r);
       ctx.stroke();
     } else if (m.kind === "ability") {
-      const fade = Math.max(0.25, 1 - (m.age ?? 0.25) * 0.75);
+      const age = m.age ?? 0.25;
+      const fade = Math.max(0.18, 1 - age * 0.82);
+      const abR = r * (1.1 + age * 1.55);
       ctx.strokeStyle = COLORS.ability;
       ctx.globalAlpha = fade;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(x, y, r + 1.5, 0, Math.PI * 2);
+      ctx.arc(x, y, abR, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.globalAlpha = fade * 0.16;
+      ctx.fillStyle = COLORS.ability;
+      ctx.fill();
+      if (m.abilityName && age < 0.65) {
+        ctx.globalAlpha = Math.max(0, 1 - age / 0.65);
+        ctx.font = '600 9.5px "Inter Variable", Inter, "PingFang SC", sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = COLORS.halo;
+        ctx.strokeText(m.abilityName, x, y - abR - 2);
+        ctx.fillStyle = "#d8c8fc";
+        ctx.fillText(m.abilityName, x, y - abR - 2);
+      }
     } else if (m.kind === "plant" || m.kind === "explode") {
       if (m.kind === "plant" && typeof m.elapsedMs === "number" && m.elapsedMs >= 0 && m.elapsedMs <= 46000) {
         const progress = Math.min(1, m.elapsedMs / 45000);
@@ -856,6 +906,55 @@ function resolveMarkerPositions(
   return resolved;
 }
 
+function drawStoryboardTracks(
+  ctx: CanvasRenderingContext2D,
+  tracks: StoryboardTrack[] | undefined,
+  atk: string,
+  ox: number,
+  oy: number,
+  side: number,
+  scale: number,
+  focusId: string | null,
+) {
+  if (!tracks || !tracks.length) return;
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const tr of tracks) {
+    const segs = tr.segments && tr.segments.length ? tr.segments : tr.points.length >= 2 ? [tr.points] : [];
+    if (!segs.length) continue;
+    const isAtk = tr.team === atk;
+    const isFocus = focusId != null && tr.id === focusId;
+    const dimmed = focusId != null && !isFocus;
+    const baseColor = isAtk ? [224, 90, 82] : [52, 179, 160];
+    for (const seg of segs) {
+      if (seg.length < 2) continue;
+      for (let i = 1; i < seg.length; i++) {
+        const a = seg[i - 1];
+        const b = seg[i];
+        const tNorm = b[2];
+        const alpha = dimmed
+          ? 0.08 + tNorm * 0.14
+          : isFocus
+            ? 0.34 + tNorm * 0.6
+            : 0.16 + tNorm * 0.48;
+        ctx.strokeStyle = `rgba(${baseColor[0]}, ${baseColor[1]}, ${baseColor[2]}, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = (isFocus ? 2.4 : 1.55) * scale;
+        ctx.beginPath();
+        ctx.moveTo(ox + a[0] * side, oy + a[1] * side);
+        ctx.lineTo(ox + b[0] * side, oy + b[1] * side);
+        ctx.stroke();
+      }
+      const start = seg[0];
+      ctx.fillStyle = `rgba(${baseColor[0]}, ${baseColor[1]}, ${baseColor[2]}, ${dimmed ? 0.25 : 0.72})`;
+      ctx.beginPath();
+      ctx.arc(ox + start[0] * side, oy + start[1] * side, 2.2 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 export function drawStudioMap(canvas: HTMLCanvasElement | null, options: StudioMapOptions): StudioMapHit[] {
   if (!canvas) return [];
   const cssW = canvas.clientWidth || Math.round(canvas.getBoundingClientRect().width);
@@ -878,17 +977,8 @@ export function drawStudioMap(canvas: HTMLCanvasElement | null, options: StudioM
 
   const variant = options.variant || "replay";
   const isCover = variant === "cover";
-  const pad = isCover ? 6 : 4;
-  const baseSide = Math.max(40, Math.floor(Math.min(cssW - pad * 2, cssH - pad * 2)));
-
   const zoom = Math.max(1, Math.min(3.5, options.viewport?.zoom ?? 1));
-  const panX = zoom > 1.001 ? options.viewport?.panX ?? 0 : 0;
-  const panY = zoom > 1.001 ? options.viewport?.panY ?? 0 : 0;
-
-  const side = baseSide * zoom;
-  const ox = Math.floor((cssW - side) / 2 + panX);
-  const oy = Math.floor((cssH - side) / 2 + panY);
-  const scale = Math.max(0.78, Math.min(1.25, baseSide / 500));
+  const { ox, oy, side, baseSide, scale } = computeMapLayout(cssW, cssH, variant, options.viewport);
   const zoomMarkerBoost = Math.pow(zoom, 0.22);
 
   // Blit cached static basemap layer (frame + grid + tinted map + density + sites)
@@ -906,12 +996,19 @@ export function drawStudioMap(canvas: HTMLCanvasElement | null, options: StudioM
     ctx.drawImage(staticCanvas, ox, oy, side, side);
   }
 
-  drawMarks(ctx, options.marks, ox, oy, side, scale);
-
-  const players = options.players || [];
   const atk = options.atk || "A";
   const selected = options.selected ?? null;
   const hovered = options.hovered ?? null;
+  const focusId = hovered ?? selected;
+
+  if (options.storyboard && options.storyboard.length) {
+    drawStoryboardTracks(ctx, options.storyboard, atk, ox, oy, side, scale, focusId);
+  }
+
+  drawMarks(ctx, options.marks, ox, oy, side, scale);
+
+  const players = options.players || [];
+  const shouldDim = Boolean(options.spotlightDim && focusId);
 
   if (options.trails) {
     for (const tp of players) {
@@ -982,7 +1079,10 @@ export function drawStudioMap(canvas: HTMLCanvasElement | null, options: StudioM
     const isAtk = p.team === atk;
     const isSel = p.id === selected;
     const isHov = p.id === hovered;
+    const isDimmed = shouldDim && !isSel && !isHov && p.alive;
     const color = isAtk ? COLORS.atk : COLORS.def;
+    ctx.save();
+    if (isDimmed) ctx.globalAlpha = 0.44;
 
     hits.push({ id: p.id, x: cx, y: cy, r: Math.max(13, Math.round(rBase * 1.55)) });
     occupied.push({
@@ -1163,6 +1263,7 @@ export function drawStudioMap(canvas: HTMLCanvasElement | null, options: StudioM
         ctx.restore();
       }
     }
+    ctx.restore();
 
     const showThisLabel =
       p.name &&
@@ -1190,5 +1291,16 @@ export function drawStudioMap(canvas: HTMLCanvasElement | null, options: StudioM
     rBase,
     isCover,
   );
+  if (options.telestrator && (options.telestrator.strokes.length > 0 || options.telestrator.draft)) {
+    drawTelestratorLayer(
+      ctx,
+      options.telestrator.strokes,
+      options.telestrator.draft,
+      ox,
+      oy,
+      side,
+      scale,
+    );
+  }
   return hits;
 }
