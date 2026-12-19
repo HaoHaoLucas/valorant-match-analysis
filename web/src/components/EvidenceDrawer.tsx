@@ -33,6 +33,7 @@ export type EvidenceDrawerProps = {
   onGroupChange: (g: "hit" | "other" | "all") => void;
   picks: FilmClipRef[];
   onTogglePick: (clip: FilmClipRef) => void;
+  onSelectGroup?: (clips: FilmClipRef[]) => void;
   onClearPicks?: () => void;
   initialScrollTop?: number;
   onScrollTopChange?: (top: number) => void;
@@ -57,6 +58,7 @@ export function EvidenceDrawer({
   onGroupChange,
   picks,
   onTogglePick,
+  onSelectGroup,
   onClearPicks,
   initialScrollTop = 0,
   onScrollTopChange,
@@ -150,11 +152,22 @@ export function EvidenceDrawer({
           ) : (
             <span className="ts-mono ts-tiny">{scopeLabel}</span>
           )}
-          {picks.length > 0 && onClearPicks && (
-            <button type="button" className="ts-text-btn" onClick={onClearPicks}>
-              清空 ({picks.length})
-            </button>
-          )}
+          <div className="ts-group" style={{ gap: 10 }}>
+            {onSelectGroup && visibleRows.length > 0 && (
+              <button
+                type="button"
+                className="ts-text-btn"
+                onClick={() => onSelectGroup(visibleRows.map(r => r.clip))}
+              >
+                全选当前组
+              </button>
+            )}
+            {picks.length > 0 && onClearPicks && (
+              <button type="button" className="ts-text-btn" onClick={onClearPicks}>
+                清空 ({picks.length})
+              </button>
+            )}
+          </div>
         </div>
 
         <div
@@ -180,11 +193,15 @@ export function EvidenceDrawer({
             <p className="ts-empty">暂无回合</p>
           ) : (
             <div>
-              {visibleRows.map(row => {
+              {visibleRows.map((row, idx) => {
                 const id = clipRefId(row.clip);
                 const checked = pickedIds.has(id);
                 return (
-                  <label key={`${row.mapId}:${row.roundNum}:${id}`} className="ts-pick-row">
+                  <label
+                    key={`${row.mapId}:${row.roundNum}:${id}`}
+                    className="ts-pick-row ts-stagger-row"
+                    style={{ "--i": Math.min(idx, 7) } as React.CSSProperties}
+                  >
                     <input
                       type="checkbox"
                       checked={checked}

@@ -1,8 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bookmark, Clapperboard, Clock, MapPin, Play, Search, Trash2, Users, X } from "lucide-react";
+import {
+  Bookmark,
+  Clapperboard,
+  Clock,
+  Copy,
+  Download,
+  Image as ImageIcon,
+  Keyboard,
+  MapPin,
+  Moon,
+  Play,
+  Search,
+  Sun,
+  Swords,
+  Trash2,
+  Users,
+  X,
+} from "lucide-react";
 import { api, type TeamRow } from "../api";
 import { formatClock, formatRoundNum, mapName } from "../lib/display";
+import { exportBriefCardPng, formatAllNotesMarkdown, formatNoteMarkdown } from "../lib/playbookExport";
+import { playerStatsApi } from "../playerStatsApi";
 import type { FilmClipRef, ObservationNote, ObservationSnapshot } from "../lib/studioStore";
+import type { TelestratorStroke } from "../lib/telestrator";
 import { readRecent, type ResearchQuery } from "../lib/workspace";
 
 function ModalFrame({
@@ -60,11 +80,13 @@ export function ObservationsModal({
   notes,
   onOpenBrief,
   onDelete,
+  onExportAll,
   onClose,
 }: {
   notes: ObservationNote[];
   onOpenBrief: (id: string) => void;
   onDelete: (id: string) => void;
+  onExportAll?: () => void;
   onClose: () => void;
 }) {
   return (
@@ -74,9 +96,17 @@ export function ObservationsModal({
       footer={
         <>
           <span className="ts-tiny ts-mono">{notes.length} 条</span>
-          <button type="button" className="ts-ghost" onClick={onClose}>
-            关闭
-          </button>
+          <div className="ts-group">
+            {notes.length > 0 && onExportAll && (
+              <button type="button" className="ts-ghost" onClick={onExportAll}>
+                <Download size={13} />
+                导出全部 Markdown
+              </button>
+            )}
+            <button type="button" className="ts-ghost" onClick={onClose}>
+              关闭
+            </button>
+          </div>
         </>
       }
     >
@@ -119,25 +149,58 @@ export function ObservationsModal({
 
 export function BriefModal({
   note,
+  theme = "dark",
   onOpenList,
   onPlayClip,
+  onToast,
   onClose,
 }: {
   note: ObservationNote;
+  theme?: "dark" | "light";
   onOpenList: () => void;
   onPlayClip: (note: ObservationNote, clipIndex: number) => void;
+  onToast?: (msg: string) => void;
   onClose: () => void;
 }) {
+  const copyMd = () => {
+    const md = formatNoteMarkdown(note);
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard
+        .writeText(md)
+        .then(() => onToast?.("已复制 Markdown 复盘简报"))
+        .catch(() => onToast?.("复制失败，请检查剪贴板权限"));
+    } else {
+      onToast?.("当前浏览器不支持剪贴板 API");
+    }
+  };
   return (
     <ModalFrame
       title="复盘简报"
+      wide={Boolean(note.snapshotDataUrl)}
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="ts-ghost" onClick={onOpenList}>
-            <Bookmark />
-            全部笔记
-          </button>
+          <div className="ts-group">
+            <button type="button" className="ts-ghost" onClick={onOpenList}>
+              <Bookmark />
+              全部笔记
+            </button>
+            <button type="button" className="ts-ghost" onClick={copyMd}>
+              <Copy size={13} />
+              复制 MD
+            </button>
+            <button
+              type="button"
+              className="ts-ghost"
+              onClick={() => {
+                void exportBriefCardPng(note, theme);
+                onToast?.("正在导出简报卡片 PNG");
+              }}
+            >
+              <ImageIcon size={13} />
+              导出卡片
+            </button>
+          </div>
           <button type="button" className="ts-btn" onClick={() => onPlayClip(note, 0)}>
             <Play />
             播放
@@ -149,6 +212,11 @@ export function BriefModal({
         <span className="ts-tiny ts-mono">{note.snapshot.scopeLabel}</span>
         <h3>{note.title}</h3>
         {note.note && <p>{note.note}</p>}
+        {note.snapshotDataUrl && (
+          <div className="ts-brief-snap">
+            <img src={note.snapshotDataUrl} alt="保存的战术帧截图" />
+          </div>
+        )}
         <div
           style={{
             margin: "12px 0",
@@ -201,6 +269,8 @@ export function SaveNoteModal({
   activeIndex,
   currentMs,
   durationMs,
+  drawings,
+  snapshotDataUrl,
   onSave,
   onClose,
 }: {
@@ -209,6 +279,8 @@ export function SaveNoteModal({
   activeIndex: number;
   currentMs: number;
   durationMs: number;
+  drawings?: TelestratorStroke[];
+  snapshotDataUrl?: string;
   onSave: (note: ObservationNote) => void;
   onClose: () => void;
 }) {
@@ -261,6 +333,8 @@ export function SaveNoteModal({
             ms: Math.round(currentMs),
           }
         : undefined,
+      ...(drawings && drawings.length > 0 ? { drawings } : {}),
+      ...(snapshotDataUrl ? { snapshotDataUrl } : {}),
     });
   };
 
@@ -370,13 +444,25 @@ export function SaveNoteModal({
 export function GlobalSearchModal({
   onSelectTeam,
   onSelectPlayer,
+  onSelectVlrPlayer,
   onOpenReplay,
+  onOpenMatchup,
+  onToggleTheme,
+  onExportAllNotes,
+  onOpenHelp,
+  resolvedTheme = "dark",
   onNavigate,
   onClose,
 }: {
   onSelectTeam: (team: string, map?: string) => void;
   onSelectPlayer: (playerId: string) => void;
+  onSelectVlrPlayer?: (playerId: string) => void;
   onOpenReplay: (mapId: string, roundNum: number) => void;
+  onOpenMatchup?: () => void;
+  onToggleTheme?: () => void;
+  onExportAllNotes?: () => void;
+  onOpenHelp?: () => void;
+  resolvedTheme?: "dark" | "light";
   onNavigate?: (q: ResearchQuery) => void;
   onClose: () => void;
 }) {
@@ -384,6 +470,7 @@ export function GlobalSearchModal({
   const [teams, setTeams] = useState<TeamRow[]>([]);
   const [loadingTeams, setLoadingTeams] = useState(true);
   const [players, setPlayers] = useState<{ player_id: string; name: string; team: string }[]>([]);
+  const [vlrPlayers, setVlrPlayers] = useState<{ player_id: number; player_name: string; team: string | null }[]>([]);
   const [loadingPlayers, setLoadingPlayers] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
   const recent = useMemo(() => readRecent(), []);
@@ -407,18 +494,24 @@ export function GlobalSearchModal({
     const needle = q.trim();
     if (needle.length < 2) {
       setPlayers([]);
+      setVlrPlayers([]);
       setLoadingPlayers(false);
       return;
     }
     const ctrl = new AbortController();
     setLoadingPlayers(true);
     const timer = window.setTimeout(() => {
-      api
-        .players({ tier: "all", q: needle }, ctrl.signal)
-        .then(res => {
-          if (!ctrl.signal.aborted) setPlayers(res.players.slice(0, 8));
+      Promise.allSettled([
+        api.players({ tier: "all", q: needle }, ctrl.signal),
+        playerStatsApi.directory({ q: needle, page_size: 6 }, ctrl.signal),
+      ])
+        .then(([ribRes, vlrRes]) => {
+          if (ctrl.signal.aborted) return;
+          if (ribRes.status === "fulfilled") setPlayers(ribRes.value.players.slice(0, 6));
+          else setPlayers([]);
+          if (vlrRes.status === "fulfilled") setVlrPlayers(vlrRes.value.players.slice(0, 6));
+          else setVlrPlayers([]);
         })
-        .catch(() => {})
         .finally(() => {
           if (!ctrl.signal.aborted) setLoadingPlayers(false);
         });
@@ -433,16 +526,71 @@ export function GlobalSearchModal({
     const needle = q.trim().toLowerCase();
     const matchedTeams = teams
       .filter(t => !needle || t.name.toLowerCase().includes(needle))
-      .slice(0, needle ? 10 : 6);
+      .slice(0, needle ? 8 : 5);
     const directMatch = q.trim().match(/^(\d+-m\d+)(?:\s+[rR]?(\d+))?$/);
     const list: {
       key: string;
-      kind: "recent" | "replay" | "team" | "player";
+      kind: "recent" | "replay" | "team" | "player" | "vlr" | "action";
       title: string;
       subtitle?: string;
       badge: string;
+      icon?: "theme" | "matchup" | "export" | "help";
       action: () => void;
     }[] = [];
+
+    // Command Actions
+    const actions: { key: string; title: string; subtitle: string; keywords: string; icon: "theme" | "matchup" | "export" | "help"; run?: () => void }[] = [
+      {
+        key: "act-matchup",
+        title: "打开赛前对位室",
+        subtitle: "双队 BP 博弈与攻防不对称对比",
+        keywords: "matchup 对位 bp veto h2h",
+        icon: "matchup",
+        run: onOpenMatchup,
+      },
+      {
+        key: "act-theme",
+        title: resolvedTheme === "dark" ? "切换至浅色模式" : "切换至深色模式",
+        subtitle: "外观主题",
+        keywords: "theme dark light 主题 深色 浅色",
+        icon: "theme",
+        run: onToggleTheme,
+      },
+      {
+        key: "act-export",
+        title: "导出全部复盘笔记 (Markdown)",
+        subtitle: "下载结构化战报文档",
+        keywords: "export markdown md 导出 笔记",
+        icon: "export",
+        run: onExportAllNotes,
+      },
+      {
+        key: "act-help",
+        title: "查看快捷键说明",
+        subtitle: "回放、画板与检索快捷键",
+        keywords: "help shortcut key 快捷键",
+        icon: "help",
+        run: onOpenHelp,
+      },
+    ];
+    for (const act of actions) {
+      if (!act.run) continue;
+      if (!needle || act.title.toLowerCase().includes(needle) || act.keywords.includes(needle)) {
+        list.push({
+          key: act.key,
+          kind: "action",
+          title: act.title,
+          subtitle: act.subtitle,
+          badge: "动作",
+          icon: act.icon,
+          action: () => {
+            act.run!();
+            onClose();
+          },
+        });
+      }
+    }
+
     if (!needle && onNavigate) {
       for (const r of recent.slice(0, 3)) {
         list.push({
@@ -487,19 +635,51 @@ export function GlobalSearchModal({
     }
     for (const p of players) {
       list.push({
-        key: `player-${p.player_id}`,
+        key: `rib-${p.player_id}`,
         kind: "player",
         title: p.name,
         subtitle: p.team,
-        badge: "选手",
+        badge: "RIB 选手",
         action: () => {
           onSelectPlayer(p.player_id);
           onClose();
         },
       });
     }
+    if (onSelectVlrPlayer) {
+      for (const vp of vlrPlayers) {
+        list.push({
+          key: `vlr-${vp.player_id}`,
+          kind: "vlr",
+          title: vp.player_name,
+          subtitle: vp.team || "—",
+          badge: "VLR 选手",
+          action: () => {
+            onSelectVlrPlayer(String(vp.player_id));
+            onClose();
+          },
+        });
+      }
+    }
     return list;
-  }, [q, teams, players, recent, onNavigate, onOpenReplay, onSelectTeam, onSelectPlayer, onClose]);
+  }, [
+    q,
+    teams,
+    players,
+    vlrPlayers,
+    recent,
+    resolvedTheme,
+    onNavigate,
+    onOpenReplay,
+    onOpenMatchup,
+    onToggleTheme,
+    onExportAllNotes,
+    onOpenHelp,
+    onSelectTeam,
+    onSelectPlayer,
+    onSelectVlrPlayer,
+    onClose,
+  ]);
 
   useEffect(() => {
     setActiveIdx(0);
@@ -570,7 +750,17 @@ export function GlobalSearchModal({
             onMouseEnter={() => setActiveIdx(idx)}
             onClick={item.action}
           >
-            {item.kind === "recent" ? (
+            {item.kind === "action" ? (
+              item.icon === "theme" ? (
+                resolvedTheme === "dark" ? <Sun size={15} style={{ color: "var(--obj)" }} /> : <Moon size={15} style={{ color: "var(--ink-2)" }} />
+              ) : item.icon === "matchup" ? (
+                <Swords size={15} style={{ color: "var(--signal)" }} />
+              ) : item.icon === "export" ? (
+                <Download size={15} style={{ color: "var(--pos)" }} />
+              ) : (
+                <Keyboard size={15} style={{ color: "var(--ink-2)" }} />
+              )
+            ) : item.kind === "recent" ? (
               <Clock size={15} style={{ color: "var(--ink-3)" }} />
             ) : item.kind === "replay" ? (
               <Clapperboard size={15} />
@@ -602,14 +792,16 @@ export function GlobalSearchModal({
 
 export function HelpModal({ onClose }: { onClose: () => void }) {
   const rows: [string, string][] = [
-    ["Ctrl / ⌘ + K", "全局搜索"],
+    ["Ctrl / ⌘ + K", "全局搜索与命令面板"],
     ["Space", "播放 / 暂停"],
+    ["D", "开启 / 关闭战术画板"],
+    ["Ctrl / ⌘ + Z", "战术画板撤销上一笔"],
     ["J / K", "队列下一段 / 上一段"],
     ["[ / ]", "上一 / 下一关键事件"],
     ["← / →", "后退 / 前进 1s（Shift 为 5s）"],
     ["V", "切换纯地图 / 并排录像"],
-    ["M", "保存复盘笔记"],
-    ["Esc", "关闭弹窗或抽屉"],
+    ["M", "保存复盘笔记（含画板快照）"],
+    ["Esc", "退出画板 / 关闭弹窗"],
   ];
   return (
     <ModalFrame title="快捷键" onClose={onClose}>
@@ -634,13 +826,19 @@ export function SourcesModal({ onClose }: { onClose: () => void }) {
         <div>
           <b>二维回放</b>
           <p className="ts-subline" style={{ whiteSpace: "normal" }}>
-            VCT / VCL 2026 二维回放（~1 Hz 位置、生命、武器、击杀、安拆包、施放点）。不含 3D 高度、伤害量与爆头标记。
+            VCT / VCL 2026 二维回放（~1 Hz 位置、朝向、生命、武器、经济、击杀、安拆包、施放点）。不含 3D 高度、伤害量与爆头标记。
           </p>
         </div>
         <div>
-          <b>选手比赛表现</b>
+          <b>经济分层与补枪口径</b>
           <p className="ts-subline" style={{ whiteSpace: "normal" }}>
-            独立记分板统计（ACS、ADR、KAST、K/D、首杀/首死）；与二维回放选手编号各自独立保存。
+            优先采用 VLR 经济分级并在缺失时回退至 RIB 开局装备价值估算；补枪定义为同生命期内 4 秒内队友完成反杀。
+          </p>
+        </div>
+        <div>
+          <b>选手比赛表现 &amp; VLR-RIB Crosswalk</b>
+          <p className="ts-subline" style={{ whiteSpace: "normal" }}>
+            VLR 记分板与 RIB 二维回放各自维护独立编号；跨源关联仅展示经 Crosswalk 校验匹配的映射，不按昵称猜测合并。
           </p>
         </div>
         <div>
@@ -659,3 +857,5 @@ export function SourcesModal({ onClose }: { onClose: () => void }) {
     </ModalFrame>
   );
 }
+
+export { formatAllNotesMarkdown };

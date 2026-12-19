@@ -241,6 +241,36 @@ export type StancesPayload = {
   note: string;
 };
 
+export type CompSummaryRow = {
+  comp: string;
+  archetype: string;
+  maps: number;
+  rounds: number;
+  won: number;
+  wr: number;
+};
+
+export type PlantSiteSummary = {
+  site: string;
+  n: number;
+  d: number;
+  pct: number | null;
+  win_n: number;
+  win_pct: number | null;
+};
+
+export type TradeSummary = {
+  deaths: number;
+  traded: number;
+  untraded: number;
+  trade_rate: number | null;
+  untraded_rate: number | null;
+  bench_trade_rate: number | null;
+  avg_death_ally_dist: number | null;
+  opening_traded_n: number;
+  opening_traded_d: number;
+};
+
 export type AnalysisPayload = {
   team: string;
   map_name: string;
@@ -249,6 +279,12 @@ export type AnalysisPayload = {
   situations: RateStat[];
   attack: AttackPayload;
   insights: InsightRow[];
+  eco_breakdown?: RateStat[];
+  comps?: CompSummaryRow[];
+  available_patches?: string[];
+  plant_sites?: PlantSiteSummary[];
+  unclassified_plants?: number;
+  trade_summary?: TradeSummary;
 };
 
 export type AnalysisQuery = {
@@ -260,6 +296,9 @@ export type AnalysisQuery = {
   tier?: string;
   opponent?: string;
   side?: string;
+  eco?: string;
+  comp?: string;
+  patch?: string;
   situation?: string;
   won?: boolean;
 };
@@ -449,6 +488,62 @@ export const api = {
   players: (q: PlayerQuery, signal?: AbortSignal) => getJson<PlayerListPayload>(`/api/players?${playerParams(q)}`, 45_000, signal),
   player: (id: string, q: PlayerQuery, signal?: AbortSignal) =>
     getJson<PlayerDetailPayload>(`/api/players/${encodeURIComponent(id)}?${playerParams(q)}`, 45_000, signal),
+  teamVeto: (
+    team: string,
+    params: { event_id?: number; patch?: string; date_from?: string; date_to?: string; last_n_series?: number } = {},
+    signal?: AbortSignal,
+  ) => {
+    const p = new URLSearchParams();
+    if (params.event_id != null) p.set("event_id", String(params.event_id));
+    if (params.patch) p.set("patch", params.patch);
+    if (params.date_from) p.set("date_from", params.date_from);
+    if (params.date_to) p.set("date_to", params.date_to);
+    if (params.last_n_series != null) p.set("last_n_series", String(params.last_n_series));
+    const qs = p.toString();
+    return getJson<VetoPayload>(`/api/teams/${encodeURIComponent(team)}/veto${qs ? `?${qs}` : ""}`, 45_000, signal);
+  },
+  matchup: (
+    params: {
+      team_a: string;
+      team_b: string;
+      map?: string;
+      last_n?: number;
+      eco?: string;
+      patch?: string;
+      tier?: string;
+    },
+    signal?: AbortSignal,
+  ) => {
+    const p = new URLSearchParams();
+    p.set("team_a", params.team_a);
+    p.set("team_b", params.team_b);
+    if (params.map) p.set("map", params.map);
+    if (params.last_n != null) p.set("last_n", String(params.last_n));
+    if (params.eco) p.set("eco", params.eco);
+    if (params.patch) p.set("patch", params.patch);
+    if (params.tier) p.set("tier", params.tier);
+    return getJson<MatchupPayload>(`/api/matchup?${p.toString()}`, 45_000, signal);
+  },
+  stories: (
+    params: { tier?: string; team?: string; map?: string; date_from?: string; date_to?: string; limit?: number } = {},
+    signal?: AbortSignal,
+  ) => {
+    const p = new URLSearchParams();
+    if (params.tier) p.set("tier", params.tier);
+    if (params.team) p.set("team", params.team);
+    if (params.map) p.set("map", params.map);
+    if (params.date_from) p.set("date_from", params.date_from);
+    if (params.date_to) p.set("date_to", params.date_to);
+    if (params.limit != null) p.set("limit", String(params.limit));
+    const qs = p.toString();
+    return getJson<StoriesPayload>(`/api/stories${qs ? `?${qs}` : ""}`, 45_000, signal);
+  },
+  crosswalkSummary: (signal?: AbortSignal) =>
+    getJson<CrosswalkSummary>("/api/crosswalk/summary", 30_000, signal),
+  crosswalkPlayer: (source: "rib" | "vlr", playerId: string, signal?: AbortSignal) =>
+    getJson<CrosswalkPlayerLink>(`/api/crosswalk/player/${source}/${encodeURIComponent(playerId)}`, 30_000, signal),
+  crosswalkMap: (mapId: string, signal?: AbortSignal) =>
+    getJson<CrosswalkMapLink>(`/api/crosswalk/map/${encodeURIComponent(mapId)}`, 30_000, signal),
 };
 
 export type PlayerQuery = {
@@ -616,11 +711,194 @@ function analysisParams(q: AnalysisQuery): string {
   if (q.tier) p.set("tier", q.tier);
   if (q.opponent) p.set("opponent", q.opponent);
   if (q.side) p.set("side", q.side);
+  if (q.eco) p.set("eco", q.eco);
+  if (q.comp) p.set("comp", q.comp);
+  if (q.patch) p.set("patch", q.patch);
   if (q.situation) p.set("situation", q.situation);
   if (q.won === true) p.set("won", "true");
   if (q.won === false) p.set("won", "false");
   return p.toString();
 }
+
+export type VetoStep = {
+  team: string;
+  action: "ban" | "pick" | "decider" | string;
+  map_name: string;
+};
+
+export type VetoMapRow = {
+  map_name: string;
+  first_bans: number;
+  second_bans: number;
+  total_bans: number;
+  picks: number;
+  pick_wins: number;
+  pick_losses: number;
+  opp_picks: number;
+  opp_pick_wins: number;
+  opp_pick_losses: number;
+  deciders: number;
+  decider_wins: number;
+  decider_losses: number;
+  played: number;
+  wins: number;
+  losses: number;
+  wr: number | null;
+};
+
+export type VetoSeriesRow = {
+  vlr_match_id: number;
+  rib_series_id: string | number | null;
+  event_name: string | null;
+  stage: string | null;
+  played_at: string | null;
+  patch: string;
+  opponent: string;
+  score_for: number | null;
+  score_against: number | null;
+  won: boolean | null;
+  veto_steps: VetoStep[];
+};
+
+export type VetoPayload = {
+  team: string;
+  vlr_team_names?: string[];
+  series_count: number;
+  maps_played: number;
+  per_map: VetoMapRow[];
+  recent_series: VetoSeriesRow[];
+};
+
+export type VetoCompareRow = {
+  map_name: string;
+  team_a: VetoMapRow | null;
+  team_b: VetoMapRow | null;
+  shared_permaban: boolean;
+  clash_pick: boolean;
+  decider_edge: "A" | "B" | null;
+};
+
+export type MatchupMetricCell = { n: number; d: number; pct: number | null };
+
+export type MatchupSideSummary = {
+  metrics: Record<string, MatchupMetricCell>;
+  tempo: Record<string, number>;
+  plant_sites: PlantSiteSummary[];
+  unclassified_plants: number;
+};
+
+export type MatchupKeyPlayer = {
+  rib_player_id: string;
+  name: string;
+  wpa: number;
+  rounds: number;
+  vlr: { player_id: number; maps: number; acs: number | null; adr: number | null } | null;
+};
+
+export type MatchupHistoryRow = {
+  map_id: string | null;
+  game_id: number | null;
+  start_date: string;
+  score_a: number;
+  score_b: number;
+};
+
+export type MatchupPayload = {
+  team_a: string;
+  team_b: string;
+  map: string | null;
+  veto_compare: VetoCompareRow[];
+  comps_a?: CompSummaryRow[];
+  comps_b?: CompSummaryRow[];
+  eco_a?: RateStat[];
+  eco_b?: RateStat[];
+  a_atk_vs_b_def?: { attack: MatchupSideSummary; defense: MatchupSideSummary };
+  b_atk_vs_a_def?: { attack: MatchupSideSummary; defense: MatchupSideSummary };
+  key_players?: { team_a: MatchupKeyPlayer[]; team_b: MatchupKeyPlayer[] };
+  head_to_head?: MatchupHistoryRow[];
+};
+
+export type SwingRoundStory = {
+  map_id: string;
+  round_num: number;
+  map_name: string;
+  event_name: string;
+  start_date: string;
+  team_a: string;
+  team_b: string;
+  winner: string;
+  action_s: number;
+  max_delta_wp: number;
+  min_winner_wp: number;
+  headline_tag: string;
+  event_type: string;
+  actor_name: string;
+};
+
+export type TopClutchStory = {
+  map_id: string;
+  round_num: number;
+  map_name: string;
+  start_date: string;
+  player_id: string;
+  player_name: string;
+  team: string;
+  opponent: string;
+  vs_count: number;
+  wpa: number;
+  action_s: number;
+};
+
+export type OutlierStory = {
+  kind: "team" | "player";
+  entity: string;
+  player_id?: string;
+  map_name: string;
+  metric_id: string;
+  metric_label: string;
+  value: number;
+  bench: number;
+  delta: number;
+  z_score: number;
+  n: number;
+  d: number;
+  sample_round: { map_id: string; round_num: number };
+};
+
+export type StoriesPayload = {
+  swing_rounds: SwingRoundStory[];
+  top_clutches: TopClutchStory[];
+  outliers: OutlierStory[];
+};
+
+export type CrosswalkSummary = {
+  catalog_maps?: number;
+  mapped_maps?: number;
+  unmapped_maps?: number | null;
+  mapped_players?: number;
+  player_conflicts?: number;
+  teams?: number;
+  built_at?: string;
+  [key: string]: unknown;
+};
+
+export type CrosswalkPlayerLink = {
+  rib_player_id: string;
+  vlr_player_id: number | string;
+  rib_name?: string;
+  vlr_name?: string;
+  confidence?: number;
+  evidence_maps?: number;
+  [key: string]: unknown;
+};
+
+export type CrosswalkMapLink = {
+  game_id?: number;
+  rib_series_id?: string | number;
+  vlr_match_id?: number;
+  players?: Record<string, CrosswalkPlayerLink>;
+  [key: string]: unknown;
+};
 
 export type {
   VlrEventRow,

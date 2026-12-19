@@ -24,6 +24,7 @@ import {
   type TeamMapRow,
   type TeamRow,
 } from "../api";
+import { AgentAvatar } from "../components/AgentAvatar";
 import { DateInput } from "../components/DateInput";
 import { EvidenceDrawer, type EvidenceRow } from "../components/EvidenceDrawer";
 import { RoundRibbon } from "../components/RoundRibbon";
@@ -34,6 +35,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { panels, type ResearchQuery } from "../lib/workspace";
 import {
+  agentName,
   formatClock,
   formatRoundNum,
   mapName as displayMapName,
@@ -56,6 +58,7 @@ import {
 } from "../lib/studioStore";
 import { TempoEvidence } from "./EventExplorer";
 import { HeatmapExplorer } from "./HeatmapExplorer";
+import { MapPoolPanel } from "./MapPoolPanel";
 
 const ClusterExplorer = lazy(() => import("./ClusterExplorer").then(m => ({ default: m.ClusterExplorer })));
 
@@ -156,6 +159,111 @@ const METRIC_META: Record<string, MetricMeta> = {
     unit: "整图",
     isHit: r => r.won,
   },
+  full_buy_wr: {
+    apiSituation: "full_vs_full",
+    hitLabel: "胜",
+    otherLabel: "负",
+    unit: "长枪对决",
+    isHit: r => r.won,
+  },
+  full_vs_full: {
+    apiSituation: "full_vs_full",
+    hitLabel: "胜",
+    otherLabel: "负",
+    unit: "长枪对决",
+    isHit: r => r.won,
+  },
+  pistol_convert: {
+    apiSituation: "pistol_convert",
+    hitLabel: "转化",
+    otherLabel: "失利",
+    unit: "赢手枪局下回合",
+    isHit: r => r.won,
+  },
+  thrifty_rate: {
+    apiSituation: "force_thrifty",
+    hitLabel: "翻盘",
+    otherLabel: "落败",
+    unit: "强起/半起打长枪",
+    isHit: r => r.won,
+  },
+  force_thrifty: {
+    apiSituation: "force_thrifty",
+    hitLabel: "翻盘",
+    otherLabel: "落败",
+    unit: "强起/半起打长枪",
+    isHit: r => r.won,
+  },
+  anti_eco: {
+    apiSituation: "anti_eco",
+    hitLabel: "胜",
+    otherLabel: "负",
+    unit: "反经济局",
+    isHit: r => r.won,
+  },
+  even_low: {
+    apiSituation: "even_low",
+    hitLabel: "胜",
+    otherLabel: "负",
+    unit: "低装对决",
+    isHit: r => r.won,
+  },
+  trade_rate: {
+    apiSituation: "traded_death",
+    hitLabel: "胜",
+    otherLabel: "负",
+    unit: "有补枪阵亡",
+    isHit: r => r.won,
+  },
+  traded_death: {
+    apiSituation: "traded_death",
+    hitLabel: "胜",
+    otherLabel: "负",
+    unit: "有补枪阵亡",
+    isHit: r => r.won,
+  },
+  untraded_death_rate: {
+    apiSituation: "untraded_death",
+    hitLabel: "胜",
+    otherLabel: "负",
+    unit: "存在未补阵亡",
+    isHit: r => r.won,
+  },
+  untraded_death: {
+    apiSituation: "untraded_death",
+    hitLabel: "胜",
+    otherLabel: "负",
+    unit: "存在未补阵亡",
+    isHit: r => r.won,
+  },
+  untraded_fk: {
+    apiSituation: "untraded_fk",
+    hitLabel: "胜",
+    otherLabel: "负",
+    unit: "首死未被补枪",
+    isHit: r => r.won,
+  },
+  site_a: {
+    apiSituation: "site_a",
+    hitLabel: "胜",
+    otherLabel: "负",
+    unit: "A点下包",
+    isHit: r => r.won,
+  },
+  site_b: {
+    apiSituation: "site_b",
+    hitLabel: "胜",
+    otherLabel: "负",
+    unit: "B点下包",
+    isHit: r => r.won,
+  },
+  site_c: {
+    apiSituation: "site_c",
+    hitLabel: "胜",
+    otherLabel: "负",
+    unit: "C点下包",
+    isHit: r => r.won,
+  },
 };
 
 function metaForSituation(id: string): MetricMeta {
@@ -180,6 +288,7 @@ const FK_BANDS = [
 
 const PANEL_SHORT_LABELS: Record<string, string> = {
   overview: "概览",
+  mappool: "地图池 & BP",
   spatial: "空间观察",
   clusters: "阵型聚类",
   tempo: "进攻节奏",
@@ -472,11 +581,22 @@ export function TeamAnalysis({
   const [dateTo, setDateTo] = useState(initial.date_to || "");
   const [tier, setTier] = useState(initial.tier || "");
   const [opponent, setOpponent] = useState(initial.opponent || "");
+  const [eco, setEco] = useState(initial.eco || "");
+  const [patch, setPatch] = useState(initial.patch || "");
+  const [comp, setComp] = useState(initial.comp || "");
   const [side, setSide] = useState<"all" | "atk" | "def">(
     initial.side === "atk" || initial.side === "def" ? initial.side : "all",
   );
   const [moreFilters, setMoreFilters] = useState(
-    Boolean(initial.date_from || initial.date_to || initial.tier || initial.opponent),
+    Boolean(
+      initial.date_from ||
+        initial.date_to ||
+        initial.tier ||
+        initial.opponent ||
+        initial.eco ||
+        initial.patch ||
+        initial.comp,
+    ),
   );
 
   const [data, setData] = useState<AnalysisPayload | null>(null);
@@ -512,9 +632,12 @@ export function TeamAnalysis({
       date_to: dateTo || undefined,
       tier: tier || undefined,
       opponent: opponent || undefined,
+      eco: eco || undefined,
+      patch: patch || undefined,
+      comp: comp || undefined,
       side,
     };
-  }, [team, mapsTeam, mapName, lastN, dateFrom, dateTo, tier, opponent, side]);
+  }, [team, mapsTeam, mapName, lastN, dateFrom, dateTo, tier, opponent, eco, patch, comp, side]);
 
   const sideText = side === "atk" ? "进攻" : side === "def" ? "防守" : "全部";
   const scopeLabel = useMemo(() => {
@@ -730,9 +853,12 @@ export function TeamAnalysis({
     if (dateTo) q.date_to = dateTo;
     if (tier) q.tier = tier;
     if (opponent) q.opponent = opponent;
+    if (eco) q.eco = eco;
+    if (patch) q.patch = patch;
+    if (comp) q.comp = comp;
     if (side !== "all") q.side = side;
     onQueryChange(q);
-  }, [team, mapName, lastN, dateFrom, dateTo, tier, opponent, side, spaceQuery, roundScope, onQueryChange]);
+  }, [team, mapName, lastN, dateFrom, dateTo, tier, opponent, eco, patch, comp, side, spaceQuery, roundScope, onQueryChange]);
 
   const loadRounds = useCallback(
     (title: string, key: string, extra: { situation?: string; won?: boolean }) => {
@@ -1085,7 +1211,7 @@ export function TeamAnalysis({
     [maps],
   );
 
-  const filterCount = [dateFrom, dateTo, tier, opponent].filter(Boolean).length;
+  const filterCount = [dateFrom, dateTo, tier, opponent, eco, patch, comp].filter(Boolean).length;
   const rangeOptions = [
     { value: "5", label: "近 5 图" },
     { value: "10", label: "近 10 图" },
@@ -1197,9 +1323,9 @@ export function TeamAnalysis({
         </div>
       </header>
 
-      {/* Optional Extended Filters Row (Date / Tier / Opponent) */}
+      {/* Optional Extended Filters Row (Date / Tier / Opponent / Eco / Patch / Comp) */}
       {moreFilters && (
-        <section className="ts-ed-more-filters" aria-label="更多筛选">
+        <section className="ts-ed-more-filters ts-anim-in" aria-label="更多筛选">
           <div className="ts-field">
             <span>开始日期</span>
             <DateInput
@@ -1267,6 +1393,54 @@ export function TeamAnalysis({
               </SelectContent>
             </Select>
           </div>
+          <div className="ts-field">
+            <span>经济层级</span>
+            <Select
+              value={eco || "all"}
+              onValueChange={v => setEco(v === "all" ? "" : v)}
+            >
+              <SelectTrigger aria-label="经济层级">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">全部经济</SelectItem>
+                <SelectItem value="pistol">手枪局</SelectItem>
+                <SelectItem value="full_vs_full">长枪对决</SelectItem>
+                <SelectItem value="anti_eco">反经济局</SelectItem>
+                <SelectItem value="force_thrifty">强起翻盘</SelectItem>
+                <SelectItem value="even_low">低装对决</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="ts-field">
+            <span>版本</span>
+            <Select
+              value={patch || "all"}
+              onValueChange={v => setPatch(v === "all" ? "" : v)}
+            >
+              <SelectTrigger aria-label="版本筛选">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">全部版本</SelectItem>
+                {(data?.available_patches || []).map(p => (
+                  <SelectItem key={p} value={p}>
+                    {p}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {comp && (
+            <button
+              type="button"
+              className="ts-ghost active"
+              onClick={() => setComp("")}
+              title="清除当前阵容筛选"
+            >
+              阵容：{comp.split(",").map(agentName).join("/").slice(0, 14)} ×
+            </button>
+          )}
           <button
             type="button"
             className="ts-ghost"
@@ -1276,6 +1450,9 @@ export function TeamAnalysis({
               setDateTo("");
               setTier("");
               setOpponent("");
+              setEco("");
+              setPatch("");
+              setComp("");
             }}
           >
             清除更多筛选
@@ -1617,7 +1794,211 @@ export function TeamAnalysis({
               </div>
             </aside>
           </section>
+
+          {/* Deep Analytics: Economy / Trade / Plant Sites / Compositions */}
+          {data && (data.eco_breakdown?.length || data.trade_summary || data.comps?.length) ? (
+            <section className="ts-deep-grid" aria-label="深度战术拆解">
+              {/* Economy Tiers */}
+              {data.eco_breakdown && data.eco_breakdown.some(e => e.d > 0) && (
+                <div className="ts-deep-card">
+                  <div className="ts-ed-section-head">
+                    <h3>经济分层胜率</h3>
+                    <span className="ts-tiny">竖线为同图基准</span>
+                  </div>
+                  <div className="ts-eco-rows">
+                    {data.eco_breakdown
+                      .filter(row => row.id !== "unknown" && row.d > 0)
+                      .map(row => {
+                        const pctVal = row.pct != null ? Math.round(row.pct * 100) : 0;
+                        const benchVal = row.bench_pct != null ? Math.round(row.bench_pct * 100) : null;
+                        const small = row.d < 5;
+                        return (
+                          <button
+                            key={row.id}
+                            type="button"
+                            className="ts-eco-row"
+                            onClick={() => openEvidence(row.id, row.label)}
+                          >
+                            <span className="eco-label">{row.label}</span>
+                            <span className="eco-track" aria-hidden="true">
+                              <i
+                                className={
+                                  benchVal != null && pctVal > benchVal
+                                    ? "pos"
+                                    : benchVal != null && pctVal < benchVal
+                                      ? "neg"
+                                      : ""
+                                }
+                                style={{ width: `${pctVal}%` }}
+                              />
+                              {benchVal != null && <b className="eco-bench" style={{ left: `${benchVal}%` }} />}
+                            </span>
+                            <span className="ts-mono eco-val">
+                              {small ? "—" : `${pctVal}%`}
+                            </span>
+                            <span className="ts-mono ts-tiny eco-ratio">
+                              {row.n}/{row.d}
+                            </span>
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+
+              {/* Trade Efficiency & Spacing */}
+              {data.trade_summary && data.trade_summary.deaths > 0 && (
+                <div className="ts-deep-card">
+                  <div className="ts-ed-section-head">
+                    <h3>补枪与阵亡协同</h3>
+                    <button
+                      type="button"
+                      className="ts-text-btn"
+                      onClick={() => openEvidence("untraded_death", "未补阵亡")}
+                    >
+                      查看未补 →
+                    </button>
+                  </div>
+                  <div className="ts-trade-tiles">
+                    <button
+                      type="button"
+                      className="ts-trade-tile"
+                      onClick={() => openEvidence("traded_death", "有补枪阵亡")}
+                    >
+                      <span className="tt-label">补枪率</span>
+                      <strong className="ts-mono">
+                        {fmtPct(data.trade_summary.trade_rate)}
+                      </strong>
+                      <small className="ts-mono">
+                        {data.trade_summary.traded}/{data.trade_summary.deaths} 阵亡
+                        {data.trade_summary.bench_trade_rate != null &&
+                          ` · 较基准 ${pointDifference(data.trade_summary.trade_rate ?? 0, data.trade_summary.bench_trade_rate)} pp`}
+                      </small>
+                    </button>
+                    <button
+                      type="button"
+                      className="ts-trade-tile"
+                      onClick={() => openEvidence("untraded_fk", "首死未被补枪")}
+                    >
+                      <span className="tt-label">首死被补</span>
+                      <strong className="ts-mono">
+                        {data.trade_summary.opening_traded_d > 0
+                          ? `${data.trade_summary.opening_traded_n}/${data.trade_summary.opening_traded_d}`
+                          : "—"}
+                      </strong>
+                      <small className="ts-mono">
+                        {data.trade_summary.opening_traded_d > 0
+                          ? fmtPct(data.trade_summary.opening_traded_n / data.trade_summary.opening_traded_d)
+                          : "无首死记录"}
+                      </small>
+                    </button>
+                    <div className="ts-trade-tile static">
+                      <span className="tt-label">阵亡队友间距</span>
+                      <strong className="ts-mono">
+                        {data.trade_summary.avg_death_ally_dist != null
+                          ? data.trade_summary.avg_death_ally_dist.toFixed(1)
+                          : "—"}
+                      </strong>
+                      <small>归一化地图单位 (越小越紧凑)</small>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Plant Sites A / B / C */}
+              {data.plant_sites && data.plant_sites.some(s => s.n > 0) && (
+                <div className="ts-deep-card">
+                  <div className="ts-ed-section-head">
+                    <h3>下包点倾向</h3>
+                    {Boolean(data.unclassified_plants) && (
+                      <span className="ts-tiny">未归类 {data.unclassified_plants} 次</span>
+                    )}
+                  </div>
+                  <div className="ts-site-strip">
+                    {data.plant_sites
+                      .filter(s => s.n > 0 || s.site !== "C")
+                      .map(s => (
+                        <button
+                          key={s.site}
+                          type="button"
+                          className="ts-site-card"
+                          disabled={s.n === 0}
+                          onClick={() => openEvidence(`site_${s.site.toLowerCase()}`, `${s.site} 点下包`)}
+                        >
+                          <div className="st-head">
+                            <span className="st-letter">{s.site}</span>
+                            <span className="ts-mono ts-tiny">{s.n} 次</span>
+                          </div>
+                          <strong className="ts-mono">{fmtPct(s.pct)}</strong>
+                          <small className="ts-mono">
+                            下包胜率 {s.n > 0 ? `${fmtPct(s.win_pct)} (${s.win_n}/${s.n})` : "—"}
+                          </small>
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Top Agent Compositions */}
+              {data.comps && data.comps.length > 0 && (
+                <div className="ts-deep-card">
+                  <div className="ts-ed-section-head">
+                    <h3>常用阵容</h3>
+                    <span className="ts-tiny">点击按阵容筛选</span>
+                  </div>
+                  <div className="ts-comp-list">
+                    {data.comps.slice(0, 4).map(row => {
+                      const activeComp = comp === row.comp;
+                      return (
+                        <button
+                          key={row.comp}
+                          type="button"
+                          className={`ts-comp-row ${activeComp ? "active" : ""}`}
+                          onClick={() => setComp(cur => (cur === row.comp ? "" : row.comp))}
+                        >
+                          <span className="ts-comp-avatars">
+                            {row.comp.split(",").filter(Boolean).map(ag => (
+                              <AgentAvatar key={ag} agent={ag} size={22} decorative />
+                            ))}
+                          </span>
+                          <span className="ts-chip">{row.archetype}</span>
+                          <span className="ts-grow ts-mono ts-tiny" style={{ textAlign: "right" }}>
+                            {row.maps} 图 · {row.rounds} 回合
+                          </span>
+                          <span className="ts-mono" style={{ fontWeight: 600, minWidth: 38, textAlign: "right" }}>
+                            {fmtPct(row.wr)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </section>
+          ) : null}
         </div>
+      )}
+
+      {/* ================= TAB: MAP POOL & BP ================= */}
+      {panel === "mappool" && (
+        <MapPoolPanel
+          team={team}
+          ribMaps={maps}
+          patch={patch}
+          onSelectMap={nextMap => {
+            setMapName(nextMap);
+            resetSpaceSelection();
+            onPanelChange("overview");
+          }}
+          onOpenSeries={sid => {
+            api
+              .seriesDetail(sid)
+              .then(detail => {
+                if (detail.maps[0]) onOpenReplay(detail.maps[0].map_id, 1);
+              })
+              .catch(() => {});
+          }}
+        />
       )}
 
       {/* ================= TAB 2: SPATIAL ================= */}
@@ -1912,6 +2293,20 @@ export function TeamAnalysis({
         onGroupChange={group => setDrawer(prev => ({ ...prev, group }))}
         picks={drawer.picks}
         onTogglePick={toggleDrawerPick}
+        onSelectGroup={clips =>
+          setDrawer(prev => {
+            const seen = new Set(prev.picks.map(clipRefId));
+            const next = [...prev.picks];
+            for (const c of clips) {
+              const id = clipRefId(c);
+              if (!seen.has(id)) {
+                seen.add(id);
+                next.push(c);
+              }
+            }
+            return { ...prev, picks: next };
+          })
+        }
         onClearPicks={() => setDrawer(prev => ({ ...prev, picks: [] }))}
         initialScrollTop={drawer.scrollTop}
         onScrollTopChange={scrollTop => setDrawer(prev => ({ ...prev, scrollTop }))}

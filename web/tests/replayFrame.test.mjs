@@ -14,11 +14,12 @@ async function loadTsModule(relPath, replacements = {}) {
   return `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`;
 }
 
+const displayUrl = await loadTsModule("../src/lib/display.ts");
 const projectionUrl = await loadTsModule("../src/lib/projection.ts");
 const replayFrameUrl = await loadTsModule("../src/lib/replayFrame.ts", {
+  '"./display"': JSON.stringify(displayUrl),
   '"./projection"': JSON.stringify(projectionUrl),
 });
-const displayUrl = await loadTsModule("../src/lib/display.ts");
 const vlrApiStub = `data:text/javascript;base64,${Buffer.from("export const vlrApi = {};").toString("base64")}`;
 const apiUrl = await loadTsModule("../src/api.ts", {
   '"./vlrApi"': JSON.stringify(vlrApiStub),
@@ -26,10 +27,13 @@ const apiUrl = await loadTsModule("../src/api.ts", {
 
 const { ribToUnit } = await import(projectionUrl);
 const {
+  interpolateHeading,
   posAt,
   stateAt,
   abilitiesAt,
   computeMapFrame,
+  computeStoryboardFrame,
+  findTurningPoints,
   hasDiscreteEventBetween,
   clampViewport,
   zoomViewportAt,
@@ -217,4 +221,40 @@ test("computeMapFrame hides plant countdown mark once defuse or explode occurs",
     afterExplode.marks.map(m => m.kind),
     ["explode"],
   );
+});
+
+test("interpolateHeading uses shortest-arc slerp without collapsing on 180° turns", () => {
+  const [vx, vy] = interpolateHeading(1, 0, -1, 0.01, 0.5);
+  assert.ok(Math.abs(Math.hypot(vx, vy) - 1) < 1e-6);
+  // Midpoint between east (1,0) and slightly north-of-west (-1,0.01) should point nearly north (0,1).
+  assert.ok(vy > 0.99);
+});
+
+test("computeMapFrame emits kill tracer progress and ability labels", () => {
+  const midTracer = computeMapFrame(sampleReplay, 1610, { showTrails: false, showCasts: false });
+  const killMark = midTracer.marks.find(m => m.kind === "kill");
+  assert.ok(killMark);
+  assert.ok(killMark.progress > 0.45 && killMark.progress < 0.55);
+
+  const castFrame = computeMapFrame(sampleReplay, 1100, { showTrails: false, showCasts: true });
+  const ab = castFrame.marks.find(m => m.kind === "ability");
+  assert.ok(ab);
+  assert.equal(ab.abilityName, "逐风");
+});
+
+test("computeStoryboardFrame and findTurningPoints return clean tactical summaries", () => {
+  const sb = computeStoryboardFrame(sampleReplay);
+  assert.ok(sb.tracks.length >= 1);
+  assert.equal(sb.marks.filter(m => m.kind === "kill").length, 1);
+
+  const pts = [
+    { t_ms: 29000, action_s: 0.5, p_atk: 0.5, is_terminal: false },
+    { t_ms: 31000, action_s: 2.0, p_atk: 0.82, is_terminal: false },
+  ];
+  const tps = findTurningPoints(pts, sampleReplay.events, "atk", 2);
+  assert.equal(tps.length, 1);
+  assert.ok(Math.abs(tps[0].deltaView - 0.32) < 1e-6);
+
+  const defTps = findTurningPoints(pts, sampleReplay.events, "def", 2);
+  assert.ok(Math.abs(defTps[0].deltaView + 0.32) < 1e-6);
 });

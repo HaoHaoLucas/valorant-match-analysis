@@ -1,5 +1,6 @@
 /** Local storage & session state for Tactical Studio observations, clip queues, and return context. */
 
+import type { TelestratorStroke } from "./telestrator";
 import type { ResearchQuery } from "./workspace";
 
 export type FilmClipRef = {
@@ -38,6 +39,8 @@ export type ObservationNote = {
   snapshot: ObservationSnapshot;
   clips: FilmClipRef[];
   at?: { mapId: string; mapName?: string; roundNum: number; ms: number };
+  drawings?: TelestratorStroke[];
+  snapshotDataUrl?: string;
 };
 
 export type RecentFilmSession = {

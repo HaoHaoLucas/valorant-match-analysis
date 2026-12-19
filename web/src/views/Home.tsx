@@ -5,8 +5,11 @@ import {
   ChevronRight,
   Clapperboard,
   Download,
+  Flame,
+  Pause,
   Play,
   RotateCcw,
+  Swords,
 } from "lucide-react";
 
 import {
@@ -15,8 +18,8 @@ import {
   type AnalysisPayload,
   type AnalysisQuery,
   type AnalysisRound,
-  type ReplayStateTuple,
   type RoundReplayPayload,
+  type StoriesPayload,
   type TeamMapRow,
   type TeamRow,
 } from "../api";
@@ -24,17 +27,18 @@ import { RateHeadline } from "../components/RateHeadline";
 import { Combobox } from "../components/ui/combobox";
 import { SegmentedControl } from "../components/ui/segmented";
 import {
+  eventTypeLabel,
   formatClock,
   formatRoundNum,
   mapName as displayMapName,
   teamTag,
   winTypeLabel,
 } from "../lib/display";
-import { ribHeadingToPlotAngle, ribToUnit } from "../lib/projection";
+import { ribToUnit } from "../lib/projection";
+import { computeMapFrame } from "../lib/replayFrame";
 import {
   drawStudioMap,
   getStudioBasemap,
-  type StudioMapPlayer,
   type StudioMapSite,
 } from "../lib/studioMap";
 import {
@@ -45,29 +49,6 @@ import {
   type ObservationSnapshot,
 } from "../lib/studioStore";
 import { readRecent, type QueryChangeHandler, type ResearchQuery } from "../lib/workspace";
-
-function samplePosAt(
-  pts: [number, number, number, number | null, number | null][],
-  ms: number,
-): { x: number; y: number; vx: number | null; vy: number | null } | null {
-  if (!pts.length) return null;
-  let best = pts[0];
-  for (const row of pts) {
-    if (row[0] <= ms) best = row;
-    else break;
-  }
-  return { x: best[1], y: best[2], vx: best[3], vy: best[4] };
-}
-
-function sampleAliveAt(rows: ReplayStateTuple[], ms: number): boolean {
-  if (!rows.length) return true;
-  let alive = rows[0][1] === 1;
-  for (const r of rows) {
-    if (r[0] <= ms) alive = r[1] === 1;
-    else break;
-  }
-  return alive;
-}
 
 export function Home({
   initial,
@@ -124,6 +105,12 @@ export function Home({
   const [previewError, setPreviewError] = useState(false);
   const [previewReplay, setPreviewReplay] = useState<RoundReplayPayload | null>(null);
   const [previewMs, setPreviewMs] = useState<number>(15_000);
+  const [previewPlaying, setPreviewPlaying] = useState(false);
+  const previewMsRef = useRef(15_000);
+  const [stories, setStories] = useState<StoriesPayload | null>(null);
+  const [storiesTab, setStoriesTab] = useState<"swing" | "clutch" | "outlier">("swing");
+  const [storiesScope, setStoriesScope] = useState<"team" | "league">("team");
+  const [storiesLoading, setStoriesLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [backendStarting, setBackendStarting] = useState(false);
@@ -231,10 +218,13 @@ export function Home({
   useEffect(() => {
     setPreviewReplay(null);
     setPreviewError(false);
+    setPreviewPlaying(false);
     if (!currentRound) return;
     const ctrl = new AbortController();
     const anchor = currentRound.first_kill_s ?? currentRound.plant_s ?? 15;
-    setPreviewMs(Math.max(0, Math.round(anchor * 1000)));
+    const initMs = Math.max(0, Math.round(anchor * 1000));
+    previewMsRef.current = initMs;
+    setPreviewMs(initMs);
     api.roundReplay(currentRound.map_id, currentRound.round_num, ctrl.signal)
       .then(rep => {
         if (!ctrl.signal.aborted) setPreviewReplay(rep);
@@ -245,65 +235,112 @@ export function Home({
     return () => ctrl.abort();
   }, [currentRound]);
 
+  // Fetch stories & anomaly radar (degrades gracefully if WPA snapshots unavailable)
+  useEffect(() => {
+    if (storiesScope === "team" && !team) return;
+    const ctrl = new AbortController();
+    setStoriesLoading(true);
+    api
+      .stories(
+        {
+          tier: "VCT",
+          ...(storiesScope === "team" && team ? { team } : {}),
+          limit: 6,
+        },
+        ctrl.signal,
+      )
+      .then(payload => {
+        if (!ctrl.signal.aborted) setStories(payload);
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setStories(null);
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setStoriesLoading(false);
+      });
+    return () => ctrl.abort();
+  }, [team, storiesScope]);
+
+  const previewDurationMs = Math.max(1000, previewReplay?.duration_ms || 100_000);
+
+  const drawDossierAt = useCallback(
+    (tMs: number) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const activeMap = previewReplay?.map_name || analysisQuery?.map;
+      if (!activeMap) {
+        canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+        return;
+      }
+      const img = getStudioBasemap(activeMap, () => setBasemapTick(t => t + 1));
+
+      let sites: StudioMapSite[] = [];
+      let framePlayers: ReturnType<typeof computeMapFrame>["players"] = [];
+      let frameMarks: ReturnType<typeof computeMapFrame>["marks"] = [];
+      if (previewReplay) {
+        const bounds = previewReplay.geometry.bounds;
+        sites = (previewReplay.geometry.site_letters || [])
+          .filter(s => Number.isFinite(s.x) && Number.isFinite(s.y))
+          .map(s => {
+            const [ux, uy] = ribToUnit(s.x, s.y, bounds, previewReplay.map_name);
+            return { label: s.letter, x: ux, y: uy };
+          });
+        const frame = computeMapFrame(previewReplay, tMs, { showTrails: true, showCasts: false });
+        framePlayers = frame.players;
+        frameMarks = frame.marks;
+      }
+
+      drawStudioMap(canvas, {
+        variant: "cover",
+        image: img,
+        sites,
+        players: framePlayers,
+        marks: frameMarks,
+        atk: previewReplay?.attacker || "A",
+        labels: "selected",
+        trails: true,
+        facing: true,
+        onAssetReady: () => setBasemapTick(t => t + 1),
+      });
+    },
+    [previewReplay, analysisQuery],
+  );
+
   const redrawDossier = useCallback(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const activeMap = previewReplay?.map_name || analysisQuery?.map;
-    if (!activeMap) {
-      canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
-      return;
-    }
-    const img = getStudioBasemap(activeMap, () => setBasemapTick(t => t + 1));
-
-    let sites: StudioMapSite[] = [];
-    let players: StudioMapPlayer[] = [];
-    if (previewReplay) {
-      const bounds = previewReplay.geometry.bounds;
-      sites = (previewReplay.geometry.site_letters || [])
-        .filter(s => Number.isFinite(s.x) && Number.isFinite(s.y))
-        .map(s => {
-          const [ux, uy] = ribToUnit(s.x, s.y, bounds, previewReplay.map_name);
-          return { label: s.letter, x: ux, y: uy };
-        });
-      players = Object.values(previewReplay.players)
-        .map(p => {
-          const track = previewReplay.tracks[p.id];
-          const pos = samplePosAt(track?.p || [], previewMs);
-          if (!pos) return null;
-          const [ux, uy] = ribToUnit(pos.x, pos.y, bounds, previewReplay.map_name);
-          const heading =
-            pos.vx != null && pos.vy != null
-              ? ribHeadingToPlotAngle(pos.vx, pos.vy, bounds, previewReplay.map_name)
-              : null;
-          return {
-            id: p.id,
-            name: p.name,
-            team: p.team,
-            agent: p.agent,
-            x: ux,
-            y: uy,
-            alive: sampleAliveAt(track?.s || [], previewMs),
-            heading,
-          } as StudioMapPlayer;
-        })
-        .filter((x): x is StudioMapPlayer => x !== null);
-    }
-
-    drawStudioMap(canvas, {
-      variant: "cover",
-      image: img,
-      sites,
-      players,
-      atk: previewReplay?.attacker || "A",
-      labels: "selected",
-      facing: true,
-      onAssetReady: () => setBasemapTick(t => t + 1),
-    });
-  }, [previewReplay, previewMs, analysisQuery]);
+    drawDossierAt(previewMsRef.current);
+  }, [drawDossierAt]);
 
   useEffect(() => {
-    redrawDossier();
-  }, [redrawDossier, basemapTick]);
+    previewMsRef.current = previewMs;
+    drawDossierAt(previewMs);
+  }, [previewMs, drawDossierAt, basemapTick]);
+
+  // Smooth 60fps inline mini-replay loop
+  useEffect(() => {
+    if (!previewPlaying || !previewReplay) return;
+    let raf = 0;
+    let last = performance.now();
+    let lastUi = last;
+    const tick = (now: number) => {
+      const dt = Math.min(100, now - last);
+      last = now;
+      const next = Math.min(previewDurationMs, previewMsRef.current + dt);
+      previewMsRef.current = next;
+      drawDossierAt(next);
+      if (next >= previewDurationMs) {
+        setPreviewMs(next);
+        setPreviewPlaying(false);
+        return;
+      }
+      if (now - lastUi >= 100) {
+        lastUi = now;
+        setPreviewMs(next);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [previewPlaying, previewReplay, previewDurationMs, drawDossierAt]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -601,7 +638,54 @@ export function Home({
               </span>
             )}
           </div>
+          {previewReplay && currentRound && (
+            <div className="ts-home-mini-transport" aria-label="站位预览播放控制">
+              <button
+                type="button"
+                className="ts-iconbtn"
+                aria-label={previewPlaying ? "暂停预览" : "播放预览"}
+                onClick={() => {
+                  if (!previewPlaying && previewMsRef.current >= previewDurationMs - 80) {
+                    previewMsRef.current = 0;
+                    setPreviewMs(0);
+                  }
+                  setPreviewPlaying(p => !p);
+                }}
+              >
+                {previewPlaying ? <Pause size={13} /> : <Play size={13} />}
+              </button>
+              <input
+                type="range"
+                aria-label="预览行动时钟"
+                min={0}
+                max={previewDurationMs}
+                step={250}
+                value={Math.min(previewDurationMs, Math.round(previewMs))}
+                onChange={e => {
+                  setPreviewPlaying(false);
+                  const val = Number(e.target.value);
+                  previewMsRef.current = val;
+                  setPreviewMs(val);
+                }}
+              />
+              <span className="ts-mono ts-tiny">{formatClock(previewMs)}</span>
+            </div>
+          )}
           <div className="ts-home-links">
+            <button
+              className="ts-ghost"
+              disabled={!team}
+              onClick={() =>
+                navigate({
+                  view: "matchup",
+                  team_a: team,
+                  ...(map ? { map } : {}),
+                })
+              }
+            >
+              <Swords size={13} />
+              赛前对位
+            </button>
             <button className="ts-ghost" disabled={!analysisQuery} onClick={() => openTeamWorkspace("clusters")}>
               阵型聚类
             </button>
@@ -614,6 +698,146 @@ export function Home({
           </div>
         </aside>
       </section>
+
+      {/* Stories & Anomaly Radar */}
+      {(storiesLoading ||
+        (stories &&
+          (stories.swing_rounds.length > 0 ||
+            stories.top_clutches.length > 0 ||
+            stories.outliers.length > 0))) && (
+        <section className="ts-stories-band" aria-label="赛事焦点与异常">
+          <div className="ts-ed-section-head">
+            <div className="ts-group" style={{ gap: 10 }}>
+              <h2>
+                <Flame size={14} className="ts-ico-lead" style={{ color: "var(--signal)" }} />
+                赛事焦点与异常
+              </h2>
+              <SegmentedControl
+                ariaLabel="焦点范围"
+                value={storiesScope}
+                options={[
+                  { value: "team", label: "当前战队" },
+                  { value: "league", label: "全联盟 VCT" },
+                ]}
+                onValueChange={setStoriesScope}
+              />
+            </div>
+            <SegmentedControl
+              ariaLabel="焦点类别"
+              value={storiesTab}
+              options={[
+                { value: "swing", label: `胜率反转 ${stories?.swing_rounds.length ?? 0}` },
+                { value: "clutch", label: `高价值残局 ${stories?.top_clutches.length ?? 0}` },
+                { value: "outlier", label: `数据异常 ${stories?.outliers.length ?? 0}` },
+              ]}
+              onValueChange={setStoriesTab}
+            />
+          </div>
+
+          {storiesLoading && !stories ? (
+            <p className="ts-empty">加载赛事焦点中…</p>
+          ) : storiesTab === "swing" ? (
+            <div className="ts-stories-grid">
+              {(stories?.swing_rounds || []).map(row => (
+                <button
+                  key={`${row.map_id}-${row.round_num}`}
+                  type="button"
+                  className="ts-story-card"
+                  onClick={() =>
+                    navigate({
+                      view: "replay",
+                      map: row.map_id,
+                      round: String(row.round_num),
+                      event_t: String(Math.max(0, Math.round((row.action_s - 4) * 10) / 10)),
+                    })
+                  }
+                >
+                  <div className="sc-top">
+                    <span className={`sc-tag ${row.headline_tag === "逆境翻盘" ? "hot" : ""}`}>
+                      {row.headline_tag}
+                    </span>
+                    <span className="ts-mono sc-delta">±{(row.max_delta_wp * 100).toFixed(0)}%</span>
+                  </div>
+                  <div className="sc-title">
+                    {teamTag(row.team_a)} vs {teamTag(row.team_b)} · {displayMapName(row.map_name)} {formatRoundNum(row.round_num)}
+                  </div>
+                  <div className="sc-sub ts-mono">
+                    {row.actor_name} {eventTypeLabel(row.event_type)} · {formatClock(row.action_s * 1000)}
+                  </div>
+                </button>
+              ))}
+              {stories && stories.swing_rounds.length === 0 && (
+                <p className="ts-empty">当前范围暂无高波动反转回合</p>
+              )}
+            </div>
+          ) : storiesTab === "clutch" ? (
+            <div className="ts-stories-grid">
+              {(stories?.top_clutches || []).map(row => (
+                <button
+                  key={`${row.map_id}-${row.round_num}-${row.player_id}`}
+                  type="button"
+                  className="ts-story-card"
+                  onClick={() =>
+                    navigate({
+                      view: "replay",
+                      map: row.map_id,
+                      round: String(row.round_num),
+                      event_t: String(Math.max(0, Math.round((row.action_s - 2) * 10) / 10)),
+                    })
+                  }
+                >
+                  <div className="sc-top">
+                    <span className="sc-tag clutch">1v{row.vs_count}</span>
+                    <span className="ts-mono sc-delta pos">+{(row.wpa * 100).toFixed(0)}% WPA</span>
+                  </div>
+                  <div className="sc-title">
+                    {row.player_name} ({teamTag(row.team)})
+                  </div>
+                  <div className="sc-sub ts-mono">
+                    vs {teamTag(row.opponent)} · {displayMapName(row.map_name)} {formatRoundNum(row.round_num)}
+                  </div>
+                </button>
+              ))}
+              {stories && stories.top_clutches.length === 0 && (
+                <p className="ts-empty">当前范围暂无 1v2+ 胜出残局</p>
+              )}
+            </div>
+          ) : (
+            <div className="ts-stories-grid">
+              {(stories?.outliers || []).map((row, idx) => (
+                <button
+                  key={`${row.kind}-${row.entity}-${row.map_name}-${row.metric_id}-${idx}`}
+                  type="button"
+                  className="ts-story-card"
+                  onClick={() =>
+                    navigate({
+                      view: "replay",
+                      map: row.sample_round.map_id,
+                      round: String(row.sample_round.round_num),
+                    })
+                  }
+                >
+                  <div className="sc-top">
+                    <span className="sc-tag">{row.kind === "team" ? "战队" : "选手"} · {row.metric_label}</span>
+                    <span className={`ts-mono sc-delta ${row.delta >= 0 ? "pos" : "neg"}`}>
+                      {row.delta > 0 ? "+" : ""}{row.delta.toFixed(1)} pp
+                    </span>
+                  </div>
+                  <div className="sc-title">
+                    {row.entity} · {displayMapName(row.map_name)}
+                  </div>
+                  <div className="sc-sub ts-mono">
+                    {Math.round(row.value * 100)}% ({row.n}/{row.d}) · 基准 {Math.round(row.bench * 100)}% · z={row.z_score.toFixed(1)}
+                  </div>
+                </button>
+              ))}
+              {stories && stories.outliers.length === 0 && (
+                <p className="ts-empty">当前范围暂无显著统计异常</p>
+              )}
+            </div>
+          )}
+        </section>
+      )}
 
       <section className="ts-editorial-grid ts-history">
         <div className="ts-ed-col-left">

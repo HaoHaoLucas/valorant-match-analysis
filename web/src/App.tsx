@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Bookmark,
   Clapperboard,
@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Search,
   Shield,
+  Swords,
   UserRound,
 } from "lucide-react";
 
@@ -14,6 +15,7 @@ import { Home } from "./views/Home";
 import type { FilmSessionInput, ReplayDeepLink } from "./views/RoundReplay";
 import {
   BriefModal,
+  formatAllNotesMarkdown,
   GlobalSearchModal,
   HelpModal,
   ObservationsModal,
@@ -55,10 +57,14 @@ const RoundReplay = lazy(() =>
 const TeamAnalysis = lazy(() =>
   import("./views/TeamAnalysis").then(m => ({ default: m.TeamAnalysis })),
 );
+const MatchupPrep = lazy(() =>
+  import("./views/MatchupPrep").then(m => ({ default: m.MatchupPrep })),
+);
 
 const navigation = [
   { id: "home", label: "工作台", icon: LayoutDashboard },
   { id: "team", label: "战队", icon: Shield },
+  { id: "matchup", label: "对位", icon: Swords },
   { id: "replay", label: "回放", icon: Clapperboard },
   { id: "player", label: "选手", icon: UserRound },
 ] as const;
@@ -192,14 +198,63 @@ export default function App() {
 
   const { resolved, setPreference } = useTheme();
 
+  // Sliding top-navigation inkbar
+  const topnavRef = useRef<HTMLElement>(null);
+  const navBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const navMountedRef = useRef(false);
+  const [navInk, setNavInk] = useState<{ left: number; width: number; ready: boolean; animate: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+    animate: false,
+  });
+
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(""), 2400);
   }, []);
 
+  const exportAllNotes = useCallback(() => {
+    const md = formatAllNotesMarkdown(observations);
+    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `tactical-studio-notes-${new Date().toISOString().slice(0, 10)}.md`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast(`已导出 ${observations.length} 条复盘笔记 (Markdown)`);
+  }, [observations, showToast]);
+
   const active = query.view;
   const title = navigation.find(n => n.id === active)?.label || "工作台";
+
+  useLayoutEffect(() => {
+    const measure = (animate: boolean) => {
+      const btn = navBtnRefs.current[active];
+      if (!btn || btn.offsetWidth <= 0) {
+        setNavInk(prev => (prev.ready ? { ...prev, ready: false } : prev));
+        return;
+      }
+      const nextLeft = btn.offsetLeft + 11;
+      const nextWidth = Math.max(0, btn.offsetWidth - 22);
+      setNavInk(prev => {
+        if (prev.ready && prev.left === nextLeft && prev.width === nextWidth) return prev;
+        return { left: nextLeft, width: nextWidth, ready: true, animate };
+      });
+    };
+    const shouldAnim = navMountedRef.current;
+    navMountedRef.current = true;
+    measure(shouldAnim);
+    const nav = topnavRef.current;
+    if (!nav || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => measure(false));
+    ro.observe(nav);
+    return () => ro.disconnect();
+  }, [active]);
 
   const save = useCallback((q: ResearchQuery, push = false, position?: Source) => {
     try {
@@ -351,6 +406,7 @@ export default function App() {
 
   const homeChanged = useCallback((q: ResearchQuery) => updateQuery("home", q), [updateQuery]);
   const teamChanged = useCallback((q: ResearchQuery) => updateQuery("team", q), [updateQuery]);
+  const matchupChanged = useCallback((q: ResearchQuery) => updateQuery("matchup", q), [updateQuery]);
   const playerChanged = useCallback(
     (q: ResearchQuery, options?: QueryChangeOptions) => updateQuery("player", q, options),
     [updateQuery],
@@ -385,6 +441,7 @@ export default function App() {
         clipMode?: boolean;
         sourceLabel?: string;
         evidenceReturn?: EvidenceDrawerReturn | null;
+        drawings?: FilmSessionInput["drawings"];
       },
     ) => {
       if (!clips.length) return;
@@ -400,6 +457,7 @@ export default function App() {
         ms: startMs,
         clipMode: options?.clipMode,
         snapshot,
+        drawings: options?.drawings,
       });
       navigate(
         {
@@ -541,10 +599,13 @@ export default function App() {
             <span>Tactical Studio</span>
           </button>
 
-          <nav className="ts-topnav" aria-label="主导航">
+          <nav className="ts-topnav" ref={topnavRef} aria-label="主导航">
             {navigation.map(item => (
               <button
                 key={item.id}
+                ref={el => {
+                  navBtnRefs.current[item.id] = el;
+                }}
                 type="button"
                 className={`ts-topnav-item ${active === item.id ? "active" : ""}`}
                 aria-current={active === item.id ? "page" : undefined}
@@ -553,6 +614,13 @@ export default function App() {
                 {item.label}
               </button>
             ))}
+            {navInk.ready && (
+              <span
+                aria-hidden="true"
+                className={`ts-topnav-ink ${navInk.animate ? "is-animated" : ""}`}
+                style={{ transform: `translateX(${navInk.left}px)`, width: navInk.width }}
+              />
+            )}
           </nav>
         </div>
 
@@ -671,6 +739,18 @@ export default function App() {
               )}
             </div>
 
+            <div data-workspace="matchup" hidden={query.view !== "matchup"}>
+              {visited.has("matchup") && (
+                <MatchupPrep
+                  key={`matchup-${epoch}`}
+                  initial={seeds.matchup || {}}
+                  onQueryChange={matchupChanged}
+                  onOpenReplay={openReplay}
+                  onNavigate={q => navigate(q, true)}
+                />
+              )}
+            </div>
+
             <div data-workspace="player" hidden={query.view !== "player"}>
               {visited.has("player") && (
                 <PlayerResearch
@@ -737,6 +817,7 @@ export default function App() {
             setObservations(deleteObservation(id));
             showToast("已删除笔记");
           }}
+          onExportAll={exportAllNotes}
           onClose={() => setObsOpen(false)}
         />
       )}
@@ -744,6 +825,7 @@ export default function App() {
       {activeBrief && (
         <BriefModal
           note={activeBrief}
+          theme={resolved}
           onOpenList={() => {
             setBriefId(null);
             setObsOpen(true);
@@ -754,14 +836,17 @@ export default function App() {
               ms: note.clips[clipIdx]?.startMs,
               clipMode: note.clips.length > 1,
               sourceLabel: "复盘简报",
+              drawings: note.drawings,
             });
           }}
+          onToast={showToast}
           onClose={() => setBriefId(null)}
         />
       )}
 
       {searchOpen && (
         <GlobalSearchModal
+          resolvedTheme={resolved}
           onSelectTeam={(team, map) =>
             navigate(
               { view: "team", team, ...(map ? { map } : {}), panel: "overview", last_n: "10" },
@@ -771,7 +856,14 @@ export default function App() {
           onSelectPlayer={pid =>
             navigate({ view: "player", source: "rib", player: pid }, true)
           }
+          onSelectVlrPlayer={pid =>
+            navigate({ view: "player", source: "vlr", vlr_player: pid }, true)
+          }
           onOpenReplay={(mapId, rn) => openReplay(mapId, rn)}
+          onOpenMatchup={() => navigate({ view: "matchup" }, true)}
+          onToggleTheme={() => setPreference(resolved === "dark" ? "light" : "dark")}
+          onExportAllNotes={observations.length > 0 ? exportAllNotes : undefined}
+          onOpenHelp={() => setHelpOpen(true)}
           onNavigate={q => navigate(q, true)}
           onClose={() => setSearchOpen(false)}
         />

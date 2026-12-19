@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
-import type { CurvePoint, ReplayEvent } from "../api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CurvePoint, ReplayEvent, ReplayPlayer } from "../api";
 import { eventTypeLabel, formatClock } from "../lib/display";
+import { findTurningPoints } from "../lib/replayFrame";
 import type { FilmClipRef } from "../lib/studioStore";
 
 export type AliveSnapshot = {
@@ -19,6 +20,7 @@ type FilmProbabilityBandProps = {
   currentMs: number;
   clip: FilmClipRef | null;
   events: ReplayEvent[];
+  players?: Record<string, ReplayPlayer>;
   showCasts: boolean;
   aliveSeries: AliveSnapshot[];
   loading?: boolean;
@@ -40,6 +42,16 @@ function atIndex(rows: SampleTuple[], ms: number): number {
   return lo - 1;
 }
 
+function aliveAtMs(series: AliveSnapshot[], ms: number): { atk: number; def: number } | null {
+  if (!series.length) return null;
+  let best = series[0];
+  for (let i = 0; i < series.length; i++) {
+    if (series[i].tMs <= ms) best = series[i];
+    else break;
+  }
+  return { atk: best.atk, def: best.def };
+}
+
 export function FilmProbabilityBand({
   attackerTag,
   defenderTag,
@@ -50,6 +62,7 @@ export function FilmProbabilityBand({
   currentMs,
   clip,
   events,
+  players,
   showCasts,
   aliveSeries,
   loading = false,
@@ -60,6 +73,10 @@ export function FilmProbabilityBand({
   const plotCanvasRef = useRef<HTMLCanvasElement>(null);
   const lifeCanvasRef = useRef<HTMLCanvasElement>(null);
   const draggingRef = useRef(false);
+  const [hoverMs, setHoverMs] = useState<number | null>(null);
+  const [flashKey, setFlashKey] = useState(0);
+  const prevProbRef = useRef<number | null>(null);
+  const prevMsRef = useRef<number>(currentMs);
 
   const safeDuration = Math.max(1000, durationMs);
   const samples = useMemo<SampleTuple[]>(() => {
@@ -84,12 +101,29 @@ export function FilmProbabilityBand({
     [events, showCasts],
   );
 
+  const turningPoints = useMemo(
+    () => findTurningPoints(points, events, perspective, 2),
+    [points, events, perspective],
+  );
+
   // Current readout
   const activeIdx = atIndex(samples, currentMs);
   const activeSample = activeIdx >= 0 ? samples[activeIdx] : undefined;
   const stale = Boolean(activeSample && !activeSample[2] && currentMs - activeSample[0] > 1500);
   const valid = Boolean(activeSample && !stale);
   const probText = valid && activeSample ? `${(activeSample[1] * 100).toFixed(1)}%` : "—";
+
+  // Trigger a brief crisp telemetry highlight when crossing a >= 15pp swing during forward playback.
+  useEffect(() => {
+    const curP = valid && activeSample ? activeSample[1] : null;
+    const prevP = prevProbRef.current;
+    const dt = currentMs - prevMsRef.current;
+    prevProbRef.current = curP;
+    prevMsRef.current = currentMs;
+    if (curP != null && prevP != null && dt > 0 && dt < 2500 && Math.abs(curP - prevP) >= 0.15) {
+      setFlashKey(k => k + 1);
+    }
+  }, [activeSample, valid, currentMs]);
 
   const tone = !valid || !activeSample
     ? ""
@@ -139,6 +173,36 @@ export function FilmProbabilityBand({
   const posPct = Math.min(100, Math.max(0, (100 * currentMs) / safeDuration));
   const showDot = Boolean(activeSample && !stale && !(activeSample[2] && currentMs > activeSample[0]));
   const dotTop = activeSample ? `calc(${100 * (1 - activeSample[1])}% + ${24 * activeSample[1] - 16}px)` : "50%";
+
+  // Hover ghost readout (non-intrusive — never pauses playback or alters currentMs)
+  const hoverInfo = useMemo(() => {
+    if (hoverMs == null) return null;
+    const hIdx = atIndex(samples, hoverMs);
+    const hSample = hIdx >= 0 ? samples[hIdx] : undefined;
+    const hStale = Boolean(hSample && !hSample[2] && hoverMs - hSample[0] > 1500);
+    const alive = aliveAtMs(aliveSeries, hoverMs);
+    let nearestEvent: ReplayEvent | null = null;
+    let bestDelta = 1500;
+    for (const ev of keyEvents) {
+      const d = Math.abs(ev.action_ms - hoverMs);
+      if (d <= bestDelta) {
+        bestDelta = d;
+        nearestEvent = ev;
+      }
+    }
+    const eventLabel = nearestEvent
+      ? nearestEvent.type === "kill" && players
+        ? `${players[nearestEvent.actor_id]?.name || "?"} 击杀 ${players[nearestEvent.target_id]?.name || "?"}`
+        : eventTypeLabel(nearestEvent.type)
+      : null;
+    return {
+      pct: Math.min(100, Math.max(0, (100 * hoverMs) / safeDuration)),
+      ms: hoverMs,
+      prob: hSample && !hStale ? `${(hSample[1] * 100).toFixed(1)}%` : "—",
+      aliveText: alive ? `${alive.atk}v${alive.def}` : "",
+      eventLabel,
+    };
+  }, [hoverMs, samples, aliveSeries, keyEvents, players, safeDuration]);
 
   const drawPlot = useCallback(() => {
     const canvas = plotCanvasRef.current;
@@ -218,6 +282,24 @@ export function FilmProbabilityBand({
         g.fillRect(-2.5, -2.5, 5, 5);
         g.restore();
       }
+    }
+
+    // Turning point vertical callout accents
+    for (const tp of turningPoints) {
+      const tx = Math.round(x(tp.actionMs)) + 0.5;
+      const ty = y(tp.pAfter);
+      g.strokeStyle = "rgba(229, 180, 91, 0.5)";
+      g.lineWidth = 1;
+      g.setLineDash([2, 2]);
+      g.beginPath();
+      g.moveTo(tx, padTop);
+      g.lineTo(tx, botY);
+      g.stroke();
+      g.setLineDash([]);
+      g.fillStyle = "#e5b45b";
+      g.beginPath();
+      g.arc(tx, ty, 3, 0, Math.PI * 2);
+      g.fill();
     }
 
     if (!samples.length) return;
@@ -330,7 +412,7 @@ export function FilmProbabilityBand({
       g.strokeRect(-3.5, -3.5, 7, 7);
       g.restore();
     }
-  }, [samples, keyEvents, clip, safeDuration, perspective]);
+  }, [samples, keyEvents, turningPoints, clip, safeDuration, perspective]);
 
   const drawLife = useCallback(() => {
     const canvas = lifeCanvasRef.current;
@@ -378,19 +460,24 @@ export function FilmProbabilityBand({
     return () => window.removeEventListener("resize", onResize);
   }, [drawPlot, drawLife]);
 
-  const seekFromClientX = (clientX: number) => {
+  const msFromClientX = (clientX: number): number | null => {
     const canvas = plotCanvasRef.current;
-    if (!canvas) return;
+    if (!canvas) return null;
     const box = canvas.getBoundingClientRect();
-    if (!box.width) return;
+    if (!box.width) return null;
     const ratio = Math.max(0, Math.min(1, (clientX - box.left) / box.width));
-    onSeek(Math.round(ratio * safeDuration));
+    return Math.round(ratio * safeDuration);
+  };
+
+  const seekFromClientX = (clientX: number) => {
+    const next = msFromClientX(clientX);
+    if (next != null) onSeek(next);
   };
 
   return (
     <>
       <section className="ts-probability" aria-label={perspective === "atk" ? "攻方胜率" : "守方胜率"}>
-        <div className="ts-prob-readout">
+        <div key={flashKey} className={`ts-prob-readout ${flashKey > 0 ? "wp-swing-flash" : ""}`}>
           <div className="ts-prob-title-row">
             <h2>
               <strong style={{ color: perspective === "atk" ? "var(--atk)" : "var(--def)" }}>
@@ -423,7 +510,12 @@ export function FilmProbabilityBand({
               seekFromClientX(e.clientX);
             }}
             onPointerMove={e => {
-              if (draggingRef.current) seekFromClientX(e.clientX);
+              const hovered = msFromClientX(e.clientX);
+              setHoverMs(hovered);
+              if (draggingRef.current && hovered != null) onSeek(hovered);
+            }}
+            onPointerLeave={() => {
+              if (!draggingRef.current) setHoverMs(null);
             }}
             onPointerUp={() => {
               if (!draggingRef.current) return;
@@ -434,6 +526,49 @@ export function FilmProbabilityBand({
               draggingRef.current = false;
             }}
           />
+
+          {/* Smart Turning-Point Markers (Top-2 |ΔWP|) */}
+          {turningPoints.map((tp, idx) => {
+            const leftPct = Math.min(96, Math.max(4, (100 * tp.actionMs) / safeDuration));
+            const pp = tp.deltaView * 100;
+            const sign = pp > 0 ? "+" : "";
+            return (
+              <button
+                key={`${tp.actionMs}-${idx}`}
+                type="button"
+                className={`ts-tp-badge ${pp >= 0 ? "pos" : "neg"}`}
+                style={{ left: `${leftPct}%` }}
+                title={`转折点 ${formatClock(tp.actionMs)}：${eventTypeLabel(tp.event.type)} (${sign}${pp.toFixed(0)}%)，点击提前 4s 预播`}
+                onClick={e => {
+                  e.stopPropagation();
+                  onPauseForScrub?.();
+                  onSeek(Math.max(0, tp.actionMs - 4000));
+                  onSeekCommit?.();
+                }}
+              >
+                {sign}{pp.toFixed(0)}%
+              </button>
+            );
+          })}
+
+          {/* Non-intrusive Hover Ghost Crosshair & Telemetry Pill */}
+          {hoverInfo && !draggingRef.current && (
+            <div
+              className="ts-prob-ghost"
+              style={{ left: `${hoverInfo.pct}%` }}
+              aria-hidden="true"
+            >
+              <div
+                className={`ts-prob-ghost-tip ${hoverInfo.pct > 76 ? "align-right" : hoverInfo.pct < 24 ? "align-left" : ""}`}
+              >
+                <span className="ts-mono">{formatClock(hoverInfo.ms)}</span>
+                <b>{hoverInfo.prob}</b>
+                {hoverInfo.aliveText && <span className="ghost-alive">{hoverInfo.aliveText}</span>}
+                {hoverInfo.eventLabel && <span className="ghost-ev">{hoverInfo.eventLabel}</span>}
+              </div>
+            </div>
+          )}
+
           <i
             className="ts-prob-cursor"
             style={{ left: `clamp(0px, ${posPct}%, calc(100% - 2px))` }}

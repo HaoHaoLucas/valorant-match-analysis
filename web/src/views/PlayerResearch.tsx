@@ -84,13 +84,12 @@ export function PlayerResearch({
     [source, onQueryChange],
   );
 
-  const switchSource = (value: "vlr" | "rib") => {
-    if (value === source) return;
+  const switchSource = (value: "vlr" | "rib", seed?: ResearchQuery) => {
+    if (value === source && !seed) return;
+    const nextQ: ResearchQuery = { ...(seed || queries[value] || {}), view: "player", source: value };
     setSource(value);
-    onQueryChange(
-      { ...(queries[value] || {}), view: "player", source: value },
-      { history: "push", scroll: "top" },
-    );
+    setQueries(old => ({ ...old, [value]: nextQ }));
+    onQueryChange(nextQ, { history: "push", scroll: "top" });
   };
 
   return (
@@ -137,7 +136,13 @@ export function PlayerResearch({
         }
       >
         <div {...tabPanelProps("选手研究方式", "vlr", source)}>
-          {source === "vlr" && <PlayerStats initial={queries.vlr || {}} onQueryChange={changed} />}
+          {source === "vlr" && (
+            <PlayerStats
+              initial={queries.vlr || {}}
+              onQueryChange={changed}
+              onJumpToRib={ribId => switchSource("rib", { player: ribId })}
+            />
+          )}
         </div>
         <div {...tabPanelProps("选手研究方式", "rib", source)}>
           {source === "rib" && (
@@ -148,6 +153,7 @@ export function PlayerResearch({
               onLaunchFilm={onLaunchFilm}
               restoreEvidence={restoreEvidence}
               onRestoreEvidenceConsumed={onRestoreEvidenceConsumed}
+              onJumpToVlr={vlrId => switchSource("vlr", { vlr_player: String(vlrId) })}
             />
           )}
         </div>

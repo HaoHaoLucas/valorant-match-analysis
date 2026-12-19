@@ -16,7 +16,15 @@
   --r-md: 6px;
   --r-lg: 6px;
   --dur: 0.14s;
+  --dur-fast: 140ms;
+  --dur-med: 220ms;
+  --dur-slow: 320ms;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --edge-top: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  --hud-bg: rgba(13, 16, 21, 0.84);
+  --hud-border: rgba(255, 255, 255, 0.13);
 
   --body: "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
   --display: var(--body);
@@ -176,6 +184,7 @@
   --bar: #1f2937;
   --bar-2: #9ca3af;
   --shadow-float: 0 12px 32px -8px rgba(17, 19, 24, 0.14), 0 0 0 1px rgba(17, 19, 24, 0.08);
+  --edge-top: none;
 
   /* Constant-dark tactical maps stay dark even in light mode */
   --heat-0: #16242b;
@@ -288,6 +297,140 @@ td {
   }
   to {
     background-position: -200% 0;
+  }
+}
+
+@keyframes ts-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ts-drawer-in {
+  from {
+    opacity: 0.65;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ts-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ts-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ts-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ts-view-in {
+  from {
+    opacity: 0.9;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ts-kill-slide {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ts-spike-pulse {
+  0%,
+  100% {
+    border-color: rgba(224, 90, 82, 0.55);
+  }
+  50% {
+    border-color: rgba(224, 90, 82, 1);
+  }
+}
+
+@keyframes ts-wp-flash {
+  0% {
+    background-color: rgba(229, 180, 91, 0.14);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes ts-bar-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes ts-bar-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes ts-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ts-ring-settle {
+  from {
+    transform: scale(0.92);
+    opacity: 0.65;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
   }
 }
 

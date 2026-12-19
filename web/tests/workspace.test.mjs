@@ -136,3 +136,13 @@ test("recent research records real visits, de-duplicates, and keeps at most thre
   assert.equal(readRecent().length, 3); assert.equal(readRecent()[0].query.team, "c");
   data.set("fieldwork.recent", "broken"); assert.deepEqual(readRecent(), []);
 });
+
+test("matchup view, mappool panel, and deep analytics filters preserve valid query state", () => {
+  const mu = readQuery("?view=matchup&team_a=Wolves+Esports&team_b=EDward+Gaming&map=sunset&eco=full_vs_full");
+  assert.equal(mu.view, "matchup");
+  assert.equal(mu.team_a, "Wolves Esports");
+  assert.equal(mu.eco, "full_vs_full");
+  assert.equal(readQuery("?view=team&team=Wolves&panel=mappool&eco=bogus").eco, undefined);
+  assert.equal(readQuery("?view=team&team=Wolves&panel=mappool").panel, "mappool");
+  assert.equal(sourceFromUrl("?view=matchup&team_a=A&team_b=B")?.query.view, "matchup");
+});

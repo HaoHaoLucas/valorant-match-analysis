@@ -1,4 +1,4 @@
-export type View = "home" | "team" | "player" | "replay";
+export type View = "home" | "team" | "matchup" | "player" | "replay";
 export type ResearchQuery = Record<string, string>;
 export type QueryChangeOptions = {
   history?: "push" | "replace";
@@ -6,9 +6,10 @@ export type QueryChangeOptions = {
   returnToDirectory?: boolean;
 };
 export type QueryChangeHandler = (query: ResearchQuery, options?: QueryChangeOptions) => void;
-export type TeamPanel = "overview" | "spatial" | "clusters" | "tempo" | "situations" | "samples";
+export type TeamPanel = "overview" | "mappool" | "spatial" | "clusters" | "tempo" | "situations" | "samples";
 export const panels: { id: TeamPanel; label: string }[] = [
   { id: "overview", label: "表现概览" },
+  { id: "mappool", label: "地图池 & BP" },
   { id: "spatial", label: "空间观察" },
   { id: "clusters", label: "阵型聚类" },
   { id: "tempo", label: "进攻节奏" },
@@ -16,9 +17,11 @@ export const panels: { id: TeamPanel; label: string }[] = [
   { id: "samples", label: "回合样本" },
 ];
 
+const ECO_VALUES = ["pistol", "full_vs_full", "anti_eco", "force_thrifty", "even_low", "unknown"];
+
 export function readQuery(search = location.search): ResearchQuery {
   const q = Object.fromEntries(new URLSearchParams(search));
-  if (!["home", "team", "player", "replay"].includes(q.view)) q.view = q.team ? "team" : "home";
+  if (!["home", "team", "matchup", "player", "replay"].includes(q.view)) q.view = q.team ? "team" : "home";
   if (q.view === "team" && !panels.some(p => p.id === q.panel)) q.panel = "overview";
   delete q.mode;
   if (q.view === "player") {
@@ -58,6 +61,7 @@ export function readQuery(search = location.search): ResearchQuery {
   }
   if (q.alive && !/^[0-5]$/.test(q.alive)) delete q.alive;
   if (q.side && !["all", "atk", "def"].includes(q.side)) delete q.side;
+  if (q.eco && !ECO_VALUES.includes(q.eco)) delete q.eco;
   if (q.layer && !["heat", "dots"].includes(q.layer)) delete q.layer;
   if (q.perspective && !["atk", "def"].includes(q.perspective)) delete q.perspective;
   if (q.require_alive && !["true", "false"].includes(q.require_alive)) delete q.require_alive;
@@ -163,7 +167,7 @@ export function resolveHomeNavQuery(
 export function sourceFromUrl(value: string | undefined): Source | null {
   if (!value || !value.startsWith("?") || value.length > 8000) return null;
   const q = readQuery(value);
-  if (!["home", "team", "player"].includes(q.view)) return null;
+  if (!["home", "team", "matchup", "player"].includes(q.view)) return null;
   delete q.return;
   return { query: q, scroll: 0 };
 }
