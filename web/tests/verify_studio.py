@@ -119,11 +119,16 @@ def check_replay_and_drawer(page):
     expect(canvas).to_be_visible()
     box = canvas.bounding_box()
     assert box is not None
+    zoom_loc = page.locator(".ts-map-zoom")
+    zoom_before = zoom_loc.inner_text()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.wheel(0, -240)
-    page.wait_for_timeout(150)
-    zoom_text = page.locator(".ts-map-zoom").inner_text()
-    assert "1.0x" not in zoom_text, f"Wheel zoom failed after R8->R9 switch: {zoom_text}"
+    expect(zoom_loc).not_to_have_text(zoom_before)
+    zoom_after = zoom_loc.inner_text()
+    zoom_match = re.search(r"(\d+(?:\.\d+)?)\s*[×x]", zoom_after)
+    assert zoom_match and float(zoom_match.group(1)) > 1.0, (
+        f"Wheel zoom failed after R8->R9 switch: before={zoom_before!r} after={zoom_after!r}"
+    )
     page.set_viewport_size({"width": 1000, "height": 800})
     page.wait_for_timeout(200)
     dpr_ok = page.evaluate("""() => {

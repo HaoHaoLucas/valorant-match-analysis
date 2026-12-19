@@ -565,45 +565,33 @@ export function RoundReplay({
     onDeepLinkConsumed();
   }, [deepLink, onDeepLinkConsumed]);
 
-  // Load models & events catalog + chained 5s refresh (no overlapping/starving requests)
+  // Load models & events catalog, then chain 5s serial refresh (single chain: no overlap or lost default init)
+  const userPickedModelRef = useRef(userPickedModel);
+  userPickedModelRef.current = userPickedModel;
   const pollSeqRef = useRef(0);
-  useEffect(() => {
-    const seq = ++pollSeqRef.current;
-    Promise.all([api.models().catch(() => null), api.events().catch(() => [])]).then(([m, ev]) => {
-      if (seq !== pollSeqRef.current) return;
-      if (m && m.models.length > 0) {
-        setModels(m.models);
-        setModelId(cur =>
-          m.models.some(row => row.id === (cur || boot.model))
-            ? cur || boot.model
-            : m.default || m.models[0]?.id || "",
-        );
-        setSourceMtime(m.source_mtime);
-        setModelsStatus("ready");
-      } else {
-        setModelsStatus("unavailable");
-      }
-      setEventsCatalog(ev);
-      if (!mapId && !deepLink && !filmSession && !boot.map && !boot.event && ev[0]) {
-        setEventId(ev[0].event_id);
-      }
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   useEffect(() => {
     let cancelled = false;
     let timer: number | undefined;
+    let isInitial = true;
     const scheduleNext = () => {
       if (cancelled) return;
-      timer = window.setTimeout(runPoll, 5000);
+      timer = window.setTimeout(runFetch, 5000);
     };
-    const runPoll = () => {
+    const runFetch = () => {
       const seq = ++pollSeqRef.current;
+      const initial = isInitial;
+      isInitial = false;
       Promise.all([api.models().catch(() => null), api.events().catch(() => null)])
         .then(([m, ev]) => {
           if (cancelled || seq !== pollSeqRef.current) return;
-          if (ev) setEventsCatalog(ev);
+          if (ev) {
+            setEventsCatalog(ev);
+            if (initial && !mapId && !deepLink && !filmSession && !boot.map && !boot.event && ev[0]) {
+              setEventId(ev[0].event_id);
+            }
+          } else if (initial) {
+            setEventsCatalog([]);
+          }
           if (!m || m.models.length === 0) {
             setModelsStatus("unavailable");
             setModels([]);
@@ -612,22 +600,32 @@ export function RoundReplay({
           setModelsStatus("ready");
           setModels(m.models);
           const ids = new Set(m.models.map(r => r.id));
-          setModelId(current => {
-            if (current && ids.has(current) && userPickedModel) return current;
-            if (current && ids.has(current)) return current;
-            if (m.default && ids.has(m.default)) return m.default;
-            return m.models[0]?.id || current;
-          });
-          setSourceMtime(prev => (prev === m.source_mtime ? prev : m.source_mtime));
+          if (initial) {
+            setModelId(cur =>
+              m.models.some(row => row.id === (cur || boot.model))
+                ? cur || boot.model
+                : m.default || m.models[0]?.id || "",
+            );
+            setSourceMtime(m.source_mtime);
+          } else {
+            setModelId(current => {
+              if (current && ids.has(current) && userPickedModelRef.current) return current;
+              if (current && ids.has(current)) return current;
+              if (m.default && ids.has(m.default)) return m.default;
+              return m.models[0]?.id || current;
+            });
+            setSourceMtime(prev => (prev === m.source_mtime ? prev : m.source_mtime));
+          }
         })
         .finally(scheduleNext);
     };
-    scheduleNext();
+    runFetch();
     return () => {
       cancelled = true;
       if (timer != null) window.clearTimeout(timer);
     };
-  }, [userPickedModel]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const presentTiers = useMemo(() => {
     const have = new Map<string, string>();

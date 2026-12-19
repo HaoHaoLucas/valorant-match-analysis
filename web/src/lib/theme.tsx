@@ -50,10 +50,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         typeof window !== "undefined" &&
         window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       const doc = document as Document & {
-        startViewTransition?: (cb: () => void) => void;
+        startViewTransition?: (cb: () => void) => {
+          ready?: Promise<unknown>;
+          finished?: Promise<unknown>;
+          updateCallbackDone?: Promise<unknown>;
+        };
       };
       if (!reduced && typeof doc.startViewTransition === "function") {
-        doc.startViewTransition(() => setPreference(next));
+        const vt = doc.startViewTransition(() => setPreference(next));
+        vt?.ready?.catch(() => {});
+        vt?.finished?.catch(() => {});
+        vt?.updateCallbackDone?.catch(() => {});
       } else {
         setPreference(next);
       }
