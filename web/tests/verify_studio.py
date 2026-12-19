@@ -90,18 +90,49 @@ def check_replay_and_drawer(page):
     cb.click()
     page.wait_for_timeout(150)
     assert page.evaluate("document.activeElement?.getAttribute('data-e2e-focus') === '1'"), "EvidenceDrawer stole focus from clicked checkbox"
-    # Spatial sample transition regression: switch from trade_rate samples to spatial source rounds
-    page.get_by_role("button", name="样本表").click() if page.get_by_role("button", name="样本表").count() > 0 else page.keyboard.press("Escape")
-    if page.locator(".ts-dialog.drawer").count() > 0:
-        page.keyboard.press("Escape")
-        expect(page.locator(".ts-dialog.drawer")).to_have_count(0)
+    # Spatial sample transition regression: trade_rate samples (with pick) -> spatial source rounds
+    page.get_by_role("button", name="样本表", exact=True).click()
+    expect(page.locator(".ts-dialog.drawer")).to_have_count(0)
+    expect(page.locator("#source-rounds .ts-round-row").first).to_be_visible()
+    expect(page.locator("#source-rounds .ts-result").first).to_contain_text(re.compile("已补|未补"))
+    sample_cb = page.locator("#source-rounds input[type='checkbox']").first
+    sample_cb.check()
+    expect(page.get_by_role("button", name=re.compile("进入回放"))).to_be_visible()
     page.get_by_role("tab", name=re.compile("空间")).click()
     source_btn = page.get_by_role("button", name="查看来源回合")
-    if source_btn.count() > 0 and source_btn.first.is_visible():
-        source_btn.first.click()
-        expect(page.locator("#source-rounds")).to_contain_text("空间筛选")
-        expect(page.locator("#source-rounds h2")).not_to_contain_text("补枪率")
-        expect(page.locator("#source-rounds")).not_to_contain_text("阵亡证据")
+    expect(source_btn.first).to_be_visible()
+    source_btn.first.click()
+    expect(page.locator("#source-rounds")).to_contain_text("空间筛选")
+    expect(page.locator("#source-rounds [data-round-key]").first).to_be_visible()
+    results = page.locator("#source-rounds .ts-result").all_inner_texts()
+    assert results and all(t not in ("已补", "未补") for t in results), results
+    expect(page.get_by_role("button", name=re.compile("进入回放"))).to_have_count(0)
+
+    # Non-reloading R8 -> R9 switch: wheel zoom and ResizeObserver MUST rebind to the new Canvas node
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.goto(f"{BASE}/?view=replay&map=360-m1&round=8")
+    expect(page.locator(".ts-film-head h1")).to_contain_text("R08")
+    expect(page.locator(".ts-map-canvas")).to_be_visible()
+    page.locator(".ts-film-rounds .ts-round-tile", has_text="9").first.click()
+    expect(page.locator(".ts-film-head h1")).to_contain_text("R09")
+    canvas = page.locator(".ts-map-canvas")
+    expect(canvas).to_be_visible()
+    box = canvas.bounding_box()
+    assert box is not None
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.wheel(0, -240)
+    page.wait_for_timeout(150)
+    zoom_text = page.locator(".ts-map-zoom").inner_text()
+    assert "1.0x" not in zoom_text, f"Wheel zoom failed after R8->R9 switch: {zoom_text}"
+    page.set_viewport_size({"width": 1000, "height": 800})
+    page.wait_for_timeout(200)
+    dpr_ok = page.evaluate("""() => {
+        const c = document.querySelector('.ts-map-canvas');
+        if (!c) return { ok: false, reason: 'missing' };
+        const expected = Math.round(c.clientWidth * (window.devicePixelRatio || 1));
+        return { ok: Math.abs(c.width - expected) <= 2, width: c.width, expected, clientWidth: c.clientWidth };
+    }""")
+    assert dpr_ok["ok"], f"ResizeObserver failed after R8->R9 switch: {dpr_ok}"
 
     # Standalone Replay modal suppresses Ctrl+K and closes on Escape
     page.set_viewport_size({"width": 1280, "height": 900})

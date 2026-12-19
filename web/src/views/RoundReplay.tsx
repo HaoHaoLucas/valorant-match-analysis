@@ -565,9 +565,12 @@ export function RoundReplay({
     onDeepLinkConsumed();
   }, [deepLink, onDeepLinkConsumed]);
 
-  // Load models & events catalog + 5s refresh guard
+  // Load models & events catalog + chained 5s refresh (no overlapping/starving requests)
+  const pollSeqRef = useRef(0);
   useEffect(() => {
+    const seq = ++pollSeqRef.current;
     Promise.all([api.models().catch(() => null), api.events().catch(() => [])]).then(([m, ev]) => {
+      if (seq !== pollSeqRef.current) return;
       if (m && m.models.length > 0) {
         setModels(m.models);
         setModelId(cur =>
@@ -588,31 +591,42 @@ export function RoundReplay({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const pollSeqRef = useRef(0);
   useEffect(() => {
-    const timer = window.setInterval(() => {
+    let cancelled = false;
+    let timer: number | undefined;
+    const scheduleNext = () => {
+      if (cancelled) return;
+      timer = window.setTimeout(runPoll, 5000);
+    };
+    const runPoll = () => {
       const seq = ++pollSeqRef.current;
-      Promise.all([api.models().catch(() => null), api.events().catch(() => null)]).then(([m, ev]) => {
-        if (seq !== pollSeqRef.current) return;
-        if (ev) setEventsCatalog(ev);
-        if (!m || m.models.length === 0) {
-          setModelsStatus("unavailable");
-          setModels([]);
-          return;
-        }
-        setModelsStatus("ready");
-        setModels(m.models);
-        const ids = new Set(m.models.map(r => r.id));
-        setModelId(current => {
-          if (current && ids.has(current) && userPickedModel) return current;
-          if (current && ids.has(current)) return current;
-          if (m.default && ids.has(m.default)) return m.default;
-          return m.models[0]?.id || current;
-        });
-        setSourceMtime(prev => (prev === m.source_mtime ? prev : m.source_mtime));
-      });
-    }, 5000);
-    return () => window.clearInterval(timer);
+      Promise.all([api.models().catch(() => null), api.events().catch(() => null)])
+        .then(([m, ev]) => {
+          if (cancelled || seq !== pollSeqRef.current) return;
+          if (ev) setEventsCatalog(ev);
+          if (!m || m.models.length === 0) {
+            setModelsStatus("unavailable");
+            setModels([]);
+            return;
+          }
+          setModelsStatus("ready");
+          setModels(m.models);
+          const ids = new Set(m.models.map(r => r.id));
+          setModelId(current => {
+            if (current && ids.has(current) && userPickedModel) return current;
+            if (current && ids.has(current)) return current;
+            if (m.default && ids.has(m.default)) return m.default;
+            return m.models[0]?.id || current;
+          });
+          setSourceMtime(prev => (prev === m.source_mtime ? prev : m.source_mtime));
+        })
+        .finally(scheduleNext);
+    };
+    scheduleNext();
+    return () => {
+      cancelled = true;
+      if (timer != null) window.clearTimeout(timer);
+    };
   }, [userPickedModel]);
 
   const presentTiers = useMemo(() => {
@@ -888,7 +902,7 @@ export function RoundReplay({
 
   const saveResume = useCallback(
     (nextMs: number) => {
-      if (!effectiveQueue.length) return;
+      if (!replayMatchesContext || !effectiveQueue.length) return;
       writeRecentFilm({
         queue: effectiveQueue,
         index: Math.min(effectiveActiveIndex, effectiveQueue.length - 1),
@@ -899,7 +913,7 @@ export function RoundReplay({
         at: Date.now(),
       });
     },
-    [effectiveQueue, effectiveActiveIndex, activeClip, clipMode, effectiveSnapshot, replay?.map_name, mapDetail?.map_name, mapId, roundNum],
+    [replayMatchesContext, effectiveQueue, effectiveActiveIndex, activeClip, clipMode, effectiveSnapshot, replay?.map_name, mapDetail?.map_name, mapId, roundNum],
   );
 
   const saveResumeRef = useRef(saveResume);
@@ -1146,13 +1160,16 @@ export function RoundReplay({
 
   drawMapAtRef.current = drawMapAt;
 
-  // Redraw when static options, selection, basemap, layout, strokes, or zoom change
+  // Match JSX canvas mount condition so ResizeObserver & wheel listeners always rebind after round switches
+  const hasReplayCanvas = !referenceOnly && !(error && !replay) && !loadingReplay && replayMatchesContext;
+
+  // Redraw when static options, selection, basemap, layout, strokes, zoom, or canvas mount change
   useEffect(() => {
+    if (!hasReplayCanvas) return;
     drawMapAt(msRef.current);
-  }, [drawMapAt, basemapTick, viewMode, smallPane, zoomLevel, strokes, referenceOnly]);
+  }, [drawMapAt, basemapTick, viewMode, smallPane, zoomLevel, strokes, referenceOnly, hasReplayCanvas]);
 
   // Mount ResizeObserver ONCE per canvas mount (never reconnect on playback ticks)
-  const hasReplayCanvas = !referenceOnly && !(error && !replay) && !(loadingReplay && !replay);
   useEffect(() => {
     const canvas = mapCanvasRef.current;
     if (!canvas || typeof ResizeObserver === "undefined") return;
@@ -2498,8 +2515,10 @@ export function RoundReplay({
                     key={`${ev.action_ms}-${ev.type}-${idx}`}
                     type="button"
                     className="ts-event-line"
+                    disabled={!replayMatchesContext}
                     aria-current={idx === activeEventIdx ? "time" : undefined}
                     onClick={() => {
+                      if (!replayMatchesContext) return;
                       setPlaying(false);
                       syncMs(ev.action_ms);
                       saveResume(ev.action_ms);
