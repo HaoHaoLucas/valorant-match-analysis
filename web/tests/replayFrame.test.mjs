@@ -35,6 +35,7 @@ const {
   computeStoryboardFrame,
   findTurningPoints,
   hasDiscreteEventBetween,
+  resolveEventWpAttribution,
   clampViewport,
   zoomViewportAt,
   findHitPlayer,
@@ -291,4 +292,49 @@ test("computeStoryboardFrame and findTurningPoints return clean tactical summari
   // Zero-vector safety in interpolateHeading
   const [zx, zy] = interpolateHeading(0, 0, 0, 1, 0.5);
   assert.ok(Number.isFinite(zx) && Number.isFinite(zy));
+});
+
+test("resolveEventWpAttribution and findTurningPoints share gap guard and sharedCount", () => {
+  const twoKills = [
+    {
+      t_ms: 29500,
+      action_ms: 1000,
+      type: "kill",
+      actor_id: "p1",
+      target_id: "p2",
+      pos: [0, 0],
+      target_pos: [100, 100],
+      weapon: "vandal",
+      ability: null,
+    },
+    {
+      t_ms: 29900,
+      action_ms: 1400,
+      type: "kill",
+      actor_id: "p1",
+      target_id: "p3",
+      pos: [0, 0],
+      target_pos: [120, 120],
+      weapon: "vandal",
+      ability: null,
+    },
+  ];
+  const pts = [
+    { t_ms: 29000, action_s: 0.5, p_atk: 0.5, is_terminal: false },
+    { t_ms: 30500, action_s: 2.0, p_atk: 0.9, is_terminal: false },
+  ];
+  const attrMap = resolveEventWpAttribution(pts, twoKills, "atk");
+  assert.equal(attrMap.get(twoKills[0])?.sharedCount, 2);
+  assert.equal(attrMap.get(twoKills[1])?.sharedCount, 2);
+  const tps = findTurningPoints(pts, twoKills, "atk", 2);
+  assert.equal(tps.length, 1);
+  assert.equal(tps[0].sharedCount, 2);
+
+  // Gap > 1500ms rejects attribution identically for both functions
+  const gappedPts = [
+    { t_ms: 29000, action_s: 0.5, p_atk: 0.5, is_terminal: false },
+    { t_ms: 33000, action_s: 4.5, p_atk: 0.9, is_terminal: false },
+  ];
+  assert.equal(resolveEventWpAttribution(gappedPts, twoKills, "atk").size, 0);
+  assert.equal(findTurningPoints(gappedPts, twoKills, "atk", 2).length, 0);
 });

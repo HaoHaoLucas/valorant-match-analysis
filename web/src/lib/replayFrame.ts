@@ -307,16 +307,35 @@ export type TurningPoint = {
  * for smart curve callouts and one-click pre-roll jumping. Rejects pairs
  * spanning gaps > MAX_CURVE_GAP_MS to avoid false cross-gap attribution.
  */
-export function findTurningPoints(
+export type EventWpAttribution = {
+  deltaAtk: number;
+  deltaView: number;
+  pAfterView: number;
+  sharedCount: number;
+  windowKey: string;
+};
+
+/**
+ * Shared snapshot-window ΔWP attribution used by turning points, Kill-Feed, and key-event modal.
+ * Rejects intervals wider than MAX_CURVE_GAP_MS so missing snapshots cannot be falsely attributed,
+ * and annotates `sharedCount` when multiple discrete events fall inside the same snapshot window.
+ */
+export function resolveEventWpAttribution(
   points: CurvePoint[],
   events: ReplayEvent[],
   perspective: "atk" | "def",
-  limit = 2,
-): TurningPoint[] {
-  if (!points.length || !events.length || limit <= 0) return [];
+): Map<ReplayEvent, EventWpAttribution> {
+  const result = new Map<ReplayEvent, EventWpAttribution>();
+  if (!points.length || !events.length) return result;
   const sortedPts = [...points].sort((a, b) => a.action_s - b.action_s);
-  const candidates: (TurningPoint & { windowKey: string })[] = [];
   const windowCounts = new Map<string, number>();
+  const matched: {
+    ev: ReplayEvent;
+    dAtk: number;
+    dView: number;
+    pAfterView: number;
+    windowKey: string;
+  }[] = [];
 
   for (const ev of events) {
     if (!["kill", "plant", "defuse", "explode"].includes(ev.type)) continue;
@@ -335,15 +354,46 @@ export function findTurningPoints(
     if (gapMs > MAX_CURVE_GAP_MS) continue;
     const dAtk = after.p_atk - before.p_atk;
     const dView = perspective === "atk" ? dAtk : -dAtk;
-    if (Math.abs(dView) < 0.05) continue;
     const windowKey = `${Math.round(before.action_s * 1000)}:${Math.round(after.action_s * 1000)}`;
     windowCounts.set(windowKey, (windowCounts.get(windowKey) || 0) + 1);
+    matched.push({
+      ev,
+      dAtk,
+      dView,
+      pAfterView: perspective === "atk" ? after.p_atk : 1 - after.p_atk,
+      windowKey,
+    });
+  }
+
+  for (const m of matched) {
+    result.set(m.ev, {
+      deltaAtk: m.dAtk,
+      deltaView: m.dView,
+      pAfterView: m.pAfterView,
+      sharedCount: windowCounts.get(m.windowKey) || 1,
+      windowKey: m.windowKey,
+    });
+  }
+  return result;
+}
+
+export function findTurningPoints(
+  points: CurvePoint[],
+  events: ReplayEvent[],
+  perspective: "atk" | "def",
+  limit = 2,
+): TurningPoint[] {
+  if (!points.length || !events.length || limit <= 0) return [];
+  const attrs = resolveEventWpAttribution(points, events, perspective);
+  const candidates: TurningPoint[] = [];
+  for (const [ev, attr] of attrs.entries()) {
+    if (Math.abs(attr.deltaView) < 0.05) continue;
     candidates.push({
       event: ev,
-      deltaView: dView,
+      deltaView: attr.deltaView,
       actionMs: ev.action_ms,
-      pAfter: perspective === "atk" ? after.p_atk : 1 - after.p_atk,
-      windowKey,
+      pAfter: attr.pAfterView,
+      ...(attr.sharedCount > 1 ? { sharedCount: attr.sharedCount } : {}),
     });
   }
 
@@ -352,14 +402,7 @@ export function findTurningPoints(
   for (const c of candidates) {
     // Keep turning points temporally separated so badges do not stack on top of each other.
     if (picked.some(p => Math.abs(p.actionMs - c.actionMs) < 3500)) continue;
-    const shared = windowCounts.get(c.windowKey) || 1;
-    picked.push({
-      event: c.event,
-      deltaView: c.deltaView,
-      actionMs: c.actionMs,
-      pAfter: c.pAfter,
-      ...(shared > 1 ? { sharedCount: shared } : {}),
-    });
+    picked.push(c);
     if (picked.length >= limit) break;
   }
   return picked.sort((a, b) => a.actionMs - b.actionMs);

@@ -534,13 +534,15 @@ export function FilmProbabilityBand({
             const leftPct = Math.min(96, Math.max(4, (100 * tp.actionMs) / safeDuration));
             const pp = tp.deltaView * 100;
             const sign = pp > 0 ? "+" : "";
+            const shared = tp.sharedCount && tp.sharedCount > 1 ? tp.sharedCount : 0;
+            const sharedNote = shared ? `（同快照窗口 ${shared} 个事件共同变化）` : "";
             return (
               <button
                 key={`${tp.actionMs}-${idx}`}
                 type="button"
                 className={`ts-tp-badge ${pp >= 0 ? "pos" : "neg"}`}
                 style={{ left: `${leftPct}%` }}
-                title={`转折点 ${formatClock(tp.actionMs)}：${eventTypeLabel(tp.event.type)} (${sign}${pp.toFixed(0)}%)，点击提前 4s 预播`}
+                title={`转折点 ${formatClock(tp.actionMs)}：${eventTypeLabel(tp.event.type)} (${sign}${pp.toFixed(0)}%)${sharedNote}，点击提前 4s 预播`}
                 onClick={e => {
                   e.stopPropagation();
                   onPauseForScrub?.();
@@ -548,7 +550,7 @@ export function FilmProbabilityBand({
                   onSeekCommit?.();
                 }}
               >
-                {sign}{pp.toFixed(0)}%
+                {sign}{pp.toFixed(0)}%{shared ? ` ×${shared}` : ""}
               </button>
             );
           })}

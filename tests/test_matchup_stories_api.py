@@ -277,10 +277,20 @@ def test_pick_outcomes_both_perspectives(client,tmp_path):
 
 def test_crosswalk_503_when_missing_and_veto_step_sides(client, tmp_path):
     veto = client.get("/api/teams/Alpha/veto").json()
-    assert veto["recent_series"][0]["veto_steps"][0]["side"] in {"self", "opp", "decider", "unknown"}
+    steps = veto["recent_series"][0]["veto_steps"]
+    assert [s["side"] for s in steps] == ["self", "opp", "self", "decider"]
+
+    # No map selected must still return BP scope fields.
+    matchup_nomap = client.get("/api/matchup", params=dict(team_a="Alpha", team_b="Beta", last_n=10)).json()
+    assert matchup_nomap["scope"]["veto_last_n_series"] == 10
+    assert matchup_nomap["scope"]["veto_series_a"] == 1
+    assert matchup_nomap["scope"]["veto_series_b"] == 1
+    assert matchup_nomap["scope"]["decider_min_sample"] == 3
+    assert "tactics_last_n_maps" not in matchup_nomap["scope"]
 
     matchup = client.get("/api/matchup", params=dict(team_a="Alpha", team_b="Beta", map="lotus")).json()
     assert "scope" in matchup and matchup["scope"]["decider_min_sample"] == 3
+    assert matchup["scope"]["tactics_last_n_maps"] == 10
     for row in matchup["veto_compare"]:
         assert row["decider_edge"] is None
 
@@ -288,6 +298,36 @@ def test_crosswalk_503_when_missing_and_veto_step_sides(client, tmp_path):
     assert client.get("/api/crosswalk/summary").status_code == 503
     assert client.get("/api/crosswalk/map/7-m1").status_code == 503
     assert client.get("/api/crosswalk/player/rib/0").status_code == 503
+
+
+def test_matchup_decider_edge_min_sample_boundary(client, tmp_path):
+    db = tmp_path / "exports/vlr/vct_2026.sqlite"
+    conn = sqlite3.connect(db)
+    # Series 71 lists Split as decider in veto string, but has no Split map row yet.
+    # Add 2 Split decider series (total 2 played each) -> still below threshold 3 => None.
+    for sid, gid, dt, sa in ((72, 21, "2026-07-02", 5), (73, 22, "2026-07-03", 6)):
+        conn.execute(
+            "insert into series values(?,1,'Alpha','Beta',?,'13.01','Alpha ban Pearl; Beta ban Icebox; Alpha pick Lotus; Beta pick Haven; Split remains',1,2,'Group')",
+            (sid, dt),
+        )
+        conn.execute("insert into maps values(?,?,'Split',?,13)", (gid, sid, sa))
+    conn.commit()
+    conn.close()
+    m2 = client.get("/api/matchup", params=dict(team_a="Alpha", team_b="Beta")).json()
+    split2 = next(r for r in m2["veto_compare"] if r["map_name"] == "split")
+    assert split2["team_a"]["deciders"] == 2 and split2["team_b"]["deciders"] == 2
+    assert split2["decider_edge"] is None
+
+    # Add 3rd played Split decider series (total 3 each) -> meets threshold 3 => Beta edge.
+    conn = sqlite3.connect(db)
+    conn.execute("insert into series values(74,1,'Alpha','Beta','2026-07-04','13.01','Alpha ban Pearl; Beta ban Icebox; Alpha pick Lotus; Beta pick Haven; Split remains',1,2,'Group')")
+    conn.execute("insert into maps values(23,74,'Split',4,13)")
+    conn.commit()
+    conn.close()
+    m3 = client.get("/api/matchup", params=dict(team_a="Alpha", team_b="Beta")).json()
+    split3 = next(r for r in m3["veto_compare"] if r["map_name"] == "split")
+    assert split3["team_a"]["deciders"] == 3 and split3["team_b"]["deciders"] == 3
+    assert split3["decider_edge"] == "B"
 
 
 def test_unknown_situation_returns_422(client):

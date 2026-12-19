@@ -29,6 +29,7 @@ import { mapName } from "./lib/display";
 import {
   addObservation,
   deleteObservation,
+  noteMatchesClip,
   readObservations,
   type EvidenceDrawerReturn,
   type FilmClipRef,
@@ -883,17 +884,12 @@ export default function App() {
           onPlayClip={(note, clipIdx) => {
             setBriefId(null);
             const clip = note.clips[clipIdx];
-            const matchesAt = Boolean(
-              clip &&
-                note.at &&
-                clip.mapId === note.at.mapId &&
-                clip.roundNum === note.at.roundNum,
-            );
+            const { matched, restoreMs } = noteMatchesClip(note, clip);
             launchFilm(note.clips, clipIdx, note.snapshot, {
-              ms: matchesAt ? note.at!.ms : clip?.startMs,
+              ms: restoreMs,
               clipMode: note.clips.length > 1,
               sourceLabel: "复盘简报",
-              drawings: matchesAt ? note.drawings : undefined,
+              drawings: matched ? note.drawings : undefined,
             });
           }}
           onToast={showToast}

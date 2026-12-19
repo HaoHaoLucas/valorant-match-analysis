@@ -383,13 +383,13 @@ export function MatchupPrep({
             className="w-[144px]"
           />
           <Select value={lastN} onValueChange={setLastN}>
-            <SelectTrigger aria-label="样本范围" className="w-[96px]">
+            <SelectTrigger aria-label="样本范围" className="w-[108px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="5">近 5 图</SelectItem>
-              <SelectItem value="10">近 10 图</SelectItem>
-              <SelectItem value="20">近 20 图</SelectItem>
+              <SelectItem value="5">{map ? "近 5 图/系列" : "近 5 系列"}</SelectItem>
+              <SelectItem value="10">{map ? "近 10 图/系列" : "近 10 系列"}</SelectItem>
+              <SelectItem value="20">{map ? "近 20 图/系列" : "近 20 系列"}</SelectItem>
             </SelectContent>
           </Select>
           <Select value={tier || "all"} onValueChange={v => setTier(v === "all" ? "" : v)}>
@@ -460,7 +460,9 @@ export function MatchupPrep({
               <h2>地图池 &amp; BP 博弈矩阵</h2>
               <span className="ts-tiny ts-mono">
                 {data.scope
-                  ? `BP 近 ${data.scope.veto_last_n_series} 系列赛（${data.scope.veto_series_a}/${data.scope.veto_series_b}）· 攻防近 ${data.scope.tactics_last_n_maps} 图（${data.scope.tactics_maps_a}/${data.scope.tactics_maps_b}）· 交手全量（${data.scope.h2h_total_maps}）`
+                  ? data.scope.tactics_last_n_maps != null
+                    ? `BP 近 ${data.scope.veto_last_n_series} 系列赛（${data.scope.veto_series_a}/${data.scope.veto_series_b}）· 攻防近 ${data.scope.tactics_last_n_maps} 图（${data.scope.tactics_maps_a ?? 0}/${data.scope.tactics_maps_b ?? 0}）· 交手全量（${data.scope.h2h_total_maps ?? 0}）`
+                    : `BP 近 ${data.scope.veto_last_n_series} 系列赛（${data.scope.veto_series_a}/${data.scope.veto_series_b}）· 点击任意地图进入该图攻防不对称拆解`
                   : "点击任意地图按钮直接进入该图攻防不对称拆解"}
               </span>
             </div>
@@ -586,7 +588,6 @@ export function MatchupPrep({
                 </div>
                 <div className="ts-mu-asym-rows">
                   {(data.eco_a || [])
-                    .filter(r => r.id !== "unknown")
                     .map(rowA => {
                       const rowB = (data.eco_b || []).find(r => r.id === rowA.id);
                       const pA = rowA.pct != null ? Math.round(rowA.pct * 100) : 0;

@@ -56,6 +56,8 @@ export type MapDetail = {
   teams: string[];
   stage: string | null;
   rounds: RoundSummary[];
+  team_order_conflict?: boolean;
+  team_order_warning?: string;
 };
 
 export type RateStat = {
@@ -281,6 +283,7 @@ export type DeathEvidenceRow = {
   side: "atk" | "def";
   won: boolean;
   action_ms: number;
+  duration_s?: number | null;
   victim_id: string;
   victim_name: string;
   killer_id: string;
@@ -296,8 +299,10 @@ export type AnalysisRoundsPayload = {
   rounds: AnalysisRound[];
   count: number;
   evidence_unit?: "round" | "death";
+  evidence_available?: boolean;
+  evidence_warning?: string;
   death_events?: DeathEvidenceRow[];
-  evidence_summary?: { hit: number; den: number };
+  evidence_summary?: { hit: number; den: number } | null;
 };
 
 export type AnalysisPayload = {
@@ -434,6 +439,8 @@ export type RoundReplayPayload = {
   >;
   events: ReplayEvent[];
   opening_economy?: Record<"A" | "B", OpeningEconomyTeam>;
+  team_order_conflict?: boolean;
+  team_order_warning?: string;
 };
 
 export class ApiError extends Error {
@@ -846,10 +853,10 @@ export type MatchupScope = {
   veto_last_n_series: number;
   veto_series_a: number;
   veto_series_b: number;
-  tactics_last_n_maps: number;
-  tactics_maps_a: number;
-  tactics_maps_b: number;
-  h2h_total_maps: number;
+  tactics_last_n_maps?: number;
+  tactics_maps_a?: number;
+  tactics_maps_b?: number;
+  h2h_total_maps?: number;
   decider_min_sample: number;
 };
 

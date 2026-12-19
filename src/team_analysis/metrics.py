@@ -120,6 +120,7 @@ def expand_focals(rounds: pd.DataFrame) -> pd.DataFrame:
                     else ("" if key in ("comp", "buy_tier", "archetype") else float("nan"))
                 )
                 part[f"{prefix}_{key}"] = part.get(f"{key}_{suffix}", default)
+            part[f"{prefix}_trade_events_present"] = f"trade_events_{suffix}" in rounds.columns
             vlr = part.get("vlr_buy_tier_" + suffix)
             if vlr is not None:
                 col = prefix + "_buy_tier"
@@ -664,13 +665,54 @@ def sample_meta(sample: pd.DataFrame, map_name: str) -> dict[str, Any]:
     }
 
 
-def trade_evidence_rows(sample: pd.DataFrame, situation: str) -> tuple[list[dict[str, Any]], dict[str, int]]:
+def trade_events_available(sample: pd.DataFrame) -> bool:
+    """Return False when a legacy facts table lacks per-death trade event JSON columns or has corrupt payloads."""
+    if sample.empty:
+        return True
+    if "focal_trade_events_present" in sample.columns and not bool(sample["focal_trade_events_present"].all()):
+        return False
+    if "focal_trade_events" not in sample.columns:
+        return False
+    deaths_series = sample["focal_deaths"] if "focal_deaths" in sample.columns else None
+    raw_values = sample["focal_trade_events"].tolist()
+    deaths_values = deaths_series.tolist() if deaths_series is not None else [None] * len(raw_values)
+    for raw, deaths in zip(raw_values, deaths_values):
+        has_deaths = deaths is not None and pd.notna(deaths) and float(deaths) > 0
+        if raw is None or (isinstance(raw, float) and math.isnan(raw)):
+            if has_deaths:
+                return False
+            continue
+        if isinstance(raw, str):
+            if not raw:
+                if has_deaths:
+                    return False
+                continue
+            try:
+                parsed = json.loads(raw)
+            except (TypeError, ValueError):
+                return False
+            if not isinstance(parsed, list):
+                return False
+        elif not isinstance(raw, list):
+            return False
+    return True
+
+
+def trade_evidence_rows(
+    sample: pd.DataFrame,
+    situation: str,
+    *,
+    won: bool | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """Expand per-death trade events matching trade_summary denominators exactly."""
     if sample.empty:
         return [], {"hit": 0, "den": 0}
+    frame = sample[sample["won"] == bool(won)] if won is not None else sample
+    if frame.empty:
+        return [], {"hit": 0, "den": 0}
     opening_only = situation in {"opening_death", "opening_traded", "untraded_fk"}
     rows: list[dict[str, Any]] = []
-    for rec in sample.itertuples(index=False):
+    for rec in frame.itertuples(index=False):
         raw = getattr(rec, "focal_trade_events", "[]")
         if isinstance(raw, str):
             try:
@@ -688,6 +730,8 @@ def trade_evidence_rows(sample: pd.DataFrame, situation: str) -> tuple[list[dict
         else:
             score = f"{int(score_b) if pd.notna(score_b) else '?'}–{int(score_a) if pd.notna(score_a) else '?'}"
         won_flag = bool(rec.won)
+        dur = getattr(rec, "round_end_action_ms", None)
+        duration_s = float(dur) / 1000.0 if pd.notna(dur) and math.isfinite(float(dur)) else None
         for ev in events:
             if not isinstance(ev, dict):
                 continue
@@ -704,6 +748,7 @@ def trade_evidence_rows(sample: pd.DataFrame, situation: str) -> tuple[list[dict
                     "side": "atk" if bool(rec.is_atk) else "def",
                     "won": won_flag,
                     "action_ms": int(ev.get("action_ms") or 0),
+                    "duration_s": duration_s,
                     "victim_id": str(ev.get("victim_id") or ""),
                     "victim_name": str(ev.get("victim_name") or ""),
                     "killer_id": str(ev.get("killer_id") or ""),

@@ -38,7 +38,7 @@ export type ObservationNote = {
   created: string;
   snapshot: ObservationSnapshot;
   clips: FilmClipRef[];
-  at?: { mapId: string; mapName?: string; roundNum: number; ms: number };
+  at?: { mapId: string; mapName?: string; roundNum: number; ms: number; clipId?: string };
   drawings?: TelestratorStroke[];
   /** Legacy inline Base64 PNG snapshot (kept for backward compatibility). */
   snapshotDataUrl?: string;
@@ -78,6 +78,45 @@ export function clipRefId(c: Pick<FilmClipRef, "mapId" | "roundNum" | "tMs" | "k
   return [c.mapId, c.roundNum, Math.round(c.tMs), c.kind, c.actorId || "", c.targetId || ""].join("/");
 }
 
+export function clampClipWindow(
+  startMs: number,
+  endMs: number,
+  durationMs: number,
+): { startMs: number; endMs: number } {
+  const maxMs = Math.max(0, Math.round(durationMs));
+  const minSpan = maxMs >= 100 ? 100 : 0;
+  let start = Math.max(0, Math.round(Number.isFinite(startMs) ? startMs : 0));
+  let end = Math.max(0, Math.round(Number.isFinite(endMs) ? endMs : 0));
+  if (maxMs > 0) {
+    end = Math.min(maxMs, end);
+    start = Math.min(Math.max(0, maxMs - minSpan), start);
+    if (end <= start) {
+      end = Math.min(maxMs, start + minSpan);
+      if (end <= start) start = Math.max(0, end - minSpan);
+    }
+  } else if (end <= start) {
+    end = start + 100;
+  }
+  return { startMs: start, endMs: end };
+}
+
+export function noteMatchesClip(
+  note: Pick<ObservationNote, "at">,
+  clip: FilmClipRef | undefined,
+): { matched: boolean; restoreMs: number } {
+  if (!clip) return { matched: false, restoreMs: 0 };
+  const at = note.at;
+  if (!at || clip.mapId !== at.mapId || clip.roundNum !== at.roundNum) {
+    return { matched: false, restoreMs: clip.startMs };
+  }
+  const inWindow = at.ms >= clip.startMs && at.ms <= clip.endMs;
+  const matched = at.clipId ? clipRefId(clip) === at.clipId : inWindow;
+  return {
+    matched,
+    restoreMs: matched && inWindow ? at.ms : clip.startMs,
+  };
+}
+
 export function buildClipRef(params: {
   mapId: string;
   mapName?: string;
@@ -95,16 +134,19 @@ export function buildClipRef(params: {
   const kind = params.kind || "kill";
   const tMs = Math.max(0, Math.round(params.tMs));
   const preMs = kind === "plant" ? 8000 : kind === "cluster" ? 0 : 5000;
-  const startMs = Math.max(0, tMs - preMs);
+  const rawStart = Math.max(0, tMs - preMs);
   const rawEnd = tMs + 8000;
-  const endMs = params.durationMs != null && params.durationMs > 0 ? Math.min(params.durationMs, rawEnd) : rawEnd;
+  const clamped =
+    params.durationMs != null && params.durationMs > 0
+      ? clampClipWindow(rawStart, rawEnd, params.durationMs)
+      : { startMs: rawStart, endMs: Math.max(rawStart, rawEnd) };
   return {
     mapId: params.mapId,
     mapName: params.mapName,
     roundNum: params.roundNum,
-    tMs,
-    startMs,
-    endMs: Math.max(startMs, endMs),
+    tMs: params.durationMs != null && params.durationMs > 0 ? Math.min(Math.round(params.durationMs), tMs) : tMs,
+    startMs: clamped.startMs,
+    endMs: clamped.endMs,
     kind,
     actorId: params.actorId,
     targetId: params.targetId,

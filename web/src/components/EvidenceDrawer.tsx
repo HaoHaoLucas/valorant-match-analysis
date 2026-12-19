@@ -70,25 +70,32 @@ export function EvidenceDrawer({
   const bodyRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const modalId = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const initialScrollTopRef = useRef(initialScrollTop);
+  initialScrollTopRef.current = initialScrollTop;
 
   useEffect(() => {
     if (!open) return;
     const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     pushModal(modalId);
     const onKey = (ev: KeyboardEvent) => {
+      if (ev.defaultPrevented || ev.isComposing) return;
       if (!isTopModal(modalId)) return;
       if (ev.key === "Escape") {
         ev.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       trapFocusKeyDown(ev, dialogRef.current);
     };
     window.addEventListener("keydown", onKey);
     requestAnimationFrame(() => {
-      dialogRef.current?.querySelector<HTMLElement>("button, input, [tabindex]:not([tabindex='-1'])")?.focus();
-      if (bodyRef.current && initialScrollTop > 0) {
-        bodyRef.current.scrollTop = initialScrollTop;
+      if (dialogRef.current && !dialogRef.current.contains(document.activeElement)) {
+        dialogRef.current.querySelector<HTMLElement>("button, input, [tabindex]:not([tabindex='-1'])")?.focus();
+      }
+      if (bodyRef.current && initialScrollTopRef.current > 0) {
+        bodyRef.current.scrollTop = initialScrollTopRef.current;
       }
     });
     return () => {
@@ -96,7 +103,7 @@ export function EvidenceDrawer({
       popModal(modalId);
       prevFocus?.focus?.();
     };
-  }, [open, onClose, initialScrollTop, modalId]);
+  }, [open, modalId]);
 
   if (!open) return null;
 

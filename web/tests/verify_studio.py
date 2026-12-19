@@ -71,6 +71,76 @@ def verify(page):
     page.locator(".ps-scope-line button").click()
     expect(page.locator(".ps-scope-line")).to_have_count(0)
 
+    check_replay_and_drawer(page)
+
+
+def check_replay_and_drawer(page):
+    import re
+
+    # EvidenceDrawer focus must not jump back to close button after toggling a checkbox
+    page.goto(f"{BASE}/?view=team&{SCOPE}")
+    trade_btn = page.get_by_role("button", name=re.compile("补枪率"))
+    expect(trade_btn).to_be_visible()
+    trade_btn.click()
+    expect(page.locator(".ts-dialog.drawer")).to_be_visible()
+    cb = page.locator(".ts-dialog.drawer input[type='checkbox']").first
+    expect(cb).to_be_visible()
+    cb.focus()
+    cb.click()
+    page.wait_for_timeout(150)
+    assert page.evaluate("document.activeElement?.tagName") == "INPUT", "EvidenceDrawer stole focus on checkbox toggle"
+    page.keyboard.press("Escape")
+    expect(page.locator(".ts-dialog.drawer")).to_have_count(0)
+
+    # Standalone Replay modal suppresses Ctrl+K and closes on Escape
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.goto(f"{BASE}/?view=replay&map=360-m1&round=11&event_t=47.5")
+    expect(page.locator(".ts-film-head h1")).to_contain_text("R11")
+    page.get_by_role("button", name="事件胜率").click()
+    expect(page.locator(".ts-dialog")).to_be_visible()
+    page.keyboard.press("Control+k")
+    page.wait_for_timeout(120)
+    assert page.locator("#ts-global-search").count() == 0, "Ctrl+K must be suppressed while Replay modal is open"
+    page.keyboard.press("Escape")
+    expect(page.locator(".ts-dialog")).to_have_count(0)
+
+    # Picker modal Radix Select portal opens cleanly inside ModalFrame
+    page.get_by_role("button", name="选场", exact=True).click()
+    expect(page.locator(".ts-dialog")).to_be_visible()
+    ev_trigger = page.get_by_role("combobox", name="赛事")
+    ev_trigger.click()
+    expect(page.locator("[role='listbox']")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("[role='listbox']")).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(page.locator(".ts-dialog")).to_have_count(0)
+
+    # Medium-width & mobile horizontal telestrator rail bounds check (no clipping)
+    for vw in (820, 768, 681, 390):
+        page.set_viewport_size({"width": vw, "height": 844})
+        page.goto(f"{BASE}/?view=replay&map=360-m1&round=11&event_t=47.5")
+        expect(page.locator(".ts-film-head h1")).to_contain_text("R11")
+        page.get_by_role("button", name="画板").click()
+        expect(page.locator(".ts-telestrator-rail")).to_be_visible()
+        rail_check = page.evaluate("""() => {
+            const rail = document.querySelector('.ts-telestrator-rail');
+            const wrap = document.querySelector('.ts-film-map-wrap');
+            if (!rail || !wrap) return { ok: false, reason: 'missing' };
+            const rb = rail.getBoundingClientRect(), wb = wrap.getBoundingClientRect();
+            const btns = Array.from(rail.querySelectorAll('button'));
+            const clipped = btns.filter(b => {
+                const bb = b.getBoundingClientRect();
+                return bb.top < wb.top - 1 || bb.bottom > wb.bottom + 1;
+            }).length;
+            return { ok: rb.top >= wb.top - 1 && rb.bottom <= wb.bottom + 1 && rb.width > rb.height && clipped === 0, clipped, rw: rb.width, rh: rb.height };
+        }""")
+        assert rail_check["ok"], (vw, rail_check)
+
+    # Conflict map raw replay degrades to A/B and displays warning banner
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.goto(f"{BASE}/?view=replay&map=528-m1&round=1")
+    expect(page.get_by_role("status").filter(has_text="队序冲突")).to_be_visible()
+
 
 if __name__ == "__main__":
     expect.set_options(timeout=45000)

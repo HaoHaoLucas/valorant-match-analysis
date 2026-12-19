@@ -694,3 +694,77 @@ def test_even_low_unknown_drill_and_death_trade_evidence():
     ut_rows, ut_sum = trade_evidence_rows(own, "untraded_fk")
     assert ut_sum == {"hit": 0, "den": 1}
     assert len(ut_rows) == 1
+
+    # won filter must apply to per-death trade evidence and summary identically
+    won_rows, won_sum = trade_evidence_rows(own, "trade_rate", won=True)
+    assert won_sum == {"hit": 1, "den": 2}
+    assert len(won_rows) == 2 and all(r["won"] is True for r in won_rows)
+    lost_rows, lost_sum = trade_evidence_rows(own, "trade_rate", won=False)
+    assert lost_sum == {"hit": 0, "den": 0}
+    assert lost_rows == []
+
+    # Legacy schema missing trade_events_a/b must report unavailable instead of silent 0/0
+    from team_analysis.metrics import expand_focals, trade_events_available
+
+    legacy_df = pd.DataFrame([r1]).drop(columns=["trade_events_a", "trade_events_b"], errors="ignore")
+    legacy_own = expand_focals(legacy_df)
+    legacy_own = legacy_own[legacy_own.focal.eq("Alpha")]
+    assert trade_events_available(legacy_own) is False
+
+    corrupt_df = pd.DataFrame([{**r1, "trade_events_a": "{not-json"}])
+    corrupt_own = expand_focals(corrupt_df)
+    corrupt_own = corrupt_own[corrupt_own.focal.eq("Alpha")]
+    assert trade_events_available(corrupt_own) is False
+
+    assert trade_events_available(own) is True
+
+
+def test_analysis_rounds_won_filter_and_legacy_schema_warning(monkeypatch):
+    from api import team_analysis as ta_api
+
+    r1 = _round(
+        map_id="m1",
+        round_num=2,
+        winner="A",
+        attacker="A",
+        round_end_action_ms=72231,
+        deaths_a=2,
+        traded_deaths_a=1,
+        untraded_deaths_a=1,
+        trade_events_a='[{"action_ms":65920,"victim_id":"1","victim_name":"P1","killer_id":"6","killer_name":"E1","traded":true,"trader_id":"2","trader_name":"P2","trade_action_ms":67000,"opening":false},{"action_ms":20000,"victim_id":"2","victim_name":"P2","killer_id":"7","killer_name":"E2","traded":false,"trader_id":"","trader_name":"","trade_action_ms":null,"opening":true}]',
+    )
+    r2 = _round(
+        map_id="m1",
+        round_num=3,
+        winner="B",
+        attacker="A",
+        round_end_action_ms=55000,
+        deaths_a=1,
+        traded_deaths_a=0,
+        untraded_deaths_a=1,
+        trade_events_a='[{"action_ms":15000,"victim_id":"3","victim_name":"P3","killer_id":"8","killer_name":"E3","traded":false,"trader_id":"","trader_name":"","trade_action_ms":null,"opening":true}]',
+    )
+    sample = _frame([r1, r2])
+    sample = sample[sample.focal.eq("Alpha")]
+    monkeypatch.setattr(ta_api, "_query_sample", lambda **kw: (sample, sample))
+
+    res_lost = ta_api.analysis_rounds(team="Alpha", map_name="sunset", situation="trade_rate", won=False)
+    assert res_lost["evidence_available"] is True
+    assert res_lost["evidence_summary"] == {"hit": 0, "den": 1}
+    assert len(res_lost["death_events"]) == 1
+    assert res_lost["death_events"][0]["won"] is False
+    assert res_lost["death_events"][0]["duration_s"] == 55.0
+
+    res_won = ta_api.analysis_rounds(team="Alpha", map_name="sunset", situation="trade_rate", won=True)
+    assert res_won["evidence_summary"] == {"hit": 1, "den": 2}
+    assert all(ev["won"] is True for ev in res_won["death_events"])
+    assert res_won["death_events"][1]["duration_s"] == 72.231
+
+    legacy_sample = _frame([pd.DataFrame([r1]).drop(columns=["trade_events_a", "trade_events_b"], errors="ignore").iloc[0].to_dict()])
+    legacy_sample = legacy_sample[legacy_sample.focal.eq("Alpha")]
+    monkeypatch.setattr(ta_api, "_query_sample", lambda **kw: (legacy_sample, legacy_sample))
+    res_legacy = ta_api.analysis_rounds(team="Alpha", map_name="sunset", situation="trade_rate")
+    assert res_legacy["evidence_available"] is False
+    assert res_legacy["death_events"] == []
+    assert res_legacy["evidence_summary"] is None
+    assert "rounds.parquet" in res_legacy["evidence_warning"]

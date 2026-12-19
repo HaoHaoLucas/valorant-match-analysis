@@ -16,12 +16,16 @@ async function loadTsModule(relPath, replacements = {}) {
 
 const displayUrl = await loadTsModule("../src/lib/display.ts");
 const telestratorUrl = await loadTsModule("../src/lib/telestrator.ts");
+const studioStoreUrl = await loadTsModule("../src/lib/studioStore.ts", {
+  '"./telestrator"': JSON.stringify(telestratorUrl),
+});
 const playbookUrl = await loadTsModule("../src/lib/playbookExport.ts", {
   '"./display"': JSON.stringify(displayUrl),
   '"./telestrator"': JSON.stringify(telestratorUrl),
 });
 
 const { computeMapLayout, canvasPointToUnit } = await import(telestratorUrl);
+const { buildClipRef, clampClipWindow, clipRefId, noteMatchesClip } = await import(studioStoreUrl);
 const { formatNoteMarkdown, formatAllNotesMarkdown, fitContainRect } = await import(playbookUrl);
 
 test("canvasPointToUnit maps center and corners accurately at zoom 1x and 2x", () => {
@@ -101,4 +105,52 @@ test("formatNoteMarkdown escapes HTML/pipes/newlines and fitContainRect preserve
 
   const nonSq = canvasPointToUnit(400, 200, 800, 400, { zoom: 1, panX: 0, panY: 0 });
   assert.deepEqual(nonSq, [0.5, 0.5]);
+});
+
+test("buildClipRef clamps late-round deaths and noteMatchesClip distinguishes same-round clips", () => {
+  const late = buildClipRef({
+    mapId: "360-m1",
+    mapName: "sunset",
+    roundNum: 8,
+    tMs: 65920,
+    durationMs: 72231,
+    kind: "kill",
+    actorId: "e1",
+    targetId: "p1",
+  });
+  assert.ok(late.endMs <= 72231);
+  assert.ok(late.startMs < late.endMs);
+
+  const clamped = clampClipWindow(72200, 80000, 72231);
+  assert.ok(clamped.startMs < clamped.endMs && clamped.endMs <= 72231);
+
+  const clipA = buildClipRef({
+    mapId: "360-m1",
+    roundNum: 8,
+    tMs: 12000,
+    durationMs: 72231,
+    kind: "kill",
+    actorId: "e1",
+    targetId: "p1",
+  });
+  const clipB = buildClipRef({
+    mapId: "360-m1",
+    roundNum: 8,
+    tMs: 52000,
+    durationMs: 72231,
+    kind: "kill",
+    actorId: "e2",
+    targetId: "p2",
+  });
+  assert.notEqual(clipRefId(clipA), clipRefId(clipB));
+
+  const noteWithId = {
+    at: { mapId: "360-m1", roundNum: 8, ms: 12500, clipId: clipRefId(clipA) },
+  };
+  assert.deepEqual(noteMatchesClip(noteWithId, clipA), { matched: true, restoreMs: 12500 });
+  assert.deepEqual(noteMatchesClip(noteWithId, clipB), { matched: false, restoreMs: clipB.startMs });
+
+  const legacyNote = { at: { mapId: "360-m1", roundNum: 8, ms: 12500 } };
+  assert.equal(noteMatchesClip(legacyNote, clipA).matched, true);
+  assert.equal(noteMatchesClip(legacyNote, clipB).matched, false);
 });

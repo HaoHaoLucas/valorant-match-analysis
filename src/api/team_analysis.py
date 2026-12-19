@@ -269,10 +269,20 @@ def analysis_rounds(
         raise HTTPException(422, f"unknown situation: {sit}") from exc
     payload: dict[str, Any] = {"rounds": rows, "count": len(rows)}
     if sit in TRADE_SITUATIONS:
-        death_events, ev_summary = trade_evidence_rows(sample, sit)
+        from team_analysis.metrics import trade_events_available
+
+        filtered = sample[sample["won"] == bool(won)] if (won is not None and not sample.empty) else sample
+        available = trade_events_available(filtered)
         payload["evidence_unit"] = "death"
-        payload["death_events"] = death_events
-        payload["evidence_summary"] = ev_summary
+        payload["evidence_available"] = available
+        if not available:
+            payload["death_events"] = []
+            payload["evidence_summary"] = None
+            payload["evidence_warning"] = "当前事实表缺少逐阵亡补枪明细字段，请重建 rounds.parquet 后再下钻查看。"
+        else:
+            death_events, ev_summary = trade_evidence_rows(filtered, sit)
+            payload["death_events"] = death_events
+            payload["evidence_summary"] = ev_summary
     return payload
 
 

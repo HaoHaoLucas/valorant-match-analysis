@@ -59,6 +59,27 @@ def _teams(row: dict[str, Any]) -> list[str]:
     return ["A", "B"]
 
 
+TEAM_ORDER_CONFLICT_WARNING = "该地图在跨源校验中存在队序冲突，已暂用 A/B 代号展示以避免误标战队归属。"
+
+
+def team_order_conflict(map_id: str) -> dict[str, Any] | None:
+    """Return crosswalk team-order conflict entry for map_id, if quarantined."""
+    try:
+        from crosswalk.store import load as load_crosswalk
+
+        cw = load_crosswalk()
+        conflicts = cw.get("team_order_conflicts") or {}
+        if isinstance(conflicts, dict):
+            entry = conflicts.get(str(map_id))
+            if entry:
+                return entry if isinstance(entry, dict) else {"map_id": str(map_id)}
+        elif isinstance(conflicts, list) and str(map_id) in conflicts:
+            return {"map_id": str(map_id)}
+    except Exception:
+        return None
+    return None
+
+
 def _catalog_stamp() -> tuple[int, int]:
     if not CATALOG_PATH.exists():
         return (0, 0)
@@ -302,7 +323,8 @@ def map_rounds(map_id: str) -> dict[str, Any] | None:
     row = catalog_by_map().get(str(map_id))
     if row is None:
         return None
-    teams = _teams(row)
+    conflict = team_order_conflict(str(map_id))
+    teams = ["A", "B"] if conflict else _teams(row)
     team_a, team_b = teams[0], teams[1]
     rounds = usable_rounds()
     sub = rounds[rounds["map_id"].astype(str) == str(map_id)]
@@ -325,15 +347,19 @@ def map_rounds(map_id: str) -> dict[str, Any] | None:
                 "y": int(rec.y),
             }
         )
-    return {
+    result: dict[str, Any] = {
         "map_id": str(map_id),
         "map_name": row.get("map_name"),
         "map_number": _as_int(row.get("map_number")),
         "series_id": _as_int(row.get("series_id")) or row.get("series_id"),
         "event_id": _as_int(row.get("event_id")),
         "event_name": row.get("event_name"),
-        "match_name": row.get("match_name"),
+        "match_name": "A vs B" if conflict else row.get("match_name"),
         "teams": teams,
         "stage": row.get("stage"),
         "rounds": items,
     }
+    if conflict:
+        result["team_order_conflict"] = True
+        result["team_order_warning"] = TEAM_ORDER_CONFLICT_WARNING
+    return result

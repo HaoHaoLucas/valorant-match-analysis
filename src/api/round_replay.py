@@ -14,7 +14,7 @@ if str(SRC) not in sys.path:
 from team_analysis.deep_facts import buy_tier
 from team_analysis.occupancy import geometry_payload
 
-from .catalog_index import _teams
+from .catalog_index import TEAM_ORDER_CONFLICT_WARNING, _teams, team_order_conflict
 from .models.base import TERMINAL_SLACK_MS
 from .round_events import (
     _load_replay,
@@ -220,30 +220,32 @@ def build_round_replay(map_id: str, round_num: int) -> dict[str, Any] | None:
         if float(ev["t"]) >= freeze and str(ev.get("type") or "") in {"kill", "damage"}:
             contact_t = min(contact_t, float(ev["t"]))
 
+    conflict = team_order_conflict(str(map_id))
     vlr_buy_map: dict[str, str] = {}
-    try:
-        from crosswalk.store import database, load as load_crosswalk
+    if not conflict:
+        try:
+            from crosswalk.store import database, load as load_crosswalk
 
-        cw = load_crosswalk()
-        link = cw.get("maps", {}).get(str(map_id))
-        if link and link.get("game_id"):
-            abbrs = link.get("vlr_abbrs", [])
-            with database() as conn:
-                for side_idx, side_key in enumerate(("A", "B")):
-                    if side_idx >= len(abbrs):
-                        continue
-                    row_buy = conn.execute(
-                        "select buy_type from economy_rounds where game_id=? and round_num=? and team=?",
-                        (link["game_id"], int(round_num), abbrs[side_idx]),
-                    ).fetchone()
-                    if row_buy and row_buy[0]:
-                        mapped = {"$": "semi_eco", "$$": "semi_buy", "$$$": "full_buy"}.get(
-                            row_buy[0], row_buy[0]
-                        )
-                        if mapped in {"eco", "semi_eco", "semi_buy", "full_buy", "pistol"}:
-                            vlr_buy_map[side_key] = "pistol" if int(round_num) in (1, 13) else mapped
-    except Exception:
-        pass
+            cw = load_crosswalk()
+            link = cw.get("maps", {}).get(str(map_id))
+            if link and link.get("game_id"):
+                abbrs = link.get("vlr_abbrs", [])
+                with database() as conn:
+                    for side_idx, side_key in enumerate(("A", "B")):
+                        if side_idx >= len(abbrs):
+                            continue
+                        row_buy = conn.execute(
+                            "select buy_type from economy_rounds where game_id=? and round_num=? and team=?",
+                            (link["game_id"], int(round_num), abbrs[side_idx]),
+                        ).fetchone()
+                        if row_buy and row_buy[0]:
+                            mapped = {"$": "semi_eco", "$$": "semi_buy", "$$$": "full_buy"}.get(
+                                row_buy[0], row_buy[0]
+                            )
+                            if mapped in {"eco", "semi_eco", "semi_buy", "full_buy", "pistol"}:
+                                vlr_buy_map[side_key] = "pistol" if int(round_num) in (1, 13) else mapped
+        except Exception:
+            pass
 
     opening_economy: dict[str, dict[str, Any]] = {}
     for side_key in ("A", "B"):
@@ -289,14 +291,14 @@ def build_round_replay(map_id: str, round_num: int) -> dict[str, Any] | None:
             "source": source_val,
         }
 
-    teams = _teams(row)
-    return {
+    teams = ["A", "B"] if conflict else _teams(row)
+    payload: dict[str, Any] = {
         "map_id": str(map_id),
         "map_name": map_name,
         "map_number": row.get("map_number"),
         "series_id": row.get("series_id"),
         "event_name": row.get("event_name") or "",
-        "match_name": row.get("match_name") or f"{teams[0]} vs {teams[1]}",
+        "match_name": "A vs B" if conflict else (row.get("match_name") or f"{teams[0]} vs {teams[1]}"),
         "start_date": row.get("start_date"),
         "teams": teams,
         "round_num": int(round_num),
@@ -313,3 +315,7 @@ def build_round_replay(map_id: str, round_num: int) -> dict[str, Any] | None:
         "events": events,
         "opening_economy": opening_economy,
     }
+    if conflict:
+        payload["team_order_conflict"] = True
+        payload["team_order_warning"] = TEAM_ORDER_CONFLICT_WARNING
+    return payload

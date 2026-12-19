@@ -23,34 +23,54 @@ import { isTopModal, popModal, pushModal, trapFocusKeyDown } from "../lib/modalS
 import { exportBriefCardPng, formatAllNotesMarkdown, formatNoteMarkdown } from "../lib/playbookExport";
 import { loadSnapshot } from "../lib/snapshotStore";
 import { playerStatsApi } from "../playerStatsApi";
-import type { FilmClipRef, ObservationNote, ObservationSnapshot } from "../lib/studioStore";
+import {
+  clampClipWindow,
+  clipRefId,
+  type FilmClipRef,
+  type ObservationNote,
+  type ObservationSnapshot,
+} from "../lib/studioStore";
 import type { TelestratorStroke } from "../lib/telestrator";
 import { readRecent, type ResearchQuery } from "../lib/workspace";
 
-function ModalFrame({
+export function ModalFrame({
   title,
+  titleNode,
+  ariaLabel,
   wide = false,
+  backdropClassName = "",
+  dialogClassName = "",
+  bodyClassName = "",
   onClose,
   children,
   footer,
 }: {
-  title: string;
+  title?: string;
+  titleNode?: React.ReactNode;
+  ariaLabel?: string;
   wide?: boolean;
+  backdropClassName?: string;
+  dialogClassName?: string;
+  bodyClassName?: string;
   onClose: () => void;
   children: React.ReactNode;
   footer?: React.ReactNode;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const modalId = useId();
+  const titleId = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     pushModal(modalId);
     const onKey = (ev: KeyboardEvent) => {
+      if (ev.defaultPrevented || ev.isComposing) return;
       if (!isTopModal(modalId)) return;
       if (ev.key === "Escape") {
         ev.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       trapFocusKeyDown(ev, dialogRef.current);
@@ -66,30 +86,31 @@ function ModalFrame({
       popModal(modalId);
       prevFocus?.focus?.();
     };
-  }, [onClose, modalId]);
+  }, [modalId]);
 
   return (
     <div
-      className="ts-backdrop"
+      className={`ts-backdrop ${backdropClassName}`.trim()}
       role="presentation"
       onMouseDown={e => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) onCloseRef.current();
       }}
     >
       <div
         ref={dialogRef}
-        className={`ts-dialog ${wide ? "wide" : ""}`}
+        className={`ts-dialog ${wide ? "wide" : ""} ${dialogClassName}`.trim()}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="ts-modal-title"
+        aria-labelledby={title || titleNode ? titleId : undefined}
+        aria-label={!title && !titleNode ? ariaLabel : undefined}
       >
         <div className="ts-dialog-head">
-          <h2 id="ts-modal-title">{title}</h2>
-          <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={onClose}>
+          <h2 id={titleId}>{titleNode ?? title}</h2>
+          <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={() => onCloseRef.current()}>
             <X />
           </button>
         </div>
-        <div className="ts-dialog-body">{children}</div>
+        <div className={`ts-dialog-body ${bodyClassName}`.trim()}>{children}</div>
         {footer && <div className="ts-dialog-foot">{footer}</div>}
       </div>
     </div>
@@ -183,20 +204,29 @@ export function BriefModal({
   onClose: () => void;
 }) {
   const [resolvedSnap, setResolvedSnap] = useState<string | undefined>(note.snapshotDataUrl);
+  const [snapLoading, setSnapLoading] = useState<boolean>(Boolean(!note.snapshotDataUrl && note.snapshotKey));
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     let active = true;
     if (note.snapshotDataUrl) {
       setResolvedSnap(note.snapshotDataUrl);
+      setSnapLoading(false);
       return;
     }
     if (!note.snapshotKey) {
       setResolvedSnap(undefined);
+      setSnapLoading(false);
       return;
     }
-    void loadSnapshot(note.snapshotKey).then(url => {
-      if (active) setResolvedSnap(url);
-    });
+    setSnapLoading(true);
+    void loadSnapshot(note.snapshotKey)
+      .then(url => {
+        if (active) setResolvedSnap(url);
+      })
+      .finally(() => {
+        if (active) setSnapLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -232,16 +262,22 @@ export function BriefModal({
             <button
               type="button"
               className="ts-ghost"
-              onClick={() => {
-                void exportBriefCardPng(
-                  resolvedSnap ? { ...note, snapshotDataUrl: resolvedSnap } : note,
-                  theme,
-                );
-                onToast?.("正在导出简报卡片 PNG");
+              disabled={exporting}
+              onClick={async () => {
+                setExporting(true);
+                try {
+                  const snap =
+                    resolvedSnap ?? (note.snapshotKey ? await loadSnapshot(note.snapshotKey) : undefined);
+                  if (snap && !resolvedSnap) setResolvedSnap(snap);
+                  await exportBriefCardPng(snap ? { ...note, snapshotDataUrl: snap } : note, theme);
+                  onToast?.("已导出简报卡片 PNG");
+                } finally {
+                  setExporting(false);
+                }
               }}
             >
               <ImageIcon size={13} />
-              导出卡片
+              {snapLoading ? "读取截图中…" : exporting ? "导出中…" : "导出卡片"}
             </button>
           </div>
           <button type="button" className="ts-btn" onClick={() => onPlayClip(note, 0)}>
@@ -331,13 +367,19 @@ export function SaveNoteModal({
   onClose: () => void;
 }) {
   const activeClip = clips[activeIndex] || clips[0];
+  const safeDurationMs = Math.max(100, Math.round(durationMs));
+  const maxSec = Number((safeDurationMs / 1000).toFixed(3));
+  const initialWindow = useMemo(() => {
+    if (!activeClip) return clampClipWindow(0, 15_000, safeDurationMs);
+    return clampClipWindow(activeClip.startMs, activeClip.endMs, safeDurationMs);
+  }, [activeClip, safeDurationMs]);
   const [title, setTitle] = useState("");
   const [noteText, setNoteText] = useState("");
   const [selected, setSelected] = useState<number[]>(() =>
     clips.length <= 3 ? clips.map((_, i) => i) : [activeIndex],
   );
-  const [startSec, setStartSec] = useState(() => (activeClip ? (activeClip.startMs / 1000).toFixed(3) : "0"));
-  const [endSec, setEndSec] = useState(() => (activeClip ? (activeClip.endMs / 1000).toFixed(3) : "15"));
+  const [startSec, setStartSec] = useState(() => (initialWindow.startMs / 1000).toFixed(3));
+  const [endSec, setEndSec] = useState(() => (initialWindow.endMs / 1000).toFixed(3));
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -352,17 +394,35 @@ export function SaveNoteModal({
       return;
     }
     const includesActive = selected.includes(activeIndex);
-    const begin = Math.max(0, Math.round(Number(startSec) * 1000));
-    const end = Math.max(0, Math.round(Number(endSec) * 1000));
-    if (includesActive && (!Number.isFinite(begin) || !Number.isFinite(end) || end <= begin)) {
+    const rawBegin = Math.round(Number(startSec) * 1000);
+    const rawEnd = Math.round(Number(endSec) * 1000);
+    if (
+      includesActive &&
+      (!Number.isFinite(rawBegin) || !Number.isFinite(rawEnd) || rawBegin < 0 || rawEnd <= rawBegin)
+    ) {
       setErr("终点必须晚于起点");
       return;
     }
-    const savedClips = selected.map(i =>
-      i === activeIndex
-        ? { ...clips[i], startMs: begin, endMs: end, tMs: Math.min(end, Math.max(begin, clips[i].tMs)) }
-        : clips[i],
-    );
+    if (includesActive && rawEnd > safeDurationMs + 1) {
+      setErr(`终点不能超过本回合长度（${maxSec.toFixed(1)}s）`);
+      return;
+    }
+    const begin = Math.max(0, rawBegin);
+    const end = Math.min(safeDurationMs, Math.max(begin + 1, rawEnd));
+    let savedActiveClip: FilmClipRef | undefined;
+    const savedClips = selected.map(i => {
+      if (i === activeIndex) {
+        const updated: FilmClipRef = {
+          ...clips[i],
+          startMs: begin,
+          endMs: end,
+          tMs: Math.min(end, Math.max(begin, clips[i].tMs)),
+        };
+        savedActiveClip = updated;
+        return updated;
+      }
+      return clips[i];
+    });
     const id =
       globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     setSaving(true);
@@ -376,13 +436,14 @@ export function SaveNoteModal({
           created: new Date().toISOString(),
           snapshot,
           clips: savedClips,
-          ...(includesActive && activeClip
+          ...(includesActive && savedActiveClip
             ? {
                 at: {
-                  mapId: activeClip.mapId,
-                  mapName: activeClip.mapName,
-                  roundNum: activeClip.roundNum,
-                  ms: Math.round(currentMs),
+                  mapId: savedActiveClip.mapId,
+                  mapName: savedActiveClip.mapName,
+                  roundNum: savedActiveClip.roundNum,
+                  ms: Math.min(safeDurationMs, Math.max(0, Math.round(currentMs))),
+                  clipId: clipRefId(savedActiveClip),
                 },
                 ...(drawings && drawings.length > 0 ? { drawings } : {}),
               }
@@ -488,7 +549,7 @@ export function SaveNoteModal({
                 className="ts-input"
                 type="number"
                 min={0}
-                max={Math.max(1, durationMs / 1000)}
+                max={maxSec}
                 step="0.001"
                 value={startSec}
                 onChange={e => setStartSec(e.target.value)}
@@ -500,7 +561,7 @@ export function SaveNoteModal({
                 className="ts-input"
                 type="number"
                 min={0}
-                max={Math.max(1, durationMs / 1000)}
+                max={maxSec}
                 step="0.001"
                 value={endSec}
                 onChange={e => setEndSec(e.target.value)}

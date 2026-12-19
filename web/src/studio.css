@@ -4848,6 +4848,9 @@ button.ts-trade-tile:hover {
   .ts-spike-hud {
     width: 160px;
   }
+}
+
+@media (max-width: 820px), (max-height: 540px) {
   .ts-telestrator-rail {
     top: auto;
     bottom: 46px;

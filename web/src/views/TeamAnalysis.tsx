@@ -524,6 +524,7 @@ function deathEventToEvidenceRow(ev: DeathEvidenceRow, invertHit: boolean): Evid
     mapName: ev.map_name,
     roundNum: ev.round_num,
     tMs: ev.action_ms,
+    durationMs: ev.duration_s != null ? ev.duration_s * 1000 : undefined,
     kind: "kill",
     actorId: ev.killer_id,
     targetId: ev.victim_id,
@@ -648,6 +649,9 @@ export function TeamAnalysis({
   const [wholeMapLoading, setWholeMapLoading] = useState(false);
   const [singleMapDetail, setSingleMapDetail] = useState<MapDetail | null>(null);
   const [allSampleRounds, setAllSampleRounds] = useState<AnalysisRound[]>([]);
+  const [sampleDeaths, setSampleDeaths] = useState<DeathEvidenceRow[]>([]);
+  const [sampleEvidenceUnit, setSampleEvidenceUnit] = useState<"round" | "death">("round");
+  const [sampleWarning, setSampleWarning] = useState("");
   const [roundScope, setRoundScope] = useState<ResearchQuery>({
     source: initial.source || "",
     situation: initial.situation || "",
@@ -726,15 +730,34 @@ export function TeamAnalysis({
 
   const sideText = side === "atk" ? "进攻" : side === "def" ? "防守" : "全部";
   const scopeLabel = useMemo(() => {
+    const ecoText =
+      eco === "full_vs_full"
+        ? "长枪对决"
+        : eco === "pistol"
+          ? "手枪局"
+          : eco === "anti_eco"
+            ? "反经济局"
+            : eco === "even_low"
+              ? "低装对决"
+              : eco === "force_thrifty"
+                ? "强起翻盘"
+                : eco === "unknown"
+                  ? "经济未知"
+                  : eco;
     return [
       teamTag(team),
       displayMapName(mapName),
       sideText,
       opponent ? `vs ${teamTag(opponent)}` : lastN === "all" ? "全部" : `近 ${lastN} 图`,
+      tier || "",
+      ecoText || "",
+      patch ? `v${patch}` : "",
+      comp ? `阵容:${comp}` : "",
+      dateFrom || dateTo ? `${dateFrom || "…"}~${dateTo || "…"}` : "",
     ]
       .filter(Boolean)
       .join(" · ");
-  }, [team, mapName, sideText, opponent, lastN]);
+  }, [team, mapName, sideText, opponent, lastN, tier, eco, patch, comp, dateFrom, dateTo]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -791,6 +814,9 @@ export function TeamAnalysis({
   useEffect(() => {
     roundsRequest.current?.abort();
     setRounds([]);
+    setSampleDeaths([]);
+    setSampleEvidenceUnit("round");
+    setSampleWarning("");
     setSamplePicks([]);
     setActiveKey("");
     setRoundsLoading(false);
@@ -953,6 +979,9 @@ export function TeamAnalysis({
       roundsRequest.current = controller;
       setRoundsLoading(true);
       setRounds([]);
+      setSampleDeaths([]);
+      setSampleEvidenceUnit("round");
+      setSampleWarning("");
       setSamplePicks([]);
       setActiveKey(key);
       setDrawerTitle(title);
@@ -968,7 +997,22 @@ export function TeamAnalysis({
           controller.signal,
         )
         .then(payload => {
-          if (!controller.signal.aborted) setRounds(payload.rounds);
+          if (controller.signal.aborted) return;
+          setRounds(payload.rounds);
+          if (payload.evidence_unit === "death") {
+            setSampleEvidenceUnit("death");
+            if (payload.evidence_available === false) {
+              setSampleDeaths([]);
+              setSampleWarning(payload.evidence_warning || "逐阵亡补枪明细不可用，请重建事实表。");
+            } else {
+              setSampleDeaths(payload.death_events || []);
+              setSampleWarning("");
+            }
+          } else {
+            setSampleEvidenceUnit("round");
+            setSampleDeaths([]);
+            setSampleWarning("");
+          }
         })
         .catch((err: Error) => {
           if (!controller.signal.aborted) setError(err.message);
@@ -1046,22 +1090,35 @@ export function TeamAnalysis({
         )
         .then(res => {
           if (ctrl.signal.aborted) return;
-          if (res.evidence_unit === "death" && Array.isArray(res.death_events)) {
-            const invertHit =
-              meta.apiSituation === "untraded_death" ||
-              meta.apiSituation === "untraded_death_rate" ||
-              meta.apiSituation === "untraded_fk";
-            const evRows = res.death_events.map(ev => deathEventToEvidenceRow(ev, invertHit));
-            const hitCount = res.evidence_summary?.hit ?? evRows.filter(r => r.hit).length;
-            const denCount = res.evidence_summary?.den ?? evRows.length;
-            setDrawer(prev => ({
-              ...prev,
-              rows: evRows,
-              hitCount,
-              denCount,
-              loading: false,
-            }));
-            return;
+          if (res.evidence_unit === "death") {
+            if (res.evidence_available === false) {
+              setDrawer(prev => ({
+                ...prev,
+                rows: [],
+                hitCount: 0,
+                denCount: 0,
+                loading: false,
+                error: res.evidence_warning || "逐阵亡补枪明细不可用，请重建 rounds.parquet。",
+              }));
+              return;
+            }
+            if (Array.isArray(res.death_events)) {
+              const invertHit =
+                meta.apiSituation === "untraded_death" ||
+                meta.apiSituation === "untraded_death_rate" ||
+                meta.apiSituation === "untraded_fk";
+              const evRows = res.death_events.map(ev => deathEventToEvidenceRow(ev, invertHit));
+              const hitCount = res.evidence_summary?.hit ?? evRows.filter(r => r.hit).length;
+              const denCount = res.evidence_summary?.den ?? evRows.length;
+              setDrawer(prev => ({
+                ...prev,
+                rows: evRows,
+                hitCount,
+                denCount,
+                loading: false,
+              }));
+              return;
+            }
           }
           const evRows = res.rounds.map(r =>
             roundToEvidenceRow(r, meta.isHit(r), meta.apiSituation),
@@ -1288,7 +1345,14 @@ export function TeamAnalysis({
   };
 
   const toggleSamplePick = (r: AnalysisRound) => {
-    const clip = roundToEvidenceRow(r, r.won).clip;
+    const clip = roundToEvidenceRow(r, r.won, roundScope.situation || undefined).clip;
+    const id = clipRefId(clip);
+    setSamplePicks(prev =>
+      prev.some(p => clipRefId(p) === id) ? prev.filter(p => clipRefId(p) !== id) : [...prev, clip],
+    );
+  };
+
+  const toggleSampleClipPick = (clip: FilmClipRef) => {
     const id = clipRefId(clip);
     setSamplePicks(prev =>
       prev.some(p => clipRefId(p) === id) ? prev.filter(p => clipRefId(p) !== id) : [...prev, clip],
@@ -1926,7 +1990,7 @@ export function TeamAnalysis({
                   </div>
                   <div className="ts-eco-rows">
                     {data.eco_breakdown
-                      .filter(row => row.id !== "unknown" && row.d > 0)
+                      .filter(row => row.d > 0)
                       .map(row => {
                         const pctVal = row.pct != null ? Math.round(row.pct * 100) : 0;
                         const benchVal = row.bench_pct != null ? Math.round(row.bench_pct * 100) : null;
@@ -2354,7 +2418,7 @@ export function TeamAnalysis({
           <div className="ts-section-bar flush">
             <div className="ts-group">
               <h2>
-                {drawerTitle} ({rounds.length})
+                {drawerTitle} ({sampleEvidenceUnit === "death" ? sampleDeaths.length : rounds.length})
               </h2>
               {roundScope.source === "space" && <span className="ts-chip">空间筛选</span>}
               {roundScope.situation && <span className="ts-chip">{roundScope.situation}</span>}
@@ -2368,8 +2432,14 @@ export function TeamAnalysis({
                     onLaunchFilm(
                       samplePicks,
                       0,
-                      { title: drawerTitle, hit: null, den: rounds.length, scopeLabel },
-                      { sourceLabel: "回合样本" },
+                      {
+                        title: drawerTitle,
+                        hit: null,
+                        den: sampleEvidenceUnit === "death" ? sampleDeaths.length : rounds.length,
+                        unit: sampleEvidenceUnit === "death" ? "阵亡" : "回合",
+                        scopeLabel,
+                      },
+                      { sourceLabel: sampleEvidenceUnit === "death" ? "阵亡证据" : "回合样本" },
                     )
                   }
                 >
@@ -2379,8 +2449,74 @@ export function TeamAnalysis({
               )}
             </div>
           </div>
+          {sampleWarning && (
+            <div className="ts-alert" role="alert" style={{ marginBottom: 10 }}>
+              {sampleWarning}
+            </div>
+          )}
           {roundsLoading ? (
             <Skeleton className="mt-4 h-28" />
+          ) : sampleEvidenceUnit === "death" ? (
+            sampleDeaths.length === 0 ? (
+              <EmptyState
+                icon={<Crosshair aria-hidden="true" />}
+                title={sampleWarning ? "明细不可用" : "暂无匹配阵亡事件"}
+              />
+            ) : (
+              <div>
+                {sampleDeaths.map((ev, idx) => {
+                  const invertHit =
+                    roundScope.situation === "untraded_death" ||
+                    roundScope.situation === "untraded_death_rate" ||
+                    roundScope.situation === "untraded_fk";
+                  const evRow = deathEventToEvidenceRow(ev, invertHit);
+                  const id = clipRefId(evRow.clip);
+                  const checked = samplePicks.some(p => clipRefId(p) === id);
+                  return (
+                    <div key={`${id}-${idx}`} className="ts-round-row">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleSampleClipPick(evRow.clip)}
+                        aria-label={`勾选 ${ev.victim_name} R${ev.round_num}`}
+                        className="ts-check-sm"
+                      />
+                      <span className="ts-rnum">{formatRoundNum(ev.round_num)}</span>
+                      <span className="ts-grow">
+                        <b className="ts-mainline">{evRow.title}</b>
+                        <span className="ts-subline">
+                          {evRow.subtitle} · {formatClock(ev.action_ms)}
+                        </span>
+                      </span>
+                      <span className={`ts-result ${evRow.hit ? "win" : "loss"}`}>
+                        {evRow.hit ? (invertHit ? "未补" : "已补") : invertHit ? "已补" : "未补"}
+                      </span>
+                      <button
+                        type="button"
+                        className="ts-ghost"
+                        onClick={() =>
+                          onLaunchFilm(
+                            [evRow.clip],
+                            0,
+                            {
+                              title: drawerTitle,
+                              hit: null,
+                              den: sampleDeaths.length,
+                              unit: "阵亡",
+                              scopeLabel,
+                            },
+                            { sourceLabel: "阵亡证据" },
+                          )
+                        }
+                      >
+                        回放
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )
           ) : rounds.length === 0 ? (
             <EmptyState
               icon={<Crosshair aria-hidden="true" />}
@@ -2389,7 +2525,7 @@ export function TeamAnalysis({
           ) : (
             <div>
               {rounds.map(row => {
-                const evRow = roundToEvidenceRow(row, row.won);
+                const evRow = roundToEvidenceRow(row, row.won, roundScope.situation || undefined);
                 const checked = samplePicks.some(p => clipRefId(p) === clipRefId(evRow.clip));
                 return (
                   <div key={`${row.map_id}-${row.round_num}`} className="ts-round-row">

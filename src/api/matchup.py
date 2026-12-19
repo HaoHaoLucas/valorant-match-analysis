@@ -138,7 +138,18 @@ def matchup(
         )
     links = load()
     names = [links.get("vlr_to_rib_teams", {}).get(p["team"], p["team"]) for p in pools]
-    result = dict(team_a=names[0], team_b=names[1], map=map, veto_compare=compare)
+    result = dict(
+        team_a=names[0],
+        team_b=names[1],
+        map=map,
+        veto_compare=compare,
+        scope=dict(
+            veto_last_n_series=last_n,
+            veto_series_a=pools[0]["series_count"],
+            veto_series_b=pools[1]["series_count"],
+            decider_min_sample=DECIDER_MIN_SAMPLE,
+        ),
+    )
     if not map:
         return result
     frame = _require_data()
@@ -214,13 +225,10 @@ def matchup(
         }
     result["head_to_head"] = merge_history(rib_rows, vlr_rows)
     result["scope"] = dict(
-        veto_last_n_series=last_n,
-        veto_series_a=pools[0]["series_count"],
-        veto_series_b=pools[1]["series_count"],
+        **result["scope"],
         tactics_last_n_maps=last_n,
         tactics_maps_a=int(samples[0]["map_id"].nunique()) if not samples[0].empty else 0,
         tactics_maps_b=int(samples[1]["map_id"].nunique()) if not samples[1].empty else 0,
         h2h_total_maps=len(result["head_to_head"]),
-        decider_min_sample=DECIDER_MIN_SAMPLE,
     )
     return result

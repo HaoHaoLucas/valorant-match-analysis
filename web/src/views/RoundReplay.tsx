@@ -41,7 +41,6 @@ import {
 import {
   api,
   type AnalysisRound,
-  type CurvePoint,
   type EventRow,
   type MapDetail,
   type ModelInfo,
@@ -55,7 +54,7 @@ import {
 import { AgentAvatar } from "../components/AgentAvatar";
 import { FilmProbabilityBand, type AliveSnapshot } from "../components/FilmProbabilityBand";
 import { RoundRibbon, type RoundRibbonItem } from "../components/RoundRibbon";
-import { SaveNoteModal } from "../components/StudioDialogs";
+import { ModalFrame, SaveNoteModal } from "../components/StudioDialogs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import {
   broadcastVideoSec,
@@ -85,6 +84,7 @@ import {
   hasDiscreteEventBetween,
   MAX_ZOOM,
   MIN_ZOOM,
+  resolveEventWpAttribution,
   stateAt,
   zoomViewportAt,
 } from "../lib/replayFrame";
@@ -106,6 +106,7 @@ import {
 } from "../lib/telestrator";
 import {
   buildClipRef,
+  clipRefId,
   writeRecentFilm,
   type FilmClipRef,
   type ObservationNote,
@@ -165,21 +166,6 @@ function buildAliveSeries(replay: RoundReplayPayload | null): AliveSnapshot[] {
     }
     return { tMs, atk, def };
   });
-}
-
-function eventDeltaAtk(points: CurvePoint[], actionMs: number): number | null {
-  let before: CurvePoint | undefined;
-  let after: CurvePoint | undefined;
-  for (const pt of points) {
-    const ptMs = Math.round(pt.action_s * 1000);
-    if (ptMs < actionMs) before = pt;
-    else {
-      after = pt;
-      break;
-    }
-  }
-  if (!before || !after) return null;
-  return after.p_atk - before.p_atk;
 }
 
 function buyTierLabel(tier: string | null | undefined): string {
@@ -375,6 +361,7 @@ export function RoundReplay({
   const [replay, setReplay] = useState<RoundReplayPayload | null>(null);
   const [curve, setCurve] = useState<RoundCurve | null>(null);
   const [loadingCurve, setLoadingCurve] = useState(false);
+  const [curveFailed, setCurveFailed] = useState(false);
   const [loadingReplay, setLoadingReplay] = useState(false);
   const [error, setError] = useState("");
 
@@ -426,15 +413,20 @@ export function RoundReplay({
   }>({ active: false, pointerId: -1, startX: 0, startY: 0, originPanX: 0, originPanY: 0, moved: false });
   const suppressClickRef = useRef(false);
 
-  // Tactical Telestrator state (strictly scoped by mapId:roundNum)
+  // Tactical Telestrator state (strictly scoped by active clip ID or mapId:roundNum)
   const [drawMode, setDrawMode] = useState(false);
   const [drawTool, setDrawTool] = useState<TelestratorTool>("arrow");
   const [drawColor, setDrawColor] = useState<TelestratorColor>("obj");
-  const strokeContextKey = `${mapId}:${roundNum}`;
+  const activeClip = useMemo<FilmClipRef | null>(() => {
+    const c = queue[queueIndex];
+    if (c && c.mapId === mapId && c.roundNum === roundNum) return c;
+    return null;
+  }, [queue, queueIndex, mapId, roundNum]);
+  const strokeContextKey = activeClip ? clipRefId(activeClip) : `${mapId}:${roundNum}`;
   const [strokesByContext, setStrokesByContext] = useState<Record<string, TelestratorStroke[]>>(() => {
     const initClip = filmSession?.queue[filmSession.index] || filmSession?.queue[0];
     if (initClip && filmSession?.drawings?.length) {
-      return { [`${initClip.mapId}:${initClip.roundNum}`]: filmSession.drawings };
+      return { [clipRefId(initClip)]: filmSession.drawings };
     }
     return {};
   });
@@ -600,7 +592,13 @@ export function RoundReplay({
     const timer = window.setInterval(() => {
       Promise.all([api.models().catch(() => null), api.events().catch(() => null)]).then(([m, ev]) => {
         if (ev) setEventsCatalog(ev);
-        if (!m) return;
+        if (!m || m.models.length === 0) {
+          setModelsStatus("unavailable");
+          setModels([]);
+          setModelId("");
+          return;
+        }
+        setModelsStatus("ready");
         setModels(m.models);
         const ids = new Set(m.models.map(r => r.id));
         setModelId(current => {
@@ -755,6 +753,7 @@ export function RoundReplay({
   // Fetch win-probability curve
   useEffect(() => {
     setCurve(null);
+    setCurveFailed(false);
     if (!mapId || roundNum == null || !modelId) {
       setLoadingCurve(false);
       return;
@@ -764,10 +763,16 @@ export function RoundReplay({
     api
       .curve(mapId, roundNum, modelId)
       .then(c => {
-        if (!cancelled) setCurve(c);
+        if (!cancelled) {
+          setCurve(c);
+          setCurveFailed(false);
+        }
       })
       .catch(() => {
-        if (!cancelled) setCurve(null);
+        if (!cancelled) {
+          setCurve(null);
+          setCurveFailed(true);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoadingCurve(false);
@@ -840,30 +845,22 @@ export function RoundReplay({
 
   // Derived data
   const durationMs = replay?.duration_ms || 100_000;
-  const activeClip = useMemo<FilmClipRef | null>(() => {
-    const c = queue[queueIndex];
-    if (c && c.mapId === mapId && c.roundNum === roundNum) return c;
-    return null;
-  }, [queue, queueIndex, mapId, roundNum]);
+  const replayMatchesContext = Boolean(replay && replay.map_id === mapId && replay.round_num === roundNum);
 
-  const effectiveQueue = useMemo<FilmClipRef[]>(() => {
-    if (queue.length > 0) return queue;
-    if (!mapId || roundNum == null) return [];
-    return [
-      buildClipRef({
-        mapId,
-        mapName: replay?.map_name || mapDetail?.map_name,
-        roundNum,
-        tMs: ms,
-        durationMs,
-        kind: "manual",
-        label: "单回合浏览",
-      }),
-    ];
-  }, [queue, mapId, roundNum, replay?.map_name, mapDetail?.map_name, ms, durationMs]);
+  const manualClip = useMemo<FilmClipRef | null>(() => {
+    if (activeClip || !mapId || roundNum == null) return null;
+    return buildClipRef({
+      mapId,
+      mapName: replay?.map_name || mapDetail?.map_name,
+      roundNum,
+      tMs: ms,
+      durationMs,
+      kind: "manual",
+      label: "单回合浏览",
+    });
+  }, [activeClip, mapId, roundNum, replay?.map_name, mapDetail?.map_name, ms, durationMs]);
 
-  const effectiveSnapshot = useMemo<ObservationSnapshot>(() => {
-    if (snapshot) return snapshot;
+  const manualSnapshot = useMemo<ObservationSnapshot>(() => {
     const mName = replay?.map_name || mapDetail?.map_name || mapId;
     return {
       title: replay?.match_name || mapDetail?.match_name || "回放观察",
@@ -872,22 +869,34 @@ export function RoundReplay({
       unit: "回合",
       scopeLabel: `${replay?.match_name || mapDetail?.match_name || mapId} · ${mapName(mName)}`,
     };
-  }, [snapshot, replay, mapDetail, mapId]);
+  }, [replay, mapDetail, mapId]);
+
+  const effectiveQueue = useMemo<FilmClipRef[]>(() => {
+    if (activeClip) return queue;
+    return manualClip ? [manualClip] : [];
+  }, [activeClip, queue, manualClip]);
+
+  const effectiveActiveIndex = activeClip ? queueIndex : 0;
+
+  const effectiveSnapshot = useMemo<ObservationSnapshot>(() => {
+    if (activeClip && snapshot) return snapshot;
+    return manualSnapshot;
+  }, [activeClip, snapshot, manualSnapshot]);
 
   const saveResume = useCallback(
     (nextMs: number) => {
       if (!effectiveQueue.length) return;
       writeRecentFilm({
         queue: effectiveQueue,
-        index: Math.min(queueIndex, effectiveQueue.length - 1),
+        index: Math.min(effectiveActiveIndex, effectiveQueue.length - 1),
         ms: Math.round(nextMs),
-        clipMode,
+        clipMode: Boolean(activeClip && clipMode),
         snapshot: effectiveSnapshot,
         label: `${mapName(replay?.map_name || mapDetail?.map_name || mapId).toUpperCase()} ${roundNum != null ? formatRoundNum(roundNum) : ""}`,
         at: Date.now(),
       });
     },
-    [effectiveQueue, queueIndex, clipMode, effectiveSnapshot, replay?.map_name, mapDetail?.map_name, mapId, roundNum],
+    [effectiveQueue, effectiveActiveIndex, activeClip, clipMode, effectiveSnapshot, replay?.map_name, mapDetail?.map_name, mapId, roundNum],
   );
 
   const saveResumeRef = useRef(saveResume);
@@ -1269,6 +1278,16 @@ export function RoundReplay({
     );
   }, [replay]);
 
+  const openSaveNote = useCallback(() => {
+    if (!replayMatchesContext) {
+      onToast?.("当前回合数据加载中，请稍候再保存笔记");
+      return;
+    }
+    setPlaying(false);
+    noteSnapshotUrlRef.current = captureNoteSnapshot();
+    setNoteOpen(true);
+  }, [replayMatchesContext, captureNoteSnapshot, onToast]);
+
   // Navigation & queue actions
   const selectRound = useCallback(
     (nextRound: number, seekMs = 0) => {
@@ -1379,7 +1398,10 @@ export function RoundReplay({
       } else if (ev.key === "d" || ev.key === "D") {
         ev.preventDefault();
         setPlaying(false);
-        setDrawMode(v => !v);
+        setDrawMode(v => {
+          if (v) cancelDrawing();
+          return !v;
+        });
         setHoverCard(null);
       } else if (ev.key === "j" || ev.key === "J") {
         jumpQueue(1);
@@ -1398,9 +1420,7 @@ export function RoundReplay({
         setViewMode(m => (m === "split" ? "map" : "split"));
       } else if (ev.key === "m" || ev.key === "M") {
         ev.preventDefault();
-        setPlaying(false);
-        noteSnapshotUrlRef.current = captureNoteSnapshot();
-        setNoteOpen(true);
+        openSaveNote();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -1413,7 +1433,8 @@ export function RoundReplay({
     lineupModalOpen,
     enrichmentOpen,
     drawMode,
-    captureNoteSnapshot,
+    cancelDrawing,
+    openSaveNote,
     jumpQueue,
     jumpEvent,
     durationMs,
@@ -1476,34 +1497,41 @@ export function RoundReplay({
       .finally(() => setSimilarLoading(false));
   }, [replay, teamAName, teamBName, mapId, roundNum]);
 
+  // Shared snapshot-window ΔWP attribution (matches FilmProbabilityBand turning points)
+  const eventWpMap = useMemo(
+    () => resolveEventWpAttribution(curve?.points || [], replay?.events || [], perspective),
+    [curve, replay?.events, perspective],
+  );
+
   // Event ΔWP rows for modal
   const deltaRows = useMemo(() => {
-    const pts = curve?.points || [];
     return keyEvents.map(ev => {
-      const dAtk = eventDeltaAtk(pts, ev.action_ms);
-      const dView = dAtk == null ? null : perspective === "atk" ? dAtk : -dAtk;
-      return { ev, dView };
+      const attr = eventWpMap.get(ev);
+      return {
+        ev,
+        dView: attr ? attr.deltaView : null,
+        sharedCount: attr ? attr.sharedCount : 0,
+      };
     });
-  }, [curve, keyEvents, perspective]);
+  }, [eventWpMap, keyEvents]);
 
   // Broadcast Kill-Feed Ticker: kills active within [action_ms, action_ms + 5500ms]
   const liveKillFeed = useMemo(() => {
     if (!replay) return [];
-    const pts = curve?.points || [];
     return replay.events
       .filter(ev => ev.type === "kill" && ms >= ev.action_ms - 80 && ms <= ev.action_ms + 5500)
       .slice(-4)
       .map(ev => {
-        const dAtk = eventDeltaAtk(pts, ev.action_ms);
-        const dView = dAtk == null ? null : perspective === "atk" ? dAtk : -dAtk;
+        const attr = eventWpMap.get(ev);
         return {
           ev,
           actor: replay.players[ev.actor_id],
           target: replay.players[ev.target_id],
-          dView,
+          dView: attr ? attr.deltaView : null,
+          sharedCount: attr ? attr.sharedCount : 0,
         };
       });
-  }, [replay, ms, curve, perspective]);
+  }, [replay, ms, eventWpMap]);
 
   // 45.0s Precision Spike Countdown HUD
   const activeSpike = useMemo(() => {
@@ -1670,11 +1698,8 @@ export function RoundReplay({
           <button
             type="button"
             className="ts-film-note-btn"
-            onClick={() => {
-              setPlaying(false);
-              noteSnapshotUrlRef.current = captureNoteSnapshot();
-              setNoteOpen(true);
-            }}
+            disabled={!replayMatchesContext}
+            onClick={openSaveNote}
             title="保存复盘笔记 (M)"
           >
             <Bookmark />
@@ -1704,6 +1729,16 @@ export function RoundReplay({
       </header>
 
       {/* Row 2: Frameless 30px Round Ribbon */}
+      {(replay?.team_order_conflict || mapDetail?.team_order_conflict) && (
+        <div className="ts-alert" role="status" style={{ margin: "6px 12px 0" }}>
+          <AlertTriangle size={14} />
+          <span>
+            {replay?.team_order_warning ||
+              mapDetail?.team_order_warning ||
+              "该地图在跨源校验中存在队序冲突，已暂用 A/B 代号展示。"}
+          </span>
+        </div>
+      )}
       <div className="ts-film-rounds">
         {ribbonItems.length > 0 ? (
           <RoundRibbon
@@ -1962,7 +1997,10 @@ export function RoundReplay({
                 title="战术画板 (D)"
                 onClick={() => {
                   setPlaying(false);
-                  setDrawMode(v => !v);
+                  setDrawMode(v => {
+                    if (v) cancelDrawing();
+                    return !v;
+                  });
                   setHoverCard(null);
                 }}
               >
@@ -2119,8 +2157,10 @@ export function RoundReplay({
                     }
                   }}
                   onPointerUp={e => {
-                    if (drawMode && drawPointerRef.current.active && drawPointerRef.current.pointerId === e.pointerId) {
+                    if (drawPointerRef.current.active && drawPointerRef.current.pointerId === e.pointerId) {
+                      const wasDrawing = drawMode;
                       drawPointerRef.current.active = false;
+                      drawPointerRef.current.pointerId = -1;
                       try {
                         e.currentTarget.releasePointerCapture(e.pointerId);
                       } catch {
@@ -2128,7 +2168,7 @@ export function RoundReplay({
                       }
                       const finished = draftStrokeRef.current;
                       draftStrokeRef.current = null;
-                      if (finished) {
+                      if (wasDrawing && finished) {
                         const valid =
                           finished.kind === "arrow"
                             ? Math.hypot(finished.to[0] - finished.from[0], finished.to[1] - finished.from[1]) > 0.015
@@ -2137,6 +2177,8 @@ export function RoundReplay({
                               : true;
                         if (valid) setStrokes(prev => [...prev, finished]);
                         else drawMapAtRef.current(msRef.current);
+                      } else if (finished) {
+                        drawMapAtRef.current(msRef.current);
                       }
                       return;
                     }
@@ -2214,7 +2256,7 @@ export function RoundReplay({
                 {/* Broadcast Kill-Feed Ticker */}
                 {liveKillFeed.length > 0 && (
                   <div className="ts-killfeed" aria-label="实时击杀播报">
-                    {liveKillFeed.map(({ ev, actor, target, dView }, idx) => {
+                    {liveKillFeed.map(({ ev, actor, target, dView, sharedCount }, idx) => {
                       const actorIsAtk = actor?.team === replay?.attacker;
                       const targetIsAtk = target?.team === replay?.attacker;
                       return (
@@ -2234,8 +2276,16 @@ export function RoundReplay({
                             <AgentAvatar agent={target?.agent} size={18} decorative />
                           </span>
                           {dView != null && Math.abs(dView) >= 0.01 && (
-                            <span className={`kf-delta ts-mono ${dView > 0 ? "pos" : "neg"}`}>
+                            <span
+                              className={`kf-delta ts-mono ${dView > 0 ? "pos" : "neg"}`}
+                              title={
+                                sharedCount > 1
+                                  ? `同快照窗口共 ${sharedCount} 个事件共同变化`
+                                  : "事件前后相邻模型快照胜率变化"
+                              }
+                            >
                               {fmtPp(dView)}
+                              {sharedCount > 1 ? `×${sharedCount}` : ""}
                             </span>
                           )}
                         </button>
@@ -2262,7 +2312,10 @@ export function RoundReplay({
                         title={t.label}
                         aria-label={t.label}
                         aria-pressed={drawTool === t.id}
-                        onClick={() => setDrawTool(t.id)}
+                        onClick={() => {
+                          cancelDrawing();
+                          setDrawTool(t.id);
+                        }}
                       >
                         <t.icon size={14} />
                       </button>
@@ -2275,7 +2328,10 @@ export function RoundReplay({
                         className={`ts-tr-swatch ${drawColor === cid ? "active" : ""}`}
                         title={TELESTRATOR_COLORS[cid].label}
                         aria-label={TELESTRATOR_COLORS[cid].label}
-                        onClick={() => setDrawColor(cid)}
+                        onClick={() => {
+                          cancelDrawing();
+                          setDrawColor(cid);
+                        }}
                       >
                         <i style={{ background: TELESTRATOR_COLORS[cid].stroke }} />
                       </button>
@@ -2286,7 +2342,10 @@ export function RoundReplay({
                       disabled={strokes.length === 0}
                       title="撤销 (Ctrl+Z)"
                       aria-label="撤销"
-                      onClick={() => setStrokes(prev => prev.slice(0, -1))}
+                      onClick={() => {
+                        cancelDrawing();
+                        setStrokes(prev => prev.slice(0, -1));
+                      }}
                     >
                       <Undo2 size={14} />
                     </button>
@@ -2295,7 +2354,10 @@ export function RoundReplay({
                       disabled={strokes.length === 0}
                       title="清空画板"
                       aria-label="清空画板"
-                      onClick={() => setStrokes([])}
+                      onClick={() => {
+                        cancelDrawing();
+                        setStrokes([]);
+                      }}
                     >
                       <Trash2 size={14} />
                     </button>
@@ -2856,7 +2918,9 @@ export function RoundReplay({
           emptyMessage={
             modelsStatus === "unavailable"
               ? "胜率模型当前不可用（2D 回放正常可用）"
-              : undefined
+              : curveFailed
+                ? "当前回合胜率曲线加载失败（2D 回放正常可用）"
+                : undefined
           }
           onPauseForScrub={() => setPlaying(false)}
           onSeek={nextMs => syncMs(nextMs)}
@@ -2866,138 +2930,128 @@ export function RoundReplay({
 
       {/* Modal 1: Match & Model Picker */}
       {pickerOpen && (
-        <div
-          className="ts-backdrop"
-          role="presentation"
-          onMouseDown={e => {
-            if (e.target === e.currentTarget) setPickerOpen(false);
-          }}
-        >
-          <div className="ts-dialog wide" role="dialog" aria-modal="true" aria-label="选择比赛与地图">
-            <div className="ts-dialog-head">
-              <h2>选择比赛和地图</h2>
-              <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={() => setPickerOpen(false)}>
-                <X />
-              </button>
-            </div>
-            <div className="ts-dialog-body">
-              <div className="ts-filters" role="group" aria-label="赛事级别">
-                <button
-                  type="button"
-                  className={tierId === "all" ? "active" : ""}
-                  onClick={() => setTierId("all")}
-                >
-                  全部级别
-                </button>
-                {presentTiers.map(t => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    className={tierId === t.id ? "active" : ""}
-                    onClick={() => setTierId(t.id)}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="ts-form">
-                <div className="ts-field">
-                  <span>赛事</span>
-                  <Select
-                    value={eventId === "" ? undefined : String(eventId)}
-                    onValueChange={v => setEventId(v ? Number(v) : "")}
-                  >
-                    <SelectTrigger aria-label="赛事">
-                      <SelectValue placeholder="选择赛事" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {filteredEvents.map(ev => (
-                        <SelectItem key={ev.event_id} value={String(ev.event_id)}>
-                          {ev.event_name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="ts-field">
-                  <span>比赛系列赛</span>
-                  <Select value={seriesId || undefined} onValueChange={setSeriesId}>
-                    <SelectTrigger aria-label="比赛系列赛">
-                      <SelectValue placeholder="选择系列赛" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {seriesList.map(s => (
-                        <SelectItem key={String(s.series_id)} value={String(s.series_id)}>
-                          {s.start_date || "—"} · {s.match_name} ({s.stage || "—"})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="ts-field">
-                  <span>地图</span>
-                  <Select
-                    value={mapId || undefined}
-                    onValueChange={nextMap => {
-                      setMapId(nextMap);
-                      setRoundNum(1);
-                      setQueue([]);
-                      setQueueIndex(0);
-                      setSnapshot(null);
-                      pendingSeekMsRef.current = 0;
-                    }}
-                  >
-                    <SelectTrigger aria-label="地图">
-                      <SelectValue placeholder="选择地图" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(series?.maps || []).map(m => (
-                        <SelectItem key={m.map_id} value={m.map_id}>
-                          地图 {m.map_number} · {mapName(m.map_name)} ({m.rounds} 回合)
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {models.length > 0 && (
-                  <div className="ts-field">
-                    <span>胜率模型</span>
-                    <Select
-                      value={modelId || undefined}
-                      onValueChange={v => {
-                        setUserPickedModel(true);
-                        setModelId(v);
-                      }}
-                    >
-                      <SelectTrigger aria-label="胜率模型">
-                        <SelectValue placeholder="选择模型" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {models.map(m => (
-                          <SelectItem key={m.id} value={m.id}>
-                            {m.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-              </div>
-            </div>
-            <div className="ts-dialog-foot">
+        <ModalFrame
+          title="选择比赛和地图"
+          wide
+          onClose={() => setPickerOpen(false)}
+          footer={
+            <>
               <span className="ts-tiny ts-mono">
                 当前：{mapId || "—"} {roundNum != null ? formatRoundNum(roundNum) : ""}
               </span>
               <button type="button" className="ts-btn" onClick={() => setPickerOpen(false)}>
                 完成
               </button>
-            </div>
+            </>
+          }
+        >
+          <div className="ts-filters" role="group" aria-label="赛事级别">
+            <button
+              type="button"
+              className={tierId === "all" ? "active" : ""}
+              onClick={() => setTierId("all")}
+            >
+              全部级别
+            </button>
+            {presentTiers.map(t => (
+              <button
+                key={t.id}
+                type="button"
+                className={tierId === t.id ? "active" : ""}
+                onClick={() => setTierId(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
-        </div>
+
+          <div className="ts-form">
+            <div className="ts-field">
+              <span>赛事</span>
+              <Select
+                value={eventId === "" ? undefined : String(eventId)}
+                onValueChange={v => setEventId(v ? Number(v) : "")}
+              >
+                <SelectTrigger aria-label="赛事">
+                  <SelectValue placeholder="选择赛事" />
+                </SelectTrigger>
+                <SelectContent>
+                  {filteredEvents.map(ev => (
+                    <SelectItem key={ev.event_id} value={String(ev.event_id)}>
+                      {ev.event_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="ts-field">
+              <span>比赛系列赛</span>
+              <Select value={seriesId || undefined} onValueChange={setSeriesId}>
+                <SelectTrigger aria-label="比赛系列赛">
+                  <SelectValue placeholder="选择系列赛" />
+                </SelectTrigger>
+                <SelectContent>
+                  {seriesList.map(s => (
+                    <SelectItem key={String(s.series_id)} value={String(s.series_id)}>
+                      {s.start_date || "—"} · {s.match_name} ({s.stage || "—"})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="ts-field">
+              <span>地图</span>
+              <Select
+                value={mapId || undefined}
+                onValueChange={nextMap => {
+                  setMapId(nextMap);
+                  setRoundNum(1);
+                  setQueue([]);
+                  setQueueIndex(0);
+                  setSnapshot(null);
+                  pendingSeekMsRef.current = 0;
+                }}
+              >
+                <SelectTrigger aria-label="地图">
+                  <SelectValue placeholder="选择地图" />
+                </SelectTrigger>
+                <SelectContent>
+                  {(series?.maps || []).map(m => (
+                    <SelectItem key={m.map_id} value={m.map_id}>
+                      地图 {m.map_number} · {mapName(m.map_name)} ({m.rounds} 回合)
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {models.length > 0 && (
+              <div className="ts-field">
+                <span>胜率模型</span>
+                <Select
+                  value={modelId || undefined}
+                  onValueChange={v => {
+                    setUserPickedModel(true);
+                    setModelId(v);
+                  }}
+                >
+                  <SelectTrigger aria-label="胜率模型">
+                    <SelectValue placeholder="选择模型" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {models.map(m => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </div>
+        </ModalFrame>
       )}
 
       {/* Modal 2: Save Observation Note (M) */}
@@ -3005,7 +3059,7 @@ export function RoundReplay({
         <SaveNoteModal
           snapshot={effectiveSnapshot}
           clips={effectiveQueue}
-          activeIndex={Math.min(queueIndex, Math.max(0, effectiveQueue.length - 1))}
+          activeIndex={Math.min(effectiveActiveIndex, Math.max(0, effectiveQueue.length - 1))}
           currentMs={ms}
           durationMs={durationMs}
           drawings={strokes.length > 0 ? strokes : undefined}
@@ -3027,239 +3081,209 @@ export function RoundReplay({
 
       {/* Modal 3: Event-by-Event ΔWP */}
       {deltaModalOpen && (
-        <div
-          className="ts-backdrop"
-          role="presentation"
-          onMouseDown={e => {
-            if (e.target === e.currentTarget) setDeltaModalOpen(false);
-          }}
+        <ModalFrame
+          title={`关键事件胜率变化（${perspective === "atk" ? "攻方视角" : "守方视角"} · ${currentModelName}）`}
+          wide
+          onClose={() => setDeltaModalOpen(false)}
         >
-          <div className="ts-dialog wide" role="dialog" aria-modal="true" aria-label="关键事件胜率变化">
-            <div className="ts-dialog-head">
-              <h2>
-                关键事件胜率变化（{perspective === "atk" ? "攻方视角" : "守方视角"} · {currentModelName}）
-              </h2>
-              <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={() => setDeltaModalOpen(false)}>
-                <X />
+          <p className="ts-tiny" style={{ marginBottom: 10 }}>
+            ΔWP 为事件前后相邻模型快照（间隔 ≤ 1.5s）的胜率变化（%），点击行跳转到对应时刻。
+          </p>
+          {deltaRows.length === 0 ? (
+            <p className="ts-empty">本回合无击杀或安拆包事件</p>
+          ) : (
+            deltaRows.map(({ ev, dView, sharedCount }, i) => (
+              <button
+                key={`${ev.action_ms}-${i}`}
+                type="button"
+                className="ts-round-row inset"
+                onClick={() => {
+                  syncMs(ev.action_ms);
+                  setDeltaModalOpen(false);
+                }}
+              >
+                <span className="ts-mono ts-tiny ts-round-time">
+                  {formatClock(ev.action_ms)}
+                </span>
+                <span className="ts-grow ts-mainline">
+                  {formatEventText(ev, replay?.players || {})}
+                </span>
+                <span
+                  className={`ts-ev-delta ${dView != null && dView > 0 ? "def" : dView != null && dView < 0 ? "atk" : ""}`}
+                  title={
+                    dView == null
+                      ? "快照缺失或前后间隔超过 1.5s，无法归因"
+                      : sharedCount > 1
+                        ? `同快照窗口共 ${sharedCount} 个事件共同变化`
+                        : undefined
+                  }
+                >
+                  {dView == null ? "不可归因" : `${fmtPp(dView)}${sharedCount > 1 ? ` · 共${sharedCount}事` : ""}`}
+                </span>
               </button>
-            </div>
-            <div className="ts-dialog-body">
-              <p className="ts-tiny" style={{ marginBottom: 10 }}>
-                ΔWP 为事件前后相邻模型快照的胜率变化（%），点击行跳转到对应时刻。
-              </p>
-              {deltaRows.length === 0 ? (
-                <p className="ts-empty">本回合无击杀或安拆包事件</p>
-              ) : (
-                deltaRows.map(({ ev, dView }, i) => (
-                  <button
-                    key={`${ev.action_ms}-${i}`}
-                    type="button"
-                    className="ts-round-row inset"
-                    onClick={() => {
-                      syncMs(ev.action_ms);
-                      setDeltaModalOpen(false);
-                    }}
-                  >
-                    <span className="ts-mono ts-tiny ts-round-time">
-                      {formatClock(ev.action_ms)}
-                    </span>
-                    <span className="ts-grow ts-mainline">
-                      {formatEventText(ev, replay?.players || {})}
-                    </span>
-                    <span className={`ts-ev-delta ${dView != null && dView > 0 ? "def" : dView != null && dView < 0 ? "atk" : ""}`}>
-                      {fmtPp(dView)}
-                    </span>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
+            ))
+          )}
+        </ModalFrame>
       )}
 
       {/* Modal 4: Similar Rounds */}
       {similarOpen && (
-        <div
-          className="ts-backdrop"
-          role="presentation"
-          onMouseDown={e => {
-            if (e.target === e.currentTarget) setSimilarOpen(false);
-          }}
+        <ModalFrame
+          titleNode={
+            <>
+              <ListFilter size={15} className="ts-ico-lead-md" />
+              同图进攻回合样本（{replay ? mapName(replay.map_name) : ""}）
+            </>
+          }
+          wide
+          onClose={() => setSimilarOpen(false)}
         >
-          <div className="ts-dialog wide" role="dialog" aria-modal="true" aria-label="同图同类回合">
-            <div className="ts-dialog-head">
-              <h2>
-                <ListFilter size={15} className="ts-ico-lead-md" />
-                同图进攻回合样本（{replay ? mapName(replay.map_name) : ""}）
-              </h2>
-              <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={() => setSimilarOpen(false)}>
-                <X />
+          {similarLoading ? (
+            <p className="ts-empty">查找同队同图回合中…</p>
+          ) : similarRounds.length === 0 ? (
+            <p className="ts-empty">没有更多同图回合</p>
+          ) : (
+            similarRounds.map(r => (
+              <button
+                key={`${r.map_id}-${r.round_num}`}
+                type="button"
+                className="ts-round-row inset"
+                onClick={() => {
+                  setSimilarOpen(false);
+                  setPlaying(false);
+                  setClipMode(false);
+                  if (r.map_id !== mapId) {
+                    setQueue([]);
+                    setQueueIndex(0);
+                    setSnapshot(null);
+                  }
+                  pendingSeekMsRef.current = r.first_kill_s != null ? Math.max(0, (r.first_kill_s - 5) * 1000) : 0;
+                  syncMs(pendingSeekMsRef.current);
+                  setMapId(r.map_id);
+                  setRoundNum(r.round_num);
+                }}
+              >
+                <span className="ts-rnum">{formatRoundNum(r.round_num)}</span>
+                <span className="ts-grow">
+                  <b className="ts-mainline">
+                    {r.match_name} · {r.score}
+                  </b>
+                  <span className="ts-subline">
+                    {r.start_date || "—"} · 首杀 {r.first_kill_s != null ? `${r.first_kill_s.toFixed(1)}s` : "—"} · 下包{" "}
+                    {r.plant_s != null ? `${r.plant_s.toFixed(1)}s` : "—"}
+                  </span>
+                </span>
+                <span className={`ts-result ${r.won ? "win" : "loss"}`}>{r.won ? "胜" : "负"}</span>
               </button>
-            </div>
-            <div className="ts-dialog-body">
-              {similarLoading ? (
-                <p className="ts-empty">查找同队同图回合中…</p>
-              ) : similarRounds.length === 0 ? (
-                <p className="ts-empty">没有更多同图回合</p>
-              ) : (
-                similarRounds.map(r => (
-                  <button
-                    key={`${r.map_id}-${r.round_num}`}
-                    type="button"
-                    className="ts-round-row inset"
-                    onClick={() => {
-                      setSimilarOpen(false);
-                      pendingSeekMsRef.current = r.first_kill_s != null ? Math.max(0, (r.first_kill_s - 5) * 1000) : 0;
-                      setMapId(r.map_id);
-                      setRoundNum(r.round_num);
-                    }}
-                  >
-                    <span className="ts-rnum">{formatRoundNum(r.round_num)}</span>
-                    <span className="ts-grow">
-                      <b className="ts-mainline">
-                        {r.match_name} · {r.score}
-                      </b>
-                      <span className="ts-subline">
-                        {r.start_date || "—"} · 首杀 {r.first_kill_s != null ? `${r.first_kill_s.toFixed(1)}s` : "—"} · 下包{" "}
-                        {r.plant_s != null ? `${r.plant_s.toFixed(1)}s` : "—"}
-                      </span>
-                    </span>
-                    <span className={`ts-result ${r.won ? "win" : "loss"}`}>{r.won ? "胜" : "负"}</span>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
+            ))
+          )}
+        </ModalFrame>
       )}
 
       {/* Modal 5: Split Mode 10-Player Lineup Inspector */}
       {lineupModalOpen && (
-        <div
-          className="ts-backdrop"
-          role="presentation"
-          onMouseDown={e => {
-            if (e.target === e.currentTarget) setLineupModalOpen(false);
-          }}
+        <ModalFrame
+          title={`选手实时状态（${formatClock(ms)} · ${atkAlive} v ${defAlive}）`}
+          bodyClassName="flush"
+          onClose={() => setLineupModalOpen(false)}
         >
-          <div className="ts-dialog" role="dialog" aria-modal="true" aria-label="10 人实时状态">
-            <div className="ts-dialog-head">
-              <h2>
-                选手实时状态（{formatClock(ms)} · {atkAlive} v {defAlive}）
-              </h2>
-              <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={() => setLineupModalOpen(false)}>
-                <X />
-              </button>
+          <div className="ts-roster-group is-atk">
+            <div className="ts-roster-head atk">
+              <span>{attackerTag} · 进攻</span>
+              <span>{atkAlive} / 5</span>
             </div>
-            <div className="ts-dialog-body flush">
-              <div className="ts-roster-group is-atk">
-                <div className="ts-roster-head atk">
-                  <span>{attackerTag} · 进攻</span>
-                  <span>{atkAlive} / 5</span>
+            {atkPlayers.map(p => (
+              <button
+                key={p.id}
+                type="button"
+                className={`ts-roster-row ${!p.alive ? "dead" : ""} ${selectedPlayerId === p.id ? "chosen" : ""}`}
+                onClick={() => {
+                  setSelectedPlayerId(cur => (cur === p.id ? null : p.id));
+                  setLineupModalOpen(false);
+                }}
+              >
+                <div className="ts-roster-main">
+                  <AgentAvatar agent={p.agent} side="atk" />
+                  <b>{p.name}</b>
+                  <RosterVitals alive={p.alive} hp={p.hp} armor={p.armor} weapon={p.weapon} />
                 </div>
-                {atkPlayers.map(p => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className={`ts-roster-row ${!p.alive ? "dead" : ""} ${selectedPlayerId === p.id ? "chosen" : ""}`}
-                    onClick={() => {
-                      setSelectedPlayerId(cur => (cur === p.id ? null : p.id));
-                      setLineupModalOpen(false);
-                    }}
-                  >
-                    <div className="ts-roster-main">
-                      <AgentAvatar agent={p.agent} side="atk" />
-                      <b>{p.name}</b>
-                      <RosterVitals alive={p.alive} hp={p.hp} armor={p.armor} weapon={p.weapon} />
-                    </div>
-                    {(p.money != null || p.loadout != null || p.abilities.length > 0) && (
-                      <div className="ts-roster-sub">
-                        {p.money != null && <span>剩 {formatCredits(p.money)}</span>}
-                        {p.loadout != null && <span>装 {formatCredits(p.loadout)}</span>}
-                        {p.abilities.map(([aid, chg]) => (
-                          <span key={aid} className={`ts-ab-pill ${chg === 0 ? "empty" : ""}`}>
-                            {abilityName(aid)} {chg}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </button>
-                ))}
-              </div>
-              <div className="ts-roster-head">
-                <span>{defenderTag} · 防守</span>
-                <span>{defAlive} / 5</span>
-              </div>
-              {defPlayers.map(p => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={`ts-roster-row ${!p.alive ? "dead" : ""} ${selectedPlayerId === p.id ? "chosen" : ""}`}
-                  onClick={() => {
-                    setSelectedPlayerId(cur => (cur === p.id ? null : p.id));
-                    setLineupModalOpen(false);
-                  }}
-                >
-                  <div className="ts-roster-main">
-                    <AgentAvatar agent={p.agent} side="def" />
-                    <b>{p.name}</b>
-                    <RosterVitals alive={p.alive} hp={p.hp} armor={p.armor} weapon={p.weapon} />
+                {(p.money != null || p.loadout != null || p.abilities.length > 0) && (
+                  <div className="ts-roster-sub">
+                    {p.money != null && <span>剩 {formatCredits(p.money)}</span>}
+                    {p.loadout != null && <span>装 {formatCredits(p.loadout)}</span>}
+                    {p.abilities.map(([aid, chg]) => (
+                      <span key={aid} className={`ts-ab-pill ${chg === 0 ? "empty" : ""}`}>
+                        {abilityName(aid)} {chg}
+                      </span>
+                    ))}
                   </div>
-                  {(p.money != null || p.loadout != null || p.abilities.length > 0) && (
-                    <div className="ts-roster-sub">
-                      {p.money != null && <span>剩 {formatCredits(p.money)}</span>}
-                      {p.loadout != null && <span>装 {formatCredits(p.loadout)}</span>}
-                      {p.abilities.map(([aid, chg]) => (
-                        <span key={aid} className={`ts-ab-pill ${chg === 0 ? "empty" : ""}`}>
-                          {abilityName(aid)} {chg}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </button>
-              ))}
-            </div>
+                )}
+              </button>
+            ))}
           </div>
-        </div>
+          <div className="ts-roster-head">
+            <span>{defenderTag} · 防守</span>
+            <span>{defAlive} / 5</span>
+          </div>
+          {defPlayers.map(p => (
+            <button
+              key={p.id}
+              type="button"
+              className={`ts-roster-row ${!p.alive ? "dead" : ""} ${selectedPlayerId === p.id ? "chosen" : ""}`}
+              onClick={() => {
+                setSelectedPlayerId(cur => (cur === p.id ? null : p.id));
+                setLineupModalOpen(false);
+              }}
+            >
+              <div className="ts-roster-main">
+                <AgentAvatar agent={p.agent} side="def" />
+                <b>{p.name}</b>
+                <RosterVitals alive={p.alive} hp={p.hp} armor={p.armor} weapon={p.weapon} />
+              </div>
+              {(p.money != null || p.loadout != null || p.abilities.length > 0) && (
+                <div className="ts-roster-sub">
+                  {p.money != null && <span>剩 {formatCredits(p.money)}</span>}
+                  {p.loadout != null && <span>装 {formatCredits(p.loadout)}</span>}
+                  {p.abilities.map(([aid, chg]) => (
+                    <span key={aid} className={`ts-ab-pill ${chg === 0 ? "empty" : ""}`}>
+                      {abilityName(aid)} {chg}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </button>
+          ))}
+        </ModalFrame>
       )}
 
       {/* Drawer 6: Preserved VOD Enrichment Evidence Panel */}
       {enrichmentOpen && (
-        <div
-          className="ts-backdrop drawer-backdrop"
-          role="presentation"
-          onMouseDown={e => {
-            if (e.target === e.currentTarget) setEnrichmentOpen(false);
-          }}
+        <ModalFrame
+          titleNode={
+            <>
+              <Clapperboard size={16} className="ts-ico-lead-md" />
+              视频补充数据（{mapId} {roundNum != null ? formatRoundNum(roundNum) : ""}）
+            </>
+          }
+          backdropClassName="drawer-backdrop"
+          dialogClassName="drawer drawer-wide"
+          onClose={() => setEnrichmentOpen(false)}
         >
-          <div className="ts-dialog drawer drawer-wide" role="dialog" aria-modal="true" aria-label="视频补充证据">
-            <div className="ts-dialog-head">
-              <h2>
-                <Clapperboard size={16} className="ts-ico-lead-md" />
-                视频补充数据（{mapId} {roundNum != null ? formatRoundNum(roundNum) : ""}）
-              </h2>
-              <button type="button" className="ts-iconbtn" aria-label="关闭" onClick={() => setEnrichmentOpen(false)}>
-                <X />
-              </button>
-            </div>
-            <div className="ts-dialog-body">
-              <EnrichmentPanel
-                data={currentEnrichment}
-                error={enrichmentError}
-                loading={enrichmentLoading}
-                time={ms / 1000}
-                onTime={sec => syncMs(Math.max(0, Math.round(sec * 1000)))}
-                onData={setEnrichment}
-                onRetry={() => setEnrichmentRefresh(n => n + 1)}
-                onOmenSelect={id => setOmenSelection({ map: mapId, round: String(roundNum), id })}
-                onLocationSelect={id => setLocationSelection({ map: mapId, round: String(roundNum), id })}
-                onSmokeSelect={(id, cast) =>
-                  setSmokeSelection({ map: mapId, round: String(roundNum), id: id || "", cast: cast || "" })
-                }
-              />
-            </div>
-          </div>
-        </div>
+          <EnrichmentPanel
+            data={currentEnrichment}
+            error={enrichmentError}
+            loading={enrichmentLoading}
+            time={ms / 1000}
+            onTime={sec => syncMs(Math.max(0, Math.round(sec * 1000)))}
+            onData={setEnrichment}
+            onRetry={() => setEnrichmentRefresh(n => n + 1)}
+            onOmenSelect={id => setOmenSelection({ map: mapId, round: String(roundNum), id })}
+            onLocationSelect={id => setLocationSelection({ map: mapId, round: String(roundNum), id })}
+            onSmokeSelect={(id, cast) =>
+              setSmokeSelection({ map: mapId, round: String(roundNum), id: id || "", cast: cast || "" })
+            }
+          />
+        </ModalFrame>
       )}
     </main>
   );
