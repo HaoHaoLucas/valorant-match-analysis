@@ -768,3 +768,13 @@ def test_analysis_rounds_won_filter_and_legacy_schema_warning(monkeypatch):
     assert res_legacy["death_events"] == []
     assert res_legacy["evidence_summary"] is None
     assert "rounds.parquet" in res_legacy["evidence_warning"]
+
+    # Valid JSON empty array or malformed dict when focal_deaths > 0 must ALSO degrade to unavailable
+    for bad_json in ("[]", "[null]", "[{}]"):
+        bad_df = _frame([{**r1, "trade_events_a": bad_json}])
+        bad_df = bad_df[bad_df.focal.eq("Alpha")]
+        monkeypatch.setattr(ta_api, "_query_sample", lambda **kw: (bad_df, bad_df))
+        res_bad = ta_api.analysis_rounds(team="Alpha", map_name="sunset", situation="trade_rate")
+        assert res_bad["evidence_available"] is False, bad_json
+        assert res_bad["death_events"] == []
+        assert res_bad["evidence_summary"] is None

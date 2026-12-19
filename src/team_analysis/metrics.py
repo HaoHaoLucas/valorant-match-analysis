@@ -666,7 +666,7 @@ def sample_meta(sample: pd.DataFrame, map_name: str) -> dict[str, Any]:
 
 
 def trade_events_available(sample: pd.DataFrame) -> bool:
-    """Return False when a legacy facts table lacks per-death trade event JSON columns or has corrupt payloads."""
+    """Return False when a legacy facts table lacks valid per-death trade event JSON payloads or disagrees with counts."""
     if sample.empty:
         return True
     if "focal_trade_events_present" in sample.columns and not bool(sample["focal_trade_events_present"].all()):
@@ -674,10 +674,14 @@ def trade_events_available(sample: pd.DataFrame) -> bool:
     if "focal_trade_events" not in sample.columns:
         return False
     deaths_series = sample["focal_deaths"] if "focal_deaths" in sample.columns else None
+    traded_series = sample["focal_traded_deaths"] if "focal_traded_deaths" in sample.columns else None
     raw_values = sample["focal_trade_events"].tolist()
     deaths_values = deaths_series.tolist() if deaths_series is not None else [None] * len(raw_values)
-    for raw, deaths in zip(raw_values, deaths_values):
-        has_deaths = deaths is not None and pd.notna(deaths) and float(deaths) > 0
+    traded_values = traded_series.tolist() if traded_series is not None else [None] * len(raw_values)
+    for raw, deaths, traded in zip(raw_values, deaths_values, traded_values):
+        deaths_finite = deaths is not None and pd.notna(deaths) and math.isfinite(float(deaths))
+        traded_finite = traded is not None and pd.notna(traded) and math.isfinite(float(traded))
+        has_deaths = deaths_finite and int(deaths) > 0
         if raw is None or (isinstance(raw, float) and math.isnan(raw)):
             if has_deaths:
                 return False
@@ -691,9 +695,28 @@ def trade_events_available(sample: pd.DataFrame) -> bool:
                 parsed = json.loads(raw)
             except (TypeError, ValueError):
                 return False
-            if not isinstance(parsed, list):
+        elif isinstance(raw, list):
+            parsed = raw
+        else:
+            return False
+        if not isinstance(parsed, list):
+            return False
+        traded_count = 0
+        for ev in parsed:
+            if not isinstance(ev, dict):
                 return False
-        elif not isinstance(raw, list):
+            action_ms = ev.get("action_ms")
+            if not isinstance(action_ms, (int, float)) or isinstance(action_ms, bool) or not math.isfinite(float(action_ms)):
+                return False
+            if not isinstance(ev.get("victim_id"), str):
+                return False
+            if not isinstance(ev.get("traded"), bool):
+                return False
+            if ev["traded"]:
+                traded_count += 1
+        if deaths_finite and len(parsed) != int(deaths):
+            return False
+        if traded_finite and traded_count != int(traded):
             return False
     return True
 

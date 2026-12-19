@@ -2235,6 +2235,10 @@ export function TeamAnalysis({
           active={active && panel === "spatial"}
           onSamplesChange={sourceRounds => {
             if (roundScope.source === "space") {
+              setSampleEvidenceUnit("round");
+              setSampleDeaths([]);
+              setSampleWarning("");
+              setSamplePicks([]);
               setRounds(sourceRounds);
               setDrawerTitle("空间筛选回合");
             }
@@ -2243,6 +2247,10 @@ export function TeamAnalysis({
           onReview={(title, sourceRounds) => {
             roundsRequest.current?.abort();
             setRoundsLoading(false);
+            setSampleEvidenceUnit("round");
+            setSampleDeaths([]);
+            setSampleWarning("");
+            setSamplePicks([]);
             setDrawerTitle(title);
             setRounds(sourceRounds);
             setActiveKey("heatmap");

@@ -543,7 +543,7 @@ export function RoundReplay({
       setMapId(clip.mapId);
       setRoundNum(clip.roundNum);
       if (filmSession.drawings?.length) {
-        const key = `${clip.mapId}:${clip.roundNum}`;
+        const key = clipRefId(clip);
         setStrokesByContext(all => ({ ...all, [key]: filmSession.drawings! }));
       }
       setVodMountSec(broadcastVideoSec(clip.mapId, clip.roundNum, targetMs));
@@ -588,14 +588,16 @@ export function RoundReplay({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const pollSeqRef = useRef(0);
   useEffect(() => {
     const timer = window.setInterval(() => {
+      const seq = ++pollSeqRef.current;
       Promise.all([api.models().catch(() => null), api.events().catch(() => null)]).then(([m, ev]) => {
+        if (seq !== pollSeqRef.current) return;
         if (ev) setEventsCatalog(ev);
         if (!m || m.models.length === 0) {
           setModelsStatus("unavailable");
           setModels([]);
-          setModelId("");
           return;
         }
         setModelsStatus("ready");
@@ -603,6 +605,7 @@ export function RoundReplay({
         const ids = new Set(m.models.map(r => r.id));
         setModelId(current => {
           if (current && ids.has(current) && userPickedModel) return current;
+          if (current && ids.has(current)) return current;
           if (m.default && ids.has(m.default)) return m.default;
           return m.models[0]?.id || current;
         });
@@ -1240,7 +1243,7 @@ export function RoundReplay({
 
   const exportMapFramePng = useCallback(() => {
     const canvas = mapCanvasRef.current;
-    if (!canvas || !replay) return;
+    if (!canvas || !replay || !replayMatchesContext) return;
     const aTag = teamTag(replay.teams[0] || "A");
     const bTag = teamTag(replay.teams[1] || "B");
     const url = buildCompositeFrameDataUrl(canvas, {
@@ -1256,11 +1259,11 @@ export function RoundReplay({
     }
     downloadDataUrl(url, `${replay.map_id}-R${String(replay.round_num).padStart(2, "0")}-${Math.round(msRef.current / 1000)}s.png`);
     onToast?.("已导出高清战术帧 PNG");
-  }, [replay, onToast]);
+  }, [replay, replayMatchesContext, onToast]);
 
   const captureNoteSnapshot = useCallback(() => {
     const canvas = mapCanvasRef.current;
-    if (!canvas || !replay) return undefined;
+    if (!canvas || !replay || !replayMatchesContext) return undefined;
     const aTag = teamTag(replay.teams[0] || "A");
     const bTag = teamTag(replay.teams[1] || "B");
     return (
@@ -1276,7 +1279,7 @@ export function RoundReplay({
         720,
       ) || undefined
     );
-  }, [replay]);
+  }, [replay, replayMatchesContext]);
 
   const openSaveNote = useCallback(() => {
     if (!replayMatchesContext) {
@@ -1325,7 +1328,7 @@ export function RoundReplay({
 
   const jumpEvent = useCallback(
     (dir: -1 | 1) => {
-      if (!keyEvents.length) return;
+      if (!keyEvents.length || !replayMatchesContext) return;
       setPlaying(false);
       if (dir > 0) {
         const next = keyEvents.find(e => e.action_ms > msRef.current + 120);
@@ -1335,7 +1338,7 @@ export function RoundReplay({
         if (prev) syncMs(prev.action_ms);
       }
     },
-    [keyEvents],
+    [keyEvents, replayMatchesContext],
   );
 
   const toggleVodMode = useCallback(() => {
@@ -1595,9 +1598,11 @@ export function RoundReplay({
     );
   }
 
+  const hasConflict = Boolean(replay?.team_order_conflict || mapDetail?.team_order_conflict);
+
   return (
     <main
-      className="ts-film"
+      className={`ts-film ${hasConflict ? "has-conflict" : ""}`}
       data-research-title={
         replay?.match_name
           ? `${replay.match_name} · ${mapName(replay.map_name)}`
@@ -2030,7 +2035,7 @@ export function RoundReplay({
                   选择其他比赛
                 </button>
               </div>
-            ) : loadingReplay && !replay ? (
+            ) : loadingReplay || !replayMatchesContext ? (
               <div className="ts-video-empty ts-video-empty-pad">
                 <p className="ts-mono">加载回合轨迹中…</p>
               </div>
@@ -2043,7 +2048,7 @@ export function RoundReplay({
                   aria-label="二维战术回放地图，支持滚轮缩放、拖拽平移，点击选手标记可高亮该选手轨迹与朝向"
                   onPointerDown={e => {
                     suppressClickRef.current = false;
-                    if (e.button !== 0) return;
+                    if (e.button !== 0 || !replayMatchesContext) return;
                     const canvas = e.currentTarget;
                     if (drawMode) {
                       const rect = canvas.getBoundingClientRect();
@@ -2363,6 +2368,7 @@ export function RoundReplay({
                     </button>
                     <button
                       type="button"
+                      disabled={!replayMatchesContext}
                       title="导出当前战术帧 PNG"
                       aria-label="导出战术帧 PNG"
                       onClick={exportMapFramePng}

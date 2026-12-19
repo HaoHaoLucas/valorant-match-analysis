@@ -25,7 +25,7 @@ const playbookUrl = await loadTsModule("../src/lib/playbookExport.ts", {
 });
 
 const { computeMapLayout, canvasPointToUnit } = await import(telestratorUrl);
-const { buildClipRef, clampClipWindow, clipRefId, noteMatchesClip } = await import(studioStoreUrl);
+const { buildClipRef, clampClipWindow, clipRefId, expandWindowForMoment, noteMatchesClip } = await import(studioStoreUrl);
 const { formatNoteMarkdown, formatAllNotesMarkdown, fitContainRect } = await import(playbookUrl);
 
 test("canvasPointToUnit maps center and corners accurately at zoom 1x and 2x", () => {
@@ -153,4 +153,26 @@ test("buildClipRef clamps late-round deaths and noteMatchesClip distinguishes sa
   const legacyNote = { at: { mapId: "360-m1", roundNum: 8, ms: 12500 } };
   assert.equal(noteMatchesClip(legacyNote, clipA).matched, true);
   assert.equal(noteMatchesClip(legacyNote, clipB).matched, false);
+
+  // Round-3 P1 regression: 360-m1 R8 death clip (28.373s -> [23373, 36373]), seek to plant 50.526s
+  const deathClip = buildClipRef({
+    mapId: "360-m1",
+    roundNum: 8,
+    tMs: 28373,
+    durationMs: 72231,
+    kind: "kill",
+    actorId: "e1",
+    targetId: "p1",
+  });
+  assert.deepEqual([deathClip.startMs, deathClip.endMs], [23373, 36373]);
+  // Unexpanded window with out-of-window note.at.ms MUST NOT match or inject drawings
+  const outOfWindowNote = {
+    at: { mapId: "360-m1", roundNum: 8, ms: 50526, clipId: clipRefId(deathClip) },
+  };
+  assert.deepEqual(noteMatchesClip(outOfWindowNote, deathClip), { matched: false, restoreMs: 23373 });
+  // expandWindowForMoment expands to contain 50526ms, and noteMatchesClip restores exact 50526ms
+  const expanded = expandWindowForMoment(deathClip.startMs, deathClip.endMs, 50526, 72231);
+  assert.ok(expanded.startMs <= 50526 && expanded.endMs >= 50526 && expanded.endMs <= 72231);
+  const expandedClip = { ...deathClip, startMs: expanded.startMs, endMs: expanded.endMs };
+  assert.deepEqual(noteMatchesClip(outOfWindowNote, expandedClip), { matched: true, restoreMs: 50526 });
 });

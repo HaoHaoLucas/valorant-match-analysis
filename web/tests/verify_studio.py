@@ -77,7 +77,7 @@ def verify(page):
 def check_replay_and_drawer(page):
     import re
 
-    # EvidenceDrawer focus must not jump back to close button after toggling a checkbox
+    # EvidenceDrawer focus must remain on the EXACT clicked checkbox after toggle
     page.goto(f"{BASE}/?view=team&{SCOPE}")
     trade_btn = page.get_by_role("button", name=re.compile("补枪率"))
     expect(trade_btn).to_be_visible()
@@ -86,11 +86,22 @@ def check_replay_and_drawer(page):
     cb = page.locator(".ts-dialog.drawer input[type='checkbox']").first
     expect(cb).to_be_visible()
     cb.focus()
+    cb.evaluate("el => el.setAttribute('data-e2e-focus', '1')")
     cb.click()
     page.wait_for_timeout(150)
-    assert page.evaluate("document.activeElement?.tagName") == "INPUT", "EvidenceDrawer stole focus on checkbox toggle"
-    page.keyboard.press("Escape")
-    expect(page.locator(".ts-dialog.drawer")).to_have_count(0)
+    assert page.evaluate("document.activeElement?.getAttribute('data-e2e-focus') === '1'"), "EvidenceDrawer stole focus from clicked checkbox"
+    # Spatial sample transition regression: switch from trade_rate samples to spatial source rounds
+    page.get_by_role("button", name="样本表").click() if page.get_by_role("button", name="样本表").count() > 0 else page.keyboard.press("Escape")
+    if page.locator(".ts-dialog.drawer").count() > 0:
+        page.keyboard.press("Escape")
+        expect(page.locator(".ts-dialog.drawer")).to_have_count(0)
+    page.get_by_role("tab", name=re.compile("空间")).click()
+    source_btn = page.get_by_role("button", name="查看来源回合")
+    if source_btn.count() > 0 and source_btn.first.is_visible():
+        source_btn.first.click()
+        expect(page.locator("#source-rounds")).to_contain_text("空间筛选")
+        expect(page.locator("#source-rounds h2")).not_to_contain_text("补枪率")
+        expect(page.locator("#source-rounds")).not_to_contain_text("阵亡证据")
 
     # Standalone Replay modal suppresses Ctrl+K and closes on Escape
     page.set_viewport_size({"width": 1280, "height": 900})
@@ -115,7 +126,7 @@ def check_replay_and_drawer(page):
     page.keyboard.press("Escape")
     expect(page.locator(".ts-dialog")).to_have_count(0)
 
-    # Medium-width & mobile horizontal telestrator rail bounds check (no clipping)
+    # Medium-width & mobile horizontal telestrator rail bounds check (11 buttons, no clipping, scrollable to end)
     for vw in (820, 768, 681, 390):
         page.set_viewport_size({"width": vw, "height": 844})
         page.goto(f"{BASE}/?view=replay&map=360-m1&round=11&event_t=47.5")
@@ -132,14 +143,31 @@ def check_replay_and_drawer(page):
                 const bb = b.getBoundingClientRect();
                 return bb.top < wb.top - 1 || bb.bottom > wb.bottom + 1;
             }).length;
-            return { ok: rb.top >= wb.top - 1 && rb.bottom <= wb.bottom + 1 && rb.width > rb.height && clipped === 0, clipped, rw: rb.width, rh: rb.height };
+            rail.scrollLeft = rail.scrollWidth;
+            const last = btns[btns.length - 1].getBoundingClientRect();
+            const reachable = last.right <= rb.right + 2;
+            return {
+                ok: btns.length === 11 && rb.top >= wb.top - 1 && rb.bottom <= wb.bottom + 1 && rb.width > rb.height && clipped === 0 && reachable,
+                count: btns.length, clipped, reachable, rw: rb.width, rh: rb.height
+            };
         }""")
         assert rail_check["ok"], (vw, rail_check)
 
-    # Conflict map raw replay degrades to A/B and displays warning banner
-    page.set_viewport_size({"width": 1280, "height": 900})
-    page.goto(f"{BASE}/?view=replay&map=528-m1&round=1")
-    expect(page.get_by_role("status").filter(has_text="队序冲突")).to_be_visible()
+    # Conflict map raw replay degrades to A/B, displays warning banner, and preserves CSS Grid geometry
+    for vw, vh in ((1280, 720), (1440, 900)):
+        page.set_viewport_size({"width": vw, "height": vh})
+        page.goto(f"{BASE}/?view=replay&map=528-m1&round=1")
+        expect(page.get_by_role("status").filter(has_text="队序冲突")).to_be_visible()
+        geom = page.evaluate("""() => {
+            const stage = document.querySelector('.ts-film-stage')?.getBoundingClientRect();
+            const canvas = document.querySelector('.ts-map-canvas')?.getBoundingClientRect();
+            const footer = document.querySelector('.ts-timeline')?.getBoundingClientRect();
+            return {
+                ok: Boolean(stage && canvas && footer) && stage.height >= 280 && canvas.height >= 220 && footer.bottom <= innerHeight + 1,
+                stageH: stage?.height, canvasH: canvas?.height, footerB: footer?.bottom, vh: innerHeight
+            };
+        }""")
+        assert geom["ok"], ((vw, vh), geom)
 
 
 if __name__ == "__main__":

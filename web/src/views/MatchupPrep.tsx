@@ -460,9 +460,15 @@ export function MatchupPrep({
               <h2>地图池 &amp; BP 博弈矩阵</h2>
               <span className="ts-tiny ts-mono">
                 {data.scope
-                  ? data.scope.tactics_last_n_maps != null
-                    ? `BP 近 ${data.scope.veto_last_n_series} 系列赛（${data.scope.veto_series_a}/${data.scope.veto_series_b}）· 攻防近 ${data.scope.tactics_last_n_maps} 图（${data.scope.tactics_maps_a ?? 0}/${data.scope.tactics_maps_b ?? 0}）· 交手全量（${data.scope.h2h_total_maps ?? 0}）`
-                    : `BP 近 ${data.scope.veto_last_n_series} 系列赛（${data.scope.veto_series_a}/${data.scope.veto_series_b}）· 点击任意地图进入该图攻防不对称拆解`
+                  ? (() => {
+                      const bpText =
+                        data.scope.veto_applicable === false
+                          ? "VCL 暂无 VLR BP 记录（仅 VCT）"
+                          : `BP 近 ${data.scope.veto_last_n_series} 系列赛（${data.scope.veto_series_a}/${data.scope.veto_series_b}）`;
+                      return data.scope.tactics_last_n_maps != null
+                        ? `${bpText} · 攻防近 ${data.scope.tactics_last_n_maps} 图（${data.scope.tactics_maps_a ?? 0}/${data.scope.tactics_maps_b ?? 0}）· 交手全量（${data.scope.h2h_total_maps ?? 0}）`
+                        : `${bpText} · 点击任意地图进入该图攻防不对称拆解`;
+                    })()
                   : "点击任意地图按钮直接进入该图攻防不对称拆解"}
               </span>
             </div>

@@ -1863,6 +1863,9 @@ kbd {
   overflow: hidden;
   background: var(--bg);
 }
+.ts-film.has-conflict {
+  grid-template-rows: 40px auto 32px minmax(0, 1fr) auto;
+}
 .ts-film-head {
   display: flex;
   align-items: center;
@@ -3590,6 +3593,9 @@ kbd {
 @media (min-width: 821px) and (max-height: 740px) {
   .ts-film {
     grid-template-rows: 34px 26px minmax(0, 1fr) auto;
+  }
+  .ts-film.has-conflict {
+    grid-template-rows: 34px auto 26px minmax(0, 1fr) auto;
   }
   .ts-film-rounds .ts-round-tile {
     height: 22px;

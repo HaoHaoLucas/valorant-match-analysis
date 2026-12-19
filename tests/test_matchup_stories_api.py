@@ -330,6 +330,14 @@ def test_matchup_decider_edge_min_sample_boundary(client, tmp_path):
     assert split3["decider_edge"] == "B"
 
 
+def test_matchup_vcl_tier_marks_veto_not_applicable(client):
+    m = client.get("/api/matchup", params=dict(team_a="Alpha", team_b="Beta", tier="VCL")).json()
+    assert m["veto_compare"] == []
+    assert m["scope"]["veto_applicable"] is False
+    assert m["scope"]["veto_series_a"] == 0
+    assert m["scope"]["veto_series_b"] == 0
+
+
 def test_unknown_situation_returns_422(client):
     res = client.get("/api/analysis/rounds", params=dict(team="Alpha", map="lotus", situation="no_such_situation"))
     assert res.status_code == 422

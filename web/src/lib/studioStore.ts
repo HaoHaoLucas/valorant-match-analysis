@@ -100,6 +100,21 @@ export function clampClipWindow(
   return { startMs: start, endMs: end };
 }
 
+export function expandWindowForMoment(
+  startMs: number,
+  endMs: number,
+  currentMs: number,
+  durationMs: number,
+): { startMs: number; endMs: number } {
+  const clamped = clampClipWindow(startMs, endMs, durationMs);
+  const maxMs = Math.max(0, Math.round(durationMs));
+  const atMs = maxMs > 0 ? Math.min(maxMs, Math.max(0, Math.round(currentMs))) : Math.max(0, Math.round(currentMs));
+  if (atMs >= clamped.startMs && atMs <= clamped.endMs) return clamped;
+  const nextStart = Math.min(clamped.startMs, Math.max(0, atMs - 5000));
+  const nextEnd = Math.max(clamped.endMs, maxMs > 0 ? Math.min(maxMs, atMs + 5000) : atMs + 5000);
+  return clampClipWindow(nextStart, nextEnd, durationMs);
+}
+
 export function noteMatchesClip(
   note: Pick<ObservationNote, "at">,
   clip: FilmClipRef | undefined,
@@ -110,10 +125,11 @@ export function noteMatchesClip(
     return { matched: false, restoreMs: clip.startMs };
   }
   const inWindow = at.ms >= clip.startMs && at.ms <= clip.endMs;
-  const matched = at.clipId ? clipRefId(clip) === at.clipId : inWindow;
+  const idMatches = at.clipId ? clipRefId(clip) === at.clipId : true;
+  const matched = idMatches && inWindow;
   return {
     matched,
-    restoreMs: matched && inWindow ? at.ms : clip.startMs,
+    restoreMs: matched ? at.ms : clip.startMs,
   };
 }
 

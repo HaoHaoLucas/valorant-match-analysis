@@ -107,8 +107,9 @@ def matchup(
     map = map_key(map) if map else None
     aliases = alias_index()
     pools = [veto_payload(t,None,patch,None,None,last_n,aliases) for t in (team_a,team_b)]
+    veto_applicable = not tier or tier.upper() == "VCT"
     tables = [
-        {m["map_name"]: m for m in p["per_map"] if not tier or tier.upper() == "VCT"}
+        {m["map_name"]: m for m in p["per_map"] if veto_applicable}
         for p in pools
     ]
     compare = []
@@ -144,9 +145,10 @@ def matchup(
         map=map,
         veto_compare=compare,
         scope=dict(
+            veto_applicable=veto_applicable,
             veto_last_n_series=last_n,
-            veto_series_a=pools[0]["series_count"],
-            veto_series_b=pools[1]["series_count"],
+            veto_series_a=pools[0]["series_count"] if veto_applicable else 0,
+            veto_series_b=pools[1]["series_count"] if veto_applicable else 0,
             decider_min_sample=DECIDER_MIN_SAMPLE,
         ),
     )

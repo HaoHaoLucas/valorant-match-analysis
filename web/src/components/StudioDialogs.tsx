@@ -26,6 +26,7 @@ import { playerStatsApi } from "../playerStatsApi";
 import {
   clampClipWindow,
   clipRefId,
+  expandWindowForMoment,
   type FilmClipRef,
   type ObservationNote,
   type ObservationSnapshot,
@@ -368,11 +369,12 @@ export function SaveNoteModal({
 }) {
   const activeClip = clips[activeIndex] || clips[0];
   const safeDurationMs = Math.max(100, Math.round(durationMs));
+  const safeCurrentMs = Math.min(safeDurationMs, Math.max(0, Math.round(currentMs)));
   const maxSec = Number((safeDurationMs / 1000).toFixed(3));
   const initialWindow = useMemo(() => {
     if (!activeClip) return clampClipWindow(0, 15_000, safeDurationMs);
-    return clampClipWindow(activeClip.startMs, activeClip.endMs, safeDurationMs);
-  }, [activeClip, safeDurationMs]);
+    return expandWindowForMoment(activeClip.startMs, activeClip.endMs, safeCurrentMs, safeDurationMs);
+  }, [activeClip, safeCurrentMs, safeDurationMs]);
   const [title, setTitle] = useState("");
   const [noteText, setNoteText] = useState("");
   const [selected, setSelected] = useState<number[]>(() =>
@@ -409,6 +411,10 @@ export function SaveNoteModal({
     }
     const begin = Math.max(0, rawBegin);
     const end = Math.min(safeDurationMs, Math.max(begin + 1, rawEnd));
+    if (includesActive && (safeCurrentMs < begin || safeCurrentMs > end)) {
+      setErr(`当前观察时刻（${formatClock(safeCurrentMs)}）不在片段窗口内，请调整起点或终点包含当前时刻`);
+      return;
+    }
     let savedActiveClip: FilmClipRef | undefined;
     const savedClips = selected.map(i => {
       if (i === activeIndex) {

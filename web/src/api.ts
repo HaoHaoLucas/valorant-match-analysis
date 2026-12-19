@@ -850,6 +850,7 @@ export type MatchupKeyPlayer = {
 };
 
 export type MatchupScope = {
+  veto_applicable?: boolean;
   veto_last_n_series: number;
   veto_series_a: number;
   veto_series_b: number;
