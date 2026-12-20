@@ -8,6 +8,9 @@ _Axis = Callable[[float, float], tuple[float, float]]
 
 
 def _clamp01(x: float) -> float:
+    # NumPy arrays use the same remap as a single browser point.
+    if hasattr(x, 'clip'):
+        return x.clip(0., 1.)
     return min(1.0, max(0.0, x))
 
 

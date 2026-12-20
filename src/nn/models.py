@@ -25,9 +25,9 @@ from .config import (
     SET_DIM,
     TEAM_SET_DIM,
     TCN_DILATIONS,
+    FULL_TCN_DILATIONS,
     TCN_HIDDEN,
     TCN_KERNEL,
-    TCN_N_LAYERS,
 )
 from .vocab import n_agent_codes, n_weapon_codes
 
@@ -119,7 +119,12 @@ class SetEncoder:
         deff = (slot[..., 5:, :] * alive[..., 5:, :]).sum(axis=-2) / np.clip(
             alive[..., 5:, :].sum(axis=-2), 1e-6, None
         )
-        return np.concatenate([atk, deff], axis=-1)
+        def totals(values):
+            return values[..., :5, :].sum(axis=-2), values[..., 5:, :].sum(axis=-2)
+        a, d = totals(alive)
+        ah, dh = totals(alive * players[..., 1:2])
+        av, dv = totals(alive * players[..., 3:4])
+        return np.concatenate([atk, deff, a, d, a - d, ah, dh, av - dv], axis=-1)
 
     def params(self) -> list[np.ndarray]:
         return [self.agent_emb, self.weapon_emb, *self.fc1.params(), *self.fc2.params()]
@@ -264,12 +269,11 @@ def build_set_encoder(
     )
 
 
-def build_tcn_head(rng: np.random.Generator, *, set_dim: int = TEAM_SET_DIM, hidden: int = TCN_HIDDEN) -> CausalTcnHead:
+def build_tcn_head(rng: np.random.Generator, *, set_dim: int = TEAM_SET_DIM, hidden: int = TCN_HIDDEN,
+                   dilations=TCN_DILATIONS) -> CausalTcnHead:
     convs: list[tuple[np.ndarray, np.ndarray, int]] = []
     in_ch = set_dim
-    if len(TCN_DILATIONS) != TCN_N_LAYERS:
-        raise ValueError("TCN_DILATIONS length must match TCN_N_LAYERS")
-    for dilation in TCN_DILATIONS:
+    for dilation in dilations:
         scale = 1.0 / (in_ch * TCN_KERNEL) ** 0.5
         w = rng.normal(0.0, scale, size=(hidden, in_ch, TCN_KERNEL)).astype(np.float64)
         b = np.zeros(hidden, dtype=np.float64)
@@ -301,10 +305,12 @@ def build_set_tcn(
     n_weapons: int,
     *,
     seed: int = 0,
+    full_window: bool = False,
 ) -> SetTcn:
     rng = np.random.default_rng(seed)
     enc = build_set_encoder(n_agents, n_weapons, rng)
-    return SetTcn(encoder=enc, tcn=build_tcn_head(rng))
+    dilations = FULL_TCN_DILATIONS if full_window else TCN_DILATIONS
+    return SetTcn(encoder=enc, tcn=build_tcn_head(rng, dilations=dilations))
 
 
 def build_set_gru(
@@ -339,8 +345,8 @@ def build_from_pools(
 ) -> SetTcn | SetGru | MlpSmoke:
     n_a = n_agent_codes(agents)
     n_w = n_weapon_codes(weapons)
-    if kind == "set_tcn":
-        return build_set_tcn(n_a, n_w, seed=seed)
+    if kind in {"set_tcn", "set_tcn21"}:
+        return build_set_tcn(n_a, n_w, seed=seed, full_window=kind == "set_tcn21")
     if kind == "set_gru":
         return build_set_gru(n_a, n_w, seed=seed)
     if kind == "mlp_smoke":
@@ -363,40 +369,7 @@ def try_torch_models() -> dict[str, Any] | None:
     except ImportError:
         return None
 
-    class CausalConv1d(nn.Module):
-        def __init__(self, n_in: int, n_out: int, kernel: int, dilation: int) -> None:
-            super().__init__()
-            self.pad = (kernel - 1) * dilation
-            self.conv = nn.Conv1d(n_in, n_out, kernel, dilation=dilation)
-
-        def forward(self, x: torch.Tensor) -> torch.Tensor:
-            x = nn.functional.pad(x, (self.pad, 0))
-            return self.conv(x)
-
-    class TorchSetTcn(nn.Module):
-        def __init__(self, n_agents: int, n_weapons: int) -> None:
-            super().__init__()
-            self.agent = nn.Embedding(n_agents, EMBED_DIM, padding_idx=0)
-            self.weapon = nn.Embedding(n_weapons, EMBED_DIM, padding_idx=0)
-            in_dim = N_CONT_CHANNELS + 2 * EMBED_DIM
-            self.player = nn.Sequential(nn.Linear(in_dim, SET_DIM), nn.ReLU(), nn.Linear(SET_DIM, SET_DIM))
-            self.conv1 = CausalConv1d(TEAM_SET_DIM, TCN_HIDDEN, TCN_KERNEL, TCN_DILATIONS[0])
-            self.conv2 = CausalConv1d(TCN_HIDDEN, TCN_HIDDEN, TCN_KERNEL, TCN_DILATIONS[1])
-            self.head = nn.Linear(TCN_HIDDEN, 1)
-
-        def forward(self, players, agent_ids, weapon_ids):
-            a = self.agent(agent_ids.clamp(min=0))
-            w = self.weapon(weapon_ids.clamp(min=0))
-            x = torch.cat([players, a, w], dim=-1)
-            slot = self.player(x)
-            alive = players[..., :1]
-            atk = (slot[..., :5, :] * alive[..., :5, :]).sum(dim=-2) / alive[..., :5, :].sum(dim=-2).clamp_min(1e-6)
-            deff = (slot[..., 5:, :] * alive[..., 5:, :]).sum(dim=-2) / alive[..., 5:, :].sum(dim=-2).clamp_min(1e-6)
-            h = torch.cat([atk, deff], dim=-1).transpose(1, 2)
-            h = torch.relu(self.conv1(h))
-            h = torch.relu(self.conv2(h))
-            logit = self.head(h.transpose(1, 2)[:, -1])
-            return torch.sigmoid(logit).squeeze(-1)
+    from .torch_models import _TorchSetTcn as TorchSetTcn
 
     return {"torch": torch, "nn": nn, "TorchSetTcn": TorchSetTcn}
 

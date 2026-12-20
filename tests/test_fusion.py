@@ -148,9 +148,15 @@ def test_align_tree_and_sequence_oof_on_keys():
             "p_tcn": [0.41, 0.52],
         }
     )
-    merged = align_tree_and_sequence_oof(tree, seq)
-    assert len(merged) == 2
-    assert set(merged["map_id"]) == {"a-m1"}
+    with pytest.raises(ValueError, match="identity"):
+        align_tree_and_sequence_oof(tree, seq)
+    seq = tree.drop(columns="p_tree").assign(p_tcn=[0.41, 0.52, 0.63])
+    merged = align_tree_and_sequence_oof(tree, seq.iloc[::-1])
+    assert merged["p_tcn"].tolist() == [0.41, 0.52, 0.63]
+    with pytest.raises(ValueError, match="coverage"):
+        align_tree_and_sequence_oof(tree, seq.iloc[:-1])
+    with pytest.raises(ValueError, match="fold"):
+        align_tree_and_sequence_oof(tree, seq.assign(validation_fold=3))
 
 
 def test_holdout_append_does_not_rewrite_split_manifest(tmp_path):
@@ -176,6 +182,11 @@ def test_holdout_append_does_not_rewrite_split_manifest(tmp_path):
             "y": [1, 0],
         }
     )
-    scored = score_holdout_once(frame, np.array([0.2, 0.8]), holdout_path=holdout)
+    scored = score_holdout_once(frame, np.array([0.2, 0.8]), holdout_path=holdout, split_manifest_path=manifest)
     assert scored["fitted"] is False
     assert scored["n"] == 1
+    with pytest.raises(FileExistsError):
+        score_holdout_once(frame, np.array([0.2, 0.8]), holdout_path=holdout, split_manifest_path=manifest)
+    manifest.write_text('{"series":[{"series_id": "999"}]}', encoding="utf-8")
+    with pytest.raises(ValueError, match="previously assigned"):
+        score_holdout_once(frame, np.array([0.2, 0.8]), holdout_path=holdout, split_manifest_path=manifest)

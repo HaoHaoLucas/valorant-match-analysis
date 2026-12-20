@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any
+import math
 
 from .ability_cd import AbilityClock, charges_from_state, empty_cd_features, side_cooldown_features
 from .constants import (
@@ -42,6 +43,22 @@ def _agent_flags(name: str) -> dict[str, int]:
         "flash": int(low in FLASH_AGENTS),
         "recon": int(low in RECON_AGENTS),
     }
+
+
+def position_class(xy, observed_t, casts):
+    """Classify an observed normalized XY using only casts at or before the observation.
+
+    A far off-map coordinate shortly after Kill Contract is a duel proxy.
+    Slight boundary excursions remain anomalies. Neither belongs in map distances.
+    """
+    if xy is None or observed_t is None or not all(math.isfinite(v) for v in xy):
+        return "unknown"
+    outside = max(-xy[0], xy[0] - 1, -xy[1], xy[1] - 1)
+    if outside <= 0:
+        return "normal"
+    if outside > .10 and any(0 <= observed_t - cast <= 20_000 for cast in casts):
+        return "duel"
+    return "anomaly"
 
 
 def snapshots_by_player(events: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
@@ -148,7 +165,9 @@ def _hp_sum_at(
 ) -> float:
     total = 0.0
     for pid in pids:
-        st = state_at_or_before(timelines.get(pid) or [], t)
+        timeline = timelines.get(pid) or []
+        st = state_at_or_before(timeline, t)
+        st["_timeline"] = timeline
         st = force_dead_from_kills(st, pid, index, t)
         if st.get("alive"):
             total += float(st.get("hp") or 0)
@@ -466,11 +485,14 @@ def extract_features(
     geometry: MapGeometry | None = None,
     map_kills: dict[str, float] | None = None,
     map_deaths: dict[str, float] | None = None,
+    spatial_v5: bool = False,
 ) -> dict[str, Any]:
     attacker = str(rnd["attackerTeam"])
     sides = active_by_side(replay)
     agents = {str(k): v for k, v in (replay.get("agents") or {}).items()}
-    geom = geometry or geometry_for(replay.get("map"), replay.get("bounds"))
+    geom = geometry or geometry_for(replay.get("map"), replay.get("bounds"), spatial_v5=spatial_v5)
+    casts = [float(e["t"]) for e in rnd.get("events", []) if e.get("type") == "ability"
+             and e.get("ability") == "kill-contract" and "t" in e] if spatial_v5 else []
     states: dict[str, dict[str, Any]] = {}
     for pid, filled in timelines.items():
         st = state_at_or_before(filled, t)
@@ -484,6 +506,14 @@ def extract_features(
             prev_xy = None
         else:
             st["pos_usable"] = xy is not None
+        if spatial_v5:
+            location = position_class(geom.norm_pair(xy), pos_t, casts)
+            st["_position_class"] = location
+            if location != "normal":
+                xy = view = pos_t = None
+                st["pos_usable"] = False
+            if position_class(geom.norm_pair(prev_xy), prev_t, casts) != "normal":
+                prev_xy = None
         st["_xy"] = xy
         st["_nxy"] = geom.norm_pair(xy)
         st["_pos_t"] = pos_t
@@ -602,6 +632,20 @@ def extract_features(
     def_slots = _side_slots(def_ids, states, agents, site_n=site_n, spike_n=spike_n)
     _emit_slots(feats, "atk", atk_slots)
     _emit_slots(feats, "def", def_slots)
+    if spatial_v5:
+        for side, slots in (("atk", atk_slots), ("def", def_slots)):
+            for i, slot in enumerate(slots, start=1):
+                state = states.get(slot.get("pid"), {})
+                alive = state.get("alive")
+                kind = state.get("_position_class", "unknown")
+                feats[f"{side}_alive_{i}"] = int(alive) if alive is not None else float("nan")
+                if alive is None:
+                    # The legacy dead-slot placeholder is zero. An unobserved
+                    # first state has no usable HP for the encoder's fallback.
+                    feats[f"{side}_hp_{i}"] = float("nan")
+                feats[f"{side}_position_valid_{i}"] = int(kind == "normal")
+                feats[f"{side}_position_missing_{i}"] = int(bool(alive) and kind == "unknown")
+                feats[f"{side}_position_class_{i}"] = kind
     prior_k = map_kills
     prior_d = map_deaths
     if prior_k is None or prior_d is None:
@@ -635,6 +679,7 @@ def features_at(
     prev_def_rounds: int = 0,
     map_kills: dict[str, float] | None = None,
     map_deaths: dict[str, float] | None = None,
+    spatial_v5: bool = False,
 ) -> dict[str, Any]:
     """Build indexes and extract features at t. Used by tests and one-off probes."""
     freeze = float(rnd["freezetimeEndT"])
@@ -643,7 +688,7 @@ def features_at(
     snaps = snapshots_by_player(events)
     index = RoundIndex(events, replay, freeze, str(rnd.get("attackerTeam") or ""))
     clock = AbilityClock(events, replay, freeze)
-    geom = geometry_for(replay.get("map"), replay.get("bounds"))
+    geom = geometry_for(replay.get("map"), replay.get("bounds"), spatial_v5=spatial_v5)
     return extract_features(
         rnd=rnd,
         replay=replay,
@@ -655,6 +700,7 @@ def features_at(
         prev_def_rounds=prev_def_rounds,
         ability_clock=clock,
         geometry=geom,
+        spatial_v5=spatial_v5,
         map_kills=map_kills,
         map_deaths=map_deaths,
     )

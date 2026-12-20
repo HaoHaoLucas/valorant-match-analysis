@@ -8,7 +8,7 @@ must emit a window for every ``is_main_eval`` grid point of that round.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import pandas as pd
@@ -27,15 +27,17 @@ from .config import (
     N_SLOTS_PER_SIDE,
     OPTIONAL_SLOT_STEMS,
     POS_AGE_SCALE,
-    POS_XY_SCALE,
+    MAP_NAMES,
     SCORE_SCALE,
     SLOT_CONT_CHANNELS,
-    SPEED_SCALE,
     SPIKE_MS_SCALE,
     WINDOW_FRAMES,
     WINDOW_MS,
 )
 from .vocab import PAD_ID, UNK_ID, encode_name, vocab_maps
+
+SPEED = SLOT_CONT_CHANNELS.index("speed")
+SPEED_VALID = SLOT_CONT_CHANNELS.index("speed_valid")
 
 
 @dataclass
@@ -58,27 +60,6 @@ class RoundSequence:
         return int(len(self.times))
 
 
-def _finite(val, default: float = 0.0) -> float:
-    try:
-        x = float(val)
-    except (TypeError, ValueError):
-        return default
-    if x != x:  # NaN
-        return default
-    return x
-
-
-def _norm(val, scale: float) -> float:
-    return _finite(val) / scale if scale else 0.0
-
-
-def _slot_col(frame: pd.DataFrame, side: str, stem: str, slot: int, index) -> object:
-    name = f"{side}_{stem}_{slot}"
-    if name not in frame.columns:
-        return np.nan
-    return frame.at[index, name]
-
-
 def row_player_channels(
     frame: pd.DataFrame,
     index,
@@ -87,79 +68,10 @@ def row_player_channels(
     weapon_map: dict[str, int],
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Encode one snapshot row as (10, C), (10,) agent ids, (10,) weapon ids."""
-    cont = np.zeros((N_PLAYERS, N_CONT_CHANNELS), dtype=np.float32)
-    agents = np.zeros(N_PLAYERS, dtype=np.int64)
-    weapons = np.zeros(N_PLAYERS, dtype=np.int64)
-    ctx = {
-        "planted": _finite(frame.at[index, "planted"] if "planted" in frame.columns else 0.0),
-        "spike_ms_left_norm": _norm(
-            frame.at[index, "spike_ms_left"] if "spike_ms_left" in frame.columns else 0.0,
-            SPIKE_MS_SCALE,
-        ),
-        "action_ms_norm": _norm(
-            frame.at[index, "action_ms"] if "action_ms" in frame.columns else 0.0,
-            ACTION_MS_SCALE,
-        ),
-        "score_atk_norm": _norm(
-            frame.at[index, "score_atk"] if "score_atk" in frame.columns else 0.0,
-            SCORE_SCALE,
-        ),
-        "score_def_norm": _norm(
-            frame.at[index, "score_def"] if "score_def" in frame.columns else 0.0,
-            SCORE_SCALE,
-        ),
-    }
-    player = 0
-    for side in ("atk", "def"):
-        for slot in range(1, N_SLOTS_PER_SIDE + 1):
-            x = _slot_col(frame, side, "x", slot, index)
-            y = _slot_col(frame, side, "y", slot, index)
-            alive = 1.0 if np.isfinite(_finite(x, default=float("nan"))) else 0.0
-            hp = _slot_col(frame, side, "hp", slot, index)
-            armor = _slot_col(frame, side, "armor", slot, index)
-            loadout = _slot_col(frame, side, "loadout", slot, index)
-            spike = _slot_col(frame, side, "holding_spike", slot, index)
-            speed = _slot_col(frame, side, "speed", slot, index)
-            fx = _slot_col(frame, side, "facing_x", slot, index)
-            fy = _slot_col(frame, side, "facing_y", slot, index)
-            age = _slot_col(frame, side, "pos_age", slot, index)
-            values = [
-                alive,
-                _norm(hp, HP_SCALE),
-                _norm(armor, ARMOR_SCALE),
-                _norm(loadout, LOADOUT_SCALE),
-                _finite(spike),
-                _norm(x, POS_XY_SCALE),
-                _norm(y, POS_XY_SCALE),
-                _norm(speed, SPEED_SCALE),
-                _finite(fx),
-                _finite(fy),
-                _norm(age, POS_AGE_SCALE),
-                ctx["planted"],
-                ctx["spike_ms_left_norm"],
-                ctx["action_ms_norm"],
-                ctx["score_atk_norm"],
-                ctx["score_def_norm"],
-            ]
-            cont[player] = np.asarray(values, dtype=np.float32)
-            agent_raw = _slot_col(frame, side, "alive_id", slot, index)
-            weapon_raw = _slot_col(frame, side, "weapon_id", slot, index)
-            agent_name = _slot_col(frame, side, "agent", slot, index)
-            weapon_name = _slot_col(frame, side, "weapon", slot, index)
-            if pd.notna(agent_raw) and not isinstance(agent_raw, str):
-                code = int(agent_raw)
-                agents[player] = code if code >= 0 else UNK_ID
-            else:
-                agents[player] = encode_name(None if pd.isna(agent_name) else str(agent_name), agent_map)
-            if pd.notna(weapon_raw) and not isinstance(weapon_raw, str):
-                code = int(weapon_raw)
-                weapons[player] = code if code >= 0 else UNK_ID
-            else:
-                weapons[player] = encode_name(
-                    None if pd.isna(weapon_name) else str(weapon_name), weapon_map
-                )
-            player += 1
-    return cont, agents, weapons
+    if not frame.index.is_unique:
+        raise ValueError("row index must be unique")
+    p, a, w = encode_frame_arrays(frame.loc[[index]], agent_map=agent_map, weapon_map=weapon_map)
+    return p[0], a[0], w[0]
 
 
 def round_sequence_from_frame(
@@ -177,13 +89,9 @@ def round_sequence_from_frame(
         weapon_map = weapon_map or wm
     times = work["t"].to_numpy(dtype=np.float64)
     n = len(work)
-    players = np.zeros((n, N_PLAYERS, N_CONT_CHANNELS), dtype=np.float32)
-    agent_ids = np.zeros((n, N_PLAYERS), dtype=np.int64)
-    weapon_ids = np.zeros((n, N_PLAYERS), dtype=np.int64)
-    for i, idx in enumerate(work.index):
-        players[i], agent_ids[i], weapon_ids[i] = row_player_channels(
-            work, idx, agent_map=agent_map, weapon_map=weapon_map
-        )
+    players, agent_ids, weapon_ids = encode_frame_arrays(
+        work, agent_map=agent_map, weapon_map=weapon_map
+    )
     main = (
         work["is_main_eval"].to_numpy(dtype=bool)
         if "is_main_eval" in work.columns
@@ -394,32 +302,30 @@ def _col_ids(frame: pd.DataFrame, name: str, n: int) -> np.ndarray | None:
 
 
 def _encode_names(series: pd.Series, mapping: dict[str, int], n: int) -> np.ndarray:
-    values = series.fillna("").astype(str).to_numpy()
-    out = np.full(n, PAD_ID, dtype=np.int64)
-    for i, raw in enumerate(values):
-        name = str(raw).strip().lower()
-        if not name or name in {"nan", "none", "<na>"}:
-            continue
-        out[i] = int(mapping.get(name, UNK_ID))
-    return out
+    codes, values = pd.factorize(series.fillna(""), sort=False)
+    return np.asarray([encode_name(v, mapping) for v in values], dtype=np.int64)[codes]
 
 
 def _csv_slot_ids(series: pd.Series, mapping: dict[str, int], n_rows: int) -> np.ndarray:
-    out = np.full((n_rows, N_SLOTS_PER_SIDE), PAD_ID, dtype=np.int64)
-    values = series.fillna("").astype(str).to_numpy()
+    codes, values = pd.factorize(series.fillna(""), sort=False)
+    out = np.zeros((len(values), N_SLOTS_PER_SIDE), dtype=np.int64)
     for i, raw in enumerate(values):
-        if not raw:
-            continue
-        slot = 0
-        for part in str(raw).split(","):
-            if slot >= N_SLOTS_PER_SIDE:
-                break
-            name = part.strip().lower()
-            if not name:
-                continue
-            out[i, slot] = int(mapping.get(name, UNK_ID))
-            slot += 1
-    return out
+        # A blank slot is padding, never shift following agents to its left.
+        for j, name in enumerate(str(raw).split(",")[:N_SLOTS_PER_SIDE]):
+            out[i, j] = encode_name(name, mapping)
+    return out[codes]
+
+
+def valid_xy(x, y):
+    return (x >= 0) & (x <= 1) & (y >= 0) & (y <= 1)
+
+
+def speed_stats(speed, valid):
+    """Fit only on the training prefix. Padding and unobserved speeds carry no mass."""
+    observed = np.asarray(speed)[np.asarray(valid, dtype=bool)].astype(np.float64)
+    if not len(observed):
+        return 0., 1.
+    return float(observed.mean()), max(float(observed.std()), 1e-6)
 
 
 def encode_frame_arrays(
@@ -433,46 +339,54 @@ def encode_frame_arrays(
     cont = np.zeros((n, N_PLAYERS, N_CONT_CHANNELS), dtype=np.float32)
     agents = np.full((n, N_PLAYERS), PAD_ID, dtype=np.int64)
     weapons = np.full((n, N_PLAYERS), PAD_ID, dtype=np.int64)
-    planted = np.nan_to_num(_col_float(frame, "planted", n), nan=0.0)
-    spike = np.nan_to_num(_col_float(frame, "spike_ms_left", n), nan=0.0) / SPIKE_MS_SCALE
-    action = np.nan_to_num(_col_float(frame, "action_ms", n), nan=0.0) / ACTION_MS_SCALE
-    score_atk = np.nan_to_num(_col_float(frame, "score_atk", n), nan=0.0) / SCORE_SCALE
-    score_def = np.nan_to_num(_col_float(frame, "score_def", n), nan=0.0) / SCORE_SCALE
+    def col(name):
+        return _col_float(frame, name, n)
+
+    def clean(x):
+        return np.where(np.isfinite(x), x, 0.)
+
+    planted = col("planted") == 1
+    px, py = col("plant_x"), col("plant_y")
+    pv = planted & valid_xy(px, py)
+    names = frame["map"].astype(str).str.lower().to_numpy() if "map" in frame else np.full(n, "")
+    context = [
+        planted, np.where(planted, clean(col("spike_ms_left")) / SPIKE_MS_SCALE, 0.),
+        clean(col("action_ms")) / ACTION_MS_SCALE, clean(col("score_atk")) / SCORE_SCALE,
+        clean(col("score_def")) / SCORE_SCALE, np.where(pv, px, 0.), np.where(pv, py, 0.), pv,
+        *(names == name for name in MAP_NAMES), ~np.isin(names, MAP_NAMES),
+    ]
+    cont[:, :, len(SLOT_CONT_CHANNELS):] = np.column_stack(context)[:, None, :]
     csv_agents: dict[str, np.ndarray] = {}
     for side in ("atk", "def"):
-        col = f"{side}_alive_agents"
-        if col in frame.columns:
-            csv_agents[side] = _csv_slot_ids(frame[col], agent_map, n)
+        group_col = f"{side}_alive_agents"
+        if group_col in frame.columns:
+            csv_agents[side] = _csv_slot_ids(frame[group_col], agent_map, n)
     player = 0
     for side in ("atk", "def"):
         for slot in range(1, N_SLOTS_PER_SIDE + 1):
-            x = _col_float(frame, f"{side}_x_{slot}", n)
-            y = _col_float(frame, f"{side}_y_{slot}", n)
-            alive = np.isfinite(x).astype(np.float64)
-            hp = np.nan_to_num(_col_float(frame, f"{side}_hp_{slot}", n), nan=0.0) / HP_SCALE
-            armor = np.nan_to_num(_col_float(frame, f"{side}_armor_{slot}", n), nan=0.0) / ARMOR_SCALE
-            loadout = np.nan_to_num(_col_float(frame, f"{side}_loadout_{slot}", n), nan=0.0) / LOADOUT_SCALE
-            spike_h = np.nan_to_num(_col_float(frame, f"{side}_holding_spike_{slot}", n), nan=0.0)
-            speed = np.nan_to_num(_col_float(frame, f"{side}_speed_{slot}", n), nan=0.0) / SPEED_SCALE
-            fx = np.nan_to_num(_col_float(frame, f"{side}_facing_x_{slot}", n), nan=0.0)
-            fy = np.nan_to_num(_col_float(frame, f"{side}_facing_y_{slot}", n), nan=0.0)
-            age = np.nan_to_num(_col_float(frame, f"{side}_pos_age_{slot}", n), nan=0.0) / POS_AGE_SCALE
-            cont[:, player, 0] = alive.astype(np.float32)
-            cont[:, player, 1] = hp.astype(np.float32)
-            cont[:, player, 2] = armor.astype(np.float32)
-            cont[:, player, 3] = loadout.astype(np.float32)
-            cont[:, player, 4] = spike_h.astype(np.float32)
-            cont[:, player, 5] = (np.nan_to_num(x, nan=0.0) / POS_XY_SCALE).astype(np.float32)
-            cont[:, player, 6] = (np.nan_to_num(y, nan=0.0) / POS_XY_SCALE).astype(np.float32)
-            cont[:, player, 7] = speed.astype(np.float32)
-            cont[:, player, 8] = fx.astype(np.float32)
-            cont[:, player, 9] = fy.astype(np.float32)
-            cont[:, player, 10] = age.astype(np.float32)
-            cont[:, player, 11] = planted.astype(np.float32)
-            cont[:, player, 12] = spike.astype(np.float32)
-            cont[:, player, 13] = action.astype(np.float32)
-            cont[:, player, 14] = score_atk.astype(np.float32)
-            cont[:, player, 15] = score_def.astype(np.float32)
+            def field(stem):
+                return col(f"{side}_{stem}_{slot}")
+
+            x, y, hp = field("x"), field("y"), field("hp")
+            # Schema 4 stored HP but no per-slot life bit. Never infer life from a location.
+            life = field("alive")
+            known = np.isfinite(life) | np.isfinite(hp)
+            alive = np.where(np.isfinite(life), life > 0, hp > 0)
+            valid = alive & valid_xy(x, y)
+            explicit = field("position_valid")
+            valid &= ~np.isfinite(explicit) | (explicit > 0)
+            speed, site, spike = field("speed"), field("dist_site_min"), field("dist_spike")
+            sv = valid & np.isfinite(speed) & (speed >= 0) & (speed <= np.sqrt(2))
+            site_ok = valid & np.isfinite(site) & (site >= 0)
+            spike_ok = valid & np.isfinite(spike) & (spike >= 0) & (spike <= np.sqrt(2))
+            cont[:, player, :len(SLOT_CONT_CHANNELS)] = np.column_stack([
+                alive, clean(hp) / HP_SCALE, clean(field("armor")) / ARMOR_SCALE,
+                clean(field("loadout")) / LOADOUT_SCALE, clean(field("holding_spike")),
+                np.where(valid, x, 0.), np.where(valid, y, 0.), np.where(sv, speed, 0.),
+                valid * clean(field("facing_x")), valid * clean(field("facing_y")),
+                valid * clean(field("pos_age")) / POS_AGE_SCALE, known, valid, alive & ~valid, sv,
+                np.where(site_ok, site, 0.), site_ok, np.where(spike_ok, spike, 0.), spike_ok,
+            ])
             ids = _col_ids(frame, f"{side}_alive_id_{slot}", n)
             if ids is not None:
                 agents[:, player] = ids
@@ -528,6 +442,24 @@ class SnapshotCache:
     gather: np.ndarray
     y: np.ndarray
     weights: np.ndarray
+    speed: tuple[float, float] = (0., 1.)
+
+    def fitted(self, rows):
+        """A training-only view. No writes to shared sequence tensors or OOF weights."""
+        rows = np.asarray(rows, int)
+        weights = self.weights.copy()
+        weights[rows] = sampled_weights(self.row_round, self.weights, rows)
+        ordered = rows[np.argsort(self.row_round[rows])]
+        observed = []
+        for rr in np.split(ordered, np.flatnonzero(np.diff(self.row_round[ordered])) + 1):
+            if not len(rr):
+                continue
+            times = self.gather[rr, -1]
+            current = self.rounds[self.row_round[rr[0]]].players[times[times >= 0]]
+            observed.append(current[..., SPEED][current[..., SPEED_VALID] > 0])
+        speeds = np.concatenate(observed) if observed else np.array([])
+        stats = speed_stats(speeds, np.ones(len(speeds), bool))
+        return replace(self, weights=weights, speed=stats)
 
     @property
     def n_rows(self) -> int:
@@ -573,6 +505,8 @@ class SnapshotCache:
             a[sel] = pad_a[gi + 1]
             w[sel] = pad_w[gi + 1]
             valid[sel] = gi >= 0
+        mean, std = self.speed
+        p[..., SPEED] = (p[..., SPEED] - mean) / std * p[..., SPEED_VALID]
         return {
             "players": p,
             "agent_ids": a,
@@ -674,15 +608,28 @@ def subsample_rows_by_round(
     rows = np.asarray(rows, dtype=int)
     if len(rows) == 0:
         return rows
-    map_ids = frame["map_id"].astype(str).to_numpy()[rows]
-    round_nums = frame["round_num"].to_numpy()[rows]
-    keys = pd.Series(list(zip(map_ids, round_nums)))
-    kept: list[np.ndarray] = []
-    for _, part in pd.DataFrame({"r": rows, "k": keys}).groupby("k", sort=False):
-        rr = part["r"].to_numpy(dtype=int)
-        pick = subsample_train_indices(len(rr), max_times=max_times)
-        kept.append(rr[pick])
-    return np.concatenate(kept) if kept else rows[:0]
+    groups = frame.iloc[rows][["map_id", "round_num", "t"]].copy()
+    groups["row"] = rows
+    groups.sort_values(["map_id", "round_num", "t"], inplace=True)
+    sizes = groups.groupby(["map_id", "round_num"], sort=False).size().to_numpy()
+    starts = np.cumsum(sizes) - sizes
+    kept = np.concatenate([start + subsample_train_indices(size, max_times=max_times)
+                           for start, size in zip(starts, sizes)])
+    return groups["row"].to_numpy()[kept]
+
+
+def sampled_weights(row_round, original_weights, kept):
+    """Restore each retained round's original total mass after timestamp sampling."""
+    ids = np.asarray(row_round, dtype=np.int64)
+    weights = np.asarray(original_weights, dtype=float)
+    if (ids < 0).any() or not np.isfinite(weights).all() or (weights < 0).any():
+        raise ValueError("invalid round IDs or weights")
+    picked = ids[kept]
+    total = np.bincount(ids, weights)
+    retained = np.bincount(picked, weights[kept], minlength=len(total))
+    if np.any(retained[picked] <= 0):
+        raise ValueError("empty mass on sampled round")
+    return weights[kept] * (total[picked] / retained[picked])
 
 
 __all__ = [
@@ -699,6 +646,8 @@ __all__ = [
     "snapshot_cache_from_frame",
     "snapshot_cache_from_sequences",
     "subsample_rows_by_round",
+    "sampled_weights",
+    "speed_stats",
     "subsample_train_indices",
     "synthetic_round",
     "train_time_indices",

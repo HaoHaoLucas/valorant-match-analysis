@@ -16,57 +16,19 @@ if str(ROOT) not in sys.path:
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from lightgbm.ability_cd import ABILITY_TABLE_VERSION, AbilityClock
+from lightgbm.ability_cd import ABILITY_TABLE_VERSION
 from lightgbm.columns import FEATURE_SCHEMA_VERSION
 from lightgbm.map_geometry import GEOMETRY_VERSION, geometry_for
 from lightgbm.audit import empty_counters, split_name, write_audit
 from lightgbm.catalog import iter_maps, load_catalog_rows
 from lightgbm.constants import LONG_FREEZE_MS, OUT_DIR, TARGET_FREEZE_MS
-from lightgbm.features import build_player_timelines, extract_features, snapshots_by_player
+from lightgbm.round_features import (
+    infer_tier as _infer_tier, ordered_rounds as ordered_rounds, rounds_with_prior_scores, snapshot_features,
+)
 from lightgbm.form_kd import add_kills_from_events
-from lightgbm.index import RoundIndex
 from lightgbm.labels import attacker_won, invalid_round_reasons
 from lightgbm.normalize import normalize_round_clock
 from lightgbm.players import active_player_ids
-from lightgbm.sample import sample_times
-
-
-def _infer_tier(catalog: dict[str, Any]) -> str:
-    raw = str(catalog.get("tier") or "").strip().upper()
-    if raw in {"VCT", "VCL"}:
-        return raw
-    blob = f"{catalog.get('event_name') or ''} {catalog.get('circuit') or ''}".lower()
-    if "challengers" in blob or "vcl" in blob:
-        return "VCL"
-    return "VCT"
-
-
-def ordered_rounds(raw_rounds: object) -> list[dict[str, Any]]:
-    """Sort numeric roundNum while preserving source order for malformed ties."""
-    if not isinstance(raw_rounds, list):
-        return []
-    items = [(pos, rnd) for pos, rnd in enumerate(raw_rounds) if isinstance(rnd, dict)]
-
-    def key(item: tuple[int, dict[str, Any]]) -> tuple[int, float, int]:
-        pos, rnd = item
-        number = rnd.get("roundNum")
-        if isinstance(number, (int, float)):
-            return 0, float(number), pos
-        return 1, float(pos), pos
-
-    return [rnd for _pos, rnd in sorted(items, key=key)]
-
-
-def rounds_with_prior_scores(raw_rounds: object) -> list[tuple[dict[str, Any], dict[str, int]]]:
-    """Return ordered rounds with scores before them, counting every A/B winner."""
-    score = {"A": 0, "B": 0}
-    out: list[tuple[dict[str, Any], dict[str, int]]] = []
-    for rnd in ordered_rounds(raw_rounds):
-        out.append((rnd, dict(score)))
-        winner = str(rnd.get("winner") or "")
-        if winner in score:
-            score[winner] += 1
-    return out
 
 
 def merge_snapshot_parts(parts: Iterable[Path], destination: Path) -> None:
@@ -255,30 +217,12 @@ def build() -> dict[str, Any]:
         for item in usable:
             rnd = item["rnd"]
             attacker = item["attacker"]
-            defender = item["defender"]
-            timelines = build_player_timelines(rnd, replay)
-            events = rnd.get("events") or []
-            snaps = snapshots_by_player(events)
-            freeze = float(rnd["freezetimeEndT"])
-            index = RoundIndex(events, replay, freeze, str(attacker))
-            clock = AbilityClock(events, replay, freeze)
-            samples = sample_times(rnd, replay)
-            for sample in samples:
+            for sample, feats in snapshot_features(
+                rnd, replay, geom, prev_atk_rounds=item["prev_atk_rounds"],
+                prev_def_rounds=item["prev_def_rounds"], map_kills=item["map_kills"],
+                map_deaths=item["map_deaths"],
+            ):
                 t = sample["t"]
-                feats = extract_features(
-                    rnd=rnd,
-                    replay=replay,
-                    timelines=timelines,
-                    snaps=snaps,
-                    index=index,
-                    t=t,
-                    prev_atk_rounds=item["prev_atk_rounds"],
-                    prev_def_rounds=item["prev_def_rounds"],
-                    ability_clock=clock,
-                    geometry=geom,
-                    map_kills=item["map_kills"],
-                    map_deaths=item["map_deaths"],
-                )
                 row = {
                     "event_name": event_name,
                     "split": split,

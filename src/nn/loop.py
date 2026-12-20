@@ -8,6 +8,7 @@ DeepSets features from a frozen random encoder — not a confirmatory TCN score.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from time import perf_counter
 from typing import Any
 
 import numpy as np
@@ -15,7 +16,7 @@ import pandas as pd
 from sklearn.linear_model import LogisticRegression
 
 from lightgbm.metrics import clip_p, round_macro_brier
-from lightgbm.splits import apply_mix, infer_tier, training_rows_for_mix
+from lightgbm.splits import apply_mix, training_rows_for_mix
 
 from .bridge import numpy_to_torch, torch_module, torch_to_numpy
 from .config import (
@@ -54,6 +55,8 @@ class FoldFitResult:
     train_windows: int = 0
     tail_windows: int = 0
     val_windows: int = 0
+    prediction_seconds: float = 0.
+    speed: tuple[float, float] = (0., 1.)
 
 
 @dataclass
@@ -72,6 +75,8 @@ class SequenceCvResult:
 def _kind_key(kind: str) -> str:
     if kind in {"set_tcn", "tcn"}:
         return "set_tcn"
+    if kind in {"set_tcn21", "tcn21"}:
+        return "set_tcn21"
     if kind in {"set_gru", "gru"}:
         return "set_gru"
     if kind in {"mlp_smoke", "mlp"}:
@@ -145,6 +150,7 @@ def _numpy_last_frame_fit(
         return encoder(last_p[:, None], last_a[:, None], last_w[:, None])[:, 0]
 
     fit_rows = np.asarray(all_train if tail is None else prefix, dtype=int)
+    cache = cache.fitted(fit_rows)
     x = features(fit_rows)
     y = (cache.y[fit_rows] >= 0.5).astype(int)
     w = cache.weights[fit_rows]
@@ -182,6 +188,14 @@ def _describe_device(device) -> str:
     return f"{device}{extra}"
 
 
+def _torch_window_batch(cache, rows, device):
+    if hasattr(cache, "device_windows"):
+        return cache.device_windows(rows)
+    batch = cache.windows(rows)
+    return tuple(numpy_to_torch(batch[k], device=device) for k in
+                 ("players", "agent_ids", "weapon_ids", "valid"))
+
+
 def _torch_predict(
     model,
     cache: SnapshotCache,
@@ -203,11 +217,7 @@ def _torch_predict(
     with torch.no_grad():
         pos = 0
         for batch_rows in _iter_batches(rows, batch_size, shuffle=False, rng=rng):
-            windows = cache.windows(batch_rows)
-            players = numpy_to_torch(windows["players"], device=device)
-            agents = numpy_to_torch(windows["agent_ids"], device=device)
-            weapons = numpy_to_torch(windows["weapon_ids"], device=device)
-            valid = numpy_to_torch(windows["valid"].astype(np.float32), device=device) if "valid" in windows else None
+            players, agents, weapons, valid = _torch_window_batch(cache, batch_rows, device)
             if residual:
                 if z_tree is None:
                     raise ValueError("residual predict needs z_tree")
@@ -267,13 +277,9 @@ def _torch_train_epochs(
         n_seen = 0
         model.train()
         for batch_rows in _iter_batches(rows, batch_size, shuffle=True, rng=rng):
-            windows = cache.windows(batch_rows)
-            players = numpy_to_torch(windows["players"], device=device)
-            agents = numpy_to_torch(windows["agent_ids"], device=device)
-            weapons = numpy_to_torch(windows["weapon_ids"], device=device)
-            valid = numpy_to_torch(windows["valid"].astype(np.float32), device=device) if "valid" in windows else None
-            y = numpy_to_torch(windows["y"].astype(np.float32), device=device)
-            w = numpy_to_torch(windows["weight"].astype(np.float32), device=device)
+            players, agents, weapons, valid = _torch_window_batch(cache, batch_rows, device)
+            y = numpy_to_torch(cache.y[batch_rows].astype(np.float32), device=device)
+            w = numpy_to_torch(cache.weights[batch_rows].astype(np.float32), device=device)
             opt.zero_grad(set_to_none=True)
             if residual:
                 zt = numpy_to_torch(np.asarray(z_tree[batch_rows], dtype=np.float32), device=device)
@@ -369,15 +375,16 @@ def train_one_fold(
     )
     rng = np.random.default_rng(seed)
     prefix = subsample_rows_by_round(frame, plan.prefix_rows)
-    tail = subsample_rows_by_round(frame, plan.tail_rows) if plan.use_early_stop else np.array([], dtype=int)
-    prefix, tail = _split_cap(prefix, tail, window_cap, rng)
-    all_tr = np.concatenate([prefix, tail]) if len(tail) else prefix
+    sampled_tail = subsample_rows_by_round(frame, plan.tail_rows) if plan.use_early_stop else np.array([], dtype=int)
+    prefix, sampled_tail = _split_cap(prefix, sampled_tail, window_cap, rng)
+    all_tr = np.concatenate([prefix, sampled_tail]) if len(sampled_tail) else prefix
+    # Score every inner validation grid point in a full run. Refit still trains on <=32 per round.
+    tail = plan.tail_rows if plan.use_early_stop and window_cap is None else sampled_tail
     val_rows = np.asarray(plan.val_rows, dtype=int)
     plan.prefix_rows = np.asarray(prefix, dtype=int)
     plan.tail_rows = np.asarray(tail, dtype=int)
 
     torch = torch_module()
-    prefer_cuda = True
     if device is None:
         device = _torch_device(prefer_cuda=True)
     elif getattr(device, "type", None) == "cuda":
@@ -401,6 +408,10 @@ def train_one_fold(
 
     from .torch_models import build_torch_model, param_count
 
+    outer_cache = cache.fitted(all_tr)
+    from .residual import ScaledSnapshots
+    outer_l3 = ScaledSnapshots(l3, all_tr) if l3 is not None else None
+
     def _make():
         return build_torch_model(kind, n_agents, n_weapons, seed=seed, n_l3=n_l3).to(device)
 
@@ -416,7 +427,7 @@ def train_one_fold(
         if not plan.use_early_stop or tail_rows is None or len(tail_rows) == 0:
             model, best_epoch, _score = _torch_train_epochs(
                 model,
-                cache,
+                outer_cache,
                 np.asarray(prefix_rows if prefix_rows is not None else all_tr, dtype=int),
                 device=device,
                 epochs=NN_NO_TAIL_EPOCHS if not plan.use_early_stop else max_epochs,
@@ -428,12 +439,12 @@ def train_one_fold(
                 min_epochs=1,
                 frame=frame,
                 z_tree=z_tree,
-                l3=l3,
+                l3=outer_l3,
             )
             return {"model": model, "best_epoch": int(best_epoch), "param_count": n_params}
         model, best_epoch, _score = _torch_train_epochs(
             model,
-            cache,
+            cache.fitted(prefix_rows),
             np.asarray(prefix_rows, dtype=int),
             device=device,
             epochs=max_epochs,
@@ -445,7 +456,7 @@ def train_one_fold(
             min_epochs=es_min,
             frame=frame,
             z_tree=z_tree,
-            l3=l3,
+            l3=ScaledSnapshots(l3, prefix_rows) if l3 is not None else None,
         )
         return {"model": model, "best_epoch": int(best_epoch), "param_count": n_params}
 
@@ -456,7 +467,7 @@ def train_one_fold(
         model = _make()
         model, _ep, _score = _torch_train_epochs(
             model,
-            cache,
+            outer_cache,
             np.asarray(train_rows, dtype=int),
             device=device,
             epochs=epochs,
@@ -468,22 +479,24 @@ def train_one_fold(
             min_epochs=1,
             frame=frame,
             z_tree=z_tree,
-            l3=l3,
+            l3=outer_l3,
         )
         state = dict(state)
         state["model"] = model
         return state
 
     def predict_val(state, rows):
+        started = perf_counter()
         pred = _torch_predict(
             state["model"],
-            cache,
+            outer_cache,
             np.asarray(rows, dtype=int),
             device,
             batch_size,
             z_tree=z_tree,
-            l3=l3,
+            l3=outer_l3,
         )
+        state['prediction_seconds'] = perf_counter() - started
         return pred
 
     _state, pred = run_inner_early_stop(
@@ -496,6 +509,8 @@ def train_one_fold(
     return FoldFitResult(
         pred=np.asarray(pred, dtype=float),
         best_epoch=int(_state["best_epoch"]),
+        prediction_seconds=_state['prediction_seconds'],
+        speed=outer_cache.speed,
         param_count=int(_state["param_count"]),
         backend="torch",
         train_windows=int(len(all_tr if plan.use_early_stop else prefix)),
@@ -619,7 +634,6 @@ def train_residual_cv(
     frame: pd.DataFrame,
     *,
     kind: str,
-    z_tree_by_fold: dict[int, np.ndarray],
     oof_tree: np.ndarray,
     l3: np.ndarray,
     cache: SnapshotCache | None = None,
@@ -631,7 +645,7 @@ def train_residual_cv(
     seed: int = NN_SEED,
     device=None,
 ) -> SequenceCvResult:
-    """Residual CV. Train z_tree from prefix tree; val z_tree from frozen OOF."""
+    """Residual CV using only genuine earlier OOF logits for training."""
     from lightgbm.splits import manifest_group_folds
     from .train import plan_fold
 
@@ -651,18 +665,18 @@ def train_residual_cv(
     cap = window_cap
     if gpu_smoke and cap is None:
         cap = CPU_SMOKE_WINDOWS_PER_FOLD_CAP
-    from .residual import standardize_l3
+    from .residual import honest_margins
+    z_tree = honest_margins(work, oof_tree)
 
     for fold, tr, va in folds:
         fit_rows = training_rows_for_mix(work, tr, mix, vcl_alpha)
-        z_tree = z_tree_by_fold.get(int(fold))
-        if z_tree is None or not np.isfinite(z_tree[fit_rows]).any():
-            oof[va] = clip_p(oof_tree[va])
+        fit_rows = fit_rows[np.isfinite(z_tree[fit_rows])]
+        if not len(fit_rows):
+            oof[va] = oof_tree[va]
             best_epochs.append(0)
             n_windows.append(0)
-            print(f"{kind} fold {fold} r=0 (no prefix tree); val copies OOF tree", flush=True)
+            print(f"{kind} fold {fold} r=0 (no earlier OOF); val copies OOF tree", flush=True)
             continue
-        l3_fold, _, _ = standardize_l3(l3, fit_rows)
         plan = plan_fold(work, fit_rows, va)
         print(
             f"{kind} fold {fold} prefix={len(plan.prefix_rows)} tail={len(plan.tail_rows)} "
@@ -681,7 +695,7 @@ def train_residual_cv(
             seed=seed,
             window_cap=cap,
             z_tree=z_tree,
-            l3=l3_fold,
+            l3=l3,
             n_l3=n_l3,
             min_epochs=RESIDUAL_MIN_EPOCHS,
         )

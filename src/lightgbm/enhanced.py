@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from calibrate import DEV_CALIBRATOR, fit_production_calibrator, nested_calibrate
+from calibrate import fit_production_calibrator, nested_calibrate
 from columns import (
     ENHANCED_ABLATION_PATH,
     ENHANCED_METRICS_PATH,
@@ -70,15 +70,9 @@ FROZEN_MIX_LABEL = "alpha_0.25"
 
 
 def _align_col_from_parquet(frame: pd.DataFrame, path: Path, col: str) -> np.ndarray:
-    oof = pd.read_parquet(path, columns=["map_id", "round_num", "t", col])
-    left = frame[["map_id", "round_num", "t"]].copy()
-    left["_i"] = np.arange(len(frame))
-    merged = left.merge(oof, on=["map_id", "round_num", "t"], how="left")
-    merged = merged.drop_duplicates("_i", keep="first")
-    out = np.full(len(frame), np.nan, dtype=float)
-    idx = merged["_i"].to_numpy()
-    out[idx] = pd.to_numeric(merged[col], errors="coerce").to_numpy(dtype=float)
-    return out
+    from protocol import aligned_probabilities, read_tree_oof
+
+    return aligned_probabilities(frame, read_tree_oof(path, frame), col)
 
 
 def _l3plus_baseline_on_work(work: pd.DataFrame) -> tuple[float, np.ndarray, np.ndarray]:
@@ -86,18 +80,10 @@ def _l3plus_baseline_on_work(work: pd.DataFrame) -> tuple[float, np.ndarray, np.
     l3_path = OOF_DIR / "l3plus.parquet"
     if not l3_path.exists():
         raise SystemExit(f"l3plus OOF missing at {l3_path}")
-    metrics: dict = {}
-    if L3PLUS_METRICS_PATH.exists():
-        metrics = json.loads(L3PLUS_METRICS_PATH.read_text(encoding="utf-8"))
-    old_brier = float(metrics.get("nested_vct_brier") or L3PLUS_NESTED_VCT_BRIER)
-    nested = _align_col_from_parquet(work, l3_path, "nested_calibrated_p")
     raw = _align_col_from_parquet(work, l3_path, "raw_p")
-    nested_cv = nested_calibrate(work, raw)
-    if int(np.isfinite(nested).sum()) < int(
-        np.isfinite(nested_cv["nested_pred"][nested_cv["chosen"]]).sum() * 0.5
-    ):
-        nested = nested_cv["nested_pred"][nested_cv["chosen"]]
-    return old_brier, nested, nested_cv["selection_mask"]
+    result = nested_calibrate(work, raw)
+    return (float(result["selection_brier"]), result["nested_pred"][result["chosen"]],
+            result["selection_mask"])
 
 
 def _fit_frozen_l3plus_family(
@@ -142,7 +128,7 @@ def _persist_frozen_vs_l3plus(
         oof_parquet,
         work,
         bundle["oof"],
-        nested_p=bundle["oof_cal"],
+        nested_p=bundle["oof_cal"], calibrator=bundle["calibrator"],
         deploy_p=deploy,
     )
     model_path = MODELS_DIR / f"{name}.pkl"
@@ -399,14 +385,10 @@ def run_enhanced(train: pd.DataFrame, split_info: dict, l3_cols: list[str], n_lo
     reference_path = Path((reference.get("oof") or {}).get("l3") or (OOF_DIR / "l3.parquet"))
     if not reference_path.is_file():
         raise SystemExit(f"fixed reference L3 OOF missing at {reference_path}")
-    reference_brier = float((reference.get("l3") or {}).get("nested_selection_brier"))
     reference_raw = _align_col_from_parquet(work, reference_path, "raw_p")
-    reference_nested = _align_col_from_parquet(work, reference_path, "nested_calibrated_p")
     reference_cal = nested_calibrate(work, reference_raw)
-    if int(np.isfinite(reference_nested).sum()) < int(
-        np.isfinite(reference_cal["nested_pred"][reference_cal["chosen"]]).sum() * 0.5
-    ):
-        reference_nested = reference_cal["nested_pred"][reference_cal["chosen"]]
+    reference_brier = float(reference_cal["selection_brier"])
+    reference_nested = reference_cal["nested_pred"][reference_cal["chosen"]]
 
     cols = enhanced_cols(l3_cols, ())
     bundle = cv_lgbm_seed_mean(
@@ -433,7 +415,7 @@ def run_enhanced(train: pd.DataFrame, split_info: dict, l3_cols: list[str], n_lo
         oof_path,
         work,
         bundle["oof"],
-        nested_p=bundle["oof_cal"],
+        nested_p=bundle["oof_cal"], calibrator=bundle["calibrator"],
         deploy_p=deploy,
     )
     tm.dump_booster_bundle(MODELS_DIR / "enhanced.pkl", bundle)
@@ -490,19 +472,13 @@ def run_enhanced_search(train: pd.DataFrame, split_info: dict, l3_cols: list[str
             "fixed reference OOF does not match the current snapshots; "
             "run train.py --stage fixed-reference first"
         )
-    l3_brier = float(
-        ((honest.get("l3") or {}).get("nested_selection_brier"))
-        or ((honest.get("tree_family_nested_vct") or {}).get("l1l2l3"))
-        or HONEST_L3_NESTED_VCT_BRIER
-    )
     l3_path = Path((honest.get("oof") or {}).get("l3") or (OOF_DIR / "l3.parquet"))
     if not l3_path.exists():
         raise SystemExit(f"honest L3 OOF missing at {l3_path}")
-    l3_nested = _align_col_from_parquet(work, l3_path, "nested_calibrated_p")
     l3_raw = _align_col_from_parquet(work, l3_path, "raw_p")
     l3_nested_cv = nested_calibrate(work, l3_raw)
-    if int(np.isfinite(l3_nested).sum()) < int(np.isfinite(l3_nested_cv["nested_pred"][l3_nested_cv["chosen"]]).sum() * 0.5):
-        l3_nested = l3_nested_cv["nested_pred"][l3_nested_cv["chosen"]]
+    l3_nested = l3_nested_cv["nested_pred"][l3_nested_cv["chosen"]]
+    l3_brier = float(l3_nested_cv["selection_brier"])
     l3_sel = l3_nested_cv["selection_mask"]
     print(
         f"enhanced mix {FROZEN_MIX_LABEL} vs honest L3 nested VCT {l3_brier:.5f} "
@@ -535,96 +511,55 @@ def run_enhanced_search(train: pd.DataFrame, split_info: dict, l3_cols: list[str
         "groups": {},
         "kept": [],
     }
-    reuse_ablation = False
-    if ENHANCED_ABLATION_PATH.exists() and ENHANCED_ABLATION_PATH.stat().st_size:
-        try:
-            prior = json.loads(ENHANCED_ABLATION_PATH.read_text(encoding="utf-8"))
-            if prior.get("input_sha256") == input_sha and isinstance(prior.get("groups"), dict):
-                ablation_payload["groups"] = prior["groups"]
-                ablation_payload["kept"] = list(prior.get("kept") or [])
-                reuse_ablation = True
-        except json.JSONDecodeError:
-            pass
-
-    current_groups = list(ablation_payload["kept"])
+    # Legacy NPZ files have no keyed predictions or calibration contract.
+    current_groups = []
     current_nested = l3_nested
     current_sel = l3_sel
     current_brier = l3_brier
-    if current_groups:
-        last_tag = "_".join(current_groups)
-        last_npz = OOF_DIR / f"enhanced_ablation_{last_tag}.npz"
-        last_name = current_groups[-1]
-        last_meta = ablation_payload["groups"].get(last_name) or {}
-        if (
-            reuse_ablation
-            and last_npz.exists()
-            and last_meta.get("input_sha256") == input_sha
-            and last_meta.get("nested_vct_brier") is not None
-        ):
-            data = np.load(last_npz)
-            current_nested = data["nested"]
-            current_sel = np.asarray(data["selection_mask"], dtype=bool)
-            current_brier = float(last_meta["nested_vct_brier"])
-
     for group in SLOT_GROUP_ORDER:
         trial_groups = current_groups + [group]
         tag = "_".join(trial_groups)
         npz_path = OOF_DIR / f"enhanced_ablation_{tag}.npz"
         parquet_path = OOF_DIR / f"enhanced_ablation_{tag}.parquet"
         pkl_path = MODELS_DIR / f"enhanced_ablation_{tag}.pkl"
-        prior_g = ablation_payload["groups"].get(group) or {}
-        reusable = (
-            reuse_ablation
-            and prior_g.get("input_sha256") == input_sha
-            and prior_g.get("nested_vct_brier") is not None
-            and npz_path.exists()
-            and list(prior_g.get("added_to") or []) == current_groups
+        cols = enhanced_cols(l3_cols, trial_groups)
+        print(
+            f"=== ablation add {group} on {current_groups or ['l3']} cols={len(cols)} ===",
+            flush=True,
         )
-        if reusable:
-            data = np.load(npz_path)
-            new_nested = data["nested"]
-            new_sel = np.asarray(data["selection_mask"], dtype=bool)
-            new_brier = float(prior_g["nested_vct_brier"])
-            print(f"ablation +{group} reuse nested VCT {new_brier:.6f}", flush=True)
-        else:
-            cols = enhanced_cols(l3_cols, trial_groups)
-            print(
-                f"=== ablation add {group} on {current_groups or ['l3']} cols={len(cols)} ===",
-                flush=True,
-            )
-            bundle = tm.cv_lgbm(
-                work,
-                cols,
-                num_leaves=default_spec["num_leaves"],
-                name=f"enhanced_{tag}",
-                mix=mix,
-                vcl_alpha=alpha,
-                seed=tm.SEED,
-                extra_params={
-                    "min_data_in_leaf": default_spec["min_data_in_leaf"],
-                    "learning_rate": default_spec["learning_rate"],
-                    "feature_fraction": default_spec["feature_fraction"],
-                },
-            )
-            tm.dump_booster_bundle(pkl_path, bundle)
-            deploy = tm._deploy_from_bundle(work, bundle)
-            tm.persist_oof_npz(
-                npz_path,
-                raw=bundle["oof"],
-                nested=bundle["oof_cal"],
-                selection_mask=bundle["selection_mask"],
-                deploy=deploy,
-            )
-            tm.persist_oof_parquet(
-                parquet_path,
-                work,
-                bundle["oof"],
-                nested_p=bundle["oof_cal"],
-                deploy_p=deploy,
-            )
-            new_nested = bundle["oof_cal"]
-            new_sel = bundle["selection_mask"]
-            new_brier = float(bundle["nested_selection_brier"])
+        bundle = tm.cv_lgbm(
+            work,
+            cols,
+            num_leaves=default_spec["num_leaves"],
+            name=f"enhanced_{tag}",
+            mix=mix,
+            vcl_alpha=alpha,
+            seed=tm.SEED,
+            extra_params={
+                "min_data_in_leaf": default_spec["min_data_in_leaf"],
+                "learning_rate": default_spec["learning_rate"],
+                "feature_fraction": default_spec["feature_fraction"],
+            },
+        )
+        tm.dump_booster_bundle(pkl_path, bundle)
+        deploy = tm._deploy_from_bundle(work, bundle)
+        tm.persist_oof_npz(
+            npz_path,
+            raw=bundle["oof"],
+            nested=bundle["oof_cal"],
+            selection_mask=bundle["selection_mask"],
+            deploy=deploy,
+        )
+        tm.persist_oof_parquet(
+            parquet_path,
+            work,
+            bundle["oof"],
+            nested_p=bundle["oof_cal"], calibrator=bundle["calibrator"],
+            deploy_p=deploy,
+        )
+        new_nested = bundle["oof_cal"]
+        new_sel = bundle["selection_mask"]
+        new_brier = float(bundle["nested_selection_brier"])
         shared = np.asarray(current_sel, dtype=bool) & np.asarray(new_sel, dtype=bool)
         shared &= np.isfinite(current_nested) & np.isfinite(new_nested)
         boot = development_paired_bootstrap(work, new_nested, current_nested, shared)
@@ -671,26 +606,10 @@ def run_enhanced_search(train: pd.DataFrame, split_info: dict, l3_cols: list[str
         "runs": {},
         "top3": [],
     }
-    reuse_search = False
-    if ENHANCED_SEARCH_PATH.exists() and ENHANCED_SEARCH_PATH.stat().st_size:
-        try:
-            prior_s = json.loads(ENHANCED_SEARCH_PATH.read_text(encoding="utf-8"))
-            if (
-                prior_s.get("input_sha256") == input_sha
-                and prior_s.get("kept_groups") == current_groups
-                and isinstance(prior_s.get("runs"), dict)
-            ):
-                search_payload["runs"] = prior_s["runs"]
-                reuse_search = True
-        except json.JSONDecodeError:
-            pass
     grid = _coarse_grid()
     search_payload["grid_n"] = len(grid)
     for spec in grid:
         key = _param_spec_key(spec)
-        if key in search_payload["runs"] and search_payload["runs"][key].get("weighted_brier") is not None:
-            print(f"search {key} reuse {search_payload['runs'][key]['weighted_brier']:.6f}", flush=True)
-            continue
         print(f"=== last-fold inner-tail search {key} ===", flush=True)
         scored = score_last_fold_inner_tail(work, kept_cols, spec=spec, mix=mix, vcl_alpha=alpha, tm=tm)
         search_payload["runs"][key] = scored
@@ -713,81 +632,40 @@ def run_enhanced_search(train: pd.DataFrame, split_info: dict, l3_cols: list[str
     full_rows: list[dict] = []
     winner: dict | None = None
     win_bundle = None
-    if isinstance(search_payload.get("full_fold"), list):
-        # keep going; reuse per-key npz below
-        pass
     for spec_run in top3:
         spec = spec_run["spec"]
         key = _param_spec_key(spec)
         npz_path = OOF_DIR / f"enhanced_search_{key}.npz"
         parquet_path = OOF_DIR / f"enhanced_search_{key}.parquet"
         pkl_path = MODELS_DIR / f"enhanced_{key}.pkl"
-        if reuse_search and npz_path.exists() and parquet_path.exists():
-            data = np.load(npz_path)
-            raw = np.asarray(data["raw"], dtype=float)
-            nested = nested_calibrate(work, raw)
-            oof_cal = data["nested"] if "nested" in data.files else nested["nested_pred"][nested["chosen"]]
-            sel = (
-                np.asarray(data["selection_mask"], dtype=bool)
-                if "selection_mask" in data.files
-                else nested["selection_mask"]
-            )
-            bundle = {
-                "name": f"enhanced_{key}",
-                "cols": kept_cols,
-                "boosters": None,
-                "cal": None,
-                "iso": None,
-                "calibrator": nested["chosen"],
-                "oof": raw,
-                "oof_cal": oof_cal,
-                "oof_mask": np.isfinite(raw),
-                "selection_mask": sel,
-                "nested_selection_brier": float(nested["selection_brier"]),
-                "nested_scores": nested["nested_scores"],
-                "mix": mix,
-                "vcl_alpha": alpha,
-                "mix_label": FROZEN_MIX_LABEL,
-                "spec": spec,
-            }
-            if pkl_path.exists():
-                loaded = tm.load_booster_bundle(pkl_path)
-                bundle.update({k: loaded[k] for k in loaded if k not in {"oof", "oof_cal", "selection_mask"}})
-                bundle["oof"] = raw
-                bundle["oof_cal"] = oof_cal
-                bundle["selection_mask"] = sel
-                bundle["nested_selection_brier"] = float(nested["selection_brier"])
-                bundle["nested_scores"] = nested["nested_scores"]
-            print(f"full {key} reuse nested VCT {bundle['nested_selection_brier']:.6f}", flush=True)
-        else:
-            print(f"=== full 5-fold 3-seed {key} ===", flush=True)
-            bundle = cv_lgbm_seed_mean(
-                work,
-                kept_cols,
-                spec=spec,
-                name=f"enhanced_{key}",
-                mix=mix,
-                vcl_alpha=alpha,
-                tm=tm,
-                seeds=ENHANCED_SEEDS,
-            )
-            deploy = tm._deploy_from_bundle(work, bundle)
-            tm.persist_oof_npz(
-                npz_path,
-                raw=bundle["oof"],
-                nested=bundle["oof_cal"],
-                selection_mask=bundle["selection_mask"],
-                deploy=deploy,
-            )
-            tm.persist_oof_parquet(
-                parquet_path,
-                work,
-                bundle["oof"],
-                nested_p=bundle["oof_cal"],
-                deploy_p=deploy,
-            )
-            if bundle.get("boosters"):
-                tm.dump_booster_bundle(pkl_path, bundle)
+        print(f"=== full 5-fold 3-seed {key} ===", flush=True)
+        bundle = cv_lgbm_seed_mean(
+            work,
+            kept_cols,
+            spec=spec,
+            name=f"enhanced_{key}",
+            mix=mix,
+            vcl_alpha=alpha,
+            tm=tm,
+            seeds=ENHANCED_SEEDS,
+        )
+        deploy = tm._deploy_from_bundle(work, bundle)
+        tm.persist_oof_npz(
+            npz_path,
+            raw=bundle["oof"],
+            nested=bundle["oof_cal"],
+            selection_mask=bundle["selection_mask"],
+            deploy=deploy,
+        )
+        tm.persist_oof_parquet(
+            parquet_path,
+            work,
+            bundle["oof"],
+            nested_p=bundle["oof_cal"], calibrator=bundle["calibrator"],
+            deploy_p=deploy,
+        )
+        if bundle.get("boosters"):
+            tm.dump_booster_bundle(pkl_path, bundle)
         row = {
             "key": key,
             "spec": spec,
@@ -822,7 +700,7 @@ def run_enhanced_search(train: pd.DataFrame, split_info: dict, l3_cols: list[str
         oof_parquet,
         work,
         win_bundle["oof"],
-        nested_p=win_bundle["oof_cal"],
+        nested_p=win_bundle["oof_cal"], calibrator=win_bundle["calibrator"],
         deploy_p=deploy,
     )
     if win_bundle.get("boosters"):
@@ -902,14 +780,10 @@ def run_l3plus(train: pd.DataFrame, split_info: dict, l3_cols: list[str], n_lock
         raise SystemExit(
             "enhanced OOF does not match the current snapshots; run train.py --stage enhanced first"
         )
-    enh_brier = float(enh_metrics.get("nested_vct_brier") or ENHANCED_NESTED_VCT_BRIER)
-    enh_nested = _align_col_from_parquet(work, enh_path, "nested_calibrated_p")
     enh_raw = _align_col_from_parquet(work, enh_path, "raw_p")
     enh_nested_cv = nested_calibrate(work, enh_raw)
-    if int(np.isfinite(enh_nested).sum()) < int(
-        np.isfinite(enh_nested_cv["nested_pred"][enh_nested_cv["chosen"]]).sum() * 0.5
-    ):
-        enh_nested = enh_nested_cv["nested_pred"][enh_nested_cv["chosen"]]
+    enh_brier = float(enh_nested_cv["selection_brier"])
+    enh_nested = enh_nested_cv["nested_pred"][enh_nested_cv["chosen"]]
     enh_sel = enh_nested_cv["selection_mask"]
     print(
         f"l3plus mix {FROZEN_MIX_LABEL} spec {FROZEN_L3PLUS_SPEC} cols={len(cols)} "
@@ -933,7 +807,7 @@ def run_l3plus(train: pd.DataFrame, split_info: dict, l3_cols: list[str], n_lock
         oof_parquet,
         work,
         bundle["oof"],
-        nested_p=bundle["oof_cal"],
+        nested_p=bundle["oof_cal"], calibrator=bundle["calibrator"],
         deploy_p=deploy,
     )
     model_path = MODELS_DIR / "l3plus.pkl"

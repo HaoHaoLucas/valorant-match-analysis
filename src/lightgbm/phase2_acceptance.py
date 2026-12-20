@@ -2,7 +2,7 @@
 
 This runs only after ``phase2_eval.py`` has frozen one candidate and scored its
 final holdout.  It never changes the selected candidate or fits on holdout
-labels; it recreates the deterministic candidate predictions to pair them with
+labels. It pairs the stored keyed predictions with
 the immutable Phase 1 artifact, then records the required bootstrap and slice
 evidence.
 """
@@ -23,22 +23,23 @@ SRC = HERE.parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+from artifacts import validate_phase1_artifact
 from metrics import score_pack
 from phase2_eval import (
     FINAL_SCORE_SOURCE,
-    _candidate_frames,
+    _candidate_frame,
     _feature_columns,
     _fit_predict,
     _load_phase1_contract,
+    _selection_record,
     _vct,
 )
 from train import load_booster_bundle, predict_ensemble
+from protocol import KEYS, LIMITS, RESAMPLES, SEED, file_digest, passes_gate
 
 
-RESAMPLES = 1000
-SEED = 42
 MAJOR_SLICES = {
-    "opening_5v5": lambda frame: (
+    "5v5_unplanted": lambda frame: (
         frame["atk_alive"].eq(5) & frame["def_alive"].eq(5) & frame["planted"].eq(0)
     ),
     "post_plant": lambda frame: frame["planted"].eq(1),
@@ -113,7 +114,7 @@ def _slice_report(frame: pd.DataFrame, candidate: np.ndarray, reference: np.ndar
             "reference_brier_round_macro": float(_score(sub, ref)["brier_round_macro"]),
         }
         item["delta_brier_round_macro"] = item["candidate_brier_round_macro"] - item["reference_brier_round_macro"]
-        if item["n_series"] >= 20:
+        if item["n_series"] >= 2:
             item["bootstrap"] = series_bootstrap(sub, cand, ref)
         report[name] = item
     return report
@@ -132,7 +133,7 @@ def _fit_dev_pair(
     cand_target = candidate.loc[candidate["phase2_series_id"].astype(str).isin(selected)]
     base_train = baseline.loc[baseline["phase2_start_date"].astype(str) < first_day]
     base_target = baseline.loc[baseline["phase2_series_id"].astype(str).isin(selected)]
-    keys = ["phase2_series_id", "map_id", "round_num", "t"]
+    keys = ["phase2_series_id", "phase2_start_date", *KEYS, "y"]
     if not cand_target[keys].reset_index(drop=True).equals(base_target[keys].reset_index(drop=True)):
         raise ValueError("development baseline and candidate targets are not pairable")
     candidate_pred = _fit_predict(cand_train, cand_target, _feature_columns(candidate, winner, contract))
@@ -157,23 +158,41 @@ def build_acceptance_report(run_dir: Path, artifact_dir: Path) -> dict[str, Any]
     if not model_path.is_file():
         raise ValueError(f"missing frozen Phase 1 artifact model: {model_path}")
 
-    frames = _candidate_frames(run_dir)
     contract = _load_phase1_contract(run_dir)
+    frozen = run_dir / "frozen_selection.json"
+    if (not frozen.is_file() or file_digest(frozen) != evaluation.get("frozen_selection_sha256")
+            or json.loads(frozen.read_text(encoding="utf-8")) != _selection_record(run_dir, evaluation)):
+        raise ValueError("frozen Phase 2 selection or input changed")
+    predictions = run_dir / "final_predictions.parquet"
+    if not predictions.is_file() or file_digest(predictions) != evaluation.get("prediction_sha256"):
+        raise ValueError("missing or modified final prediction ledger. Do not refit a scored holdout")
+    meta = validate_phase1_artifact(artifact_dir)["metadata"]
+    if (meta.get("selection_sha256") != contract.get("selection_sha256")
+            or meta.get("feature_columns") != contract.get("feature_columns")
+            or meta.get("model_id") != contract.get("model_id")
+            or meta.get("model_sha256") != file_digest(model_path)):
+        raise ValueError("frozen Phase 1 selection differs from reference artifact")
+    frames = {key: _candidate_frame(run_dir, key, contract, "development")
+              for key in {"baseline", winner}}
     dev_frame, dev_candidate, dev_reference = _fit_dev_pair(frames, evaluation, contract)
-
-    scorer = frames[FINAL_SCORE_SOURCE[winner]]
-    holdout = _vct(scorer.loc[scorer["phase2_role"].eq("holdout")]).reset_index(drop=True)
-    development = _vct(frames[winner].loc[frames[winner]["phase2_role"].eq("development")])
-    candidate = _fit_predict(development, holdout, _feature_columns(frames[winner], winner, contract))
+    del frames
+    holdout = _candidate_frame(run_dir, FINAL_SCORE_SOURCE[winner], contract, "holdout")
+    ledger = pd.read_parquet(predictions)
+    identity = ["phase2_series_id", "phase2_start_date", *KEYS, "y"]
+    if not ledger[identity].equals(holdout[identity]):
+        raise ValueError("frozen final identities, timestamps or labels differ")
+    candidate = ledger["candidate_p"].to_numpy(float)
+    if not (np.isfinite(candidate) & (candidate >= 0) & (candidate <= 1)).all():
+        raise ValueError("invalid final predictions")
     expected = float(evaluation["final_holdout"]["brier_round_macro"])
     actual = float(_score(holdout, candidate)["brier_round_macro"])
     if abs(actual - expected) > 1e-12:
-        raise ValueError(f"recreated final candidate differs from frozen evaluation: {actual} != {expected}")
+        raise ValueError(f"keyed final candidate differs from frozen evaluation: {actual} != {expected}")
     bundle = load_booster_bundle(model_path)
     _raw, reference = predict_ensemble(bundle, holdout)
 
     result = {
-        "schema_version": 1,
+        "schema_version": 2,
         "winner": winner,
         "artifact": str(artifact_dir),
         "holdout_scored_once_by": "evaluation.json",
@@ -198,9 +217,14 @@ def build_acceptance_report(run_dir: Path, artifact_dir: Path) -> dict[str, Any]
         result["final_holdout"]["candidate"]["brier_round_macro"]
         - result["final_holdout"]["frozen_phase1_reference"]["brier_round_macro"]
     )
-    result["online_replacement_reason"] = (
-        "requires manual confirmation that overall and all predeclared major-slice bootstrap gates pass"
-    )
+    final = result["final_holdout"]
+    intervals = {"overall": final["bootstrap"],
+                 **{key: item["bootstrap"] for key, item in final["slices"].items() if "bootstrap" in item}}
+    final["gates"] = {key: key in intervals and passes_gate(
+        key, intervals[key]["n_series"], intervals[key]["ci95"][1]
+    ) for key in LIMITS}
+    final["passes"] = all(final["gates"].values())
+    result["online_replacement_reason"] = "offline evidence only, deployment requires a separate decision"
     report_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     return result
 

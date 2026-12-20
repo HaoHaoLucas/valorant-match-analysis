@@ -69,19 +69,40 @@ def score_holdout_once(
     split_manifest_path: Path | None = None,
 ) -> dict[str, Any]:
     """Score predictions on holdout series. Fit nothing. Do not touch split_manifest."""
-    _ = split_manifest_path  # read-only on purpose; never passed to create/rebuild
     ids = holdout_series_ids(holdout_path)
+    manifest = split_manifest_path if split_manifest_path is not None else SPLIT_MANIFEST
+    if manifest.is_file():
+        split = json.loads(manifest.read_text(encoding="utf-8"))
+        known = {str(row["series_id"]) for row in split["series"]}
+        if ids & known:
+            raise ValueError("holdout includes previously assigned series")
     if "series_id" not in frame.columns:
         raise ValueError("frame needs series_id")
     mask = frame["series_id"].astype(str).isin(ids)
     if "role" in frame.columns:
-        mask = mask | (frame["role"].astype(str) == HOLDOUT)
+        mask &= frame["role"].eq(HOLDOUT)
+    if "is_main_eval" in frame or "t" in frame:
+        from lightgbm.protocol import grid_mask
+        mask &= grid_mask(frame)
     sub = frame.loc[mask]
     pred = np.asarray(p, dtype=float)
-    if len(pred) != len(frame):
+    if pred.shape != (len(frame),):
         raise ValueError("p length must match frame")
     if len(sub) == 0:
-        return {"scored": True, "fitted": False, "n": 0, "role": HOLDOUT}
-    pack = score_pack(sub, pred[mask.to_numpy()])
+        return {"scored": False, "fitted": False, "n": 0, "role": HOLDOUT}
+    values = pred[mask.to_numpy()]
+    if not ((values >= 0) & (values <= 1)).all():
+        raise ValueError("invalid or missing holdout probabilities")
+    if set(sub.series_id.astype(str)) != ids:
+        raise ValueError("incomplete registered holdout coverage")
+    keys = ["map_id", "round_num"] + (["t"] if "t" in sub else [])
+    if sub.duplicated(keys).any():
+        raise ValueError("duplicate holdout keys")
+    # This legacy diagnostic cannot authorize deployment. Keep one keyed record
+    # per manifest so repeated calls cannot repeatedly score the same samples.
+    dest = holdout_path if holdout_path is not None else HOLDOUT_PATH
+    with dest.with_suffix(".predictions.parquet").open("xb") as stream:
+        sub[["series_id", *keys, "y"]].assign(p=values).to_parquet(stream, index=False)
+    pack = score_pack(sub, values)
     pack.update({"scored": True, "fitted": False, "role": HOLDOUT})
     return pack

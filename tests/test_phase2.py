@@ -267,8 +267,17 @@ def test_phase2_evaluator_selects_on_development_and_scores_final_holdout_once(t
     baseline = pd.DataFrame(base_rows)
     replay = pd.DataFrame(base_rows + final_rows)
     for frame in (baseline, replay):
+        frame["t"] = 0.
+        frame["is_main_eval"] = True
+        frame["sample_kind"] = "grid"
+        frame["is_terminal"] = False
         frame["history_missing"] = 0.0
         frame["atk_pre_elo"] = 1500.0
+    # Zero-weight events were still influencing the unweighted score.
+    extra = replay.tail(1).copy()
+    extra["sample_kind"] = "event"
+    terminal = extra.assign(sample_kind="grid", is_terminal=True, is_main_eval=False)
+    replay = pd.concat([replay, extra, terminal], ignore_index=True)
     baseline.drop(columns=["history_missing", "atk_pre_elo"]).to_parquet(run / "baseline.parquet", index=False)
     replay.drop(columns=["history_missing", "atk_pre_elo"]).to_parquet(run / "replay_only.parquet", index=False)
     baseline.to_parquet(run / "history_only.parquet", index=False)
@@ -291,7 +300,26 @@ def test_phase2_evaluator_selects_on_development_and_scores_final_holdout_once(t
     assert first.returncode == 0
     assert result["final_holdout_scored"] is True
     assert result["final_holdout"]["n_series"] == 30
+    assert result["final_holdout"]["n"] == 60
+    frozen = json.loads((run / "frozen_selection.json").read_text(encoding="utf-8"))
+    assert frozen["winner"] == result["winner"] and "final_holdout" not in frozen
+    assert frozen["protocol"]["upper_ci95"]["pistol"] == .002
+    ledger = pd.read_parquet(run / "final_predictions.parquet")
+    assert len(ledger) == 60 and not ledger.duplicated(["map_id", "round_num", "t"]).any()
+    assert ledger.candidate_p.between(0, 1).all()
     assert all("terminal_t" not in row["features"] for row in result["development"].values())
     second = subprocess.run(command, capture_output=True, text=True)
     assert second.returncode != 0
     assert "already scored" in second.stderr
+    # Acceptance cannot silently generate a new candidate when the old scores are lost.
+    reference = tmp_path / "artifact"
+    (reference / "models").mkdir(parents=True)
+    (reference / "models" / "enhanced.pkl").touch()
+    accept = [sys.executable, str(script.with_name("phase2_acceptance.py")),
+              "--run-dir", str(run), "--artifact", str(reference)]
+    ledger.assign(candidate_p=.73).to_parquet(run / "final_predictions.parquet", index=False)
+    failed = subprocess.run(accept, capture_output=True, text=True)
+    assert failed.returncode and "modified final prediction ledger" in failed.stderr
+    (run / "frozen_selection.json").write_text("{}", encoding="utf-8")
+    failed = subprocess.run(accept, capture_output=True, text=True)
+    assert failed.returncode and "frozen Phase 2 selection" in failed.stderr

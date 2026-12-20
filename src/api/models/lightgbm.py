@@ -149,6 +149,39 @@ def loaded_at() -> str | None:
     return _LOADED_AT
 
 
+def _artifact_frame(parquet: Path, features: list[str], map_meta, paths: dict[str, Path]):
+    """Apply the same frozen preprocessing without copying the entire snapshot table in joins."""
+    import pyarrow.parquet as pq
+
+    keys = {"series_id", "map_id", "round_num", "t", "action_ms", "is_main_eval",
+            "sample_kind", "terminal_t", "is_terminal", "y"}
+    inputs = {"map_id", "series_id", "tier", "event_name", "circuit", "planted",
+              "replay_ms_since_plant", "spike_ms_left"}
+    for side in ("atk", "def"):
+        inputs.add(f"{side}_alive_agents")
+        for i in range(1, 6):
+            inputs.add(f"{side}_weapon_{i}")
+            if f"{side}_pid_id_{i}" in features:
+                inputs.add(f"{side}_pid_{i}")
+    wanted = keys | set(features)
+    with pq.ParquetFile(parquet) as source:
+        available = set(source.schema_arrow.names)
+        slim = source.read(sorted(inputs & available), use_threads=False).to_pandas()
+        slim["_snapshot_index"] = pd.RangeIndex(len(slim))
+        encoded, _ = map_meta.attach_time_and_agents(slim, **paths)
+        if not pd.Index(encoded["_snapshot_index"]).equals(pd.RangeIndex(len(slim))):
+            raise ValueError("artifact preprocessing changed snapshot order")
+        columns = {c: encoded[c] for c in encoded if c in wanted}
+        del slim, encoded
+        # Limit peak memory while materializing numeric columns. This also
+        # avoids reading hundreds of unused research columns from the artifact.
+        remaining = sorted((wanted & available) - set(columns))
+        for i in range(0, len(remaining), 16):
+            batch = source.read(remaining[i:i + 16], use_threads=False).to_pandas(split_blocks=True)
+            columns.update({c: batch[c] for c in batch})
+    return pd.DataFrame(columns, copy=False)
+
+
 class LightGBMRuntime:
     def __init__(
         self,
@@ -163,7 +196,6 @@ class LightGBMRuntime:
         self._artifact_metadata = (
             dict(artifact_manifest.get("metadata") or {}) if artifact_manifest is not None else None
         )
-        frame = pd.read_parquet(parquet)
         map_meta = local_lightgbm_module("map_meta")
         preprocessing_paths: dict[str, Path] = {}
         if self._artifact_metadata is not None:
@@ -175,7 +207,11 @@ class LightGBMRuntime:
                 "weapon_path": root / "weapon_pool.json",
                 "pid_path": root / "pid_pool.json",
             }
-        self._frame, _ = map_meta.attach_time_and_agents(frame, **preprocessing_paths)
+            self._frame = _artifact_frame(
+                parquet, self._artifact_metadata["feature_columns"], map_meta, preprocessing_paths,
+            )
+        else:
+            self._frame, _ = map_meta.attach_time_and_agents(pd.read_parquet(parquet))
         self._bundles: dict[str, dict[str, Any]] = {}
 
     def load_bundle(self, model_id: str) -> dict[str, Any] | None:

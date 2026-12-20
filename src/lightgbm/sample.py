@@ -8,9 +8,11 @@ import pandas as pd
 try:
     from .constants import ATTACK_CLOCK_HINT_MS, EVENT_SAMPLE_TYPES, GRID_MS
     from .players import active_player_ids, player_teams
+    from .protocol import grid_mask
 except ImportError:
     from constants import ATTACK_CLOCK_HINT_MS, EVENT_SAMPLE_TYPES, GRID_MS
     from players import active_player_ids, player_teams
+    from protocol import grid_mask
 
 
 def _event_t(events: list[dict[str, Any]], event_type: str) -> float | None:
@@ -115,10 +117,14 @@ def terminal_event_t(rnd: dict[str, Any], replay: dict[str, Any]) -> float | Non
 
 
 def _assign_round_weights(rows: list[dict[str, Any]]) -> None:
-    n = sum(1 for row in rows if row["is_main_eval"] and row["sample_kind"] != "event")
+    def eligible(row):
+        return (row["is_main_eval"] and not row["is_terminal"]
+                and row["sample_kind"] in {"grid", "grid_and_event"})
+
+    n = sum(eligible(row) for row in rows)
     weight = (1.0 / n) if n else 0.0
     for row in rows:
-        if row["is_main_eval"] and row["sample_kind"] != "event":
+        if eligible(row):
             row["train_weight"] = weight
         else:
             row["train_weight"] = 0.0
@@ -188,10 +194,9 @@ def sample_times(rnd: dict[str, Any], replay: dict[str, Any]) -> list[dict[str, 
     for key in sorted(grid):
         row = grid[key]
         tval = row["t"]
-        is_main = terminal is None or tval < terminal - 1e-6
         row["terminal_t"] = terminal
-        row["is_main_eval"] = bool(is_main)
-        row["is_terminal"] = bool(terminal is not None and abs(tval - terminal) < 1.0)
+        row["is_terminal"] = terminal is not None and key == int(round(terminal))
+        row["is_main_eval"] = bool(not row["is_terminal"] and (terminal is None or tval < terminal))
         rows.append(row)
     _assign_round_weights(rows)
     return rows
@@ -204,7 +209,7 @@ def service_frame(frame: pd.DataFrame) -> pd.DataFrame:
     """
     if frame.empty:
         return frame
-    main = frame["is_main_eval"] & (frame["sample_kind"] != "event")
+    main = grid_mask(frame)
     keep = main | frame["is_terminal"]
     return frame.loc[keep].sort_values("t")
 

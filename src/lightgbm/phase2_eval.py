@@ -41,6 +41,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from metrics import score_pack
+from protocol import KEYS, LIMITS, RESAMPLES, SEED, file_digest, grid_mask
 
 
 ABLATIONS = ("baseline", "replay_only", "history_only", "combined")
@@ -147,14 +148,48 @@ def _score(frame: pd.DataFrame, pred: np.ndarray) -> dict[str, Any]:
     return result
 
 
-def _candidate_frames(run_dir: Path) -> dict[str, pd.DataFrame]:
-    frames = {name: pd.read_parquet(run_dir / f"{name}.parquet") for name in ABLATIONS}
-    for name, frame in frames.items():
-        needed = {"y", "phase2_role", "phase2_series_id", "phase2_start_date"}
-        missing = needed - set(frame.columns)
-        if missing:
-            raise ValueError(f"{name}.parquet missing Phase 2 columns: {sorted(missing)}")
-    return frames
+def _candidate_frame(run_dir: Path, name: str, contract: dict, role: str) -> pd.DataFrame:
+    """Read one projected population. Exclude holdout rows during selection."""
+    import pyarrow.parquet as pq
+
+    path = run_dir / f"{name}.parquet"
+    available = set(pq.ParquetFile(path).schema_arrow.names)
+    mandatory = {"y", "phase2_role", "phase2_series_id", "phase2_start_date",
+                 "is_main_eval", "sample_kind", "is_terminal", *KEYS}
+    if missing := mandatory - available:
+        raise ValueError(f"{name}.parquet missing Phase 2 columns: {sorted(missing)}")
+    features = _feature_columns(pd.DataFrame(columns=sorted(available)), name, contract)
+    optional = {"tier", "train_weight", "action_ms", "terminal_t", "map_name",
+                "atk_alive", "def_alive", "planted"} & available
+    frame = pd.read_parquet(path, columns=sorted(mandatory | set(features) | optional),
+                            filters=[("phase2_role", "==", role)])
+    frame = _vct(frame.loc[grid_mask(frame)]).reset_index(drop=True)
+    if (frame.empty or frame.duplicated(KEYS).any() or not frame.y.isin([0, 1]).all()
+            or frame[KEYS + ["y", "phase2_start_date", "phase2_series_id"]].isna().any().any()
+            or frame.phase2_series_id.astype(str).str.strip().eq("").any()
+            or frame.map_id.astype(str).str.strip().eq("").any()):
+        raise ValueError(f"{name}: duplicate ticks or missing identities")
+    dates = pd.to_datetime(frame.phase2_start_date, format="%Y-%m-%d", errors="coerce")
+    if (dates.isna().any() or not dates.dt.strftime("%Y-%m-%d").eq(frame.phase2_start_date).all()
+            or frame.groupby("phase2_series_id").phase2_start_date.nunique().gt(1).any()):
+        raise ValueError(f"{name}: invalid or inconsistent dates")
+    if frame.groupby(KEYS[:2]).y.nunique().gt(1).any():
+        raise ValueError(f"{name}: inconsistent round label")
+    return frame
+
+
+def _selection_record(run_dir: Path, result: dict[str, Any]) -> dict[str, Any]:
+    """Everything affecting selection is frozen before opening the final population."""
+    fields = ("winner", "fixed_params", "phase1_contract", "selection_first_day",
+              "selection_series", "development")
+    return {
+        **{k: result[k] for k in fields},
+        "files": {name: file_digest(run_dir / name) for name in (
+            "phase1_contract.json", "split_manifest.json", *(f"{key}.parquet" for key in ABLATIONS)
+        )},
+        "protocol": {"upper_ci95": LIMITS, "overall_strict": True, "resamples": RESAMPLES,
+                     "seed": SEED, "grid": "preterminal-action"},
+    }
 
 
 def evaluate_phase2(run_dir: Path) -> dict[str, Any]:
@@ -165,28 +200,36 @@ def evaluate_phase2(run_dir: Path) -> dict[str, Any]:
         old = json.loads(report_path.read_text(encoding="utf-8"))
         if old.get("final_holdout_scored"):
             raise FileExistsError("final Phase 2 holdout was already scored for this run")
-    frames = _candidate_frames(run_dir)
     phase1_contract = _load_phase1_contract(run_dir)
-    select_series, select_first_day = _selection_series(frames["baseline"])
     development_scores: dict[str, Any] = {}
-    for name, frame in frames.items():
-        cols = _feature_columns(frame, name, phase1_contract)
-        development = _vct(frame.loc[frame["phase2_role"].eq("development")])
+    identity = ["phase2_series_id", "phase2_start_date", *KEYS, "y"]
+    expected = None
+    for name in ABLATIONS:
+        development = _candidate_frame(run_dir, name, phase1_contract, "development")
+        if name == "baseline":
+            select_series, select_first_day = _selection_series(development)
+        cols = _feature_columns(development, name, phase1_contract)
         train = development.loc[development["phase2_start_date"].astype(str) < select_first_day]
         target = development.loc[development["phase2_series_id"].astype(str).isin(select_series)]
+        matched = target[identity].sort_values(KEYS).reset_index(drop=True)
+        if expected is None:
+            expected = matched
+        elif not matched.equals(expected):
+            raise ValueError("Phase 2 selection keys, dates or labels differ")
+        if set(train.phase2_series_id) & set(target.phase2_series_id):
+            raise ValueError("Phase 2 training overlaps selection")
         pred = _fit_predict(train, target, cols)
         development_scores[name] = {
-            "features": cols,
-            "train_rows": int(len(train)),
-            "selection_rows": int(len(target)),
-            "selection": _score(target, pred),
+            "features": cols, "train_rows": int(len(train)),
+            "selection_rows": int(len(target)), "selection": _score(target, pred),
         }
+        del train, target, development
     winner = min(
         ABLATIONS,
         key=lambda name: (development_scores[name]["selection"]["brier_round_macro"], ABLATIONS.index(name)),
     )
     result: dict[str, Any] = {
-        "schema_version": 1,
+        "schema_version": 2,
         "fixed_params": FIXED_PARAMS,
         "manifest_status": manifest.get("status"),
         "phase1_contract": phase1_contract,
@@ -198,13 +241,33 @@ def evaluate_phase2(run_dir: Path) -> dict[str, Any]:
         "online_replacement_eligible": False,
     }
     if manifest.get("status") == "holdout_ready":
-        scorer = frames[FINAL_SCORE_SOURCE[winner]]
-        holdout = _vct(scorer.loc[scorer["phase2_role"].eq("holdout")])
+        if (run_dir / "final_predictions.parquet").exists():
+            raise FileExistsError("final predictions already frozen for this run")
+        record = _selection_record(run_dir, result)
+        frozen = run_dir / "frozen_selection.json"
+        if frozen.exists():
+            if json.loads(frozen.read_text(encoding="utf-8")) != record:
+                raise ValueError("frozen Phase 2 selection or input changed")
+        else:
+            with frozen.open("x", encoding="utf-8") as stream:
+                json.dump(record, stream, ensure_ascii=False, indent=2, allow_nan=False)
+        result["frozen_selection_sha256"] = file_digest(frozen)
+        holdout = _candidate_frame(run_dir, FINAL_SCORE_SOURCE[winner], phase1_contract, "holdout")
         n_series = int(holdout["phase2_series_id"].astype(str).nunique())
         if n_series < 30:
             raise ValueError(f"holdout_ready manifest has only {n_series} VCT series")
-        train = _vct(frames[winner].loc[frames[winner]["phase2_role"].eq("development")])
+        train = _candidate_frame(run_dir, winner, phase1_contract, "development")
+        if (set(train.phase2_series_id) & set(holdout.phase2_series_id)
+                or train.phase2_start_date.max() >= holdout.phase2_start_date.min()):
+            raise ValueError("Phase 2 final holdout is not chronologically disjoint")
         pred = _fit_predict(train, holdout, development_scores[winner]["features"])
+        if pred.shape != (len(holdout),) or not ((0 <= pred) & (pred <= 1)).all():
+            raise ValueError("incomplete or invalid final predictions")
+        # Freeze the exact keyed predictions before summarizing. Acceptance never refits them.
+        prediction_path = run_dir / "final_predictions.parquet"
+        with prediction_path.open("xb") as stream:
+            holdout[identity].assign(candidate_p=pred).to_parquet(stream, index=False)
+        result["prediction_sha256"] = file_digest(prediction_path)
         result["final_holdout"] = _score(holdout, pred)
         result["final_holdout_scored"] = True
         # A score is evidence only; the plan's bootstrap/slice gates still own publication.
