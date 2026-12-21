@@ -9,7 +9,7 @@ from .trajectory_hole_paths import _center, _knots
 from .trajectory_observer_index import _allowed, _root, _score
 from .trajectory_opening_paths import _sample
 from .trajectory_reacquisition import _windows
-from .trajectory_route_surface import load
+
 from .trajectory_surface_evidence import _ordinary
 from .trajectory_sustained import registered_scene
 
@@ -273,10 +273,3 @@ def repair(raw, routes, source, *, surface):
     if s is None:
         return dict(windows=[], applied_cells=0)
     return _arbitrate(s, list(_plans(s, surface)), surface=surface)
-
-
-def apply_opening_reconnect(raw, d, src):
-    """Replay with the same registered surface as the observer recovery pipeline."""
-    if not src or not raw.get("observations") or not raw.get("frames"):
-        return 0
-    return repair(raw, d, src, surface=load(src, raw["frames"]))["applied_cells"]

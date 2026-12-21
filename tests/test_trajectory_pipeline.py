@@ -397,3 +397,24 @@ def test_relink_is_opt_in_and_records_all_stages(tmp_path, monkeypatch):
             expand_experiments([stage], None)
     with pytest.raises(ValueError, match="full observer"):
         expand_experiments(["observer-relink"], {"p"})
+
+
+def test_opening_recovery_is_explicit_and_preserves_relink(tmp_path, monkeypatch):
+    from src.vod_enrichment.trajectory_observer_paths import (
+        OPENING_STAGES, PRESETS, expand_experiments,
+    )
+
+    run = _round(tmp_path, monkeypatch)
+    out = tmp_path / "opening"
+    result = replay(run, out, experiments=["observer-opening"])
+    assert result["experiments"] == sorted(PRESETS["observer-relink"].union(OPENING_STAGES))
+    assert not set(OPENING_STAGES).intersection(PRESETS["observer-relink"])
+    for stage in OPENING_STAGES:
+        assert stage not in read(run / "receipt.json")["experiments"]
+        field = stage.replace("-", "_")
+        assert result[field] == read(out / "receipt.json")[field]
+        assert result[field] == {"windows": [], "applied_cells": 0}
+        with pytest.raises(ValueError, match="requires all relinking"):
+            expand_experiments([stage], None)
+    with pytest.raises(ValueError, match="full observer"):
+        expand_experiments(["observer-opening"], {"p"})

@@ -10,7 +10,7 @@ from .trajectory_hidden_teammate import _conflict
 from .trajectory_hole_paths import _center, _knots
 from .trajectory_observer_index import _allowed, _is_native, _root
 from .trajectory_opening_paths import _sample
-from .trajectory_route_surface import load
+
 from .trajectory_sustained import registered_scene
 from .trajectory_team_paths import carrier_conflict, valid_point
 from .trajectory_v2 import SPEED
@@ -217,9 +217,3 @@ def repair(raw, routes, source, *, surface):
         )
         receipt["applied_cells"] += len(changes)
     return receipt
-
-
-def apply_opening_group(raw, d, src):
-    if not src or not d.get("frames") or not next(_windows(d["frames"]), None):
-        return 0
-    return repair(raw, d, src, surface=load(src, raw["frames"]))["applied_cells"]

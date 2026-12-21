@@ -13,7 +13,7 @@ from .alignment import segments_from
 from .trajectory_pipeline import Options, audit_log, freeze
 from .trajectory_decisions import Decisions
 from .trajectory_observer_paths import (
-    BASELINE_REQUIRED, EXPERIMENTS, NATIVE_PATHS, OBSERVER_CONTINUITY, PORTRAIT_STAGES, RELINK_STAGES, propose_paths,
+    BASELINE_REQUIRED, EXPERIMENTS, NATIVE_PATHS, OBSERVER_CONTINUITY, OPENING_STAGES, PORTRAIT_STAGES, RELINK_STAGES, propose_paths,
 )
 from .trajectory_v2_continuity import reconcile
 from . import media, smoke_layout
@@ -487,6 +487,8 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
     """Run all post-detector stages on an isolated, mutable copy of a round."""
     if set(experiments) - EXPERIMENTS:
         raise ValueError("Unknown trajectory experiment")
+    if set(experiments).intersection(OPENING_STAGES) and not set(RELINK_STAGES) <= set(experiments):
+        raise ValueError("Opening recovery requires all relinking stages")
     if set(experiments).intersection(RELINK_STAGES) and not set(PORTRAIT_STAGES) <= set(experiments):
         raise ValueError("Relinking requires all portrait stages")
     if set(experiments).intersection(PORTRAIT_STAGES) and "anchor-recovery" not in experiments:
@@ -838,6 +840,10 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
                 from .trajectory_crowd_relink import repair as crowd_relink
                 from .trajectory_long_bridge import repair as long_bridge
 
+                from .trajectory_opening_group import repair as opening_group
+                from .trajectory_opening_reconnect import repair as opening_reconnect
+                from .trajectory_opening_approach import repair as opening_approach
+
                 # Correct disputed assignments first. Gap recovery rechecks
                 # ownership against the resulting route before filling holes.
                 for stage, repair in (
@@ -848,6 +854,9 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
                     ("disputed-chain", disputed_chain),
                     ("crowd-relink", crowd_relink),
                     ("long-bridge", long_bridge),
+                    ("opening-group", opening_group),
+                    ("opening-reconnect", opening_reconnect),
+                    ("opening-approach", opening_approach),
                 ):
                     if stage not in experiments:
                         continue
