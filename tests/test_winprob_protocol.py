@@ -11,9 +11,9 @@ from fixtures import make_round, snapshot
 
 from experiments.winprob.evaluation import compare, paired_interval
 from experiments.winprob.ultimate import cast_features
-from lightgbm.features import features_at, position_class
-from lightgbm.map_geometry import geometry_for
-from lightgbm.protocol import (
+from src.lightgbm.features import features_at, position_class
+from src.lightgbm.map_geometry import geometry_for
+from src.lightgbm.protocol import (
     cache_contract,
     checked_oof,
     expected_oof,
@@ -21,7 +21,7 @@ from lightgbm.protocol import (
     read_cached_oof,
     seal_oof,
 )
-from lightgbm.state import collapse_player_states, state_at_or_before
+from src.lightgbm.state import collapse_player_states, state_at_or_before
 
 
 def tiny():
