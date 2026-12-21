@@ -478,3 +478,26 @@ centers already rejected by earlier passes cannot be recycled. The checks
 preserve native life and movement boundaries. Record the clock policy and
 the evaluated interval separately when comparing results. Extending to
 the start of the action phase can expose failures before the first kill.
+
+### Reviewing an overlap at the start of a round
+
+```sh
+python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/opening --experiment observer-opening
+```
+
+This optional full-observer preset runs the three checks below after
+`observer-relink`. Each check sees the previous accepted changes. The
+original presets and the export default keep their existing behavior.
+
+| Receipt field | When a position may change |
+| --- | --- |
+| `opening_group` | A single moving teammate explains an opening hold or a long interpolation. Three independent portraits confirm each available endpoint. An opening hold also needs repeated overlaps with two other teammates. |
+| `opening_reconnect` | A stationary detection recurs while the player is visibly elsewhere. A chain of same-team centers leads to a confirmed return after an unsupported prior. A competing route with similar support blocks the repair. |
+| `opening_approach` | A single weak, uncolored detection anchors a long opening hold. Frames from the preceding four seconds must show the missing portrait moving into the only stationary teammate. Later independent portraits supply appearance templates only. |
+
+The last check uses the original video with the capture's media digest.
+It skips the repair when the preceding frames are unavailable, overlap a
+known replay or another round, or fail the visual checks. The receipt
+includes the sampled presentation times and the template detection IDs.
+Estimates retain ambiguous identity. Teammates keep their observations,
+and tracking breaks remain in the output.

@@ -38,6 +38,8 @@ PORTRAIT_STAGES = ("yoru-tracks", "candidate-paths", "companion-gaps")
 PRESETS["observer-portrait-recovery"] = PRESETS["observer-anchor-recovery"].union(PORTRAIT_STAGES)
 RELINK_STAGES = ("static-recovery", "disputed-chain", "crowd-relink", "long-bridge")
 PRESETS["observer-relink"] = PRESETS["observer-portrait-recovery"].union(RELINK_STAGES)
+OPENING_STAGES = ("opening-group", "opening-reconnect", "opening-approach")
+PRESETS["observer-opening"] = PRESETS["observer-relink"].union(OPENING_STAGES)
 BASELINE_REQUIRED = frozenset(
     {"static-marks", "template-marks", "decoy-votes", "continuity"}
 )
@@ -46,6 +48,7 @@ EXPERIMENTS = (
     | BASELINE_REQUIRED
     | frozenset(PORTRAIT_STAGES)
     | frozenset(RELINK_STAGES)
+    | frozenset(OPENING_STAGES)
     | {"overlap", "regions", "temporal", "weak-tracks", "sustained", "reacquisition", "overlap-recovery", "overlap-chain", "hidden-teammate", "anchor-recovery"}
 )
 
@@ -58,6 +61,8 @@ def expand_experiments(experiments, scope):
         raise ValueError(
             "Use a single observer preset alone or specify individual experiments"
         )
+    if selected.intersection(OPENING_STAGES) and not set(RELINK_STAGES) <= selected:
+        raise ValueError("Opening recovery requires all relinking stages")
     if selected.intersection(RELINK_STAGES) and not set(PORTRAIT_STAGES) <= selected:
         raise ValueError("Relinking requires all portrait stages")
     if selected.intersection(PORTRAIT_STAGES) and "anchor-recovery" not in selected:
