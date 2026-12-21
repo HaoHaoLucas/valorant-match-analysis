@@ -28,7 +28,7 @@ _REFERENCES = (
 )
 
 
-def _safe_to_replace(p, *, opening=False, hole=False):
+def _safe_to_replace(p, *, opening=False, hole=False, departure=False):
     return (
         (
             p.get("life_state") == "alive"
@@ -50,6 +50,8 @@ def _safe_to_replace(p, *, opening=False, hole=False):
             )
             or hole
             and p.get("method") == "native_portrait_evidence"
+            or departure
+            and p.get("method") == "native_teleport_portrait_boundary"
         )
         and not p.get("provenance", {}).get("human_confirmed")
         and not any(
@@ -170,7 +172,7 @@ def _retained_owners(scene, plan, retired):
     permitted = {}
     missing = retired.difference(scene.dets)
     if missing:
-        if plan["kind"] != "map_hole_team_estimate":
+        if plan["kind"] not in ("map_hole_team_estimate", "reacquired_team_estimate"):
             return False
         # A portrait generated during replay is absent from the capture.
         # Require the exact owner, PTS and ID produced by that replay step.
@@ -211,8 +213,15 @@ def _retained_owners(scene, plan, retired):
         old = scene.player(t, uid)
         owners = set(scene.owners[oid]) - {uid}
         if owners:
+            # Withdraw only the disputed player's attribution. The remaining
+            # player keeps the exact same center, references and status.
+            attribution = (
+                plan["kind"] == "reacquired_team_estimate"
+                and oid in plan.get("attribution_only_ids", ())
+                and len(owners) == 1
+            )
             if (
-                plan["kind"] != "carrier_collision"
+                (plan["kind"] != "carrier_collision" and not attribution)
                 or old.get("position_source") != "group_shared"
                 or uid not in scene.owners[oid]
             ):
@@ -221,7 +230,10 @@ def _retained_owners(scene, plan, retired):
             for v in owners:
                 p = scene.player(t, v)
                 if (
-                    scene.teams[v] != scene.teams[uid]
+                    (
+                        scene.teams[v] != scene.teams[uid]
+                        and not (attribution and plan.get("other_owner") == v)
+                    )
                     or not _allowed(scene, v, oid)
                     or p.get("life_state") != "alive"
                     or p.get("identity_conflict")
@@ -234,8 +246,10 @@ def _retained_owners(scene, plan, retired):
                     direct += 1
                 elif not (
                     p["position_source"] == "group_shared"
-                    and v == plan["badge_owner"]
-                    and oid in plan["badge_ids"]
+                    and (
+                        attribution
+                        or v == plan["badge_owner"] and oid in plan["badge_ids"]
+                    )
                 ):
                     return False
             if direct > 1:
@@ -291,15 +305,17 @@ def _revision(scene, plan):
     group = "peer" in plan
     mark = plan.get("visual_mark", False)
     hole = plan["kind"] == "map_hole_team_estimate"
+    reacquired = plan["kind"] == "reacquired_team_estimate"
+    duplicate = plan["kind"] == "surviving_portrait_estimate"
+    held = reacquired or duplicate or plan["kind"] in (
+        "off_surface_team_estimate", "detached_team_estimate"
+    )
     masked = hole or plan["kind"] in (
         "masked_carrier_relative_estimate",
         "verified_carrier_bracket",
         "landmark_portrait_bracket",
     )
-    edge = masked or plan["kind"] in (
-        "off_surface_local_bracket",
-        "off_surface_team_estimate",
-    )
+    edge = masked or held or plan["kind"] == "off_surface_local_bracket"
     retired = set(
         plan["rejected_roots"] if group or mark or edge else plan["original_support"]
     )
@@ -314,7 +330,12 @@ def _revision(scene, plan):
         if (
             i in changes
             or not _safe_to_replace(
-                p, opening=(mark or hole) and plan["opening"], hole=hole
+                p,
+                opening=duplicate
+                or (mark or hole) and plan["opening"]
+                or reacquired and plan.get("opening", False),
+                hole=hole or reacquired,
+                departure=duplicate and t in plan.get("departure_holds", ()),
             )
             or any(not _allowed(scene, uid, oid) or oid in retired for oid in ids)
             or any(oid not in retired for oid in p.get("observation_ids", ()))
@@ -332,7 +353,7 @@ def _revision(scene, plan):
                 else radius,
                 related=related,
                 hold=(mark and plan["opening"])
-                or plan["kind"] == "off_surface_team_estimate"
+                or held
                 or (
                     masked and not plan["exposure_ms"][0] <= t <= plan["exposure_ms"][1]
                 ),
@@ -362,7 +383,10 @@ def _revision(scene, plan):
                 observations=observed,
                 related=related,
             )
-    if (hole or plan["kind"] == "landmark_portrait_bracket") and retired != {
+    retire_all = hole or reacquired or duplicate or plan["kind"] in (
+        "landmark_portrait_bracket", "detached_team_estimate"
+    )
+    if retire_all and retired != {
         oid for p in changes.values() for oid in p.get("rejected_observation_ids", ())
     }:
         return None

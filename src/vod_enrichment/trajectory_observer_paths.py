@@ -19,12 +19,34 @@ OBSERVER_CONTINUITY = OBSERVER_RECOVERY | {"continuity"}
 PRESETS = {
     "observer-recovery": OBSERVER_RECOVERY,
     "observer-continuity": OBSERVER_CONTINUITY,
+    "observer-anchor-recovery": OBSERVER_CONTINUITY | {
+        "sustained", "reacquisition", "overlap-recovery", "overlap-chain", "hidden-teammate", "anchor-recovery"
+    },
+    "observer-hidden-teammate": OBSERVER_CONTINUITY | {
+        "sustained", "reacquisition", "overlap-recovery", "overlap-chain", "hidden-teammate"
+    },
+    "observer-overlap-chain": OBSERVER_CONTINUITY | {
+        "sustained", "reacquisition", "overlap-recovery", "overlap-chain"
+    },
+    "observer-overlap-recovery": OBSERVER_CONTINUITY | {
+        "sustained", "reacquisition", "overlap-recovery"
+    },
+    "observer-reacquisition": OBSERVER_CONTINUITY | {"sustained", "reacquisition"},
+    "observer-sustained": OBSERVER_CONTINUITY | {"sustained"},
 }
+PORTRAIT_STAGES = ("yoru-tracks", "candidate-paths", "companion-gaps")
+PRESETS["observer-portrait-recovery"] = PRESETS["observer-anchor-recovery"].union(PORTRAIT_STAGES)
+RELINK_STAGES = ("static-recovery", "disputed-chain", "crowd-relink", "long-bridge")
+PRESETS["observer-relink"] = PRESETS["observer-portrait-recovery"].union(RELINK_STAGES)
 BASELINE_REQUIRED = frozenset(
     {"static-marks", "template-marks", "decoy-votes", "continuity"}
 )
 EXPERIMENTS = (
-    NATIVE_PATHS | BASELINE_REQUIRED | {"overlap", "regions", "temporal", "weak-tracks"}
+    NATIVE_PATHS
+    | BASELINE_REQUIRED
+    | frozenset(PORTRAIT_STAGES)
+    | frozenset(RELINK_STAGES)
+    | {"overlap", "regions", "temporal", "weak-tracks", "sustained", "reacquisition", "overlap-recovery", "overlap-chain", "hidden-teammate", "anchor-recovery"}
 )
 
 
@@ -36,6 +58,22 @@ def expand_experiments(experiments, scope):
         raise ValueError(
             "Use a single observer preset alone or specify individual experiments"
         )
+    if selected.intersection(RELINK_STAGES) and not set(PORTRAIT_STAGES) <= selected:
+        raise ValueError("Relinking requires all portrait stages")
+    if selected.intersection(PORTRAIT_STAGES) and "anchor-recovery" not in selected:
+        raise ValueError("Portrait recovery requires anchor-recovery")
+    if "anchor-recovery" in selected and "hidden-teammate" not in selected:
+        raise ValueError("Anchor recovery requires hidden-teammate")
+    if "hidden-teammate" in selected and "overlap-chain" not in selected:
+        raise ValueError("Hidden teammate recovery requires overlap-chain")
+    if "overlap-chain" in selected and "overlap-recovery" not in selected:
+        raise ValueError("Overlap chain requires overlap-recovery")
+    if "overlap-recovery" in selected and "reacquisition" not in selected:
+        raise ValueError("Overlap recovery requires reacquisition")
+    if "reacquisition" in selected and "sustained" not in selected:
+        raise ValueError("Reacquisition requires sustained recovery")
+    if "sustained" in selected and "continuity" not in selected:
+        raise ValueError("Sustained recovery requires continuity")
     if (presets or "continuity" in selected) and scope is not None:
         raise ValueError("Observer recovery requires the full observer minimap")
     return PRESETS[next(iter(presets))] if presets else selected

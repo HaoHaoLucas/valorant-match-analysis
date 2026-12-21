@@ -260,3 +260,221 @@ proposal's evidence and adjacent replacements that together break the speed
 limit.
 
 For batch replays, see [paired observer evaluation](../experiments/trajectory_corridor/README.md#paired-observer-evaluation).
+
+## Experimental recovery of a detached stationary track
+
+Run the full observer continuity preset with one additional retrospective
+pass on the same capture. This experiment does not change default exports.
+
+```sh
+python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/sustained --experiment observer-sustained
+```
+
+A weak cluster of stationary detections can pull several seconds of one-sided
+estimates or interpolation away from the player's path. The pass considers
+the cluster and all contiguous positions that depend on it together. It
+requires repeated independent portraits of the player immediately beside
+the window and a continuously supported teammate path near that endpoint.
+Diverging teammate paths, conflicting portraits, protected evidence, map
+or speed violations and breaks in the window veto the change.
+
+Only accepted windows in `sustained.windows` change the output. The
+`detached_team_estimate` method reports extrapolated positions with ambiguous
+identity. Each estimate references the supporting detections without claiming
+the teammate's observations. A player can separate from the group while
+hidden. Score these estimates separately on held-out series before considering
+a default change.
+
+## Experimental observer reacquisition
+
+Run both post-continuity passes on the same full observer capture.
+
+```sh
+python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/reacquisition --experiment observer-reacquisition
+```
+
+The second pass compares simultaneous Yoru portraits and checks stationary
+locations against measured flanks and nearby teammates. A stalled portrait
+requires additional evidence such as a surviving alternative, a corroborated
+charge change, a straight departure with a turning rival, or a moving track
+that continues across a tracker reset. A cluster of visible teammates can
+support an estimate when individual portraits overlap. A short gap before
+reacquisition stays missing.
+
+Inspect `reacquisition.windows` in the receipt. Each accepted window records
+the discarded detection IDs, supporting evidence and affected time range.
+Both `surviving_portrait_estimate` and `reacquired_team_estimate` retain
+ambiguous identity and extrapolated positions. They cannot establish that a
+hidden player stayed with the group. The pass preserves life states and
+existing breaks, and rejects conflicting ownership, unsupported joins and
+out-of-bounds positions. Evaluate the preset against the same capture and
+frozen clocks on independent series before enabling it by default.
+
+## Experimental recovery of overlapping minimap centers
+
+Run the full observer chain with the additional overlap pass.
+
+```sh
+python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/overlaps --experiment observer-overlap-recovery
+```
+
+This preset extends `observer-reacquisition`. It looks for a second unclaimed
+detection near a measured teammate when exactly one live teammate is missing.
+At least ten pairs spanning a second must support the same foreground player.
+The pass keeps the original life states and breaks, leaves teleport occlusions
+empty, and records `overlapping_center_estimate` as extrapolated with ambiguous
+identity. Neither detection is transferred to the missing player. Inspect
+`support_ids` to see the contributing detections.
+
+Repeated pairs can also support rejecting an isolated stationary measurement.
+An opening prior dependent on that measurement may be revised only within the
+first second, while it remains conditionally alive and close to the supporting
+teammate. When two Yoru sightings are separated by an overlap, the visible
+group must support the intervening movement and an independent portrait must
+remain after the assigned portrait stalls and disappears.
+
+The receipt and comparison contain `overlap_recovery.windows`. Count newly
+available estimates separately from corrections to existing positions. Check
+the affected windows against the same clocks and raw snapshots, including
+cases where the second detection could be a duplicate or a decoy. Default
+exports and team-scoped processing are unchanged.
+
+### Intermittent secondary centers
+
+```sh
+python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/chain --experiment observer-overlap-chain
+```
+
+This opt-in preset runs after `observer-overlap-recovery`. It can follow the
+unclaimed second center as different teammates move in front of it. At least
+ten native pairs spanning 1.2 seconds are required. Pairs must cover at least
+27% of the detector ticks and no gap between retained pairs may exceed 1.8
+seconds. The foreground must be directly identified in at least 35% of the
+pairs. Neither the preceding estimates nor the filled frames count as pairs.
+
+A missing frame can carry a tracker break. The pass preserves that break and
+checks movement against nearby observations on both sides, including the
+nearest strongly identified portrait within 2.5 seconds. When two nearby
+proposals imply an implausible jump, the one with more native pairs takes
+priority, then the one with more direct foreground observations. The pass
+rejects conflicting portraits, invalid views, life changes and protected
+relocations. Only empty positions are filled. Each `overlap_chain_estimate` retains ambiguous identity,
+extrapolated position provenance and references to the contributing detections.
+
+Inspect `overlap_chain.windows` in the receipt or replay comparison. Each entry
+lists the foreground players, the number of native pairs and the number of
+changed frames. Count newly covered raw snapshots separately from changed
+video frames when evaluating the run.
+
+### Hidden teammates and delayed separation
+
+```sh
+python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/hidden --experiment observer-hidden-teammate
+```
+
+This full-observer experiment extends `observer-overlap-chain`. It rechecks
+the original detection IDs at a shared group or double center. A continuously
+measured teammate can then support up to 2.2 seconds of missing positions on
+one side, or a gap of up to 6 seconds between observations of the same pair.
+The offset between the two centers fades over 1.2 seconds on a one-sided
+extension. With evidence at both ends, the offset varies linearly relative
+to the measured teammate path. The filled points cannot seed another extension.
+
+A separate check revisits isolated, stationary assignments outside the map
+surface. A unique measured path must agree with both flanks, including the
+approach to a player who has just separated. For a single flank the original
+pair must be independently recoverable, with direct foreground identification
+on at least 75% of native ticks and limited movement. These proposals use the
+existing checks on rejected observations, retained references and carrier
+evidence before changing any frames. A verified displacement, a different
+life segment or a camera cut cannot form a bridge.
+
+Use `hidden_teammate.windows` in the receipt or comparison to separate
+`entry`, `departure` and `bracket` fills from `reunion` and `paired_flank`
+corrections. Filled positions use `hidden_teammate_estimate`. Corrections use
+`reacquired_team_estimate`. Both keep ambiguous identity and extrapolated
+position provenance. Evaluate corrections and new coverage separately.
+
+### Rechecking disputed observations
+
+```sh
+python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/anchors --experiment observer-anchor-recovery
+```
+
+This full-observer preset runs after `observer-hidden-teammate`. It revisits
+existing positions and their supporting detections together. The default
+export and the earlier presets remain unchanged. Inspect
+`anchor_recovery.windows` in the receipt or replay comparison for the reason
+and evidence behind each decision.
+
+| Reason | Evidence required for a correction |
+| --- | --- |
+| `repeated_site` | A weak, stationary detection recurs while the player is independently visible elsewhere. A measured teammate and a second nearby player support a single alternative cluster. |
+| `surviving_turn` | Two Yoru portraits separate. Only the turning portrait persists through a tentative relocation and agrees with the landing. The last stationary detection may have supported a short hold immediately before occlusion. |
+| `recurring_landmark` | The landmark pass has repeatedly rejected detections at the same site. A dense sequence of unused centers leads to the first corrected portrait. |
+| `short_burst` | A brief cross-team assignment seeds a long interpolation. The opponent has direct observations on both sides of the overlap, and independent centers near a measured teammate agree with the returning player. |
+
+The pass keeps the original relocation event, occlusion and landing intact.
+A blank video frame before a landmark check stays blank. Across a tracker
+restart, each estimated segment needs its own measurements. With a shared
+detection, the other player's position and references stay unchanged. All
+revised positions keep ambiguous identity and extrapolated provenance under
+`surviving_portrait_estimate` or `reacquired_team_estimate`. Count changes at
+the original reference timestamps separately from the number of video
+frames revised.
+
+### Separating portraits and recovering covered players
+
+```sh
+python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/portraits --experiment observer-portrait-recovery
+```
+
+The full-observer preset extends `observer-anchor-recovery`. The three
+additional passes run in this order. Each reads the current ownership of the
+native detections. The default export keeps its previous settings.
+
+| Receipt field | Evidence and limits |
+| --- | --- |
+| `yoru_tracks` | A visible charge change and a sustained alternate portrait must agree with either the original portrait remaining after a switch or a measured return toward the other portrait. The pass preserves relocation breaks and empty transit frames. |
+| `candidate_paths` | Reconsider a stationary assignment when both ends select the same sequence of unused centers, or independent measurements of a teammate support the path through overlap and separation. |
+| `companion_gaps` | Fill only eligible empty positions. One measured teammate must agree with contacts around or inside the gap. A second plausible track, incompatible neighbors or protected movement can veto the estimate. |
+
+Use the individual flags `yoru-tracks`, `candidate-paths` and `companion-gaps`
+with the expanded anchor preset to run ablations. Each stage has its own
+windows and changed frame count in the receipt and comparison. Estimates
+preserve ambiguous identity and their supporting detection IDs. Report
+corrected locations separately from newly covered reference snapshots.
+
+For `observer-portrait-recovery`, an unused portrait must also be independent
+of other players' support, identity and native-neighbor references throughout
+the round. This includes references on later frames. A measured foreground
+teammate may still support a nearby estimate as the foreground.
+
+Each accepted `companion_gap_estimate` starts a separate path. Once the
+native view, life, movement and evidence checks pass, only internal breaks
+created by the missing positions are cleared. The first frame stays split
+from the preceding path, and the next original position is untouched. The
+speed check covers every new internal link before publication.
+
+### Rechecking disputed assignments
+
+```sh
+python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/relinked --experiment observer-relink
+```
+
+This optional full-observer replay starts with `observer-portrait-recovery`.
+The four checks run in order on the updated timeline. Each has a separate
+entry in the receipt and comparison. The default export is unchanged.
+
+| Receipt field | Evidence required |
+| --- | --- |
+| `static_recovery` | A stationary cluster has weak team and identity evidence. Independent centers lead back to a measured return, with a unique covering teammate required for an obscured start. |
+| `disputed_chain` | Repeated identification flanks a chain of isolated assignments. A competing path must connect both ends through unclaimed centers with repeated identity evidence. A distant, similarly supported fork blocks the change. |
+| `crowd_relink` | The same opponent occupies the disputed location on both sides of a brief switch. One measured teammate must account for the covered player's departure and return. |
+| `long_bridge` | Repeated residual centers contradict an 8–20 second interpolation. Following a teammate through a longer gap requires measured contact with that same teammate at both ends. |
+
+Revised coordinates are estimates with ambiguous identity. Independent
+centers already rejected by earlier passes cannot be recycled. The checks
+preserve native life and movement boundaries. Record the clock policy and
+the evaluated interval separately when comparing results. Extending to
+the start of the action phase can expose failures before the first kill.

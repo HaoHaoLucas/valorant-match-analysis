@@ -261,3 +261,139 @@ def test_continuity_is_a_separate_full_observer_preset(tmp_path, monkeypatch):
             expand_experiments([flag], {"p"})
     with pytest.raises(ValueError, match="alone"):
         expand_experiments(["observer-continuity", "observer-recovery"], None)
+
+
+def test_sustained_is_opt_in_after_continuity(tmp_path, monkeypatch):
+    from src.vod_enrichment.trajectory_observer_paths import OBSERVER_CONTINUITY, expand_experiments
+
+    run = _round(tmp_path, monkeypatch)
+    assert "sustained" not in read(run / "receipt.json")["experiments"]
+    out = tmp_path / "sustained"
+    check = replay(run, out, experiments=["observer-sustained"])
+    assert check["experiments"] == sorted(OBSERVER_CONTINUITY | {"sustained"})
+    assert check["sustained"] == read(out / "receipt.json")["sustained"]
+    assert check["sustained"]["applied_cells"] == 0
+    with pytest.raises(ValueError, match="full observer"):
+        expand_experiments(["observer-sustained"], {"p"})
+    with pytest.raises(ValueError, match="requires continuity"):
+        expand_experiments(["sustained"], None)
+
+
+def test_reacquisition_requires_the_full_observer_chain(tmp_path, monkeypatch):
+    from src.vod_enrichment.trajectory_observer_paths import OBSERVER_CONTINUITY, expand_experiments
+
+    run = _round(tmp_path, monkeypatch)
+    assert "reacquisition" not in read(run / "receipt.json")["experiments"]
+    out = tmp_path / "reacquisition"
+    check = replay(run, out, experiments=["observer-reacquisition"])
+    assert check["experiments"] == sorted(OBSERVER_CONTINUITY | {"sustained", "reacquisition"})
+    assert check["reacquisition"] == read(out / "receipt.json")["reacquisition"]
+    assert check["reacquisition"]["applied_cells"] == 0
+    with pytest.raises(ValueError, match="full observer"):
+        expand_experiments(["observer-reacquisition"], {"p"})
+    with pytest.raises(ValueError, match="requires sustained"):
+        expand_experiments(["continuity", "reacquisition"], None)
+
+
+def test_overlap_recovery_requires_reacquisition(tmp_path, monkeypatch):
+    from src.vod_enrichment.trajectory_observer_paths import OBSERVER_CONTINUITY, expand_experiments
+
+    run = _round(tmp_path, monkeypatch)
+    assert "overlap-recovery" not in read(run / "receipt.json")["experiments"]
+    out = tmp_path / "overlap"
+    check = replay(run, out, experiments=["observer-overlap-recovery"])
+    assert check["experiments"] == sorted(
+        OBSERVER_CONTINUITY | {"sustained", "reacquisition", "overlap-recovery"}
+    )
+    assert check["overlap_recovery"] == read(out / "receipt.json")["overlap_recovery"]
+    with pytest.raises(ValueError, match="full observer"):
+        expand_experiments(["observer-overlap-recovery"], {"p"})
+    with pytest.raises(ValueError, match="requires reacquisition"):
+        expand_experiments(["overlap-recovery"], None)
+
+
+def test_overlap_chain_requires_prior_overlap_pass(tmp_path, monkeypatch):
+    from src.vod_enrichment.trajectory_observer_paths import PRESETS, expand_experiments
+
+    run = _round(tmp_path, monkeypatch)
+    assert "overlap-chain" not in read(run / "receipt.json")["experiments"]
+    out = tmp_path / "chain"
+    check = replay(run, out, experiments=["observer-overlap-chain"])
+    assert check["experiments"] == sorted(PRESETS["observer-overlap-recovery"] | {"overlap-chain"})
+    assert check["overlap_chain"] == read(out / "receipt.json")["overlap_chain"]
+    assert check["overlap_chain"]["applied_cells"] == 0
+    with pytest.raises(ValueError, match="full observer"):
+        expand_experiments(["observer-overlap-chain"], {"p"})
+    with pytest.raises(ValueError, match="requires overlap-recovery"):
+        expand_experiments(["overlap-chain"], None)
+
+
+def test_hidden_teammate_is_opt_in_after_overlap_chain(tmp_path, monkeypatch):
+    from src.vod_enrichment.trajectory_observer_paths import PRESETS, expand_experiments
+
+    run = _round(tmp_path, monkeypatch)
+    assert "hidden-teammate" not in read(run / "receipt.json")["experiments"]
+    out = tmp_path / "hidden"
+    result = replay(run, out, experiments=["observer-hidden-teammate"])
+    assert result["experiments"] == sorted(PRESETS["observer-overlap-chain"] | {"hidden-teammate"})
+    assert result["hidden_teammate"] == read(out / "receipt.json")["hidden_teammate"]
+    assert result["hidden_teammate"]["applied_cells"] == 0
+    with pytest.raises(ValueError, match="full observer"):
+        expand_experiments(["observer-hidden-teammate"], {"p"})
+    with pytest.raises(ValueError, match="requires overlap-chain"):
+        expand_experiments(["hidden-teammate"], None)
+
+
+def test_anchor_recovery_requires_the_hidden_teammate_pass(tmp_path, monkeypatch):
+    from src.vod_enrichment.trajectory_observer_paths import PRESETS, expand_experiments
+
+    run = _round(tmp_path, monkeypatch)
+    assert "anchor-recovery" not in read(run / "receipt.json")["experiments"]
+    out = tmp_path / "anchors"
+    result = replay(run, out, experiments=["observer-anchor-recovery"])
+    assert result["experiments"] == sorted(PRESETS["observer-hidden-teammate"] | {"anchor-recovery"})
+    assert result["anchor_recovery"] == read(out / "receipt.json")["anchor_recovery"]
+    assert result["anchor_recovery"]["applied_cells"] == 0
+    with pytest.raises(ValueError, match="full observer"):
+        expand_experiments(["observer-anchor-recovery"], {"p"})
+    with pytest.raises(ValueError, match="requires hidden-teammate"):
+        expand_experiments(["anchor-recovery"], None)
+
+
+def test_portrait_stages_require_anchors_and_record_individual_receipts(tmp_path, monkeypatch):
+    from src.vod_enrichment.trajectory_observer_paths import PRESETS, PORTRAIT_STAGES, expand_experiments
+
+    run = _round(tmp_path, monkeypatch)
+    out = tmp_path / "portraits"
+    result = replay(run, out, experiments=["observer-portrait-recovery"])
+    assert result["experiments"] == sorted(PRESETS["observer-anchor-recovery"].union(PORTRAIT_STAGES))
+    for stage in PORTRAIT_STAGES:
+        assert stage not in read(run / "receipt.json")["experiments"]
+        field = stage.replace("-", "_")
+        assert result[field] == read(out / "receipt.json")[field]
+        assert result[field]["applied_cells"] == 0
+        with pytest.raises(ValueError, match="requires anchor-recovery"):
+            expand_experiments([stage], None)
+    with pytest.raises(ValueError, match="full observer"):
+        expand_experiments(["observer-portrait-recovery"], {"p"})
+
+
+def test_relink_is_opt_in_and_records_all_stages(tmp_path, monkeypatch):
+    from src.vod_enrichment.trajectory_observer_paths import (
+        PRESETS, RELINK_STAGES, expand_experiments,
+    )
+
+    run = _round(tmp_path, monkeypatch)
+    out = tmp_path / "relink"
+    result = replay(run, out, experiments=["observer-relink"])
+    assert result["experiments"] == sorted(PRESETS["observer-portrait-recovery"].union(RELINK_STAGES))
+    for stage in RELINK_STAGES:
+        assert stage not in read(run / "receipt.json")["experiments"]
+        assert stage not in PRESETS["observer-portrait-recovery"]
+        field = stage.replace("-", "_")
+        assert result[field] == read(out / "receipt.json")[field]
+        assert result[field]["applied_cells"] == 0
+        with pytest.raises(ValueError, match="requires all portrait"):
+            expand_experiments([stage], None)
+    with pytest.raises(ValueError, match="full observer"):
+        expand_experiments(["observer-relink"], {"p"})

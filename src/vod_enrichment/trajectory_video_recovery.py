@@ -13,7 +13,7 @@ from .alignment import segments_from
 from .trajectory_pipeline import Options, audit_log, freeze
 from .trajectory_decisions import Decisions
 from .trajectory_observer_paths import (
-    BASELINE_REQUIRED, EXPERIMENTS, NATIVE_PATHS, OBSERVER_CONTINUITY, propose_paths,
+    BASELINE_REQUIRED, EXPERIMENTS, NATIVE_PATHS, OBSERVER_CONTINUITY, PORTRAIT_STAGES, RELINK_STAGES, propose_paths,
 )
 from .trajectory_v2_continuity import reconcile
 from . import media, smoke_layout
@@ -487,6 +487,22 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
     """Run all post-detector stages on an isolated, mutable copy of a round."""
     if set(experiments) - EXPERIMENTS:
         raise ValueError("Unknown trajectory experiment")
+    if set(experiments).intersection(RELINK_STAGES) and not set(PORTRAIT_STAGES) <= set(experiments):
+        raise ValueError("Relinking requires all portrait stages")
+    if set(experiments).intersection(PORTRAIT_STAGES) and "anchor-recovery" not in experiments:
+        raise ValueError("Portrait recovery requires anchor-recovery")
+    if "anchor-recovery" in experiments and "hidden-teammate" not in experiments:
+        raise ValueError("Anchor recovery requires hidden-teammate")
+    if "hidden-teammate" in experiments and "overlap-chain" not in experiments:
+        raise ValueError("Hidden teammate recovery requires overlap-chain")
+    if "overlap-chain" in experiments and "overlap-recovery" not in experiments:
+        raise ValueError("Overlap chain requires overlap-recovery")
+    if "overlap-recovery" in experiments and "reacquisition" not in experiments:
+        raise ValueError("Overlap recovery requires reacquisition")
+    if "reacquisition" in experiments and "sustained" not in experiments:
+        raise ValueError("Reacquisition requires sustained recovery")
+    if "sustained" in experiments and "continuity" not in experiments:
+        raise ValueError("Sustained recovery requires continuity")
     native_observations = None
     if "continuity" in experiments:
         if scope is not None:
@@ -764,6 +780,83 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
             receipt["continuity"]["outside_surface"] = surface_exclusions
             if audit:
                 audit.emit("continuity", **receipt["continuity"])
+            if "sustained" in experiments:
+                from .trajectory_sustained import repair
+
+                receipt["sustained"] = decisions.apply(
+                    "sustained", repair, native, routes, source, surface=surface
+                )
+                if audit:
+                    audit.emit("sustained", **receipt["sustained"])
+            if "reacquisition" in experiments:
+                from .trajectory_reacquisition import repair as reacquire
+
+                receipt["reacquisition"] = decisions.apply(
+                    "reacquisition", reacquire, native, routes, source, surface=surface
+                )
+                if audit:
+                    audit.emit("reacquisition", **receipt["reacquisition"])
+            if "overlap-recovery" in experiments:
+                from .trajectory_overlap_recovery import repair as recover_overlap
+
+                receipt["overlap_recovery"] = decisions.apply(
+                    "overlap_recovery", recover_overlap, native, routes, source, surface=surface
+                )
+                if audit:
+                    audit.emit("overlap_recovery", **receipt["overlap_recovery"])
+            if "overlap-chain" in experiments:
+                from .trajectory_overlap_chain import repair as recover_chain
+
+                receipt["overlap_chain"] = decisions.apply(
+                    "overlap_chain", recover_chain, native, routes, source, surface=surface
+                )
+                if audit:
+                    audit.emit("overlap_chain", **receipt["overlap_chain"])
+            if "hidden-teammate" in experiments:
+                from .trajectory_hidden_teammate import repair as recover_hidden
+
+                receipt["hidden_teammate"] = decisions.apply(
+                    "hidden_teammate", recover_hidden, native, routes, source, surface=surface
+                )
+                if audit:
+                    audit.emit("hidden_teammate", **receipt["hidden_teammate"])
+            if "anchor-recovery" in experiments:
+                from .trajectory_anchor_recovery import repair as recover_anchors
+
+                receipt["anchor_recovery"] = decisions.apply(
+                    "anchor_recovery", recover_anchors, native, routes, source, surface=surface
+                )
+                if audit:
+                    audit.emit("anchor_recovery", **receipt["anchor_recovery"])
+            if set(experiments).intersection(PORTRAIT_STAGES):
+                from .trajectory_yoru_tracks import repair as yoru_tracks
+                from .trajectory_candidate_paths import repair as candidate_paths
+                from .trajectory_companion_gaps import repair as companion_gaps
+
+                from .trajectory_static_recovery import repair as static_recovery
+                from .trajectory_disputed_chain import repair as disputed_chain
+                from .trajectory_crowd_relink import repair as crowd_relink
+                from .trajectory_long_bridge import repair as long_bridge
+
+                # Correct disputed assignments first. Gap recovery rechecks
+                # ownership against the resulting route before filling holes.
+                for stage, repair in (
+                    ("yoru-tracks", yoru_tracks),
+                    ("candidate-paths", candidate_paths),
+                    ("companion-gaps", companion_gaps),
+                    ("static-recovery", static_recovery),
+                    ("disputed-chain", disputed_chain),
+                    ("crowd-relink", crowd_relink),
+                    ("long-bridge", long_bridge),
+                ):
+                    if stage not in experiments:
+                        continue
+                    field = stage.replace("-", "_")
+                    receipt[field] = decisions.apply(
+                        field, repair, native, routes, source, surface=surface
+                    )
+                    if audit:
+                        audit.emit(field, **receipt[field])
     if "compact_life_readings" in raw and scope is None:
         from .trajectory_compact_life import apply_readings
 
