@@ -25,7 +25,6 @@ from .config import (
     COMPLEXITY_NOTE_BRIER,
     FUSION_C,
     FUSION_OOF_MIN_FOLD,
-    KEY_COLS,
 )
 
 
@@ -127,7 +126,9 @@ def nested_logit_fusion(
             continue
         x_tr = np.column_stack([fusion_logit(p_tree[tr]), fusion_logit(p_seq[tr])])
         model = _l2_logit_model()
-        model.fit(x_tr, (y[tr] >= 0.5).astype(int))
+        keys = frame.iloc[tr][["map_id", "round_num"]]
+        counts = keys.groupby(["map_id", "round_num"])["map_id"].transform("size")
+        model.fit(x_tr, (y[tr] >= 0.5).astype(int), sample_weight=1.0 / counts.to_numpy())
         x_va = np.column_stack([fusion_logit(p_tree[va]), fusion_logit(p_seq[va])])
         p_fusion[va] = clip_p(model.predict_proba(x_va)[:, 1])
         traces.append(
@@ -315,21 +316,13 @@ def align_tree_and_sequence_oof(
     tree_p_col: str = "p_tree",
     seq_p_col: str = "p_tcn",
 ) -> pd.DataFrame:
-    """Inner-join LightGBM OOF and sequence OOF on (map_id, round_num, t)."""
-    left_keys = [c for c in KEY_COLS if c in tree.columns]
-    right_keys = [c for c in KEY_COLS if c in seq.columns]
-    if left_keys != list(KEY_COLS) or right_keys != list(KEY_COLS):
-        raise ValueError(f"both frames need {KEY_COLS}")
-    keep_tree = [c for c in tree.columns if c not in {seq_p_col}]
-    merged = tree[keep_tree].merge(
-        seq[list(KEY_COLS) + [seq_p_col]],
-        on=list(KEY_COLS),
-        how="inner",
-        suffixes=("", "_seq"),
-    )
-    if tree_p_col not in merged.columns:
+    """Pair the exact prediction populations from the same chronological folds."""
+    from lightgbm.protocol import checked_oof
+
+    if tree_p_col not in tree:
         raise ValueError(f"tree OOF missing {tree_p_col}")
-    return merged
+    combined = checked_oof(tree, seq, [seq_p_col])
+    return combined.rename(columns={"fold": "validation_fold"})
 
 
 __all__ = [

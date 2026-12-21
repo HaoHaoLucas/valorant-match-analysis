@@ -15,11 +15,15 @@ N_PLAYERS = ALIVE_SLOTS * 2  # atk 1–5 then def 1–5, same slot order as Ligh
 N_SLOTS_PER_SIDE = ALIVE_SLOTS
 
 SET_DIM = 64
-TEAM_SET_DIM = SET_DIM * 2  # atk mean || def mean; keeps side identity
+TENSOR_SCHEMA_VERSION = 5
+TEAM_SET_DIM = SET_DIM * 2 + 6  # two masked means, counts, difference, HP totals, loadout difference
 TCN_HIDDEN = 128
 TCN_KERNEL = 3
 TCN_DILATIONS = (1, 2)
-TCN_N_LAYERS = 2
+TCN_N_LAYERS = len(TCN_DILATIONS)
+FULL_TCN_DILATIONS = (1, 2, 3, 4)
+MAP_NAMES = ("abyss", "ascent", "bind", "breeze", "fracture", "haven",
+             "lotus", "pearl", "split", "summit", "sunset")
 GRU_HIDDEN = 128
 EMBED_DIM = 16
 PARAM_BUDGET = 2_000_000
@@ -99,6 +103,8 @@ SLOT_CONT_CHANNELS = (
     "facing_x",
     "facing_y",
     "pos_age_norm",
+    "life_known", "position_valid", "position_missing", "speed_valid",
+    "dist_site_min", "site_valid", "dist_spike", "spike_valid",
 )
 CONTEXT_CHANNELS = (
     "planted",
@@ -106,6 +112,8 @@ CONTEXT_CHANNELS = (
     "action_ms_norm",
     "score_atk_norm",
     "score_def_norm",
+    "plant_x", "plant_y", "plant_valid",
+    *(f"map_{name}" for name in MAP_NAMES), "map_unknown",
 )
 N_CONT_CHANNELS = len(SLOT_CONT_CHANNELS) + len(CONTEXT_CHANNELS)
 
@@ -113,8 +121,6 @@ HP_SCALE = 150.0
 ARMOR_SCALE = 50.0
 LOADOUT_SCALE = 5000.0
 POS_AGE_SCALE = 5000.0
-POS_XY_SCALE = 8000.0
-SPEED_SCALE = 400.0
 SPIKE_MS_SCALE = 45_000.0
 ACTION_MS_SCALE = 100_000.0
 SCORE_SCALE = 13.0

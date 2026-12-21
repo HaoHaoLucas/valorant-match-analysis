@@ -30,6 +30,11 @@ except ImportError:
     from metrics import slice_scores
     from splits import DEVELOPMENT, EXCLUDED_ROLES
 
+try:
+    from .protocol import grid_mask, read_cached_oof, tree_contract
+except ImportError:
+    from protocol import grid_mask, read_cached_oof, tree_contract
+
 FROZEN_MIX = "alpha_0.25"
 SLICE_REPORT_PATH = OUT_DIR / "slice_report.json"
 FOCUS_SLICES = (
@@ -58,21 +63,15 @@ SNAP_COLS = [
     "is_pistol",
     "is_anti_eco",
     "is_main_eval",
+    "is_terminal",
+    "series_id",
+    "tier",
+    "y",
     "terminal_t",
     "map",
     "action_ms",
     "train_weight",
     "sample_kind",
-]
-OOF_COLS = [
-    "map_id",
-    "round_num",
-    "t",
-    "fold",
-    "y",
-    "series_id",
-    "tier",
-    "nested_calibrated_p",
 ]
 
 
@@ -98,33 +97,13 @@ def _load_manifest_roles(path: Path) -> tuple[dict[str, Any], dict[str, str]]:
     return payload, roles
 
 
-def _load_aligned_oof(candidate_path: Path, reference_path: Path) -> pd.DataFrame:
-    keys = ["map_id", "round_num", "t"]
-    candidate = pd.read_parquet(candidate_path, columns=OOF_COLS)
-    reference = pd.read_parquet(reference_path, columns=OOF_COLS)
-    merged = candidate.merge(reference, on=keys, how="inner", suffixes=("_candidate", "_reference"))
-    if merged.empty:
-        raise ValueError("candidate and reference OOF have no overlapping (map_id, round_num, t)")
-    merged["y"] = merged["y_candidate"].to_numpy(dtype=float)
-    merged["fold"] = merged["fold_candidate"]
-    merged["tier"] = merged["tier_candidate"].astype(str)
-    merged["series_id"] = merged["series_id_candidate"].astype(str)
-    merged["candidate_p"] = merged["nested_calibrated_p_candidate"].to_numpy(dtype=float)
-    merged["reference_p"] = merged["nested_calibrated_p_reference"].to_numpy(dtype=float)
-    return merged[
-        ["map_id", "round_num", "t", "y", "fold", "tier", "series_id", "candidate_p", "reference_p"]
-    ].copy()
-
-
 def _load_snapshot_masks() -> pd.DataFrame:
     snap = pd.read_parquet(PARQUET, columns=SNAP_COLS)
     needed = ["is_pistol", "is_anti_eco", "planted", "atk_alive", "def_alive", "map"]
     absent = [c for c in needed if c not in snap.columns]
     if absent:
         raise SystemExit(f"snapshots.parquet missing {absent}; cannot build slice report")
-    snap = snap[snap["is_main_eval"]].copy()
-    snap = snap[snap["sample_kind"] != "event"].copy()
-    return snap.drop_duplicates(subset=["map_id", "round_num", "t"], keep="first")
+    return snap.loc[grid_mask(snap)].copy()
 
 
 def nested_vct_sel_mask(frame: pd.DataFrame, p: np.ndarray) -> np.ndarray:
@@ -214,12 +193,16 @@ def build_report(candidate_id: str = "enhanced", reference_id: str = "l3") -> di
             raise SystemExit(f"missing {path}")
 
     manifest, roles = _load_manifest_roles(SPLIT_MANIFEST)
-    oof = _load_aligned_oof(candidate_path, reference_path)
-    oof["role"] = oof["series_id"].map(roles)
-
-    snap = _load_snapshot_masks()
-    keys = ["map_id", "round_num", "t"]
-    frame = oof.merge(snap, on=keys, how="inner")
+    frame = _load_snapshot_masks()
+    ids = frame["series_id"].astype(str)
+    frame["role"] = ids.map(roles)
+    folds = {str(r["series_id"]): r.get("validation_fold") for r in manifest["series"]}
+    frame["validation_fold"] = ids.map(folds)
+    frame = frame.loc[frame["validation_fold"].notna()].copy()
+    for path, name in ((candidate_path, "candidate_p"), (reference_path, "reference_p")):
+        cached = read_cached_oof(path, frame, tree_contract(path), aligned=True)
+        frame[name] = cached["nested_calibrated_p"].to_numpy(float)
+    frame.rename(columns={"validation_fold": "fold"}, inplace=True)
     if frame.empty:
         raise ValueError("OOF did not align to snapshot mask columns")
 
@@ -248,7 +231,7 @@ def build_report(candidate_id: str = "enhanced", reference_id: str = "l3") -> di
             "n_folds": manifest.get("n_folds"),
             "mix": FROZEN_MIX,
             "feature_schema_version": FEATURE_SCHEMA_VERSION,
-            "selection": "nested_beta_vct_fold_2_5",
+            "selection": "nested_selected_vct_fold_2_5",
             "selection_folds_min": int(SELECTION_FOLDS_MIN),
             "locked_peeked": False,
             "deploy_calibrated_p_for_selection": False,

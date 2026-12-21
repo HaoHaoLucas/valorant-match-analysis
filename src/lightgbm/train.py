@@ -31,67 +31,42 @@ SRC = HERE.parent
 ROOT = HERE.parents[1]
 
 
-def _import_pip_lightgbm():
-    """Load the pip lightgbm package, not this folder."""
-    import importlib
-
-    src_res = SRC.resolve()
-    here_res = HERE.resolve()
-    cleaned = []
-    for item in sys.path:
-        try:
-            resolved = Path(item).resolve()
-        except OSError:
-            cleaned.append(item)
-            continue
-        if resolved in {src_res, here_res}:
-            continue
-        cleaned.append(item)
-    sys.path[:] = cleaned
-    sys.modules.pop("lightgbm", None)
-    return importlib.import_module("lightgbm")
+if __package__:
+    from .installed_lightgbm import load_installed
+else:
+    from installed_lightgbm import load_installed
 
 
-lgb = _import_pip_lightgbm()
+lgb = load_installed()
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from baselines import constant_rate, lookup_table, predict_lookup
-from calibrate import DEV_CALIBRATOR, fit_production_calibrator, nested_calibrate, predict_calibrator
+from protocol import grid_mask, seal_oof, tree_contract
+from calibrate import fit_production_calibrator, nested_calibrate, predict_calibrator
 from columns import (
     AGENT_POOL_PATH,
-    ENHANCED_ABLATION_PATH,
-    ENHANCED_METRICS_PATH,
-    ENHANCED_SEARCH_PATH,
     FEATURE_SCHEMA_VERSION,
     HONEST_BASELINE_PATH,
-    HONEST_L3_NESTED_VCT_BRIER,
     L1,
     MIX_COMPARISON_PATH,
     MODELS_DIR,
     OOF_DIR,
     OUT_DIR,
-    PARQUET,
     PID_POOL_PATH,
     PLOTS_DIR,
     SPLIT_MANIFEST,
-    SLOT_GROUP_ORDER,
     WEAPON_POOL_PATH,
-    enhanced_cols,
     l1l2_cols,
     l3_with_agents,
     resolve_parquet,
-    slot_increment_cols,
 )
 from map_meta import META_PATH, attach_time_and_agents
 from metrics import (
     BOOTSTRAP_LABEL,
     choose_mix_winner,
     development_paired_bootstrap,
-    keep_feature_group,
-    round_macro_brier,
     score_pack,
-    weighted_brier,
 )
 from splits import (
     INNER_ES_MAX_ROUNDS,
@@ -136,7 +111,7 @@ def load_main(
     missing = [c for c in needed if c not in frame.columns]
     if missing:
         raise SystemExit(f"parquet missing {missing}; rebuild with python -m lightgbm build-dataset")
-    keep = frame["is_main_eval"].to_numpy() & (frame["sample_kind"].to_numpy() != "event")
+    keep = grid_mask(frame).to_numpy(dtype=bool)
     frame = frame.iloc[keep].reset_index(drop=True)
     frame, split_info = attach_time_and_agents(
         frame,
@@ -882,8 +857,11 @@ def persist_oof_parquet(
     *,
     nested_p: np.ndarray | None = None,
     deploy_p: np.ndarray | None = None,
+    calibrator: str | None = None,
 ) -> Path:
     mask = np.isfinite(np.asarray(raw_p, dtype=float))
+    if not np.array_equal(mask, frame.validation_fold.notna().to_numpy()):
+        raise ValueError('tree OOF coverage differs from manifest')
     sub = frame.loc[mask]
     out = pd.DataFrame(
         {
@@ -904,6 +882,8 @@ def persist_oof_parquet(
         out.attrs["deploy_calibrated_p_for_selection"] = False
     path.parent.mkdir(parents=True, exist_ok=True)
     out.to_parquet(path, index=False)
+    if nested_p is not None and calibrator is not None:
+        seal_oof(path, tree_contract(path), calibrator)
     return path
 
 
@@ -985,14 +965,9 @@ def run_mix_comparison(train: pd.DataFrame, split_info: dict, l3_cols: list[str]
         "split_info": split_info,
         "n_rows": int(len(train)),
     }
-    if MIX_COMPARISON_PATH.exists() and MIX_COMPARISON_PATH.stat().st_size:
-        try:
-            existing = json.loads(MIX_COMPARISON_PATH.read_text(encoding="utf-8"))
-            if isinstance(existing.get("candidates"), dict):
-                payload["candidates"] = existing["candidates"]
-        except json.JSONDecodeError:
-            pass
-
+    # Position-only NPZ files cannot prove keyed coverage. Refit legacy mixes.
+    payload["input_sha256"] = training_input_sha256(train)
+    payload["feature_columns"] = l3_cols
     preds: dict[str, np.ndarray] = {}
     masks: dict[str, np.ndarray] = {}
     briers: dict[str, float] = {}
@@ -1002,54 +977,36 @@ def run_mix_comparison(train: pd.DataFrame, split_info: dict, l3_cols: list[str]
         npz_path = _mix_npz_path(name)
         pkl_path = _mix_pkl_path(name)
         parquet_path = _mix_parquet_path(name)
-        prior = payload["candidates"].get(name) or {}
-        reusable = (
-            prior.get("nested_vct_brier") is not None
-            and npz_path.exists()
+        work = apply_mix(train, cand["mix"], cand["vcl_alpha"])
+        print(f"=== mix {name} L3 train_weight VCL alpha={cand['vcl_alpha']} ===", flush=True)
+        bundle = cv_lgbm(
+            work,
+            l3_cols,
+            num_leaves=63,
+            name=f"l3_{name}",
+            mix=cand["mix"],
+            vcl_alpha=cand["vcl_alpha"],
         )
-        if reusable:
-            data = np.load(npz_path)
-            raw = data["raw"]
-            nested = data["nested"]
-            sel = np.asarray(data["selection_mask"], dtype=bool)
-            if raw.shape[0] != len(train):
-                reusable = False
-                print(f"mix {name} npz row count mismatch; retraining", flush=True)
-            else:
-                brier = float(prior["nested_vct_brier"])
-                print(f"mix {name} reuse nested VCT brier {brier:.6f}", flush=True)
-        if not reusable:
-            work = apply_mix(train, cand["mix"], cand["vcl_alpha"])
-            print(f"=== mix {name} L3 train_weight VCL alpha={cand['vcl_alpha']} ===", flush=True)
-            bundle = cv_lgbm(
-                work,
-                l3_cols,
-                num_leaves=63,
-                name=f"l3_{name}",
-                mix=cand["mix"],
-                vcl_alpha=cand["vcl_alpha"],
-            )
-            dump_booster_bundle(pkl_path, bundle)
-            deploy = _deploy_from_bundle(work, bundle)
-            persist_oof_npz(
-                npz_path,
-                raw=bundle["oof"],
-                nested=bundle["oof_cal"],
-                selection_mask=bundle["selection_mask"],
-                deploy=deploy,
-            )
-            persist_oof_parquet(
-                parquet_path,
-                work,
-                bundle["oof"],
-                nested_p=bundle["oof_cal"],
-                deploy_p=deploy,
-            )
-            raw = bundle["oof"]
-            nested = bundle["oof_cal"]
-            sel = bundle["selection_mask"]
-            brier = float(bundle["nested_selection_brier"])
-            print(f"mix {name} nested VCT brier {brier:.6f}", flush=True)
+        dump_booster_bundle(pkl_path, bundle)
+        deploy = _deploy_from_bundle(work, bundle)
+        persist_oof_npz(
+            npz_path,
+            raw=bundle["oof"],
+            nested=bundle["oof_cal"],
+            selection_mask=bundle["selection_mask"],
+            deploy=deploy,
+        )
+        persist_oof_parquet(
+            parquet_path,
+            work,
+            bundle["oof"],
+            nested_p=bundle["oof_cal"], calibrator=bundle["calibrator"],
+            deploy_p=deploy,
+        )
+        nested = bundle["oof_cal"]
+        sel = bundle["selection_mask"]
+        brier = float(bundle["nested_selection_brier"])
+        print(f"mix {name} nested VCT brier {brier:.6f}", flush=True)
 
         preds[name] = nested
         masks[name] = sel
@@ -1123,50 +1080,6 @@ def run_mix_comparison(train: pd.DataFrame, split_info: dict, l3_cols: list[str]
     return payload
 
 
-def _load_mix_l3_bundle(train: pd.DataFrame, chosen: str) -> dict:
-    npz_path = _mix_npz_path(chosen)
-    pkl_path = _mix_pkl_path(chosen)
-    if not npz_path.exists():
-        raise FileNotFoundError(npz_path)
-    data = np.load(npz_path)
-    raw = data["raw"]
-    nested_pred = data["nested"] if "nested" in data.files else None
-    nested = nested_calibrate(train, raw)
-    chosen_calibrator = str(nested["chosen"])
-    oof_cal = nested["nested_pred"][chosen_calibrator]
-    if nested_pred is not None and nested_pred.shape == oof_cal.shape:
-        oof_cal = nested_pred
-        # keep selection from saved mask when present; else use recomputed
-    sel = nested["selection_mask"]
-    if "selection_mask" in data.files:
-        saved = np.asarray(data["selection_mask"], dtype=bool)
-        if saved.shape == sel.shape:
-            sel = saved
-    bundle = {
-        "name": "l1l2l3",
-        "oof": raw,
-        "oof_cal": oof_cal,
-        "selection_mask": sel,
-        "nested_selection_brier": float(nested["selection_brier"]),
-        "nested_scores": nested["nested_scores"],
-        "calibrator": chosen_calibrator,
-        "cal": None,
-        "iso": None,
-        "reused_from_mix": True,
-    }
-    if pkl_path.exists():
-        loaded = load_booster_bundle(pkl_path)
-        bundle.update({k: loaded[k] for k in loaded if k not in {"oof", "oof_cal", "selection_mask"}})
-        bundle["oof"] = raw
-        bundle["oof_cal"] = oof_cal
-        bundle["selection_mask"] = sel
-        bundle["nested_selection_brier"] = float(nested["selection_brier"])
-        bundle["nested_scores"] = nested["nested_scores"]
-        bundle["reused_from_mix"] = True
-        dump_booster_bundle(MODELS_DIR / "l1l2l3.pkl", bundle)
-    return bundle
-
-
 def run_fixed_reference(
     train: pd.DataFrame,
     split_info: dict,
@@ -1195,7 +1108,7 @@ def run_fixed_reference(
         OOF_DIR / "l3.parquet",
         work,
         bundle["oof"],
-        nested_p=bundle["oof_cal"],
+        nested_p=bundle["oof_cal"], calibrator=bundle["calibrator"],
         deploy_p=deploy,
     )
     persist_oof_npz(
@@ -1249,6 +1162,9 @@ def run_honest_baseline(
     mix_payload = json.loads(MIX_COMPARISON_PATH.read_text(encoding="utf-8"))
     if mix_payload.get("status") != "complete" or not mix_payload.get("chosen"):
         raise SystemExit("mix comparison is incomplete")
+    if (mix_payload.get("input_sha256") != training_input_sha256(train)
+            or mix_payload.get("feature_columns") != l3_cols):
+        raise SystemExit("mix comparison is stale, rerun --stage mix")
     chosen = str(mix_payload["chosen"])
     cand = next(c for c in mix_candidates() if c["name"] == chosen)
     mix, alpha = cand["mix"], cand["vcl_alpha"]
@@ -1301,7 +1217,7 @@ def run_honest_baseline(
     l1 = cv_lgbm(work, L1, num_leaves=31, name="l1", mix=mix, vcl_alpha=alpha)
     dump_booster_bundle(MODELS_DIR / "l1.pkl", l1)
     deploy_l1 = _deploy_from_bundle(work, l1)
-    persist_oof_parquet(OOF_DIR / "l1.parquet", work, l1["oof"], nested_p=l1["oof_cal"], deploy_p=deploy_l1)
+    persist_oof_parquet(OOF_DIR / "l1.parquet", work, l1["oof"], nested_p=l1["oof_cal"], calibrator=l1["calibrator"], deploy_p=deploy_l1)
     persist_oof_npz(OOF_DIR / "l1.npz", raw=l1["oof"], nested=l1["oof_cal"], selection_mask=l1["selection_mask"], deploy=deploy_l1)
     metrics["baseline_c_l1"] = _lgbm_metrics_block(work, l1)
     metrics["oof"]["l1"] = str(OOF_DIR / "l1.parquet")
@@ -1310,34 +1226,18 @@ def run_honest_baseline(
     l2 = cv_lgbm(work, main_cols, num_leaves=63, name="l1l2", mix=mix, vcl_alpha=alpha)
     dump_booster_bundle(MODELS_DIR / "l1l2.pkl", l2)
     deploy_l2 = _deploy_from_bundle(work, l2)
-    persist_oof_parquet(OOF_DIR / "l2.parquet", work, l2["oof"], nested_p=l2["oof_cal"], deploy_p=deploy_l2)
+    persist_oof_parquet(OOF_DIR / "l2.parquet", work, l2["oof"], nested_p=l2["oof_cal"], calibrator=l2["calibrator"], deploy_p=deploy_l2)
     persist_oof_npz(OOF_DIR / "l2.npz", raw=l2["oof"], nested=l2["oof_cal"], selection_mask=l2["selection_mask"], deploy=deploy_l2)
     metrics["main_l1l2"] = _lgbm_metrics_block(work, l2)
     metrics["oof"]["l2"] = str(OOF_DIR / "l2.parquet")
     print("L2 nested VCT brier", l2["nested_selection_brier"], flush=True)
 
-    if _mix_npz_path(chosen).exists():
-        print(f"reusing mix L3 OOF for winner {chosen}", flush=True)
-        l3 = _load_mix_l3_bundle(work, chosen)
-        if l3.get("cal") is None:
-            vct = infer_tier(work).to_numpy() == "VCT"
-            deploy_mask = np.isfinite(l3["oof"]) & vct
-            selected_calibrator = str(nested_calibrate(work, l3["oof"])["chosen"])
-            l3["cal"] = fit_production_calibrator(
-                selected_calibrator,
-                l3["oof"][deploy_mask],
-                work["y"].to_numpy(dtype=float)[deploy_mask],
-                work["planted"].to_numpy(dtype=int)[deploy_mask],
-                _weights(work)[deploy_mask],
-            )
-            l3["iso"] = l3["cal"]
-            l3["calibrator"] = selected_calibrator
-    else:
-        l3 = cv_lgbm(work, l3_cols, num_leaves=63, name="l1l2l3", mix=mix, vcl_alpha=alpha)
-        dump_booster_bundle(MODELS_DIR / "l1l2l3.pkl", l3)
+    # Old .npz mixes have no row identities. Never reuse them as a reference.
+    l3 = cv_lgbm(work, l3_cols, num_leaves=63, name="l1l2l3", mix=mix, vcl_alpha=alpha)
+    dump_booster_bundle(MODELS_DIR / "l1l2l3.pkl", l3)
 
     deploy_l3 = _deploy_from_bundle(work, l3)
-    persist_oof_parquet(OOF_DIR / "l3.parquet", work, l3["oof"], nested_p=l3["oof_cal"], deploy_p=deploy_l3)
+    persist_oof_parquet(OOF_DIR / "l3.parquet", work, l3["oof"], nested_p=l3["oof_cal"], calibrator=l3["calibrator"], deploy_p=deploy_l3)
     persist_oof_npz(OOF_DIR / "l3.npz", raw=l3["oof"], nested=l3["oof_cal"], selection_mask=l3["selection_mask"], deploy=deploy_l3)
     metrics["l3"] = _lgbm_metrics_block(work, l3)
     metrics["l3"]["reused_from_mix"] = bool(l3.get("reused_from_mix"))
@@ -1434,7 +1334,7 @@ def run_one(
             selection_mask=l3["selection_mask"],
             deploy=deploy,
         )
-        persist_oof_parquet(_mix_parquet_path(label), work, l3["oof"], nested_p=l3["oof_cal"], deploy_p=deploy)
+        persist_oof_parquet(_mix_parquet_path(label), work, l3["oof"], nested_p=l3["oof_cal"], calibrator=l3["calibrator"], deploy_p=deploy)
         metrics["l3"] = _lgbm_metrics_block(work, l3)
         print("L3 nested VCT brier", l3["nested_selection_brier"], flush=True)
     _write_json(OUT_DIR / "metrics.json", metrics)

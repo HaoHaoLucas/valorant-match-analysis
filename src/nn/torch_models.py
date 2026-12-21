@@ -15,6 +15,7 @@ from .config import (
     SET_DIM,
     TEAM_SET_DIM,
     TCN_DILATIONS,
+    FULL_TCN_DILATIONS,
     TCN_HIDDEN,
     TCN_KERNEL,
 )
@@ -41,8 +42,9 @@ def build_torch_model(kind: str, n_agents: int, n_weapons: int, seed: int = 0, n
     torch.manual_seed(int(seed))
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(int(seed))
-    if kind in {"set_tcn", "tcn"}:
-        model = tcn_cls(n_agents, n_weapons)
+    if kind in {"set_tcn", "tcn", "set_tcn21", "tcn21"}:
+        full = kind in {"set_tcn21", "tcn21"}
+        model = tcn_cls(n_agents, n_weapons, full_window=full)
     elif kind in {"set_gru", "gru"}:
         model = gru_cls(n_agents, n_weapons)
     elif kind in {"mlp_smoke", "mlp"}:
@@ -97,7 +99,13 @@ def _encode_set(agent, weapon, player, players, agent_ids, weapon_ids):
 
     atk = _mean(slot[..., :5, :], alive[..., :5, :])
     deff = _mean(slot[..., 5:, :], alive[..., 5:, :])
-    return torch.cat([atk, deff], dim=-1)
+    def totals(values):
+        return values[..., :5, :].sum(dim=-2), values[..., 5:, :].sum(dim=-2)
+
+    a, d = totals(alive)
+    ah, dh = totals(alive * players[..., 1:2])
+    av, dv = totals(alive * players[..., 3:4])
+    return torch.cat([atk, deff, a, d, a - d, ah, dh, av - dv], dim=-1)
 
 
 class _TorchBase:
@@ -111,11 +119,15 @@ def _make_classes():
     class TorchSetTcn(nn.Module):
         name = "set_tcn"
 
-        def __init__(self, n_agents: int, n_weapons: int) -> None:
+        def __init__(self, n_agents: int, n_weapons: int, *, full_window=False) -> None:
             super().__init__()
             self.agent, self.weapon, self.player = _set_encoder_parts(nn, n_agents, n_weapons)
-            self.conv1 = CausalConv1d(TEAM_SET_DIM, TCN_HIDDEN, TCN_KERNEL, TCN_DILATIONS[0])
-            self.conv2 = CausalConv1d(TCN_HIDDEN, TCN_HIDDEN, TCN_KERNEL, TCN_DILATIONS[1])
+            self.name = "set_tcn21" if full_window else "set_tcn"
+            dilations = FULL_TCN_DILATIONS if full_window else TCN_DILATIONS
+            self.convs = nn.ModuleList([
+                CausalConv1d(TEAM_SET_DIM if i == 0 else TCN_HIDDEN, TCN_HIDDEN, TCN_KERNEL, d)
+                for i, d in enumerate(dilations)
+            ])
             self.head = nn.Linear(TCN_HIDDEN, 1)
             nn.init.zeros_(self.head.weight)
             nn.init.zeros_(self.head.bias)
@@ -125,8 +137,8 @@ def _make_classes():
             if valid is not None:
                 slot = slot * valid.unsqueeze(-1).to(dtype=slot.dtype)
             h = slot.transpose(1, 2)
-            h = F.relu(self.conv1(h))
-            h = F.relu(self.conv2(h))
+            for conv in self.convs:
+                h = F.relu(conv(h))
             return self.head(h.transpose(1, 2)[:, -1]).squeeze(-1)
 
         def forward(self, players, agent_ids, weapon_ids, valid=None):

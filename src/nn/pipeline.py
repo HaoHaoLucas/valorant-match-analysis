@@ -20,9 +20,12 @@ from lightgbm.splits import (
     infer_tier,
 )
 from lightgbm.map_meta import load_map_meta
+from lightgbm.protocol import (
+    aligned_probabilities, cache_contract, grid_mask,
+    read_cached_oof, read_tree_oof, seal_oof,
+)
 
 from .config import (
-    ENHANCED_TREE_NESTED_VCT_BRIER,
     FROZEN_MIX,
     FROZEN_MIX_ALPHA,
     FROZEN_MIX_LABEL,
@@ -31,7 +34,6 @@ from .config import (
     GRU_OOF_PATH,
     KEY_COLS,
     N_SLOTS_PER_SIDE,
-    PREFIX_TREE_OOF_PATH,
     RESIDUAL_METRICS_PATH,
     RESIDUAL_MLP_OOF_PATH,
     RESIDUAL_TCN_OOF_PATH,
@@ -59,6 +61,7 @@ SLOT_STEMS = (
     "weapon",
     "weapon_id",
     "alive_id",
+    "alive", "position_valid", "dist_site_min", "dist_spike",
 )
 
 
@@ -85,7 +88,7 @@ def _parquet_columns(*, residual: bool = False) -> list[str]:
         "atk_alive_agents",
         "def_alive_agents",
         "terminal_t",
-        "map",
+        "map", "plant_x", "plant_y",
     ]
     for side in ("atk", "def"):
         for stem in SLOT_STEMS:
@@ -128,11 +131,7 @@ def load_sequence_frame(*, parquet_path: Path | None = None, residual: bool = Fa
     available = set(pq.ParquetFile(src).schema.names)
     want = [c for c in _parquet_columns(residual=residual) if c in available]
     frame = pd.read_parquet(src, columns=want)
-    if "is_main_eval" in frame.columns:
-        frame = frame[frame["is_main_eval"]].copy()
-    if "sample_kind" in frame.columns:
-        frame = frame[frame["sample_kind"] != "event"].copy()
-    frame = frame.reset_index(drop=True)
+    frame = frame[grid_mask(frame)].reset_index(drop=True)
     meta = load_map_meta()[["map_id", "start_date"]].drop_duplicates("map_id")
     frame = frame.merge(meta, on="map_id", how="left")
     frame["start_date"] = pd.to_datetime(frame["start_date"], errors="coerce")
@@ -195,6 +194,19 @@ def _raw_sel_brier(frame: pd.DataFrame, p: np.ndarray) -> float:
     return round_macro_brier(frame.loc[mask], p[mask])
 
 
+def _sequence_contract(work, kind, mode):
+    from . import config
+    return cache_contract(
+        work, model=kind, schema=config.TENSOR_SCHEMA_VERSION,
+        config={"mode": mode, "mix": FROZEN_MIX_LABEL},
+        dependencies=[config.VOCAB_AGENT_PATH, config.VOCAB_WEAPON_PATH, SPLIT_MANIFEST,
+                      *(Path(__file__).with_name(n) for n in
+                        ("tensors.py", "config.py", "torch_models.py", "loop.py", "vocab.py",
+                         "models.py", "train.py", "pipeline.py", "bridge.py")),
+                      Path(__file__).parents[1] / "lightgbm" / "calibrate.py"],
+    )
+
+
 def run_sequence_models(
     train: pd.DataFrame,
     *,
@@ -223,8 +235,9 @@ def run_sequence_models(
     n_agents, n_weapons = vocab_sizes()
     print(f"vocab agents={n_agents} weapons={n_weapons}", flush=True)
     cache = build_cache(work)
-    paths = {"set_tcn": TCN_OOF_PATH, "set_gru": GRU_OOF_PATH}
-    names = {"set_tcn": "p_tcn", "set_gru": "p_gru"}
+    paths = {"set_tcn": TCN_OOF_PATH, "set_gru": GRU_OOF_PATH,
+             "set_tcn21": TCN_OOF_PATH.with_name("tcn21.parquet")}
+    names = {"set_tcn": "p_tcn", "set_gru": "p_gru", "set_tcn21": "p_tcn21"}
     reports: dict[str, Any] = {
         "gpu": gpu,
         "gpu_smoke": gpu_smoke,
@@ -236,19 +249,18 @@ def run_sequence_models(
     for kind in kinds:
         dest = paths[kind]
         p_name = names[kind]
-        if dest.exists() and dest.stat().st_size > 0 and not force:
-            oof_df = pd.read_parquet(dest)
-            print(f"reuse {kind} OOF {dest} rows={len(oof_df)}", flush=True)
-            aligned = np.full(len(work), np.nan, dtype=float)
-            left = work[list(KEY_COLS)].copy()
-            left["_i"] = np.arange(len(work))
-            merged = left.merge(oof_df[list(KEY_COLS) + ["raw_p"]], on=list(KEY_COLS), how="left")
-            merged = merged.drop_duplicates("_i", keep="first")
-            aligned[merged["_i"].to_numpy()] = pd.to_numeric(merged["raw_p"], errors="coerce").to_numpy()
+        contract = _sequence_contract(work, kind, mode)
+        oof_df = None
+        if dest.exists() and not force:
+            try:
+                oof_df = read_cached_oof(dest, work, contract)
+            except (ValueError, KeyError, OSError) as exc:
+                print(f"{kind} cache invalid, rebuilding: {exc}", flush=True)
+        if oof_df is not None:
+            aligned = aligned_probabilities(work, oof_df, "raw_p")
             nested = _selection_brier(work, aligned)
             reports["models"][kind] = {
-                "oof": str(dest),
-                "reused": True,
+                "oof": str(dest), "reused": True,
                 "nested_vct_brier": nested["nested_vct_brier"],
                 "raw_fold_2_5_vct_brier": _raw_sel_brier(work, aligned),
                 "gpu_smoke": gpu_smoke,
@@ -268,8 +280,9 @@ def run_sequence_models(
             work,
             result.oof,
             p_name=p_name,
-            nested_p=nested_pred["nested_pred"]["beta"],
+            nested_p=nested_pred["nested_pred"][nested_pred["chosen"]],
         )
+        seal_oof(dest, contract, nested_pred["chosen"])
         reports["models"][kind] = {
             "oof": str(dest),
             "reused": False,
@@ -294,7 +307,7 @@ def _load_tree_oof(train: pd.DataFrame, path: Path | None = None) -> pd.DataFram
     src = path if path is not None else TREE_OOF_PATH
     if not src.exists():
         raise FileNotFoundError(f"enhanced tree OOF missing: {src}")
-    tree = pd.read_parquet(src)
+    tree = read_tree_oof(src, train)
     tree = tree.rename(columns={"fold": "validation_fold"})
     if "raw_p" not in tree.columns:
         raise ValueError("tree OOF missing raw_p")
@@ -334,15 +347,15 @@ def run_fusion(
         stratified_paired_bootstrap,
         tree_only_fold_2_5_mask,
     )
-    from lightgbm.metrics import score_pack
     from .config import BOOTSTRAP_N, BOOTSTRAP_SEED, COMPLEXITY_NOTE_BRIER, FUSION_C, FUSION_OOF_MIN_FOLD
 
     tree = _load_tree_oof(train, tree_path)
     seq_path = tcn_path if tcn_path is not None else TCN_OOF_PATH
-    seq = pd.read_parquet(seq_path)
-    p_name = "p_tcn" if "p_tcn" in seq.columns else "raw_p"
-    if p_name != "p_tcn":
-        seq = seq.rename(columns={p_name: "p_tcn"})
+    work = apply_mix(train, FROZEN_MIX, FROZEN_MIX_ALPHA)
+    mode = "cpu_fold" if gpu_smoke else "full"
+    contract = _sequence_contract(work, "set_tcn", mode)
+    seq = read_cached_oof(seq_path, work, contract).rename(columns={"raw_p": "p_sequence"})
+    seq = seq.drop(columns=["p_tcn"], errors="ignore").rename(columns={"p_sequence": "p_tcn"})
     tree["p_tree"] = tree["p_tree_raw"]
     merged = align_tree_and_sequence_oof(tree, seq, tree_p_col="p_tree", seq_p_col="p_tcn")
     if "validation_fold" not in merged.columns:
@@ -361,7 +374,7 @@ def run_fusion(
         "main_comparison": {"n": int(main.sum())},
         "tree_only_fold_2_5": {"n": int(tree_ctrl.sum())},
         "complexity_note_brier": COMPLEXITY_NOTE_BRIER,
-        "complexity_note": "0.0005 is not a deploy veto; CI upper bound < 0 is.",
+        "complexity_note": "Development evidence only. A separate blind comparison is required.",
         "tree_fit_column": "raw_p",
         "tree_compare_column": "nested_calibrated_p",
     }
@@ -385,7 +398,7 @@ def run_fusion(
             "label_zh": boot_obj.label_zh,
             "diff_mean_fusion_minus_tree": boot_obj.mean,
             "ci_95": [boot_obj.ci_low, boot_obj.ci_high],
-            "deploy_fusion": boot_obj.deploy_fusion,
+            "overall_improved": boot_obj.deploy_fusion,
         }
         report["bootstrap"] = boot
     else:
@@ -405,13 +418,8 @@ def run_fusion(
     FUSION_OOF_PATH.parent.mkdir(parents=True, exist_ok=True)
     finite = np.isfinite(p_fusion)
     out.loc[finite].to_parquet(FUSION_OOF_PATH, index=False)
-    deploy = bool((boot or {}).get("deploy_fusion")) if boot else False
-    if gpu_smoke and deploy:
-        deploy_decision = False
-        deploy_note = "gpu_smoke=true; fusion CI not a confirmatory deploy of TCN"
-    else:
-        deploy_decision = deploy
-        deploy_note = "deploy fusion iff development paired bootstrap CI upper bound of (fusion-tree) Brier < 0"
+    deploy_decision = False
+    deploy_note = "Development-only comparison. Do not switch the default from this result."
     tree_brier = None
     fusion_brier = None
     if report.get("main_comparison") and "tree" in report["main_comparison"]:
@@ -422,7 +430,7 @@ def run_fusion(
         "second_calibrator": False,
         "mix": FROZEN_MIX_LABEL,
         "gpu_smoke": gpu_smoke,
-        "enhanced_tree_nested_vct_brier": ENHANCED_TREE_NESTED_VCT_BRIER,
+        "enhanced_tree_nested_vct_brier": tree_brier,
         "tree_only_fold_2_5": report.get("tree_only_fold_2_5"),
         "main_comparison": report.get("main_comparison"),
         "bootstrap": boot,
@@ -491,33 +499,24 @@ def _champions_maps() -> int:
 def holdout_status(locked: pd.DataFrame, p_locked: np.ndarray | None = None) -> dict[str, Any]:
     records = load_holdout_records()
     n_champions = _champions_maps()
-    true_holdout = bool(records) or n_champions > 0
+    # A tournament folder can contain old, incomplete or event-only replays.
     status: dict[str, Any] = {
-        "true_holdout": true_holdout,
+        "true_holdout": False,
         "champions_maps": n_champions,
         "holdout_manifest_rows": len(records),
         "scored": False,
         "fitted": False,
     }
-    if not true_holdout:
+    if not records:
         status["reason"] = (
-            "no Champions maps and no new harvest; "
-            "locked_report_only / dev_future is not true holdout"
+            "no registered unseen series with a usable prediction grid"
         )
-        if len(locked) and p_locked is not None:
-            pack = score_pack(locked, p_locked)
-            status["dev_audit"] = {
-                "label": "dev_audit",
-                "not_holdout": True,
-                "n": pack.get("n"),
-                "brier_round_macro": pack.get("brier_round_macro"),
-                "role": LOCKED_REPORT_ONLY,
-            }
         return status
-    dummy = locked if len(locked) else pd.DataFrame({"series_id": pd.Series(dtype=str), "y": pd.Series(dtype=float), "map_id": pd.Series(dtype=str), "round_num": pd.Series(dtype=int)})
-    pred = p_locked if p_locked is not None else np.full(len(dummy), np.nan)
-    scored = score_holdout_once(dummy, pred)
-    scored["true_holdout"] = True
+    if p_locked is None:
+        status["reason"] = "no frozen predictions on eligible new series"
+        return status
+    scored = score_holdout_once(locked, p_locked)
+    scored["true_holdout"] = bool(scored.get("scored"))
     return scored
 
 
@@ -539,19 +538,16 @@ def run_phase45(*, force: bool = False, kinds: tuple[str, ...] = ("set_tcn", "se
 
 def run_residual(*, force: bool = False, force_tcn: bool = False) -> dict[str, Any]:
     """L0 residual MLP; L1 residual TCN only if L0 bootstrap mean < 0."""
-    from .loop import build_cache, train_residual_cv, vocab_sizes
+    from .loop import build_cache, train_residual_cv
     from .residual import (
         attach_nested_tree,
         attach_oof_tree,
         evaluate_residual,
-        fit_prefix_tree_predictions,
         l3_matrix,
         persist_residual_oof,
-        prefix_p_for_fold,
         snapshot_numeric_cols,
-        z_tree_for_fold,
     )
-    from lightgbm.splits import apply_mix, manifest_group_folds, training_rows_for_mix
+    from lightgbm.splits import apply_mix
     from .train import cuda_available
 
     train, locked = load_sequence_frame(residual=True)
@@ -573,14 +569,6 @@ def run_residual(*, force: bool = False, force_tcn: bool = False) -> dict[str, A
 
     oof_raw = attach_oof_tree(work)
     oof_nested = attach_nested_tree(work)
-    prefix_df = fit_prefix_tree_predictions(work, force=force)
-    z_by_fold: dict[int, np.ndarray] = {}
-    for fold, tr, va in manifest_group_folds(work):
-        fit_rows = training_rows_for_mix(work, tr, FROZEN_MIX, FROZEN_MIX_ALPHA)
-        prefix_p = prefix_p_for_fold(prefix_df, work, int(fold))
-        z_by_fold[int(fold)] = z_tree_for_fold(
-            prefix_p=prefix_p, oof_p=oof_raw, train_rows=fit_rows, val_rows=va
-        )
     l3_cols = snapshot_numeric_cols(work)
     l3 = l3_matrix(work, l3_cols)
     print(f"residual L3 snapshot cols={len(l3_cols)} rows={len(work)}", flush=True)
@@ -590,7 +578,6 @@ def run_residual(*, force: bool = False, force_tcn: bool = False) -> dict[str, A
     mlp_result = train_residual_cv(
         work,
         kind="residual_mlp",
-        z_tree_by_fold=z_by_fold,
         oof_tree=oof_raw,
         l3=l3,
         cache=cache,
@@ -621,7 +608,6 @@ def run_residual(*, force: bool = False, force_tcn: bool = False) -> dict[str, A
         tcn_result = train_residual_cv(
             work,
             kind="residual_tcn",
-            z_tree_by_fold=z_by_fold,
             oof_tree=oof_raw,
             l3=l3,
             cache=cache,
@@ -657,8 +643,8 @@ def run_residual(*, force: bool = False, force_tcn: bool = False) -> dict[str, A
         "mix": FROZEN_MIX_LABEL,
         "gpu_smoke": gpu_smoke,
         "mode": mode,
-        "enhanced_tree_nested_vct_brier": ENHANCED_TREE_NESTED_VCT_BRIER,
-        "prefix_tree": str(PREFIX_TREE_OOF_PATH),
+        "enhanced_tree_nested_vct_brier": mlp_eval.get("tree_brier"),
+        "tree_training": "strictly-earlier-oof",
         "l0_mlp": {
             "best_epochs": mlp_result.best_epochs,
             "param_count": mlp_result.param_count,
@@ -669,7 +655,7 @@ def run_residual(*, force: bool = False, force_tcn: bool = False) -> dict[str, A
         "l1_tcn": tcn_block,
         "skipped_tcn": skipped_tcn,
         "deploy_residual": deploy,
-        "deploy_note": "deploy residual iff development paired bootstrap CI upper bound of (residual-tree) Brier < 0",
+        "deploy_note": "Development only. A separate blind comparison is required.",
         "holdout": holdout,
         "confirmatory": False,
     }

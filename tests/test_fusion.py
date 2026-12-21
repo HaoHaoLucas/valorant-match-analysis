@@ -148,14 +148,20 @@ def test_align_tree_and_sequence_oof_on_keys():
             "p_tcn": [0.41, 0.52],
         }
     )
-    merged = align_tree_and_sequence_oof(tree, seq)
-    assert len(merged) == 2
-    assert set(merged["map_id"]) == {"a-m1"}
+    with pytest.raises(ValueError, match="identity"):
+        align_tree_and_sequence_oof(tree, seq)
+    seq = tree.drop(columns="p_tree").assign(p_tcn=[0.41, 0.52, 0.63])
+    merged = align_tree_and_sequence_oof(tree, seq.iloc[::-1])
+    assert merged["p_tcn"].tolist() == [0.41, 0.52, 0.63]
+    with pytest.raises(ValueError, match="coverage"):
+        align_tree_and_sequence_oof(tree, seq.iloc[:-1])
+    with pytest.raises(ValueError, match="fold"):
+        align_tree_and_sequence_oof(tree, seq.assign(validation_fold=3))
 
 
 def test_holdout_append_does_not_rewrite_split_manifest(tmp_path):
     manifest = tmp_path / "split_manifest.json"
-    manifest.write_text('{"series":[]}', encoding="utf-8")
+    manifest.write_text('{"series":[{"series_id":"1","start_date":"2026-08-31"}]}', encoding="utf-8")
     before = manifest.read_text(encoding="utf-8")
     holdout = tmp_path / "holdout_manifest.jsonl"
     append_holdout(
@@ -176,6 +182,36 @@ def test_holdout_append_does_not_rewrite_split_manifest(tmp_path):
             "y": [1, 0],
         }
     )
-    scored = score_holdout_once(frame, np.array([0.2, 0.8]), holdout_path=holdout)
-    assert scored["fitted"] is False
-    assert scored["n"] == 1
+    scored = score_holdout_once(frame, np.array([0.2, 0.8]), holdout_path=holdout, split_manifest_path=manifest)
+    assert not scored["fitted"] and not scored["scored"]
+    assert not holdout.with_suffix(".predictions.parquet").exists()
+    with pytest.raises(ValueError, match="missing frozen"):
+        score_holdout_once(frame, [], holdout_path=holdout, split_manifest_path=tmp_path / "missing")
+    append_holdout(
+        [{"series_id": str(i), "start_date": "2027-01-01", "tier": "VCT", "role": "holdout"}
+         for i in range(970, 999)],
+        holdout,
+    )
+    with pytest.raises(ValueError, match="dated action grid"):
+        score_holdout_once(frame, np.array([0.2, 0.8]), holdout_path=holdout, split_manifest_path=manifest)
+    valid = pd.DataFrame({"series_id": [str(i) for i in range(970, 1000)]})
+    valid = valid.assign(
+        map_id=valid.series_id+"-m1", round_num=1, tier="VCT", role="holdout", start_date="2027-01-01",
+        t=1000, action_ms=0, terminal_t=2000, is_main_eval=True, sample_kind="grid", is_terminal=False, y=1,
+    )
+    def score(data):
+        return score_holdout_once(data, np.full(len(data), .6), holdout_path=holdout, split_manifest_path=manifest)
+    for bad in (valid.assign(tier="VCL"), valid.assign(start_date="2026-08-31"),
+                valid.assign(role="locked_test"), valid.assign(map_id="1-m1")):
+        with pytest.raises(ValueError, match="mismatch"):
+            score(bad)
+    assert not score(valid.assign(is_terminal=True))["scored"]
+    with pytest.raises(ValueError, match="incomplete"):
+        score(valid.iloc[1:])
+    assert not holdout.with_suffix(".predictions.parquet").exists()
+    assert score(pd.concat([valid, valid.assign(sample_kind="event")], ignore_index=True))["n"] == 30
+    with pytest.raises(FileExistsError):
+        score(valid)
+    manifest.write_text('{"series":[{"series_id": "999"}]}', encoding="utf-8")
+    with pytest.raises(ValueError, match="previously assigned"):
+        score_holdout_once(frame, np.array([0.2, 0.8]), holdout_path=holdout, split_manifest_path=manifest)

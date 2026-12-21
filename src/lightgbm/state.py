@@ -166,13 +166,19 @@ def attach_positions(
 
 
 def state_at_or_before(filled: list[dict[str, Any]], t: float) -> dict[str, Any]:
-    chosen = filled[0] if filled else _default_state()
+    # Until the first observation there is no usable state. In particular a
+    # delayed spawn/death record must not describe an earlier query.
+    chosen = None
     for row in filled:
         if float(row["t"]) <= t + 1e-6:
             chosen = row
         else:
             break
-    out = dict(chosen)
+    out = dict(chosen) if chosen is not None else {
+        **_default_state(), "alive": None, "health": None, "hp": None,
+        "money": None, "armor": None, "loadoutValue": None,
+    }
+    out["state_known"] = chosen is not None
     if out.get("pos") is not None and not out.get("alive"):
         out["pos_usable"] = False
     else:

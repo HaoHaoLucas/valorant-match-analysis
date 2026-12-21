@@ -1,4 +1,4 @@
-"""Tree-logit residual protocol: r=0 identity, prefix vs OOF, no val leak."""
+"""Tree-logit residual protocol: r=0 identity, strict OOF, no in-sample prefix."""
 
 from __future__ import annotations
 
@@ -7,9 +7,8 @@ import pandas as pd
 import pytest
 
 from lightgbm.metrics import clip_p
-from nn.config import POS_XY_SCALE, SPEED_SCALE
 from nn.fusion import fusion_logit
-from nn.residual import residual_prob, tree_logit, z_tree_for_fold
+from nn.residual import ScaledSnapshots, honest_margins, residual_prob, tree_logit
 from nn.tensors import encode_frame_arrays
 
 
@@ -21,47 +20,39 @@ def test_r_zero_matches_tree():
     np.testing.assert_allclose(z, fusion_logit(p))
 
 
-def test_z_tree_train_uses_prefix_val_uses_oof():
-    n = 10
-    prefix_p = np.full(n, 0.2)
-    oof_p = np.full(n, 0.8)
-    train = np.arange(6)
-    val = np.arange(6, 10)
-    z = z_tree_for_fold(prefix_p=prefix_p, oof_p=oof_p, train_rows=train, val_rows=val)
-    np.testing.assert_allclose(z[train], fusion_logit(np.full(6, 0.2)))
-    np.testing.assert_allclose(z[val], fusion_logit(np.full(4, 0.8)))
-    assert float(np.mean(z[train])) != float(np.mean(z[val]))
+def test_residual_only_uses_honest_tree_margins():
+    frame = pd.DataFrame({"validation_fold": [None, None, 1, 1, 2, 2]})
+    p = np.array([np.nan, np.nan, .2, .8, .3, .9])
+    z = honest_margins(frame, p)
+    np.testing.assert_allclose(z, fusion_logit(p), equal_nan=True)
+    for idx, bad in [(0, .9), (3, np.nan), (5, -1.)]:
+        changed = p.copy()
+        changed[idx] = bad
+        with pytest.raises(ValueError):
+            honest_margins(frame, changed)
 
 
-def test_xy_and_speed_are_scaled():
-    n = 3
-    frame = pd.DataFrame(
-        {
-            "planted": np.zeros(n),
-            "spike_ms_left": np.zeros(n),
-            "action_ms": np.zeros(n),
-            "score_atk": np.zeros(n),
-            "score_def": np.zeros(n),
-        }
-    )
-    for side in ("atk", "def"):
-        for slot in range(1, 6):
-            frame[f"{side}_x_{slot}"] = 8000.0
-            frame[f"{side}_y_{slot}"] = -4000.0
-            frame[f"{side}_speed_{slot}"] = 400.0
-            frame[f"{side}_hp_{slot}"] = 150.0
-            frame[f"{side}_armor_{slot}"] = 0.0
-            frame[f"{side}_loadout_{slot}"] = 0.0
-            frame[f"{side}_holding_spike_{slot}"] = 0.0
-            frame[f"{side}_facing_x_{slot}"] = 0.0
-            frame[f"{side}_facing_y_{slot}"] = 0.0
-            frame[f"{side}_pos_age_{slot}"] = 0.0
-            frame[f"{side}_alive_id_{slot}"] = 2
-            frame[f"{side}_weapon_id_{slot}"] = 2
+def test_residual_standardization_excludes_later_rows():
+    x = np.array([[1., 2.], [3., 2.], [1.e5, 1.e6]])
+    transform = ScaledSnapshots(x, np.arange(2))
+    np.testing.assert_allclose(transform[:2], [[-1., 0.], [1., 0.]])
+    np.testing.assert_allclose(transform.mean, [2., 2.])
+
+
+def test_xy_and_speed_keep_snapshot_units():
+    slots = {"x": .8, "y": .4, "speed": .02, "hp": 150., "armor": 0., "loadout": 0.,
+             "holding_spike": 0., "facing_x": 0., "facing_y": 0., "pos_age": 0.,
+             "alive_id": 2, "weapon_id": 2}
+    context = dict.fromkeys(("planted", "spike_ms_left", "action_ms", "score_atk", "score_def"), 0.)
+    frame = pd.DataFrame({
+        **context,
+        **{f"{side}_{field}_{slot}": val for side in ("atk", "def")
+           for slot in range(1, 6) for field, val in slots.items()},
+    }, index=range(3))
     players, _a, _w = encode_frame_arrays(frame, agent_map={"jett": 2}, weapon_map={"vandal": 2})
-    np.testing.assert_allclose(players[0, 0, 5], 8000.0 / POS_XY_SCALE)
-    np.testing.assert_allclose(players[0, 0, 6], -4000.0 / POS_XY_SCALE)
-    np.testing.assert_allclose(players[0, 0, 7], 400.0 / SPEED_SCALE)
+    np.testing.assert_allclose(players[0, 0, 5], 0.8)
+    np.testing.assert_allclose(players[0, 0, 6], 0.4)
+    np.testing.assert_allclose(players[0, 0, 7], 0.02)
 
 
 def test_windows_include_valid_mask():
@@ -83,7 +74,8 @@ def test_residual_mlp_r_zero_at_init():
     if torch is None:
         pytest.skip("torch missing")
     model = build_torch_model("residual_mlp", 8, 8, seed=0, n_l3=4)
-    b, t, p, c = 2, 4, 10, 16
+    from nn.config import N_CONT_CHANNELS
+    b, t, p, c = 2, 4, 10, N_CONT_CHANNELS
     players_np = np.zeros((b, t, p, c), dtype=np.float32)
     players_np[..., 0] = 1.0
     players = numpy_to_torch(players_np)

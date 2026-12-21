@@ -153,8 +153,10 @@ def cpu_smoke(
     aux: AuxTaskWeights | None = None,
 ) -> SmokeResult:
     """Tiny CPU forward pass. Not a production fit; no outer-val peeking."""
-    if kind == "set_tcn":
-        model: SetTcn | SetGru | MlpSmoke = build_set_tcn(n_agents, n_weapons, seed=seed)
+    if kind in ("set_tcn", "set_tcn21"):
+        model: SetTcn | SetGru | MlpSmoke = build_set_tcn(
+            n_agents, n_weapons, seed=seed, full_window=kind == "set_tcn21"
+        )
     elif kind == "set_gru":
         model = build_set_gru(n_agents, n_weapons, seed=seed)
     elif kind == "mlp_smoke":

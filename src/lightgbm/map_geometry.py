@@ -139,9 +139,19 @@ def _bounds_from_replay(bounds: Any) -> tuple[float, float, float, float] | None
         return None
 
 
-def geometry_for(map_name: Any, bounds: Any = None) -> MapGeometry:
+# Experimental only. Coordinates from https://valorant-api.com/v1/maps (Abyss
+# Site and Spawn callouts in world XY). No plants or results from locked games.
+ABYSS = {
+    "bounds": {"min": {"x": -6000., "y": -6800.}, "max": {"x": 6000., "y": 5800.}},
+    "sites": ((4300., -200., "A"), (-4425., -1175., "B")),
+    "atk_spawn": (950., 4950.),
+    "def_spawn": (950., -5275.),
+}
+
+
+def geometry_for(map_name: Any, bounds: Any = None, *, spatial_v5=False) -> MapGeometry:
     name = str(map_name or "").strip().lower()
-    frozen = MAPS.get(name)
+    frozen = ABYSS if spatial_v5 and name == "abyss" else MAPS.get(name)
     rb = _bounds_from_replay(bounds)
     if frozen is None:
         min_x, min_y, max_x, max_y = rb if rb else (-1.0, -1.0, 1.0, 1.0)
