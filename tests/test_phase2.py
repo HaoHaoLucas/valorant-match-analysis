@@ -20,7 +20,10 @@ from lightgbm.history import (
     rib_map_result,
     supplemental_vlr_result,
 )
-from lightgbm.phase2 import append_later_holdout, create_phase2_manifest, phase2_root, select_latest_vct_holdout, select_new_series_holdout
+from lightgbm.phase2 import (
+    append_later_holdout, create_phase2_manifest, phase2_root,
+    select_latest_vct_holdout, select_new_series_holdout, validated_split,
+)
 from lightgbm.phase2_experiment import (
     ablation_inputs,
     attach_frozen_phase1_categories,
@@ -246,10 +249,30 @@ def test_harvest_audit_records_bad_file_input(tmp_path):
     assert dest.exists()
 
 
+def test_phase2_status_or_edited_assignment_cannot_authorize_scoring(tmp_path):
+    rows = [_series(1, 1)] + [_series(i, 2) for i in range(2, 32)]
+    root = tmp_path / "run"
+    manifest = create_phase2_manifest(root, rows, baseline_series_ids=["1"])
+    assert validated_split(root) == manifest
+    for change in ({"role": "development"}, {"start_date": "2026-11-01"}, {"tier": "VCL"}):
+        edited = {**manifest, "series": [*manifest["series"][:-1], {**manifest["series"][-1], **change}]}
+        (root / "split_manifest.json").write_text(json.dumps(edited), encoding="utf-8")
+        with pytest.raises(ValueError, match="manifest"):
+            validated_split(root)
+    (root / "split_manifest.json").write_text('{"status":"holdout_ready"}', encoding="utf-8")
+    with pytest.raises(ValueError, match="manifest"):
+        validated_split(root)
+
+
 def test_phase2_evaluator_selects_on_development_and_scores_final_holdout_once(tmp_path):
     pd = __import__("pandas")
     run = tmp_path / "phase2" / "eval"
-    run.mkdir(parents=True)
+    create_phase2_manifest(
+        run,
+        [{"series_id": f"base-{i}", "start_date": f"2026-01-0{i}", "tier": "VCT"} for i in range(1, 4)]
+        + [{"series_id": f"new-{i}", "start_date": "2026-09-01", "tier": "VCT"} for i in range(30)],
+        baseline_series_ids=["base-1", "base-2", "base-3"],
+    )
     base_rows = []
     for day in range(1, 4):
         for i in range(4):
@@ -262,7 +285,7 @@ def test_phase2_evaluator_selects_on_development_and_scores_final_holdout_once(t
         for i in range(2):
             final_rows.append({
                 "map_id": f"new-{sid}", "round_num": i + 1, "y": (sid + i) % 2, "x": float(i), "terminal_t": 999.0, "tier": "VCT",
-                "phase2_role": "holdout", "phase2_series_id": f"new-{sid}", "phase2_start_date": "2026-02-01",
+                "phase2_role": "holdout", "phase2_series_id": f"new-{sid}", "phase2_start_date": "2026-09-01",
             })
     baseline = pd.DataFrame(base_rows)
     replay = pd.DataFrame(base_rows + final_rows)
@@ -281,8 +304,7 @@ def test_phase2_evaluator_selects_on_development_and_scores_final_holdout_once(t
     baseline.drop(columns=["history_missing", "atk_pre_elo"]).to_parquet(run / "baseline.parquet", index=False)
     replay.drop(columns=["history_missing", "atk_pre_elo"]).to_parquet(run / "replay_only.parquet", index=False)
     baseline.to_parquet(run / "history_only.parquet", index=False)
-    replay.to_parquet(run / "combined.parquet", index=False)
-    (run / "split_manifest.json").write_text(json.dumps({"status": "holdout_ready"}), encoding="utf-8")
+    replay.iloc[::-1].to_parquet(run / "combined.parquet", index=False)
     (run / "phase1_contract.json").write_text(
         json.dumps(
             {
@@ -295,6 +317,19 @@ def test_phase2_evaluator_selects_on_development_and_scores_final_holdout_once(t
     )
     script = Path(__file__).parents[1] / "src" / "lightgbm" / "phase2_eval.py"
     command = [sys.executable, str(script), "--run-dir", str(run)]
+    source = run / "baseline.parquet"
+    base = pd.read_parquet(source)
+    for invalid, message in (
+        (base.assign(phase2_start_date="2026-01-04"), "split manifest"),
+        (base.assign(phase2_series_id="new-2"), "split manifest"),
+        (base.assign(tier="VCL"), "split manifest"),
+        (base.drop(columns="tier"), "missing Phase 2 columns"),
+    ):
+        invalid.to_parquet(source, index=False)
+        rejected = subprocess.run(command, capture_output=True, text=True)
+        assert rejected.returncode and message in rejected.stderr
+        assert not (run / "frozen_selection.json").exists()
+    base.to_parquet(source, index=False)
     first = subprocess.run(command, capture_output=True, text=True, check=True)
     result = json.loads((run / "evaluation.json").read_text(encoding="utf-8"))
     assert first.returncode == 0

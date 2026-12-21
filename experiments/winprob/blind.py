@@ -67,6 +67,7 @@ def pipeline_digest():
         root / "src/team_analysis/event_regions.py",
         root / "src/team_analysis/minimap.py",
         root / "src/team_analysis/regions/polygons.json",
+        root / "src/vod_enrichment/alignment.py",
     ]
     # Windows and POSIX checkouts may use different line endings for the same source.
     return {
@@ -222,16 +223,42 @@ def verify(run, artifact):
     return lock
 
 
+def projected_maps(run, artifact, records, categories):
+    """Use the frozen projection for both eligibility and scoring, checking every map."""
+    for item in records:
+        raw = path_for(run / "blind" / item["batch"], item)
+        if file_digest(raw) != item["sha256"]:
+            raise ValueError("blind replay checksum mismatch")
+        inputs = project(item, read(raw)["replayData"], artifact, categories)
+        frame = inputs.rows
+        if (
+            frame.empty
+            or not frame.map_id.eq(item["map_id"]).all()
+            or not frame.series_id.astype(str).eq(str(item["series_id"])).all()
+            or not frame.tier.eq("VCT").all()
+            or frame.duplicated(KEYS).any()
+        ):
+            raise ValueError("blind map has no valid, uniquely keyed VCT action grid")
+        yield inputs
+
+
+def check_cohort_inputs(run, artifact, records):
+    """Fail before the immutable cohort seal if any map cannot supply model inputs."""
+    if len({str(r["series_id"]) for r in records}) < MIN_SERIES:
+        raise ValueError("insufficient distinct series in blind cohort")
+    if len({r["map_id"] for r in records}) != len(records):
+        raise ValueError("duplicate maps in blind cohort")
+    categories = read(run / "blind/candidate.json")["categories"]
+    for _ in projected_maps(run, artifact, records, categories):
+        pass
+
+
 def predict_records(run, artifact, records, threads):
     folder = run / "blind"
     spec = read(folder / "candidate.json")
     engine = Predictor(spec, artifact, read(run / "rib/history.json"), threads)
     rows, elapsed = [], {"candidate": 0.0, "reference": 0.0}
-    for item in records:
-        raw = path_for(folder / item["batch"], item)
-        if file_digest(raw) != item["sha256"]:
-            raise ValueError("replay changed after cohort seal")
-        inputs = project(item, read(raw)["replayData"], artifact, spec["categories"])
+    for inputs in projected_maps(run, artifact, records, spec["categories"]):
         frame = inputs.rows.copy()
         for name, method in (("reference", engine.default), ("candidate", engine.candidate)):
             start = time.perf_counter()
@@ -282,6 +309,7 @@ def score(run, artifact, threads=4):
         if read(cohort) != seal_data:
             raise ValueError("blind cohort drift")
     else:
+        check_cohort_inputs(run, artifact, records)
         seal(cohort, seal_data)
     ledger_dir = folder / "ledger"
     ledger = ledger_dir / "predictions.parquet"

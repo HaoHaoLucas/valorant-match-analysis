@@ -15,6 +15,7 @@ from scipy.optimize import minimize
 from scipy.special import expit, logit
 
 from src.lightgbm.protocol import KEYS, file_digest
+from src.vod_enrichment.alignment import segments_from
 
 from .data import load, read, write
 from .evaluation import compare, deployed_oof, selection
@@ -61,36 +62,73 @@ def resources(slot):
         yield "ability_charges", sum(values)
 
 
-def observation_time(item, alignment):
+def observation_time(item, alignment, *, segments=None):
     win = item.get("action_window") or {}
     if item.get("phase") != "live" or not win:
         return None, "not_live_or_unmapped"
-    latency = alignment.get("latency_uncertainty_ms")
-    if not finite(latency) or latency < 0:
+    bounds = [alignment, win]
+    segment_error = 0.0
+    if alignment.get("segments"):
+        if segments is None:
+            segments = segments_from(alignment["segments"])
+        pts = item.get("video_ms")
+        if not finite(pts):
+            return None, "not_live_or_unmapped"
+        segment = next((s for s in segments if s.video_start_ms <= pts < s.video_end_ms), None)
+        if segment is None or segment.kind != "live":
+            return None, "not_live_or_unmapped"
+        if not finite(win.get("action_ms")) or abs(segment.action_time(pts) - win["action_ms"]) > 1e-6:
+            return None, "window_center_mismatch"
+        bounds.append(vars(segment))
+        segment_error = segment.error_ms
+    delays = [d["latency_uncertainty_ms"] for d in bounds if d.get("latency_uncertainty_ms") is not None]
+    fits = [d["clock_fit_error_ms"] for d in bounds if d.get("clock_fit_error_ms") is not None]
+    if not delays or any(not finite(v) or v < 0 for v in delays):
         return None, "unknown_latency"
+    if any(not finite(v) or v < 0 for v in fits):
+        return None, "invalid_clock_error"
     if not (alignment.get("same_layout_replay_fully_verified") is True or item.get("verified_live") is True):
         return None, "unverified_live_segment"
     end, t, error = win.get("end_ms"), win.get("action_ms"), win.get("error_ms")
-    if not all(finite(v) for v in (end, t, error)) or t < 0 or error < latency or end + 1e-6 < t + error:
+    minimum_error = max(segment_error, max(delays) + max(fits, default=0.0))
+    if (
+        not all(finite(v) for v in (end, t, error))
+        or t < 0
+        or error < 0
+        or error + 1e-6 < minimum_error
+        or end + 1e-6 < t + error
+    ):
         return None, "unbounded_window"
     return max(end, t + error), None
 
 
+def identity_conflict(slot):
+    # The merge producer canonicalizes slot.agent even when the observed portrait disagrees.
+    method = slot.get("identity_method")
+    if not isinstance(method, str) or not method or "conflict" in method:
+        return True
+    fields = {"agent", "identity", "name", "team", "team_uid", "player_uid", "rib_player_id"}
+    return any(item.get("field") in fields for item in slot.get("differences") or [])
+
+
 def project_round(doc, rows, audit):
     """Never backfill, interpolate, use corrected future slots or read winner/kill history."""
+    counts = Counter(p.get("player_uid") for p in doc["roster"])
     members = {
         p["player_uid"]: p
         for p in doc["roster"]
         if p.get("player_uid")
+        and counts[p["player_uid"]] == 1
         and p.get("roster_status") == "sources_agree"
         and p.get("rib_team") in ("A", "B")
     }
     times = rows.action_ms.to_numpy(float)
     attack = rows.attacker.iat[0]
     samples = []
+    segments = segments_from(doc["alignment"].get("segments") or [])
     for item in doc["timeline"]:
         audit["frames"] += 1
-        available, reason = observation_time(item, doc["alignment"])
+        available, reason = observation_time(item, doc["alignment"], segments=segments)
         if reason:
             audit[reason] += 1
             continue
@@ -103,7 +141,7 @@ def project_round(doc, rows, audit):
                 not player
                 or freq[uid] != 1
                 or slot.get("correction")
-                or not slot.get("identity_method")
+                or identity_conflict(slot)
                 or player.get("agent") != slot.get("agent")
                 or player.get("team_uid") != slot.get("team_uid")
             ):

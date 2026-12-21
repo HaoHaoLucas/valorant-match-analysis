@@ -8,14 +8,14 @@ from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
 
-from src.lightgbm.protocol import file_digest
+from src.lightgbm.protocol import BLIND_MIN_SERIES, LAST_EVALUATED_DAY, file_digest
 
 from .acquire import compatible, independent_snapshots, replay_profile
 from .data import read, write
 from .replay import path_for
 
-MIN_SERIES = 30
-AFTER = date(2026, 8, 31)
+MIN_SERIES = BLIND_MIN_SERIES
+AFTER = LAST_EVALUATED_DAY
 
 
 def json_lines(path):
@@ -31,6 +31,7 @@ def eligibility(rows, previous):
         played = date.fromisoformat(entry["start_date"][:10])
         if (
             not sid.isdecimal()
+            or sid != str(int(sid))
             or sid in old
             or played <= cutoff
             or entry["tier"] != "VCT"

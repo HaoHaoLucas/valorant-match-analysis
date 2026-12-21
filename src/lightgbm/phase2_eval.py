@@ -7,7 +7,6 @@ LightGBM package rather than this source directory named ``lightgbm``.
 from __future__ import annotations
 
 import argparse
-import importlib
 import json
 import sys
 from pathlib import Path
@@ -20,28 +19,19 @@ HERE = Path(__file__).resolve().parent
 SRC = HERE.parent
 
 
-def _pip_lightgbm():
-    """Follow train.py's import isolation for the pip LightGBM package."""
-    cleaned: list[str] = []
-    for item in sys.path:
-        try:
-            resolved = Path(item).resolve()
-        except OSError:
-            cleaned.append(item)
-            continue
-        if resolved not in {SRC.resolve(), HERE.resolve()}:
-            cleaned.append(item)
-    sys.path[:] = cleaned
-    sys.modules.pop("lightgbm", None)
-    return importlib.import_module("lightgbm")
+if __package__:
+    from .installed_lightgbm import load_installed
+else:
+    from installed_lightgbm import load_installed
 
 
-lgb = _pip_lightgbm()
+lgb = load_installed()
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from metrics import score_pack
-from protocol import KEYS, LIMITS, RESAMPLES, SEED, file_digest, grid_mask
+from phase2 import validated_split
+from protocol import BLIND_MIN_SERIES, KEYS, LAST_EVALUATED_DAY, LIMITS, RESAMPLES, SEED, file_digest, grid_mask
 
 
 ABLATIONS = ("baseline", "replay_only", "history_only", "combined")
@@ -62,7 +52,12 @@ FIXED_PARAMS = {
 
 
 def _load_manifest(run_dir: Path) -> dict[str, Any]:
-    return json.loads((run_dir / "split_manifest.json").read_text(encoding="utf-8"))
+    manifest = validated_split(run_dir)
+    if manifest["status"] == "holdout_ready":
+        targets = [row for row in manifest["series"] if row["role"] == "holdout" and row["tier"] == "VCT"]
+        if len(targets) < BLIND_MIN_SERIES or any(row["start_date"] <= LAST_EVALUATED_DAY.isoformat() for row in targets):
+            raise ValueError("Phase 2 requires enough new VCT series after the published cutoff")
+    return manifest
 
 
 def _load_phase1_contract(run_dir: Path) -> dict[str, Any]:
@@ -113,7 +108,7 @@ def _selection_series(baseline: pd.DataFrame) -> tuple[set[str], str]:
 
 def _vct(frame: pd.DataFrame) -> pd.DataFrame:
     if "tier" not in frame.columns:
-        return frame
+        raise ValueError("missing explicit Phase 2 tier")
     return frame.loc[frame["tier"].astype(str).eq("VCT")]
 
 
@@ -154,16 +149,27 @@ def _candidate_frame(run_dir: Path, name: str, contract: dict, role: str) -> pd.
 
     path = run_dir / f"{name}.parquet"
     available = set(pq.ParquetFile(path).schema_arrow.names)
-    mandatory = {"y", "phase2_role", "phase2_series_id", "phase2_start_date",
+    mandatory = {"y", "tier", "phase2_role", "phase2_series_id", "phase2_start_date",
                  "is_main_eval", "sample_kind", "is_terminal", *KEYS}
     if missing := mandatory - available:
         raise ValueError(f"{name}.parquet missing Phase 2 columns: {sorted(missing)}")
     features = _feature_columns(pd.DataFrame(columns=sorted(available)), name, contract)
-    optional = {"tier", "train_weight", "action_ms", "terminal_t", "map_name",
+    optional = {"series_id", "train_weight", "action_ms", "terminal_t", "map_name",
                 "atk_alive", "def_alive", "planted"} & available
     frame = pd.read_parquet(path, columns=sorted(mandatory | set(features) | optional),
                             filters=[("phase2_role", "==", role)])
+    registry = {r["series_id"]: r for r in _load_manifest(run_dir)["series"] if r["role"] == role}
+    sid = frame.phase2_series_id.astype(str)
+    if (not sid.isin(registry).all()
+            or not frame.phase2_start_date.eq(sid.map({k: v["start_date"] for k, v in registry.items()})).fillna(False).all()
+            or not frame.tier.eq(sid.map({k: v["tier"] for k, v in registry.items()})).fillna(False).all()
+            or ("series_id" in frame and not frame.series_id.astype(str).eq(sid).all())):
+        raise ValueError("Phase 2 row identity, role, tier or date differs from the split manifest")
     frame = _vct(frame.loc[grid_mask(frame)]).reset_index(drop=True)
+    if role == "holdout" and set(frame.phase2_series_id.astype(str)) != {
+        k for k, v in registry.items() if v["tier"] == "VCT"
+    }:
+        raise ValueError("Phase 2 final population is incomplete")
     if (frame.empty or frame.duplicated(KEYS).any() or not frame.y.isin([0, 1]).all()
             or frame[KEYS + ["y", "phase2_start_date", "phase2_series_id"]].isna().any().any()
             or frame.phase2_series_id.astype(str).str.strip().eq("").any()
@@ -175,7 +181,7 @@ def _candidate_frame(run_dir: Path, name: str, contract: dict, role: str) -> pd.
         raise ValueError(f"{name}: invalid or inconsistent dates")
     if frame.groupby(KEYS[:2]).y.nunique().gt(1).any():
         raise ValueError(f"{name}: inconsistent round label")
-    return frame
+    return frame.sort_values(KEYS).reset_index(drop=True)
 
 
 def _selection_record(run_dir: Path, result: dict[str, Any]) -> dict[str, Any]:
@@ -254,7 +260,7 @@ def evaluate_phase2(run_dir: Path) -> dict[str, Any]:
         result["frozen_selection_sha256"] = file_digest(frozen)
         holdout = _candidate_frame(run_dir, FINAL_SCORE_SOURCE[winner], phase1_contract, "holdout")
         n_series = int(holdout["phase2_series_id"].astype(str).nunique())
-        if n_series < 30:
+        if n_series < BLIND_MIN_SERIES:
             raise ValueError(f"holdout_ready manifest has only {n_series} VCT series")
         train = _candidate_frame(run_dir, winner, phase1_contract, "development")
         if (set(train.phase2_series_id) & set(holdout.phase2_series_id)

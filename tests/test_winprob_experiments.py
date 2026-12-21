@@ -277,9 +277,46 @@ def test_hud_never_backfills_or_guesses_ambiguous_or_unbounded_values():
         {"slots": [slot, slot]},
         {"action_window": None},
         {"slots": [{**slot, "correction": "derived"}]},
+        {"slots": [{**slot, "identity_method": "mixed_team_conflict"}]},
+        {
+            "slots": [
+                {
+                    **slot,
+                    "identity_method": "name_exact",
+                    "differences": [
+                        {"field": "agent", "status": "pending", "video": "sage", "rib": "omen"},
+                    ],
+                }
+            ]
+        },
+        {"slots": [{**slot, "differences": [{"field": "identity", "status": "pending"}]}]},
+        {"action_window": {**reading["action_window"], "clock_fit_error_ms": 170}},
     ):
         bad = {**doc, "timeline": [{**reading, **changed}]}
         assert np.isnan(project_round(bad, rows, Counter())).all()
+    assert np.isnan(project_round({**doc, "roster": [player, player]}, rows, Counter())).all()
+    doc["alignment"]["clock_fit_error_ms"] = 300.0
+    assert np.isnan(project_round(doc, rows, Counter())).all()
+    doc["alignment"]["clock_fit_error_ms"] = 150.0
+    doc["alignment"]["segments"] = [
+        {
+            "video_start_ms": 5000,
+            "video_end_ms": 8000,
+            "action_start_ms": 0,
+            "action_end_ms": 3000,
+            "clock_fit_error_ms": 150,
+            "latency_uncertainty_ms": 50,
+            "error_ms": 200,
+        }
+    ]
+    reading["video_ms"] = 5900
+    np.testing.assert_equal(project_round(doc, rows, Counter()), x)
+    reading["video_ms"] = 5850
+    assert np.isnan(project_round(doc, rows, Counter())).all()
+    reading["video_ms"] = 5900
+    doc["alignment"]["segments"][0]["error_ms"] = 230
+    assert np.isnan(project_round(doc, rows, Counter())).all()
+    del doc["alignment"]["segments"]
     doc["alignment"]["latency_uncertainty_ms"] = None
     assert np.isnan(project_round(doc, rows, Counter())).all()
 

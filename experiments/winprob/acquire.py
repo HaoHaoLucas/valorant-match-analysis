@@ -10,15 +10,29 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import time
+from bisect import bisect_right
 from collections import Counter
 from datetime import date
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from src.lightgbm.features import (
+    build_player_timelines,
+    force_dead_from_kills,
+    snapshots_by_player,
+)
 from src.lightgbm.harvest import validate_replay_payload
+from src.lightgbm.index import RoundIndex
 from src.lightgbm.labels import is_usable_round
+from src.lightgbm.map_geometry import geometry_for
+from src.lightgbm.normalize import normalize_round_clock
+from src.lightgbm.players import active_by_side
+from src.lightgbm.protocol import LAST_EVALUATED_DAY
+from src.lightgbm.sample import sample_times
+from src.lightgbm.state import state_at_or_before
 
 FETCH = """async url => {
     const r = await fetch(url, {signal: AbortSignal.timeout(45000)});
@@ -63,13 +77,13 @@ def get(page, url, interval):
 
 def eligible(matches, prior):
     known = {str(entry["series_id"]) for entry in prior}
-    cutoff = max([date(2026, 8, 31), *(date.fromisoformat(entry["start_date"][:10]) for entry in prior)])
+    cutoff = max([LAST_EVALUATED_DAY, *(date.fromisoformat(entry["start_date"][:10]) for entry in prior)])
     result = {}
     for item in matches:
         sid = str(item["id"])
         if item["status"] != "completed" or sid in known or date.fromisoformat(item["dayId"][:10]) <= cutoff:
             continue
-        if not sid.isdecimal() or sid in result:
+        if not sid.isdecimal() or sid != str(int(sid)) or sid in result:
             raise ValueError("invalid or repeated series ID")
         # Use only the number of played maps for completeness checks.
         count = int(item["scoreA"]) + int(item["scoreB"])
@@ -113,7 +127,7 @@ def replay_profile(payload):
 
 
 def independent_snapshots(payload):
-    """Sparse event-only broadcasts do not measure motion between discrete events."""
+    """Raw inventory count only. Eligibility requires a position actually visible on the grid."""
     total = 0
     for rnd in payload["replayData"]["rounds"]:
         events = rnd.get("events", [])
@@ -122,16 +136,66 @@ def independent_snapshots(payload):
     return total
 
 
+def _observed_on_grid(raw, replay):
+    """An independent observation must actually supply a living player's preterminal position."""
+    rnd = normalize_round_clock(raw, replay)
+    freeze = float(rnd["freezetimeEndT"])
+    if not math.isfinite(freeze) or freeze < 0:
+        return False
+    events = rnd["events"]
+    grid = [s["t"] for s in sample_times(rnd, replay) if s["train_weight"] > 0 and s["t"] >= freeze]
+    if not grid:
+        return False
+    marked = {float(e["t"]) for e in events if e.get("type") != "snapshot"}
+    geom = geometry_for(replay["map"], replay["bounds"])
+    index = RoundIndex(events, replay, freeze, rnd["attackerTeam"])
+    timelines = build_player_timelines(rnd, replay)
+    for pid, snaps in snapshots_by_player(events).items():
+        if not timelines.get(pid):
+            continue
+        times = [float(s["t"]) for s in snaps]
+        for tick in grid:
+            # Match pos_at's last-observation rule, including newer event-only replacements.
+            j = bisect_right(times, tick + 1e-6) - 1
+            if j < 0 or times[j] < freeze or times[j] in marked:
+                continue
+            pos = snaps[j].get("pos")
+            if not isinstance(pos, dict):
+                continue
+            xy = (pos.get("x"), pos.get("y"))
+            if not all(type(v) in (int, float) and math.isfinite(v) for v in xy):
+                continue
+            if not all(0 <= v <= 1 for v in geom.norm_pair(xy)):
+                continue
+            for t in (times[j], tick):
+                state = state_at_or_before(timelines[pid], t)
+                state["_timeline"] = timelines[pid]
+                if not force_dead_from_kills(state, pid, index, t)["alive"]:
+                    break
+            else:
+                return True
+    return False
+
+
 def compatible(row, payload):
     if not validate_replay_payload(row, payload).valid:
         return False
-    rounds = [r for r in payload["replayData"]["rounds"] if is_usable_round(r)]
-    if not rounds or not all(len(r.get("playerStates", {})) == 10 for r in rounds):
+    replay = payload["replayData"]
+    teams = active_by_side(replay)
+    active = set(teams["A"] + teams["B"])
+    rounds = [r for r in replay["rounds"] if is_usable_round(r)]
+    if any(len(side) != 5 for side in teams.values()) or not rounds:
         return False
-    action = [
-        {"events": [e for e in r.get("events", []) if e.get("t", -1) >= r["freezetimeEndT"]]} for r in rounds
-    ]
-    return independent_snapshots({"replayData": {"rounds": action}}) > 0
+    for rnd in rounds:
+        states = rnd.get("playerStates") or {}
+        if not isinstance(states, dict) or not active.issubset(
+            str(pid) for pid, seq in states.items() if seq
+        ):
+            return False
+    try:
+        return any(_observed_on_grid(rnd, replay) for rnd in rounds)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return False
 
 
 def browser_maps(context, sid, count, interval, directory):

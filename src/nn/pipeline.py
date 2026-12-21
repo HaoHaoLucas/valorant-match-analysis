@@ -500,15 +500,14 @@ def holdout_status(locked: pd.DataFrame, p_locked: np.ndarray | None = None) -> 
     records = load_holdout_records()
     n_champions = _champions_maps()
     # A tournament folder can contain old, incomplete or event-only replays.
-    true_holdout = bool(records)
     status: dict[str, Any] = {
-        "true_holdout": true_holdout,
+        "true_holdout": False,
         "champions_maps": n_champions,
         "holdout_manifest_rows": len(records),
         "scored": False,
         "fitted": False,
     }
-    if not true_holdout:
+    if not records:
         status["reason"] = (
             "no registered unseen series with a usable prediction grid"
         )

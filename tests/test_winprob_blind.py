@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from fixtures import make_round, snapshot
 
 from experiments.winprob import blind
 from experiments.winprob.acquire import compatible, eligible, event_spec, replay_profile
@@ -16,6 +17,32 @@ from experiments.winprob.data import read, write
 from experiments.winprob.inventory import eligibility, independent_snapshots
 
 PREVIOUS = [{"series_id": "1", "start_date": "2026-08-31"}]
+
+
+def test_serving_import_keeps_sibling_source_packages_available():
+    root = Path(__file__).resolve().parents[1]
+    script = """
+import sys
+from pathlib import Path
+import lightgbm  # The repository package shadows the distribution on this path.
+from api.models.lightgbm import _import_train
+
+src = Path('src').resolve()
+assert Path(lightgbm.__file__).resolve().parent == src / 'lightgbm'
+trainer = _import_train()
+assert hasattr(trainer.lgb, 'Booster')
+assert str(src) in sys.path
+import crosswalk.store as cw
+assert Path(cw.__file__).resolve().parent == src / 'crosswalk'
+from src.lightgbm.phase2_eval import lgb
+assert lgb is trainer.lgb and str(src) in sys.path
+"""
+    subprocess.run(
+        [sys.executable, "-B", "-c", script],
+        cwd=root,
+        env={**os.environ, "PYTHONPATH": str(root / "src")},
+        check=True,
+    )
 
 
 def new_map():
@@ -45,6 +72,7 @@ def test_inventory_excludes_seen_and_same_day_and_rejects_partial_series():
     assert eligibility([row], PREVIOUS) == ("2026-08-31", 1)
     for edit in (
         {"series_id": 1},
+        {"series_id": "01", "map_id": "01-m1"},
         {"start_date": "2026-08-31"},
         {"tier": "VCL"},
         {"completed": False},
@@ -74,6 +102,53 @@ def test_event_only_replay_cannot_supply_action_clock():
     profile = replay_profile(payload)
     assert profile["usable"] == profile["with_freeze"] == 0 and profile["snapshots"] == 1
     assert independent_snapshots(payload) == 0
+    assert not compatible(new_map(), payload)
+
+
+@pytest.mark.parametrize(
+    "when,changes",
+    [
+        (500, {}),
+        (2000, {}),
+        (2500, {}),
+        (3000, {}),
+        (4000, {}),
+        (1100, {"actorId": None}),
+        (1100, {"actorId": "substitute"}),
+        (1100, {"pos": None}),
+        (1100, {"pos": {"x": float("nan"), "y": 1}}),
+        (1100, {"pos": {"x": 50000, "y": 1}}),
+    ],
+)
+def test_only_a_real_independent_observation_visible_before_terminal_can_qualify(when, changes):
+    rnd, replay = make_round(freeze=1000, winType="bombDefused", winner="B")
+    sample = snapshot(when, "1", 15, 25)
+    rnd["events"] = [
+        {**sample, **changes},
+        {"t": 2000, "type": "plant", "actorId": "0"},
+        {"t": 3000, "type": "defuse", "actorId": "6"},
+    ]
+    payload = {"replayData": replay}
+    assert not compatible(new_map(), payload)
+    rnd["events"][0] = snapshot(1100, "1", 15, 25)
+    assert compatible(new_map(), payload)
+    # A discrete snapshot can replace the independent position before it is ever read.
+    rnd["events"].append(snapshot(2000, "1", 34, 25))
+    assert not compatible(new_map(), payload)
+
+
+def test_dead_or_missing_player_cannot_qualify_a_blind_map():
+    rnd, replay = make_round(freeze=1000, winType="bombDefused")
+    rnd["events"] = [
+        {"type": "kill", "t": 1050, "targetId": "1", "actorId": "6"},
+        snapshot(1100, "1", 15, 25),
+        {"type": "defuse", "t": 3000, "actorId": "6"},
+    ]
+    payload = {"replayData": replay}
+    assert not compatible(new_map(), payload)
+    rnd["events"][1]["actorId"] = "2"
+    assert compatible(new_map(), payload)
+    rnd["playerStates"]["reserve"] = rnd["playerStates"].pop("2")
     assert not compatible(new_map(), payload)
 
 
@@ -123,6 +198,10 @@ def test_insufficient_series_does_not_even_predict_then_one_shot(tmp_path, monke
     insufficient = blind.score(tmp_path, tmp_path)
     assert not insufficient["scored"] and not calls and not (root / "cohort.json").exists()
     state.update(enough=True, complete_series=30)
+    with pytest.raises(ValueError, match="insufficient distinct"):
+        blind.score(tmp_path, tmp_path)
+    assert not (root / "cohort.json").exists() and not calls
+    monkeypatch.setattr(blind, "check_cohort_inputs", lambda *_: None)
     # A crash just after sealing both predictions must never cause another prediction call.
     real_compare = blind.compare
 
@@ -149,6 +228,40 @@ def test_seal_is_exclusive_and_changed_rules_invalidate_trial(tmp_path, monkeypa
         blind.seal(root / "freeze.json", {"rules": blind.rules()})
     with pytest.raises(ValueError, match="frozen trial"):
         blind.verify(tmp_path, tmp_path)
+
+
+def test_all_maps_must_project_before_freezing_cohort(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    root = tmp_path / "blind"
+    write(root / "freeze.json", {"winner": {"name": "example", "passes": True}})
+    write(root / "candidate.json", {"categories": {}})
+    records = [
+        {**new_map(), "series_id": i, "map_id": f"{i}-m1", "batch": "event-7", "rel_path": f"{i}-m1.json"}
+        for i in range(2, 32)
+    ]
+    for record in records:
+        path = root / record["batch"] / record["rel_path"]
+        write(path, {"replayData": {}})
+        record["sha256"] = blind.file_digest(path)
+    state = {"enough": True, "complete_series": 30, "batches": {}}
+    monkeypatch.setattr(blind, "verify", lambda *_: read(root / "freeze.json"))
+    monkeypatch.setattr(blind, "inventory", lambda *_: (state, records))
+    calls = []
+
+    def project(record, *_):
+        calls.append(record["map_id"])
+        frame = pd.DataFrame(
+            [dict(map_id=record["map_id"], series_id=record["series_id"], tier="VCT", round_num=1, t=1000)]
+        )
+        return SimpleNamespace(rows=frame if len(calls) < 30 else frame.iloc[:0])
+
+    monkeypatch.setattr(blind, "project", project)
+    monkeypatch.setattr(blind, "predict_records", lambda *_: pytest.fail("predicted before eligibility"))
+    with pytest.raises(ValueError, match="action grid"):
+        blind.score(tmp_path, tmp_path)
+    assert len(calls) == 30
+    assert not (root / "cohort.json").exists() and not (root / "ledger").exists()
 
 
 def test_selection_checks_actual_intervals_provenance_and_parents(tmp_path):

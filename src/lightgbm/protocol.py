@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +17,8 @@ CALIBRATION_POLICY = "earlier-vct-raw-beta-blend-v1"
 LIMITS = {"overall": 0.0, "5v5_unplanted": 0.002, "pistol": 0.002, "post_plant": 0.002}
 RESAMPLES = 1000
 SEED = 42
+BLIND_MIN_SERIES = 30
+LAST_EVALUATED_DAY = date(2026, 8, 31)
 
 
 def passes_gate(name: str, series: int, upper: float) -> bool:

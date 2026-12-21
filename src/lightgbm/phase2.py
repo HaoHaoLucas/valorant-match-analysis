@@ -198,6 +198,41 @@ def load_phase2_manifest(root: Path) -> dict[str, Any]:
     return payload
 
 
+def validated_split(root: Path) -> dict[str, Any]:
+    """Recreate this independent study's day-atomic assignment before exposing row labels."""
+    payload = load_phase2_manifest(root)
+    entries = payload.get("series")
+    required = {"series_id", "tier", "role", "start_date"}
+    if (not isinstance(entries, list) or not entries or any(
+            not isinstance(row, dict) or not required.issubset(row)
+            or row["tier"] not in {"VCT", "VCL"} or row["role"] not in {DEVELOPMENT, HOLDOUT}
+            for row in entries)):
+        raise ValueError("invalid Phase 2 series manifest")
+    rows = _normalise(entries)
+    if (len(rows) != len(entries) or _fingerprint(rows) != payload.get("input_sha256")
+            or any(str(row["series_id"]).strip() != row["series_id"]
+                   or len(str(row["start_date"])) != 10 for row in entries)):
+        raise ValueError("Phase 2 manifest identities or dates changed")
+    minimum = payload.get("policy", {}).get("minimum_vct_series")
+    if type(minimum) is not int or minimum <= 0:
+        raise ValueError("missing Phase 2 series threshold")
+    baseline = payload.get("baseline_series_ids")
+    if not isinstance(baseline, list):
+        raise ValueError("missing Phase 2 baseline exclusion set")
+    if not baseline and sum(r.tier == "VCT" for r in rows) < minimum:
+        dev, holdout, status = rows, [], "development_only_insufficient_new_vct"
+    else:
+        dev, holdout, status = select_new_series_holdout(
+            rows, baseline_series_ids=baseline, minimum_vct_series=minimum,
+        )
+    expected = {r.series_id: DEVELOPMENT for r in dev} | {r.series_id: HOLDOUT for r in holdout}
+    if (payload.get("status") != status
+            or payload.get("final_holdout_evaluation_eligible") is not (status == "holdout_ready")
+            or {r["series_id"]: r["role"] for r in entries} != expected):
+        raise ValueError("Phase 2 manifest does not match its date-atomic assignment")
+    return payload
+
+
 def append_later_holdout(root: Path, records: Iterable[Phase2Series | dict[str, Any]]) -> list[dict[str, str]]:
     """Append newly acquired, strictly later dates to a Phase 2 holdout ledger.
 

@@ -31,28 +31,13 @@ SRC = HERE.parent
 ROOT = HERE.parents[1]
 
 
-def _import_pip_lightgbm():
-    """Load the pip lightgbm package, not this folder."""
-    import importlib
-
-    src_res = SRC.resolve()
-    here_res = HERE.resolve()
-    cleaned = []
-    for item in sys.path:
-        try:
-            resolved = Path(item).resolve()
-        except OSError:
-            cleaned.append(item)
-            continue
-        if resolved in {src_res, here_res}:
-            continue
-        cleaned.append(item)
-    sys.path[:] = cleaned
-    sys.modules.pop("lightgbm", None)
-    return importlib.import_module("lightgbm")
+if __package__:
+    from .installed_lightgbm import load_installed
+else:
+    from installed_lightgbm import load_installed
 
 
-lgb = _import_pip_lightgbm()
+lgb = load_installed()
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
