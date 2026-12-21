@@ -3,6 +3,7 @@
 from bisect import bisect_left
 from collections import defaultdict
 from math import dist
+from functools import cached_property
 from .alignment import valid_minimap_frame
 from .trajectory_team_paths import observer_timeline, valid_point
 from .trajectory_v2 import detection_eligibility
@@ -46,6 +47,60 @@ class ObserverIndex:
             for state in f["players"]:
                 for oid in state.get("observation_ids", ()):
                     self.owners[oid].append(state["player_uid"])
+
+    @cached_property
+    def secondary_users(self):
+        """References can reach a free detection from earlier or later frames."""
+        users = defaultdict(set)
+        for frame in self.frames:
+            for state in frame["players"]:
+                for field in ("support_ids", "identity_support_ids", "native_neighbor_ids"):
+                    for oid in state.get(field, ()):
+                        if not self.owners.get(oid):
+                            users[oid].add(state["player_uid"])
+        return users
+
+    def available_center(self, uid, oid):
+        """A second portrait must be independent of all other player tracks."""
+        return (
+            oid in self.dets
+            and not self.owners.get(oid)
+            and all(v == uid for v in self.secondary_users.get(oid, ()))
+        )
+
+    @cached_property
+    def retired_centers(self):
+        return {
+            oid
+            for frame in self.frames
+            for p in frame["players"]
+            for oid in p.get("rejected_observation_ids", ())
+        }
+
+    def replacement_center(self, uid, oid):
+        """A previous correction must not free a rejected center for reuse."""
+        return self.available_center(uid, oid) and oid not in self.retired_centers
+
+    def native_span(self, uid, times):
+        """Check original boundaries even if the tracker smoothed over them."""
+        segment = None
+        for i, t in enumerate(times):
+            frame = self.raw["frames"][self.index[t]]
+            p = next((q for q in frame.get("players", ()) if q["player_uid"] == uid), None)
+            if (
+                not p
+                or frame.get("cut")
+                or p.get("life_state") == "dead"
+                or p.get("break_before")
+                or p.get("boundary_reason")
+                or p.get("verified_displacement")
+                or p.get("verified_life_return")
+                or p.get("provenance", {}).get("human_confirmed")
+                or (i and p.get("life_segment_id") != segment)
+            ):
+                return False
+            segment = p.get("life_segment_id")
+        return True
 
     def player(self, t, uid):
         return self.tm[t]["players"][self.slots[uid]]
@@ -114,7 +169,9 @@ def _root(scene, t, uid, *, peer=False):
     )
 
 
-def _continuous(scene, times, uid, *, allow_tracker_break=False, opening=False):
+def _continuous(
+    scene, times, uid, *, allow_tracker_break=False, opening=False, conditional=False
+):
     """Never merge across a cut, a life boundary or a plausible relocation."""
     segment = scene.player(times[0], uid).get("life_segment_id")
     previous = times[0]
@@ -134,7 +191,7 @@ def _continuous(scene, times, uid, *, allow_tracker_break=False, opening=False):
             or (
                 p.get("life_state") != "alive"
                 and not (
-                    allow_unknown
+                    (allow_unknown or conditional)
                     and p.get("life_state") == "unknown"
                     and p.get("conditional_alive") is True
                 )

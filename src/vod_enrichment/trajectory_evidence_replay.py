@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 
 from .media_digest import media_sha256
-from .trajectory_observer_paths import BASELINE_REQUIRED, EXPERIMENTS, PRESETS, expand_experiments
+from .trajectory_observer_paths import BASELINE_REQUIRED, EXPERIMENTS, PRESETS, RELINK_STAGES, expand_experiments
 from .trajectory_pipeline import Options, audit_log, thaw
 from .trajectory_reconstruction import read, sha
 from .trajectory_v2 import minimap_players
@@ -60,7 +60,9 @@ def replay(run, output, *, video=None, audit=True, verify_native=False, experime
                      expected_routes_sha256=receipt["routes_sha256"],
                      routes_sha256=result["routes_sha256"],
                      identical=result["routes_sha256"] == receipt["routes_sha256"])
-        for field in ("static_marks", "decoy_reviews", "disputed_death_locations", "continuity"):
+        for field in ("static_marks", "decoy_reviews", "disputed_death_locations", "continuity", "sustained", "reacquisition", "overlap_recovery", "overlap_chain", "hidden_teammate", "anchor_recovery",
+                      "yoru_tracks", "candidate_paths", "companion_gaps",
+                      *(stage.replace("-", "_") for stage in RELINK_STAGES)):
             if field in result:
                 check[field] = result[field]
         (stage / "comparison.json").write_text(json.dumps(check, indent=2), encoding="utf-8")
