@@ -149,11 +149,12 @@ def _proposal(s, surface, uid, start, stop):
     peer, path = paths[0]
     if dist(path[0][1], path[-1][1]) < 2 * diameter:
         return
-    # Keep a short transition to the player's measured, separated portrait.
+    # The last overlapping center may already be a portrait width away.
+    # Allow 1.5 s for separation instead of snapping to the measured edge.
     knots = [
         x
         for x in path
-        if right[0] - x[0] >= 600 and (not left or x[0] - left[0] >= 600)
+        if right[0] - x[0] >= 1500 and (not left or x[0] - left[0] >= 1500)
     ]
     if len(knots) < 5:
         return

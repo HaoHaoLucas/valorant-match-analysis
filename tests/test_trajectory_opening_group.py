@@ -112,6 +112,7 @@ def test_retrace_only_unsupported_frames(opening):
         assert not p["observation_ids"]
         assert p["support_ids"]
     assert routes["frames"][40]["players"][0]["position"][1] > 41
+    assert "target-70" in routes["frames"][60]["players"][0]["support_ids"]
     assert not repair(raw, routes, source, surface=Floor())["applied_cells"]
 
 
