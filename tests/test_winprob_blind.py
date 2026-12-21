@@ -19,18 +19,28 @@ from experiments.winprob.inventory import eligibility, independent_snapshots
 PREVIOUS = [{"series_id": "1", "start_date": "2026-08-31"}]
 
 
-def test_serving_import_keeps_sibling_source_packages_available():
+@pytest.mark.parametrize("first", ["repository", "distribution"])
+def test_serving_import_keeps_sibling_source_packages_available(first):
     root = Path(__file__).resolve().parents[1]
     script = """
 import sys
 from pathlib import Path
-import lightgbm  # The repository package shadows the distribution on this path.
-from api.models.lightgbm import _import_train
+import lightgbm
 
 src = Path('src').resolve()
-assert Path(lightgbm.__file__).resolve().parent == src / 'lightgbm'
+if sys.argv[1] == 'distribution':
+    assert hasattr(lightgbm, 'Booster')
+    sys.path.insert(0, str(src))
+else:
+    assert Path(lightgbm.__file__).resolve().parent == src / 'lightgbm'
+
+from api.local_lightgbm import local_lightgbm_module
+from api.models.lightgbm import _import_train
 trainer = _import_train()
 assert hasattr(trainer.lgb, 'Booster')
+for name in ('map_meta', 'splits'):
+    assert Path(local_lightgbm_module(name).__file__).resolve() == src / 'lightgbm' / (name + '.py')
+assert sys.modules['lightgbm'] is trainer.lgb
 assert str(src) in sys.path
 import crosswalk.store as cw
 assert Path(cw.__file__).resolve().parent == src / 'crosswalk'
@@ -38,9 +48,9 @@ from src.lightgbm.phase2_eval import lgb
 assert lgb is trainer.lgb and str(src) in sys.path
 """
     subprocess.run(
-        [sys.executable, "-B", "-c", script],
+        [sys.executable, "-B", "-c", script, first],
         cwd=root,
-        env={**os.environ, "PYTHONPATH": str(root / "src")},
+        env={**os.environ, "PYTHONPATH": str(root / "src") if first == "repository" else ""},
         check=True,
     )
 
@@ -356,9 +366,11 @@ assert not np.allclose(actual, expit(margin + 2 * prior))
 
 
 def test_artifact_projection_matches_all_columns_needed_for_serving(tmp_path):
+    from api.local_lightgbm import local_lightgbm_module
     from api.models.lightgbm import _artifact_frame
-    from lightgbm import map_meta
-    from lightgbm.splits import MANIFEST_VERSION
+
+    map_meta = local_lightgbm_module("map_meta")
+    manifest_version = local_lightgbm_module("splits").MANIFEST_VERSION
 
     raw = pd.DataFrame(
         {
@@ -404,7 +416,7 @@ def test_artifact_projection_matches_all_columns_needed_for_serving(tmp_path):
     )
     write(
         paths["manifest_path"],
-        {"series": series, "schema_version": MANIFEST_VERSION, "n_folds": 2, "cutoff_date": "2026-01-03"},
+        {"series": series, "schema_version": manifest_version, "n_folds": 2, "cutoff_date": "2026-01-03"},
     )
     for key, vocab in [("agent", ["iso", "omen"]), ("weapon", ["vandal"]), ("pid", ["15"])]:
         write(paths[key + "_path"], vocab)
