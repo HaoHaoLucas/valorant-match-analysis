@@ -2,23 +2,29 @@
 
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
-from itertools import groupby, pairwise
+from itertools import chain, groupby, pairwise
 from math import dist
 
 from .alignment import valid_minimap_frame
 from .trajectory_bracket_bends import _clean
-from .trajectory_branch_paths import _estimate, _safe_edges, _safe_to_replace
+from .trajectory_branch_paths import _estimate, _safe_edges
 from .trajectory_hidden_teammate import _conflict
 from .trajectory_hole_paths import _center, _knots
 from .trajectory_observer_index import _allowed, _root, _score
 from .trajectory_opening_paths import _sample
+from .trajectory_portrait_return import (
+    _PRIOR,
+    _inferred,
+    _distinct,
+    _observed,
+    proposal,
+    windows,
+)
 from .trajectory_prior_paths import _valid_region
 from .trajectory_surface_evidence import _ordinary
 from .trajectory_sustained import registered_scene
 from .trajectory_team_paths import carrier_conflict, valid_point
 from .trajectory_teleport import bind_portal, teleport_agent
-
-_PRIOR = "v2_last_or_next_location"
 
 
 def _windows(routes):
@@ -78,57 +84,15 @@ def _windows(routes):
                 ):
                     yield u, a, end + 1, "landing"
             elif (
-                1800 <= duration <= 6000
+                1800 <= duration <= (6000 if continued else 8000)
                 and frames[end + 1]["players"][slot].get("method")
                 == "v2_track_assignment"
             ):
                 yield u, a, end + 1, "continued" if continued else "separation"
 
 
-def _inferred(p, roots):
-    return (
-        _safe_to_replace(p, opening=True)
-        and p.get("identity_status") == "ambiguous"
-        and p.get("position_source")
-        == ("prior_only" if p["method"] == _PRIOR else "interpolated")
-        and not p.get("observation_ids")
-        and not p.get("boundary_reason")
-        and not p.get("rejected_prior_id")
-        and set(p.get("support_ids", ())) == roots
-    )
-
-
-def _observed(s, u, t):
-    p = s.player(t, u)
-    ids = p.get("observation_ids", ())
-    if (
-        p.get("method") != "v2_track_assignment"
-        or p.get("position_source") not in ("observed", "tracked")
-        or len(ids) != 1
-        or not _allowed(s, u, ids[0])
-        or s.owners[ids[0]] != [u]
-    ):
-        return
-    stamp, box = s.dets[ids[0]]
-    if (
-        stamp == t
-        and _ordinary(box)
-        and box.get("visual_team_uid") in (None, s.teams[u])
-        and valid_point(p.get("position"))
-        and dist(p["position"], box["center_plot"]) <= 0.1
-    ):
-        return box
-
-
-def _distinct(box, u):
-    return box.get("detector_score", 0) >= 0.8 and not any(
-        v != u and score >= 0.25
-        for v, score in box.get("visual_identity_scores", {}).items()
-    )
-
-
 def _landing(s, u, a, b):
-    """Anchor a discontinuity at the first detector tick, without certifying a cast."""
+    """Split at the second landing observation without certifying a cast."""
     left, right = s.times[a - 1], s.times[b]
     old = _observed(s, u, left)
     if not old or not _distinct(old, u) or _score(old, u) < 0.7:
@@ -140,9 +104,32 @@ def _landing(s, u, a, b):
         for t in past
         if _root(s, t, u) and dist(s.player(t, u)["position"], origin) <= 1.5
     ]
-    if len(anchors) < 3:
-        return
     bracket = s.player(s.times[a], u)["method"] == "v2_bracket"
+    if len(anchors) < 3:
+        # A stationary tracked origin may never reach the single-frame root
+        # threshold. Require a longer exclusive run and a measured landing.
+        if (
+            not bracket
+            or s.player(left, u).get("position_source") != "tracked"
+            or len(past) < 6
+            or past[-1] != left
+            or left - past[-6] < 250
+        ):
+            return
+        anchors = past[-6:]
+        for t in anchors:
+            box = _observed(s, u, t, native=True)
+            if (
+                not box
+                or s.player(t, u).get("identity_status") != "assigned"
+                or not _distinct(box, u)
+                or _score(box, u) < 0.7
+                or box.get("visual_team_uid") != s.teams[u]
+                or dist(box["center_plot"], origin) > 0.75
+            ):
+                return
+        if not _clean(s, u, s.times[s.index[anchors[0]] : a]):
+            return
     roots = {old["detection_id"]}
     if bracket:
         if not _root(s, right, u) or not _observed(s, u, right):
@@ -259,13 +246,14 @@ def _landing(s, u, a, b):
     return changes
 
 
-def _separation(s, u, b, edge):
+def _separation(s, u, b, edge, *, regroup=False):
     """Trace a spare portrait backwards from a directly confirmed return."""
     t = s.times[b]
     site = edge["center_plot"]
+    horizon = 2000 if regroup else 1000
     future = [
         z
-        for z in s.ot[bisect_right(s.ot, t) : bisect_right(s.ot, t + 1000)]
+        for z in s.ot[bisect_right(s.ot, t) : bisect_right(s.ot, t + horizon)]
         if _root(s, z, u)
     ]
     if len(future) < 3:
@@ -273,31 +261,40 @@ def _separation(s, u, b, edge):
     after = s.times[b : s.index[future[2]] + 1]
     if not _clean(s, u, after) or any(
         not valid_point(s.player(z, u).get("position"))
-        or dist(s.player(z, u)["position"], site) > 1.5
+        or dist(s.player(z, u)["position"], site) > (2.5 if regroup else 1.5)
         for z in after
     ):
         return
     marks = []
-    for z in reversed(s.ot[bisect_left(s.ot, t - 850) : bisect_left(s.ot, t)]):
+    lookback = 650 if regroup else 850
+    for z in reversed(s.ot[bisect_left(s.ot, t - lookback) : bisect_left(s.ot, t)]):
         matches = [
             d
             for d in s.obs[z]["detections"]
             if _ordinary(d)
             and d.get("visual_team_uid") == s.teams[u]
-            and d.get("detector_score", 0) >= 0.65
+            and d.get("detector_score", 0) >= (0.6 if regroup else 0.65)
             and _allowed(s, u, d["detection_id"])
             and s.replacement_center(u, d["detection_id"])
             and dist(d["center_plot"], site) <= 1.5
         ]
+        if regroup:
+            if len(matches) > 1:
+                return
+            if not matches:
+                continue
         if len(matches) != 1:
             break
         d = matches[0]
         marks.append((z, d["center_plot"], [d["detection_id"]], 1))
     marks.reverse()
     if (
-        len(marks) < 5
-        or not 300 <= t - marks[0][0] <= 850
-        or any(y - x > 120 for x, y in pairwise([r[0] for r in marks] + [t]))
+        len(marks) < (7 if regroup else 5)
+        or not (450 if regroup else 300) <= t - marks[0][0] <= lookback
+        or any(
+            y - x > (180 if regroup else 120)
+            for x, y in pairwise([r[0] for r in marks] + [t])
+        )
     ):
         return
     # Before separation the still-visible teammate must occupy the same site.
@@ -308,11 +305,35 @@ def _separation(s, u, b, edge):
     for v, team in s.teams.items():
         if v == u or team != s.teams[u]:
             continue
+        if regroup:
+            # A weak first return can be followed by a shared pair. Require
+            # repeated independent confirmation of the same partner.
+            votes = [
+                z
+                for z in after
+                if z in s.obs
+                and z - t <= 600
+                and s.player(z, u).get("method") == "v2_visible_team_group"
+                and s.player(z, u).get("position_source") == "group_shared"
+                and set(s.player(z, u).get("identity_candidates", ())) == {v, u}
+                and _root(s, z, v, peer=True)
+                and s.player(z, v)["observation_ids"][0]
+                in s.player(z, u).get("observation_ids", ())
+            ]
+            if not votes:
+                continue
+            if peers or len(votes) < 5 or not _clean(s, v, after):
+                return
+        elif (
+            sum(
+                _root(s, z, v, peer=True)
+                and dist(s.player(z, v)["position"], marks[0][1]) <= 1.4
+                for z in prior
+            )
+            < 3
+        ):
+            continue
         if sum(
-            _root(s, z, v, peer=True)
-            and dist(s.player(z, v)["position"], marks[0][1]) <= 1.4
-            for z in prior
-        ) >= 3 and sum(
             _root(s, z, v, peer=True)
             and 0.7 <= dist(s.player(z, v)["position"], xy) <= 3
             for z, xy, *_ in marks
@@ -399,13 +420,21 @@ def _follow(s, surface, u, a, b, continued):
         p = s.player(t, u)
         if not _inferred(p, {oid}) or dist(p["position"], site) > 0.1:
             return
+    regroup = False
     if continued:
         v = _continuation(s, u, a, edge)
         if not v:
             return
         marks, more = [], []
     else:
-        match = _separation(s, u, b, edge)
+        match = _separation(s, u, b, edge) if end - span[0] <= 6000 else None
+        if (
+            not match
+            and edge.get("detector_score", 0) >= 0.8
+            and _score(edge, u) >= 0.25
+        ):
+            regroup = True
+            match = _separation(s, u, b, edge, regroup=True)
         if not match:
             return
         v, marks, more = match
@@ -419,7 +448,7 @@ def _follow(s, surface, u, a, b, continued):
     ]
     if (
         len(rows) < 20
-        or len(rows) < 0.75 * len(ticks)
+        or len(rows) < (0.9 if regroup else 0.75) * len(ticks)
         or rows[0][0] - span[0] > 120
         or any(y - x > 500 for x, y in pairwise([r[0] for r in rows] + [end]))
         or dist(rows[0][1], site) < 4
@@ -535,13 +564,16 @@ def repair(raw, routes, source, *, surface):
         return result
     claims = defaultdict(set)
     plans = []
-    for u, a, b, reason in _windows(routes):
+
+    for u, a, b, reason in chain(_windows(routes), windows(routes)):
         if reason == "landing":
             changes = _landing(s, u, a, b)
         elif reason == "region":
             changes = _region(s, u, a)
-        else:
+        elif reason in ("continued", "separation"):
             changes = _follow(s, surface, u, a, b, reason == "continued")
+        else:
+            changes = proposal(s, surface, u, a, b, reason)
         if not changes or not _safe_edges(s, u, changes):
             continue
         if any(
