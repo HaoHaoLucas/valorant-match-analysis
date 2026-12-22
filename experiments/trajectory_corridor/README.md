@@ -123,6 +123,16 @@ The median gap estimates the relative timing of two video signals. To align to r
 
 Compare `summary.common` for the original, fixed 300 ms and adaptive arms on the intersection of eligible snapshots. Inspect `summary.coverage` separately for lost or gained coverage. The motion comparison in `summary.motion` uses the individual clock's own eligible samples before and after the optional repair. Do not compare the motion counts directly across different clocks. Use the per-round audits to distinguish missing observations, timing changes and identity errors.
 
+## Independent event and snapshot clocks
+
+Both adjustments are opt-in and leave the route, feed anchors and default scoring unchanged.
+
+Use `--event-precision` with `countdown_audit` or `bound_archive` to add `event_timing` to each round in the clock receipt. For a resolved round, add `offset_ms` to an event's round time to obtain video PTS. A clean feed spanning at least two seconds and at least eight consistent HUD countdown transitions can support a separate event offset. The maximum edge residual must be at most 75 ms and the median absolute deviation at most 20 ms. Check `source` for countdown, baseline or unresolved. Existing scoreboard and round rejections still apply. This offset is for HUD events only.
+
+Use `--snapshot-precision` with `adaptive` to compare the adaptive clock with a bounded correction on the same frozen route before motion repair. For each victim killed exactly once, the last snapshot containing that player and the following tick bound the apparent sampling delay relative to death. The estimate requires at least four witnesses, a compatible opening pair of snapshot ticks and a lower bound between 200 and 600 ms. Opening rounds and ambiguous evidence retain the baseline. The experimental 200 ms feed allowance accounts for presentation and detection. The correction subtracts only the part of the estimated total delay that the adaptive clock has yet to account for.
+
+The correction tapers to zero near cuts, sampling gaps, life transitions and breaks in position availability. Each player at the same replay timestamp uses the same nearest decoded frame. No replay coordinates enter calibration. In `snapshot_comparison`, inspect `timing` per round and `reasons` in the summary. Compare `strict/prior` and `strict/updated` between the first and last feed anchors. The diagnostic `wide` comparison includes eligible snapshots before the first anchor. Check `considered` against `eligible` for coverage changes and divide each error sum by `paired` for mean position error. These distances cannot measure absolute timing error in milliseconds.
+
 ## Abrupt motion experiment
 
 ```sh

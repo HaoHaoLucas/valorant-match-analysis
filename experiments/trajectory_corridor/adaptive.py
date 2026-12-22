@@ -10,7 +10,7 @@ import orjson
 
 from src.vod_enrichment.trajectory_clock import ClockPolicy
 from src.vod_enrichment.trajectory_latency import delay_evidence, source_delay
-from .clock_audit import compare_clocks
+from .clock_audit import compare_clocks, compare_snapshot_timing
 from .discontinuity import repair_discontinuities
 from .expanded import expire, inputs, retained, sha
 from .paired import cells, contrast, direct
@@ -25,7 +25,9 @@ def calibrate(evidence):
     return {media: source_delay(rows) for media, rows in groups.items()}
 
 
-def evaluate(rep, rnd, route, feed, delay, *, raw=None, source=None):
+def evaluate(
+    rep, rnd, route, feed, delay, *, raw=None, source=None, snapshot_precision=False
+):
     """Measure timing first, then isolate motion changes under each identical clock."""
     media = route["provenance"]["upstream"]["media_sha256"]
     policies = dict(
@@ -33,6 +35,11 @@ def evaluate(rep, rnd, route, feed, delay, *, raw=None, source=None):
         fixed=ClockPolicy(latency_ms=300),
         adaptive=delay.policy(media),
     )
+    extra = {}
+    if snapshot_precision:
+        extra["snapshot_comparison"] = compare_snapshot_timing(
+            rep, rnd, route["frames"], feed["events"], policies["adaptive"]
+        )
     clocks = compare_clocks(
         rep, rnd, route["frames"], feed["events"], policies, baseline="original"
     )
@@ -44,14 +51,21 @@ def evaluate(rep, rnd, route, feed, delay, *, raw=None, source=None):
     for k, sync in syncs.items():
         after = cells(rep, rnd, route, sync, 0) if changed else before[k]
         motion[k] = contrast(before[k], after)
-    return dict(clocks=clocks, audit=audit, motion=motion, media=media)
+    return dict(clocks=clocks, audit=audit, motion=motion, media=media, **extra)
 
 
 def summary(records):
     common = defaultdict(Counter)
     coverage = defaultdict(Counter)
     motion = defaultdict(Counter)
+    snapshots = defaultdict(Counter)
     for record in records:
+        if "snapshot_comparison" in record:
+            comparison = record["snapshot_comparison"]
+            snapshots["reasons"][comparison["timing"]["reason"]] += 1
+            for scope in ("wide", "strict"):
+                for arm, counts in comparison.get(scope, {}).items():
+                    snapshots[scope + "/" + arm].update(counts)
         for arm, counts in record["clocks"]["common"].items():
             common[arm].update(counts)
             c = record["clocks"]["coverage"][arm]
@@ -63,7 +77,10 @@ def summary(records):
             )
             for scope, rows in record["motion"][arm].items():
                 motion[arm + "/" + scope].update(rows["counts"])
-    return dict(common=common, coverage=coverage, motion=motion)
+    result = dict(common=common, coverage=coverage, motion=motion)
+    if snapshots:
+        result["snapshot_comparison"] = snapshots
+    return result
 
 
 def _load(archive, capture, key, pin):
@@ -82,7 +99,7 @@ def _load(archive, capture, key, pin):
     return route, feed, source, raw
 
 
-def run(archive, capture, references, freeze, output):
+def run(archive, capture, references, freeze, output, *, snapshot_precision=False):
     payload_freeze = freeze.read_bytes()
     pins = orjson.loads(payload_freeze)
     if (
@@ -108,7 +125,14 @@ def run(archive, capture, references, freeze, output):
         rep = orjson.loads(payload)["replayData"]
         rnd = next(r for r in rep["rounds"] if r["roundNum"] == int(num))
         records[key] = evaluate(
-            rep, rnd, route, feed, delays[media], raw=raw, source=source
+            rep,
+            rnd,
+            route,
+            feed,
+            delays[media],
+            raw=raw,
+            source=source,
+            snapshot_precision=snapshot_precision,
         )
     result = dict(
         freeze=sha(payload_freeze),
@@ -122,6 +146,11 @@ def run(archive, capture, references, freeze, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--snapshot-precision",
+        action="store_true",
+        help="Compare guarded snapshot timing with the adaptive feed clock",
+    )
     for name in ("archive", "capture", "references", "freeze", "output"):
         parser.add_argument(name, type=Path)
     run(**vars(parser.parse_args()))

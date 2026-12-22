@@ -500,3 +500,25 @@ def test_scoreboard_checks_final_clock_and_calibration_peers():
         assert not _compatible_origin(reference, sync, opening + error)
         rejected = _decide(reference, order, [], opening=opening + error)
         assert not rejected.sync and rejected.reason == "scoreboard_time_conflict"
+
+
+def test_event_precision_needs_clean_feed_and_reliable_transitions():
+    from src.vod_enrichment.trajectory_precision_clock import event_timing
+
+    row = check()
+    decision = decide_clock(row, [])
+    event = event_timing(row, decision)
+    assert event.source == "countdown" and event.offset_ms == -28000
+    assert decision.sync["offset"] == -28100
+    for weak in (
+        replace(row, timer=replace(row.timer, transitions=row.timer.transitions[:7])),
+        replace(row, timer=replace(row.timer, mad_ms=21)),
+        replace(row, timer=replace(row.timer, max_error_ms=76)),
+        replace(row, blocked=row.pairs[:1]),
+    ):
+        fallback = event_timing(weak, decision)
+        assert fallback.source == "baseline"
+        assert fallback.offset_ms == decision.sync["offset"]
+    rejected = check(shift=2000)
+    invalid = event_timing(rejected, decide_clock(rejected, []))
+    assert invalid.source == "unresolved" and invalid.offset_ms is None
