@@ -1,5 +1,6 @@
 """Reconstruct a bend only when measured portraits constrain both halves."""
 
+from collections import defaultdict
 from itertools import groupby, pairwise
 from math import dist
 
@@ -105,6 +106,10 @@ def _edges(s, u, a, b):
             shared
             and (
                 tb - span[-2] > 120
+                or (
+                    s.player(span[-2], u)["life_state"] == "alive"
+                    and right.get("life_state") != "alive"
+                )
                 or right.get("life_segment_id") != left.get("life_segment_id")
             )
         )
@@ -120,16 +125,21 @@ def _half(s, surface, u, peers, edge, ticks):
         if not valid_point(xy) or dist(xy, edge[1]) > 3.5:
             continue
         clean = second = 0
+        votes = set()
         for t in ticks:
             c = _center(s, surface, u, t, v, (), True)
             if not c:
                 continue
             clean += _root(s, t, v, peer=True)
-            second += any(
-                0.7 <= dist(c[0], d["center_plot"]) for d in _nearby(s, u, t, c[0])
-            )
+            supporting = {
+                d["detection_id"]
+                for d in _nearby(s, u, t, c[0])
+                if dist(c[0], d["center_plot"]) >= 0.7
+            }
+            second += bool(supporting)
+            votes.update(supporting)
         if clean >= 0.8 * len(ticks) and second >= 0.2 * len(ticks):
-            candidates.append(v)
+            candidates.append((v, votes))
     if len(candidates) == 1:
         return candidates[0]
 
@@ -153,10 +163,13 @@ def _trace(s, surface, u, peers, span, edges, ticks):
     left, right = edges
     ta, tb = span[0], span[-1]
     mid = len(ticks) // 2
-    v = _half(s, surface, u, peers, left, ticks[:mid])
-    w = _half(s, surface, u, peers, right, ticks[mid:])
-    if not v or not w:
+    first = _half(s, surface, u, peers, left, ticks[:mid])
+    last = _half(s, surface, u, peers, right, ticks[mid:])
+    if not first or not last:
         return
+    v, opening_votes = first
+    w, closing_votes = last
+    votes = opening_votes | closing_votes
     split = ta
     if v != w:
         if s.player(ta, u)["life_state"] != "alive":
@@ -190,11 +203,12 @@ def _trace(s, surface, u, peers, span, edges, ticks):
             matches = [d for d in _nearby(s, u, t, xy) if _score(d, u) > 0.3]
             if len(matches) == 1:
                 xy, oid = matches[0]["center_plot"], matches[0]["detection_id"]
+                votes.add(oid)
                 own += 1
         rows.append((t, xy, [oid], 1))
     if len(rows) < 0.85 * len(ticks) or (v == w and own < 3):
         return
-    return rows, list(dict.fromkeys((v, w)))
+    return rows, list(dict.fromkeys((v, w))), votes
 
 
 def _points(s, surface, u, span, edges, rows, *, excluded=(), trim=(750, 750)):
@@ -244,7 +258,7 @@ def _bend(s, surface, u, peers, span):
     path = _trace(s, surface, u, peers, span, edges, ticks)
     if not path:
         return
-    rows, related = path
+    rows, related, votes = path
     points = _points(s, surface, u, span, edges, rows)
     if (
         not points
@@ -260,7 +274,7 @@ def _bend(s, surface, u, peers, span):
     if _safe_edges(s, u, changes) and not carrier_conflict(
         s.raw, u, [dict(video_ms=s.times[i], replacement=p) for i, p in changes.items()]
     ):
-        return changes
+        return changes, votes
 
 
 def _weak(s, surface, u, peers, span, weak):
@@ -417,10 +431,28 @@ def repair(raw, routes, source, *, surface):
     if result["applied_cells"]:
         s = registered_scene(raw, routes, source, surface=surface)
     pending = []
+    claims = defaultdict(set)
     for u, peers, span, weak in _windows(s):
-        if weak is None and (changes := _bend(s, surface, u, peers, span)):
-            pending.append((u, changes))
-    for u, changes in pending:
+        if weak is None and (plan := _bend(s, surface, u, peers, span)):
+            changes, votes = plan
+            for oid in votes:
+                claims[oid].add(u)
+            pending.append((u, changes, votes))
+    # Peer tracks are visible to everyone. A spare portrait can corroborate
+    # only one missing player, even when smoothing discards that sample.
+    for u, changes, votes in pending:
+        if any(len(claims[oid]) > 1 for oid in votes):
+            result["windows"].append(
+                dict(
+                    uid=u,
+                    status="conflicting_evidence",
+                    reason="measured_bend",
+                    start=s.times[min(changes)],
+                    end=s.times[max(changes)],
+                    applied_cells=0,
+                )
+            )
+            continue
         for i, p in changes.items():
             s.frames[i]["players"][s.slots[u]] = p
         result["windows"].append(

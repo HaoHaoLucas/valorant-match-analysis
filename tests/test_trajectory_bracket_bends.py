@@ -273,3 +273,56 @@ def test_weak_prediction_preserves_conflicting_evidence(issue):
     before = deepcopy(d)
     assert not repair(raw, d, src, surface=Floor())["applied_cells"]
     assert before == d
+
+
+def test_shared_exit_cannot_lose_life_confirmation_at_the_join():
+    raw, d, src = _scene("single")
+    d["frames"][70]["players"][0].update(
+        position_source="group_shared",
+        method="v2_visible_team_group",
+        support_ids=["lost-71"],
+        observation_ids=["first-70"],
+        break_before=True,
+        life_state="unknown",
+        conditional_alive=True,
+    )
+    for f in d["frames"][11:70]:
+        f["players"][0]["support_ids"] = ["lost-10", "lost-71"]
+    before = deepcopy(d)
+    assert not repair(raw, d, src, surface=Floor())["applied_cells"]
+    assert before == d
+
+
+@pytest.mark.parametrize("mode", ["single", "relay"])
+def test_two_hidden_players_cannot_claim_the_same_spare_portraits(mode):
+    raw, d, src = _scene(mode)
+    for roster in (raw["roster"], d["roster"]):
+        roster.append(dict(player_uid="second", team_uid="A", agent="second"))
+    for i, obs in enumerate(raw["observations"]):
+        for doc in (raw, d):
+            players = doc["frames"][i]["players"]
+            second = deepcopy(players[0])
+            second["player_uid"] = "second"
+            for key in ("observation_ids", "support_ids"):
+                if key in second:
+                    second[key] = [
+                        oid.replace("lost-", "second-") for oid in second[key]
+                    ]
+            players.append(second)
+        if 10 < i < 70:
+            score = 0.45 if mode == "single" else 0.1
+            obs["detections"][-1]["visual_identity_scores"] = dict(
+                lost=score, second=score
+            )
+        else:
+            box = deepcopy(obs["detections"][0])
+            box.update(
+                detection_id=f"second-{i}", visual_identity_scores={"second": 0.95}
+            )
+            obs["detections"].append(box)
+    before = deepcopy(d)
+    receipt = repair(raw, d, src, surface=Floor())
+    assert not receipt["applied_cells"]
+    assert len(receipt["windows"]) == 2
+    assert all(w["status"] == "conflicting_evidence" for w in receipt["windows"])
+    assert before == d
