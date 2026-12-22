@@ -169,6 +169,15 @@ def _join_edges(scene, plan, replacement, retired):
 def _retained_owners(scene, plan, retired):
     """An erroneous attribution may share a real center with a visible teammate."""
     uid = plan["uid"]
+    identity = set(plan.get("identity_only_ids", ()))
+    if identity and (
+        plan["kind"] != "reacquired_team_estimate"
+        or plan.get("reason") != "mirrored_overlap"
+        or not identity <= retired.intersection(plan.get("attribution_only_ids", ()))
+        or any(scene.owners.get(o) != [uid] for o in identity)
+    ):
+        return False
+    retained = set()
     permitted = {}
     missing = retired.difference(scene.dets)
     if missing:
@@ -262,13 +271,18 @@ def _retained_owners(scene, plan, retired):
                 continue
             for field in _REFERENCES:
                 for oid in p.get(field, ()):
+                    if oid in identity and field == "identity_support_ids":
+                        if not _allowed(scene, v, oid):
+                            return False
+                        retained.add(oid)
+                        continue
                     if oid in permitted and (
                         v not in permitted[oid]
                         or field == "observation_ids"
                         and scene.dets[oid][0] != f["video_ms"]
                     ):
                         return False
-    return True
+    return retained == identity
 
 
 def _safe_join(left, right, elapsed):
@@ -433,6 +447,7 @@ def _arbitrate(scene, plans, *, surface=None):
     retired = defaultdict(set)
     templates = defaultdict(set)
     conflicts = set()
+    preserved = set()
     for index, plan in enumerate(plans):
         uid = plan["uid"]
         changes = _revision(scene, plan)
@@ -456,7 +471,16 @@ def _arbitrate(scene, plans, *, surface=None):
                 supports[oid].add(index)
             for oid in p.get("rejected_observation_ids", ()):
                 retired[oid].add(index)
+        preserved.update(plan.get("identity_only_ids", ()))
         staged.append((index, uid, changes))
+    # A retained identity vote must still exist after concurrent revisions.
+    # If a second proposal touches its holder, reject both plans atomically.
+    if preserved:
+        for (i, uid), writers in slots.items():
+            original = scene.player(scene.times[i], uid)
+            for oid in preserved.intersection(original.get("identity_support_ids", ())):
+                if uid not in scene.owners[oid]:
+                    conflicts.update(writers | retired[oid])
     # Two proposals may each join the original track safely but jump when
     # committed together. Validate the new boundary on both sides as well.
     by_index = {index: changes for index, _, changes in staged}

@@ -525,3 +525,27 @@ observation listed in `attribution_only_ids` loses its association with
 the disputed player. The other player keeps the original evidence.
 A missing or invalid minimap, a life change or a verified relocation
 blocks a repair across that boundary.
+
+### Rechecking a lost identity after an overlap
+
+```sh
+python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/reacquire --experiment observer-reacquire
+```
+
+This optional full-observer preset runs after all `observer-crowds` stages.
+The previous presets and default export are unchanged. Use the following
+receipt fields to inspect the evidence for each change.
+
+| Field | Conditions for revising a route |
+| --- | --- |
+| `track_overlap` | A player appears to follow an opponent using the same agent and then returns to the original group. Check both ends, shared detections, nearby teammates and any named spike evidence. |
+| `track_outage` | Within one uninterrupted visible interval, the opponent takes over a stationary portrait and another portrait emerges beside a single teammate. No position is carried over a missing minimap. |
+| `track_spawn` | The opening track lies well outside the registered map. A single teammate, nearby unused detections and a subsequent independent identification support a replacement. |
+| `track_return` | A prior held from before the first confirmed live frame lies outside the map. Repeated unused portraits precede an independently confirmed return to the group. Only the short live hold changes. |
+
+Positions remain estimates with ambiguous identity. In `track_overlap`,
+`identity_only_ids` lists detections that another player still uses
+solely for identity. The other player's state remains unchanged. In
+`track_return`, a new break at the first live frame prevents a line
+from the discarded prior to the estimate. The original tracker reset
+and all earlier life states remain intact.

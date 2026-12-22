@@ -42,6 +42,8 @@ OPENING_STAGES = ("opening-group", "opening-reconnect", "opening-approach")
 PRESETS["observer-opening"] = PRESETS["observer-relink"].union(OPENING_STAGES)
 CROWD_STAGES = ("track-mirror", "track-mixed", "track-bracket", "track-departure")
 PRESETS["observer-crowds"] = PRESETS["observer-opening"].union(CROWD_STAGES)
+REACQUIRE_STAGES = ("track-overlap", "track-outage", "track-spawn", "track-return")
+PRESETS["observer-reacquire"] = PRESETS["observer-crowds"].union(REACQUIRE_STAGES)
 BASELINE_REQUIRED = frozenset(
     {"static-marks", "template-marks", "decoy-votes", "continuity"}
 )
@@ -52,6 +54,7 @@ EXPERIMENTS = (
     | frozenset(RELINK_STAGES)
     | frozenset(OPENING_STAGES)
     | frozenset(CROWD_STAGES)
+    | frozenset(REACQUIRE_STAGES)
     | {"overlap", "regions", "temporal", "weak-tracks", "sustained", "reacquisition", "overlap-recovery", "overlap-chain", "hidden-teammate", "anchor-recovery"}
 )
 
@@ -64,6 +67,8 @@ def expand_experiments(experiments, scope):
         raise ValueError(
             "Use a single observer preset alone or specify individual experiments"
         )
+    if selected.intersection(REACQUIRE_STAGES) and not set(CROWD_STAGES) <= selected:
+        raise ValueError("Reacquisition checks require all crowd stages")
     if selected.intersection(CROWD_STAGES) and not set(OPENING_STAGES) <= selected:
         raise ValueError("Crowd recovery requires all opening stages")
     if selected.intersection(OPENING_STAGES) and not set(RELINK_STAGES) <= selected:

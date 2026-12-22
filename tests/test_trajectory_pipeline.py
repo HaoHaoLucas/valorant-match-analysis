@@ -439,3 +439,24 @@ def test_crowd_recovery_is_opt_in_and_records_each_decision(tmp_path, monkeypatc
             expand_experiments(PRESETS["observer-relink"] | {stage}, None)
     with pytest.raises(ValueError, match="full observer"):
         expand_experiments(["observer-crowds"], {"p"})
+
+
+def test_reacquire_replay_requires_crowd_passes_and_records_each_stage(tmp_path, monkeypatch):
+    from src.vod_enrichment.trajectory_observer_paths import (
+        PRESETS, REACQUIRE_STAGES, expand_experiments,
+    )
+
+    run = _round(tmp_path, monkeypatch)
+    out = tmp_path / "reacquire"
+    comparison = replay(run, out, experiments=["observer-reacquire"])
+    assert comparison["experiments"] == sorted(PRESETS["observer-crowds"].union(REACQUIRE_STAGES))
+    assert not set(REACQUIRE_STAGES).intersection(PRESETS["observer-crowds"])
+    for stage in REACQUIRE_STAGES:
+        assert stage not in read(run / "receipt.json")["experiments"]
+        key = stage.replace("-", "_")
+        assert comparison[key] == read(out / "receipt.json")[key]
+        assert comparison[key] == {"windows": [], "applied_cells": 0}
+        with pytest.raises(ValueError, match="require all crowd"):
+            expand_experiments(PRESETS["observer-opening"] | {stage}, None)
+    with pytest.raises(ValueError, match="full observer"):
+        expand_experiments(["observer-reacquire"], {"p"})
