@@ -188,6 +188,7 @@ def run(
     expected_code=None,
     baseline_predictions=None,
     expected_baseline_code=None,
+    event_precision=False,
 ):
     freeze = predictions / "predictions.json"
     config = freeze.read_bytes()
@@ -212,6 +213,7 @@ def run(
             temp,
             links=links,
             scoreboards=scoreboards,
+            event_precision=event_precision,
         )
         clock_digest = _save(clocks, temp.read_bytes())
     rows = output / "reference_rows.json"
@@ -338,5 +340,10 @@ if __name__ == "__main__":
     parser.add_argument("--expected-baseline-code")
     parser.add_argument("--links", type=Path)
     parser.add_argument("--scoreboards", type=Path, required=True)
+    parser.add_argument(
+        "--event-precision",
+        action="store_true",
+        help="Record an independent HUD offset for replay events",
+    )
     result = run(**vars(parser.parse_args()))
     print(orjson.dumps(result["coverage"]).decode())

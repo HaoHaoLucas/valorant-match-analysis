@@ -17,6 +17,7 @@ from src.vod_enrichment.trajectory_countdown import (
     observe_clock,
 )
 from src.vod_enrichment.trajectory_latency import delay_evidence
+from src.vod_enrichment.trajectory_precision_clock import EventTiming, event_timing
 from .adaptive import _load, calibrate
 from .expanded import expire, retained, score, sha
 from .matched_archive import check_timeline, frozen_candidate
@@ -99,6 +100,18 @@ def _decide(check, order, peers, *, opening=None):
     return decision
 
 
+def _event_timing(check, decision, opening):
+    """The event offset must independently pass the scoreboard check."""
+    timing = event_timing(check, decision)
+    if timing.source == "countdown" and not _compatible_origin(
+        check, {"offset": timing.offset_ms}, opening
+    ):
+        return EventTiming(
+            decision.sync["offset"], "baseline", "scoreboard_time_conflict"
+        )
+    return timing
+
+
 def _challenge(rows, order, observation, number, peers, *, opening=None):
     """Hold all video evidence fixed and substitute every other usable round."""
     results = {}
@@ -137,6 +150,7 @@ def freeze_clocks(
     *,
     links=None,
     scoreboards=None,
+    event_precision=False,
 ):
     """Calibrate from the frozen video evidence before any position scoring."""
     config = freeze.read_bytes()
@@ -322,6 +336,10 @@ def freeze_clocks(
                 round_shift=order.shift,
                 mismatches=cases,
             )
+            if event_precision:
+                records[row.round_uid]["event_timing"] = asdict(
+                    _event_timing(row, decision, opening)
+                )
     result = dict(
         freeze=sha(config),
         timers=hashes,
@@ -398,6 +416,11 @@ def evaluate(archive, capture, references, predictions, freeze, clocks, output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--event-precision",
+        action="store_true",
+        help="Record an independent HUD offset for replay events",
+    )
+    parser.add_argument(
         "--links", type=Path, help="Checked scoreboard and video ordinals"
     )
     for name in (
@@ -422,6 +445,7 @@ if __name__ == "__main__":
         a.scored,
         a.clocks,
         links=a.links,
+        event_precision=a.event_precision,
     )
     evaluate(
         a.archive, a.capture, a.references, a.predictions, a.freeze, a.clocks, a.output
