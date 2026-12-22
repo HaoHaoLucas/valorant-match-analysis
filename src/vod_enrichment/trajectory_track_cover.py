@@ -316,9 +316,10 @@ def repair(raw, routes, source, *, surface):
         return dict(windows=[], applied_cells=0)
     from .trajectory_opening_release import repair as release
     from .trajectory_bracket_bends import repair as bends
+    from .trajectory_gap_contacts import repair as contacts
 
     receipt = _arbitrate(s, list(_plans(s, surface)), surface=surface)
-    for refine in (release, bends):
+    for refine in (release, bends, contacts):
         update = refine(raw, routes, source, surface=surface)
         receipt["windows"].extend(update["windows"])
         receipt["applied_cells"] += update["applied_cells"]
