@@ -170,7 +170,7 @@ def _root(scene, t, uid, *, peer=False):
 
 
 def _continuous(
-    scene, times, uid, *, allow_tracker_break=False, opening=False, conditional=False
+    scene, times, uid, *, allow_tracker_break=False, opening=False, conditional=False, allow_region=False
 ):
     """Never merge across a cut, a life boundary or a plausible relocation."""
     segment = scene.player(times[0], uid).get("life_segment_id")
@@ -198,12 +198,12 @@ def _continuous(
             )
             or p.get("life_segment_id") != segment
             or p.get("provenance", {}).get("human_confirmed")
+            or (not allow_region and p.get("position_region"))
             or any(
                 p.get(k)
                 for k in (
                     "verified_displacement",
                     "verified_life_return",
-                    "position_region",
                     "identity_conflict",
                     "camera_gap_estimate",
                     "rejected_observation_ids",

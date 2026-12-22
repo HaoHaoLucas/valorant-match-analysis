@@ -74,7 +74,7 @@ def _anchor(s, uid, i, step):
                     return edge, p["position"], [ids[0], *roots]
 
 
-def _foreground(s, surface, uid, peer, span, ticks, opening):
+def _foreground(s, surface, uid, peer, span, ticks, opening, split=False):
     if not s.continuous(span, peer, opening=opening) or not s.native_span(peer, span):
         return
     rows = []
@@ -91,26 +91,69 @@ def _foreground(s, surface, uid, peer, span, ticks, opening):
     # Require repeated overlap with two distinct members of the moving group.
     if opening and sum(count >= 8 for count in shared.values()) < 2:
         return
-    if len(rows) < 0.8 * len(ticks) or direct < (0.3 if opening else 0.75) * len(ticks):
+    if split:
+        if len(rows) < 0.6 * len(ticks) or direct < 0.55 * len(ticks):
+            return
+    elif len(rows) < 0.8 * len(ticks) or direct < (0.3 if opening else 0.75) * len(
+        ticks
+    ):
         return
     path = _knots(rows)
     if (
         len(path) < 10
         or path[0][0] - span[0] > (1300 if opening else 450)
         or span[-1] - path[-1][0] > 450
-        or any(q[0] - p[0] > (900 if opening else 450) for p, q in pairwise(path))
+        or any(
+            q[0] - p[0] > (2100 if split else 900 if opening else 450)
+            for p, q in pairwise(path)
+        )
     ):
         return
     return path
 
 
-def _proposal(s, surface, uid, start, stop):
+def _split_anchor(s, uid, start):
+    """A shared box immediately after a clean measurement cannot own the chord."""
+    t = s.times[start - 1]
+    shared = s.player(t, uid)
+    ids = shared.get("support_ids", ())
+    if (
+        shared.get("position_source") != "group_shared"
+        or len(ids) != 1
+        or ids[0] not in s.dets
+        or t - s.times[0] > 15000
+    ):
+        return
+    stamp = s.dets[ids[0]][0]
+    if stamp not in s.index or not 0 < t - stamp <= 120 or not _root(s, stamp, uid):
+        return
+    span = s.times[s.index[stamp] : start]
+    if not s.continuous(span, uid) or not s.native_span(uid, span):
+        return
+    return _anchor(s, uid, s.index[stamp], -1)
+
+
+def _proposal(s, surface, uid, start, stop, *, split=False):
     opening = start == 0
     span = s.times[max(0, start - 1) : stop + 1]
-    if not s.continuous(span, uid, opening=opening) or not s.native_span(uid, span):
+    # The shared contact and the first chord frame are distinct tracker
+    # segments. Validate both and retain the break on the chord itself.
+    if not s.continuous(
+        span[1:] if split else span, uid, opening=opening
+    ) or not s.native_span(uid, span):
         return
     right = _anchor(s, uid, stop, 1)
     left = None if opening else _anchor(s, uid, start - 1, -1)
+    if split:
+        before, after = s.player(span[0], uid), s.player(span[1], uid)
+        if (
+            opening
+            or left
+            or span[1] - span[0] > 120
+            or before.get("life_segment_id") != after.get("life_segment_id")
+        ):
+            return
+        left = _split_anchor(s, uid, start)
     if not right or not (opening or left):
         return
     edges = [a for a in (left, right) if a]
@@ -125,7 +168,7 @@ def _proposal(s, surface, uid, start, stop):
             or set(p.get("support_ids", ())) != required
             or (opening and dist(p["position"], right[1]) > 0.01)
             or p.get("rejected_prior_id")
-            or p.get("break_before")
+            or (p.get("break_before") and not (split and t == times[0]))
             or p.get("boundary_reason")
             or p.get("identity_status") != "ambiguous"
         ):
@@ -134,11 +177,27 @@ def _proposal(s, surface, uid, start, stop):
     if len(ticks) < 25:
         return
     diameter = s.raw["avatar_diameter_px"] * 100 / s.src["registration"]["rect"][2]
+    if split:
+        # Reject ambiguity before considering which portrait has better coverage.
+        near = [
+            v
+            for v, team in s.teams.items()
+            if v != uid
+            and team == s.teams[uid]
+            and all(
+                (xy := s.player(edge[0], v).get("position")) and dist(xy, edge[1]) <= 3
+                for edge in edges
+            )
+        ]
+        if len(near) != 1:
+            return
     paths = []
     for peer, team in s.teams.items():
         if team != s.teams[uid] or peer == uid:
             continue
-        path = _foreground(s, surface, uid, peer, span, ticks, opening)
+        if split and peer != near[0]:
+            continue
+        path = _foreground(s, surface, uid, peer, span, ticks, opening, split)
         if not path or dist(path[-1][1], right[1]) > diameter * (1.5 if opening else 1):
             continue
         if left and dist(path[0][1], left[1]) > diameter:
@@ -180,7 +239,7 @@ def _proposal(s, surface, uid, start, stop):
             dist(p["position"], s.player(s.times[i], uid)["position"])
             for i, p in changes.items()
         )
-        < 2 * diameter
+        < (diameter if split else 2 * diameter)
         or not _safe_edges(s, uid, changes)
         or carrier_conflict(
             s.raw,
