@@ -185,3 +185,30 @@ def test_uncorroborated_or_protected_windows_stay_unchanged(case):
     before = deepcopy(routes)
     assert not repair(raw, routes, src, surface=Floor())["applied_cells"]
     assert routes == before
+
+
+@pytest.mark.parametrize("timeline", ["raw", "routes"])
+@pytest.mark.parametrize(
+    "case", ["revive", "displacement", "segment", "dead", "boundary"]
+)
+def test_rival_must_be_continuous_before_the_handoff(timeline, case):
+    raw, routes, src = scene()
+    frames = (raw if timeline == "raw" else routes)["frames"]
+    rival = frames[19]["players"][2]
+    if case == "revive":
+        for f in frames[10:19]:
+            f["players"][2].update(life_state="dead", life_segment_id=0)
+        rival.update(verified_life_return=True, break_before=True)
+        for f in frames[19:]:
+            f["players"][2]["life_segment_id"] = 1
+    elif case == "displacement":
+        rival["verified_displacement"] = True
+    elif case == "segment":
+        rival["life_segment_id"] = 99
+    elif case == "dead":
+        rival["life_state"] = "dead"
+    elif case == "boundary":
+        rival["boundary_reason"] = "teleport"
+    before = deepcopy(routes)
+    assert not repair(raw, routes, src, surface=Floor())["applied_cells"]
+    assert routes == before

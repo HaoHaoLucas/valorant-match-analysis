@@ -56,6 +56,18 @@ def _disputed(s, u, v, times):
 
 def _handoff(s, u, v, times, roots):
     """The other player repeatedly acquires the same icon while it is held."""
+    # A post-revival or post-teleport sighting cannot identify the earlier
+    # icon. Only unsupported tracker resets may interrupt the rival's route.
+    if (
+        not s.native_span(v, times)
+        or not s.continuous(times, v, allow_tracker_break=True)
+        or any(
+            s.player(t, v).get("boundary_reason")
+            not in (None, "unsupported_prior_reacquisition")
+            for t in times
+        )
+    ):
+        return
     last, d = s.dets[roots[-1]]
     observations = []
     for t in times:
