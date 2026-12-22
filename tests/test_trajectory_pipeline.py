@@ -418,3 +418,24 @@ def test_opening_recovery_is_explicit_and_preserves_relink(tmp_path, monkeypatch
             expand_experiments([stage], None)
     with pytest.raises(ValueError, match="full observer"):
         expand_experiments(["observer-opening"], {"p"})
+
+
+def test_crowd_recovery_is_opt_in_and_records_each_decision(tmp_path, monkeypatch):
+    from src.vod_enrichment.trajectory_observer_paths import (
+        CROWD_STAGES, PRESETS, expand_experiments,
+    )
+
+    run = _round(tmp_path, monkeypatch)
+    out = tmp_path / "crowds"
+    comparison = replay(run, out, experiments=["observer-crowds"])
+    assert comparison["experiments"] == sorted(PRESETS["observer-opening"].union(CROWD_STAGES))
+    assert not set(CROWD_STAGES).intersection(PRESETS["observer-opening"])
+    for stage in CROWD_STAGES:
+        assert stage not in read(run / "receipt.json")["experiments"]
+        key = stage.replace("-", "_")
+        assert comparison[key] == read(out / "receipt.json")[key]
+        assert comparison[key] == {"windows": [], "applied_cells": 0}
+        with pytest.raises(ValueError, match="requires all opening"):
+            expand_experiments(PRESETS["observer-relink"] | {stage}, None)
+    with pytest.raises(ValueError, match="full observer"):
+        expand_experiments(["observer-crowds"], {"p"})
