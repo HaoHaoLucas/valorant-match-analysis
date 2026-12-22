@@ -6,7 +6,7 @@ from itertools import groupby, pairwise
 from math import dist
 
 from .alignment import valid_minimap_frame
-from .trajectory_bracket_bends import _clean
+from .trajectory_bracket_bends import _clean, _edges
 from .trajectory_branch_paths import _estimate, _safe_to_replace
 from .trajectory_hole_paths import _center, _knots
 from .trajectory_observer_index import _allowed, _root, _score
@@ -87,7 +87,8 @@ def windows(routes):
             if (
                 method == "v2_bracket"
                 and left.get("position_source") != "group_shared"
-                and left.get("method") != "occluded_peer_prediction"
+                and left.get("method")
+                not in ("occluded_peer_prediction", "v2_track_assignment")
             ):
                 continue
             b = max(indices, default=a) + 1
@@ -114,6 +115,33 @@ def windows(routes):
                     and left.get("identity_status") == "ambiguous"
                 ):
                     yield u, a, b, "released"
+            elif (
+                not agents[u]
+                and 1100 <= ms <= 2200
+                and all(
+                    q.get("method") == "v2_track_assignment"
+                    and q.get("identity_status") == "assigned"
+                    and q.get("position_source") == "observed"
+                    and valid_point(q.get("position"))
+                    for q in (left, right)
+                )
+                and dist(left["position"], right["position"]) >= 6
+            ):
+                yield u, a, b, "turn"
+            elif (
+                not agents[u]
+                and left.get("method") == "v2_track_assignment"
+                and left.get("identity_status") == "assigned"
+                and 2200 <= ms <= 6500
+                and (
+                    right.get("method") == "occluded_peer_prediction"
+                    or (
+                        right.get("method") == "v2_track_assignment"
+                        and right.get("identity_status") == "ambiguous"
+                    )
+                )
+            ):
+                yield u, a, b, "approach"
             elif not agents[u] and right.get("method") == "v2_track_assignment":
                 if left.get("position_source") == "group_shared" and 800 <= ms <= 2600:
                     yield u, a, b, "shared"
@@ -581,7 +609,65 @@ def _companion(s, surface, u, a, b):
         return changes
 
 
+def _turn(s, u, a, b):
+    left, right = s.times[a - 1], s.times[b]
+    span = s.times[a:b]
+    edges = _edges(s, u, a - 1, b)
+    if not edges:
+        return
+    for t in (left, right):
+        box = _observed(s, u, t)
+        if not box or _score(box, u) < 0.8 or box.get("detector_score", 0) < 0.5:
+            return
+    ids = {edge[2][0] for edge in edges}
+    if not all(_inferred(s.player(t, u), ids) for t in span):
+        return
+    marks = []
+    ticks = _ticks(s, span[0], span[-1])
+    for i, t in enumerate(ticks):
+        hits = _free(s, u, t, 0.01, 0.5)
+        if len(hits) > 1:
+            return
+        if hits:
+            marks.append((i, t, hits[0]))
+    if len(marks) < 3 or marks[-1][0] - marks[0][0] + 1 != len(marks):
+        return
+    if any(y[1] - x[1] > 120 for x, y in pairwise(marks)):
+        return
+    if (
+        not 100 <= marks[-1][1] - marks[0][1] <= 400
+        or max(marks[0][1] - left, right - marks[-1][1]) > 1000
+    ):
+        return
+    first = marks[0][2]["center_plot"]
+    for i, t, d in marks:
+        xy = d["center_plot"]
+        if dist(xy, first) > 0.75 or dist(xy, s.player(t, u)["position"]) < 2.5:
+            return
+        if any(
+            v != u and score >= 0.1
+            for v, score in d.get("visual_identity_scores", {}).items()
+        ):
+            return
+        if _score(d, u) < 0.3 and (
+            i in (marks[0][0], marks[-1][0]) or d["detector_score"] < 0.75
+        ):
+            return
+    return _path(
+        s,
+        u,
+        span,
+        [
+            edges[0],
+            *[(t, d["center_plot"], [d["detection_id"]]) for i, t, d in marks],
+            edges[1],
+        ],
+    )
+
+
 def proposal(s, surface, u, a, b, reason):
+    if reason == "turn":
+        return _turn(s, u, a, b)
     if reason == "departure":
         return _departure(s, u, a, b)
     if reason == "shared":

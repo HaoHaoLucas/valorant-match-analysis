@@ -12,6 +12,9 @@ from .trajectory_hidden_teammate import _conflict
 from .trajectory_hole_paths import _center, _knots
 from .trajectory_observer_index import _allowed, _root, _score
 from .trajectory_opening_paths import _sample
+from .trajectory_overlap_consensus import approach
+from .trajectory_packed_return import packed_return, windows as packed_windows
+from .trajectory_prior_contacts import closing_pair, origin_pair, expired_overlap
 from .trajectory_portrait_return import (
     _PRIOR,
     _inferred,
@@ -34,7 +37,7 @@ def _windows(routes):
     for slot, state in enumerate(frames[0]["players"]):
         u = state["player_uid"]
         agent = teleport_agent(members[u].get("agent"))
-        if agent and agent != "omen":
+        if agent not in (None, "omen", "phoenix"):
             continue
         for method, indices in groupby(
             range(len(frames)), lambda i: frames[i]["players"][slot].get("method")
@@ -52,7 +55,7 @@ def _windows(routes):
                     ):
                         yield u, i, i + 1, "region"
                 continue
-            if method != _PRIOR and not (agent and method == "v2_bracket"):
+            if method != _PRIOR and not (agent == "omen" and method == "v2_bracket"):
                 continue
             a = next(indices)
             if not a:
@@ -62,9 +65,13 @@ def _windows(routes):
                 frames[a - 1]["players"][slot].get("method")
                 == "hidden_teammate_estimate"
             )
-            if not agent and (
+            expired = (
+                frames[a - 1]["players"][slot].get("method") == "expired_observer_prior"
+            )
+            if agent != "omen" and (
                 not start.get("break_before")
                 or not continued
+                and not expired
                 and valid_minimap_frame(frames[a - 1])
             ):
                 continue
@@ -72,7 +79,23 @@ def _windows(routes):
             if end + 1 >= len(frames):
                 continue
             duration = frames[end + 1]["video_ms"] - frames[a]["video_ms"]
-            if agent:
+            right = frames[end + 1]["players"][slot]
+            if agent == "phoenix":
+                if (
+                    continued
+                    and 1800 <= duration <= 6000
+                    and right.get("method") == "v2_track_assignment"
+                ):
+                    yield u, a, end + 1, "confirmed_continuation"
+            elif agent == "omen":
+                if (
+                    method == _PRIOR
+                    and start.get("break_before")
+                    and not valid_minimap_frame(frames[a - 1])
+                    and 1500 <= duration <= 3000
+                    and right.get("method") == "v2_track_assignment"
+                ):
+                    yield u, a, end + 1, "origin_pair"
                 if (
                     220 <= duration <= 2000
                     and frames[a - 1]["players"][slot].get("method")
@@ -84,7 +107,20 @@ def _windows(routes):
                 ):
                     yield u, a, end + 1, "landing"
             elif (
-                1800 <= duration <= (6000 if continued else 8000)
+                expired
+                and 3000 <= duration <= 5500
+                and right.get("method") == "v2_track_assignment"
+            ):
+                yield u, a, end + 1, "expired_overlap"
+            elif (
+                not continued
+                and 750 <= duration <= 1500
+                and right.get("method") == "v2_visible_team_group"
+            ):
+                yield u, a, end + 1, "closing_pair"
+            elif (
+                not expired
+                and 1800 <= duration <= (6000 if continued else 8000)
                 and frames[end + 1]["players"][slot].get("method")
                 == "v2_track_assignment"
             ):
@@ -391,7 +427,7 @@ def _continuation(s, u, a, edge):
     return v
 
 
-def _follow(s, surface, u, a, b, continued):
+def _follow(s, surface, u, a, b, continued, *, confirm=False):
     span = s.times[a : b + 1]
     end = span[-1]
     if not _clean(s, u, span):
@@ -456,6 +492,29 @@ def _follow(s, surface, u, a, b, continued):
         or bind_portal(s.src, rows[0][1], site)
     ):
         return
+    if confirm:
+        # For a possible ability return require independent observations
+        # throughout, then taper the estimate toward the reappearing icon.
+        future = [
+            t
+            for t in s.ot[bisect_right(s.ot, end) : bisect_right(s.ot, end + 1000)]
+            if _root(s, t, u)
+        ]
+        if (
+            len(future) < 3
+            or len(rows) != len(ticks)
+            or not all(_root(s, t, v) for t in ticks)
+            or not _observed(s, u, end)
+            or not _clean(s, u, s.times[b : s.index[future[2]] + 1])
+            or not s.native_span(u, s.times[a - 1 : b + 1])
+            or s.player(s.times[a - 1], u).get("life_segment_id")
+            != s.player(end, u).get("life_segment_id")
+            or any(
+                s.player(t, u)["life_state"] != "alive" for t in s.times[a - 1 : b + 1]
+            )
+            or any(dist(s.player(t, u)["position"], site) > 2 for t in future[:3])
+        ):
+            return
     if continued:
         left = s.times[a - 1]
         peer = s.player(left, v)
@@ -472,6 +531,10 @@ def _follow(s, surface, u, a, b, continued):
     changes = {}
     for t in span[:-1]:
         xy, ids = _sample(path, stamps, max(t, stamps[0]))
+        if confirm:
+            weight = (end - t) / (end - span[0])
+            xy = [z + (y - z) * weight for y, z in zip(xy, site)]
+            ids = [*ids, oid]
         changes[s.index[t]] = _estimate(
             s.player(t, u), xy, ids, "moving_group_estimate", 8, related=[v]
         )
@@ -565,8 +628,22 @@ def repair(raw, routes, source, *, surface):
     claims = defaultdict(set)
     plans = []
 
-    for u, a, b, reason in chain(_windows(routes), windows(routes)):
-        if reason == "landing":
+    for u, a, b, reason in chain(
+        _windows(routes), windows(routes), packed_windows(routes)
+    ):
+        if reason == "island":
+            changes = packed_return(s, surface, u, a, b)
+        elif reason == "closing_pair":
+            changes = closing_pair(s, surface, u, a, b)
+        elif reason == "origin_pair":
+            changes = origin_pair(s, surface, u, a, b)
+        elif reason == "expired_overlap":
+            changes = expired_overlap(s, u, a, b)
+        elif reason == "confirmed_continuation":
+            changes = _follow(s, surface, u, a, b, True, confirm=True)
+        elif reason == "approach":
+            changes = approach(s, surface, u, a, b)
+        elif reason == "landing":
             changes = _landing(s, u, a, b)
         elif reason == "region":
             changes = _region(s, u, a)
