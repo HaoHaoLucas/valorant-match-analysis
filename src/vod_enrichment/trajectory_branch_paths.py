@@ -244,7 +244,19 @@ def _retained_owners(scene, plan, retired):
                         and not (attribution and plan.get("other_owner") == v)
                     )
                     or not _allowed(scene, v, oid)
-                    or p.get("life_state") != "alive"
+                    or (
+                        p.get("life_state") != "alive"
+                        and not (
+                            attribution
+                            and plan.get("reason") == "separating_mirror"
+                            and plan.get("opening")
+                            and plan.get("other_owner") == v
+                            and old.get("life_state") == p.get("life_state") == "unknown"
+                            and old.get("conditional_alive") is True
+                            and p.get("conditional_alive") is True
+                            and p.get("position_source") == "group_shared"
+                        )
+                    )
                     or p.get("identity_conflict")
                     or p.get("observation_ids") != [oid]
                     or not valid_point(p.get("position"))
