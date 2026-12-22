@@ -315,9 +315,11 @@ def repair(raw, routes, source, *, surface):
     if s is None:
         return dict(windows=[], applied_cells=0)
     from .trajectory_opening_release import repair as release
+    from .trajectory_bracket_bends import repair as bends
 
     receipt = _arbitrate(s, list(_plans(s, surface)), surface=surface)
-    opening = release(raw, routes, source, surface=surface)
-    receipt["windows"].extend(opening["windows"])
-    receipt["applied_cells"] += opening["applied_cells"]
+    for refine in (release, bends):
+        update = refine(raw, routes, source, surface=surface)
+        receipt["windows"].extend(update["windows"])
+        receipt["applied_cells"] += update["applied_cells"]
     return receipt
