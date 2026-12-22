@@ -8,6 +8,7 @@ from .trajectory_branch_paths import _estimate, _safe_edges
 from .trajectory_hole_paths import _center, _knots
 from .trajectory_observer_index import _allowed, _root, _score
 from .trajectory_opening_paths import _sample
+from .trajectory_pair_identity import ambiguous_pair
 from .trajectory_overlap_recovery import _missing
 from .trajectory_surface_evidence import _ordinary
 from .trajectory_sustained import registered_scene
@@ -223,6 +224,7 @@ def _plan(s, surface, uid, others, run):
         )
     if (
         not changes
+        or ambiguous_pair(s, uid, changes, run)
         or not _safe_edges(s, uid, changes)
         or carrier_conflict(
             s.raw,

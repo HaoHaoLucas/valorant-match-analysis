@@ -8,6 +8,7 @@ from .trajectory_branch_paths import _arbitrate, _estimate, _safe_edges
 from .trajectory_hole_paths import _center, _knots
 from .trajectory_observer_index import _score, _root
 from .trajectory_opening_paths import _sample
+from .trajectory_pair_identity import DISTANT_PRIOR, distant_prior
 from .trajectory_overlap_chain import _candidate, _reachable
 from .trajectory_overlap_recovery import _missing
 from .trajectory_reacquisition import _windows, _reject
@@ -128,6 +129,23 @@ def _follow(s, surface, u, others, a, b, left, right):
         changes[i] = _estimate(
             p, xy, support, "hidden_teammate_estimate", 7, related=[v], hold=True
         )
+    # With only one contact and a distant withdrawn location, the peer
+    # cannot support the full blind extension beyond the measured edge.
+    if (
+        len(edges) == 1
+        and _score(s.dets[edges[0][2][0]][1], u) < 0.05
+        and all(
+            distant_prior(s, u, s.times[i], p["position"], DISTANT_PRIOR)
+            for i, p in changes.items()
+        )
+    ):
+        changes = {
+            i: p for i, p in changes.items() if abs(s.times[i] - edges[0][0]) <= 500
+        }
+        if not changes:
+            return
+        a, b = min(changes), max(changes)
+        times = s.times[a : b + 1]
     if not _reachable(s, u, a, changes[a]["position"], -1) or not _reachable(
         s, u, b, changes[b]["position"], 1
     ):

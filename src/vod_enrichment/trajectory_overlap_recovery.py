@@ -10,6 +10,7 @@ from .trajectory_covered_survivor import proposals as survivor_proposals
 from .trajectory_hole_paths import _knots, _center
 from .trajectory_observer_index import _root, _score, _allowed
 from .trajectory_opening_paths import _sample
+from .trajectory_pair_identity import ambiguous_pair
 from .trajectory_surface_evidence import _ordinary
 from .trajectory_sustained import registered_scene, _coverage
 from .trajectory_reacquisition import _windows, _reject
@@ -216,6 +217,8 @@ def _plan(s, surface, uid, run):
         changes[i] = _estimate(
             old, xy, ids, "overlapping_center_estimate", 6, related=[peer], hold=True
         )
+    if ambiguous_pair(s, uid, changes, run):
+        return
     if not _safe_edges(s, uid, changes) or carrier_conflict(
         s.raw,
         uid,
