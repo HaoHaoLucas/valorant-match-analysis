@@ -123,9 +123,8 @@ def test_phase_must_have_one_unambiguous_explanation():
     assert portrait_timing(*saved).shift_ms == saved[3].shift_ms < 0
 
 
-def test_adaptive_portrait_arm_uses_raw_ticks_and_preserves_other_comparisons(
-    monkeypatch,
-):
+@pytest.fixture
+def capture(monkeypatch):
     rep, rnd, _, _, _ = fixture()
     key = "map-r002"
     ticks = []
@@ -149,6 +148,7 @@ def test_adaptive_portrait_arm_uses_raw_ticks_and_preserves_other_comparisons(
         frames=ticks,
         observations=ticks,
         asset_id="asset",
+        roster=[dict(player_uid=f"map-{i}") for i in range(4)],
         provenance=dict(media_sha256="video", matched_replay_positions_used=False),
     )
     feed = dict(
@@ -166,7 +166,11 @@ def test_adaptive_portrait_arm_uses_raw_ticks_and_preserves_other_comparisons(
     route = dict(frames=ticks, provenance=dict(upstream=dict(media_sha256="video")))
     delay = source_delay([DelayEvidence("video", key, ())])
     monkeypatch.setattr(adaptive, "repair_discontinuities", lambda *_: [])
-    args = (rep, rnd, route, feed, delay)
+    return (rep, rnd, route, feed, delay), raw
+
+
+def test_adaptive_portrait_arm_uses_raw_ticks_and_preserves_other_comparisons(capture):
+    args, raw = capture
     record = adaptive.evaluate(*args, raw=raw, portrait_precision=True)
     counts = adaptive.summary([record])["portrait_comparison"]
     assert counts["reasons"] == {"zero_reset": 1}
@@ -178,6 +182,50 @@ def test_adaptive_portrait_arm_uses_raw_ticks_and_preserves_other_comparisons(
         adaptive.evaluate(
             *args, raw=raw, portrait_precision=True, snapshot_precision=True
         )
+
+
+def test_supplemental_portraits_need_an_existing_anchor_and_unique_roster(capture):
+    args, raw = capture
+    feed = args[3]
+    feed["events"] = feed["events"][:2]
+    feed["events"][1]["source"] = "unconfirmed"
+
+    def compare():
+        return adaptive.evaluate(*args, raw=raw, portrait_witnesses=True)
+
+    result = compare()
+    counts = adaptive.summary([result])["witness_comparison"]
+    assert counts["reasons"] == {"portrait_witnesses": 1}
+    receipt = result["witness_comparison"]
+    assert receipt["portrait_timing"]["reason"] == "weak_portrait_support"
+    assert receipt["witness_timing"]["shift_ms"] == 145
+    assert receipt["witness_timing"]["support"] == 4
+    assert receipt["timing"]["baseline"]["last"] == 2600
+    feed["events"][0]["source"] = "unconfirmed"
+    assert compare()["witness_comparison"]["witness_timing"]["shift_ms"] == 0
+    raw["roster"].append(raw["roster"][0])
+    with pytest.raises(ValueError, match="Duplicate"):
+        compare()
+
+
+@pytest.mark.parametrize("case", ["cut", "outage", "return", "competitor"])
+def test_supplemental_loss_rejects_ambiguous_transitions(capture, case):
+    from src.vod_enrichment.trajectory_portrait_witnesses import _loss
+
+    _, raw = capture
+    ticks = raw["observations"]
+    assert _loss(ticks, [], "map-0", 1800) == -150
+    invalid = []
+    if case == "cut":
+        invalid = [1640]
+    elif case == "outage":
+        ticks[17]["detections"] = []
+    elif case == "return":
+        ticks[21]["detections"].append(ticks[16]["detections"][0])
+    else:
+        for tick in ticks[10:17]:
+            tick["detections"][0]["visual_identity_scores"]["other"] = 0.9
+    assert _loss(ticks, invalid, "map-0", 1800) is None
 
 
 def test_scoring_uses_the_same_native_frames_and_unchanged_reference_keys(monkeypatch):

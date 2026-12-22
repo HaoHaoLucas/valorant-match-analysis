@@ -147,6 +147,23 @@ The replay's full map supplies an offline timing signature. At least three non-o
 
 Inspect `portrait_comparison` in each round and in the summary. The per-round `timing` and `portrait_timing` receipts give the prior and updated shifts relative to the adaptive offset. The latter also reports the phase, portrait offset, support and reason when available. The raw portrait offset is an intermediate estimate. Use the bounded shift and frozen boundaries for sampling. Neither the event clock nor the exported video route changes.
 
+### Additional portrait evidence
+
+Use `--portrait-witnesses` alone with the same frozen inputs to compare against
+`--portrait-precision`. Inspect `witness_comparison` and its per-round
+`witness_timing` receipt. Established portrait corrections stay fixed.
+For other rounds with a supported snapshot phase, the second pass searches
+the raw roster for unique deaths near the frozen feed clock. A loss needs
+three strong sightings in four ticks followed by four clear absences.
+At least one supporting victim must also have a matched feed anchor.
+Require a majority spanning two seconds, with at least three votes or two
+closely agreeing votes on maps with repeated zero resets.
+
+This can refine a late-snapshot correction when the remaining discrepancy
+exceeds 75 ms. The adjustment leaves 25 ms of sampling uncertainty. All
+scoring uses the existing anchor boundaries. Replay positions enter only
+after the timing decision.
+
 ## Abrupt motion experiment
 
 ```sh

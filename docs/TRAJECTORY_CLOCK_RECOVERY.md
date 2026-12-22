@@ -54,3 +54,28 @@ the first anchor. For a countdown interval compare only samples between
 death time behind a cut, distinguish simultaneous events, recover missing
 snapshots or validate the trajectory itself. Keep exploratory timing results
 separate from the original paired comparison.
+
+## Optional event timing
+
+Add `--event-witnesses` to the recovery audit and use a separate output
+path. The audit records later countdown transitions, portrait gaps and an
+optional `event_window` for rounds with a verified, unshifted binding.
+Check `summary.event_windows` by source, `summary.drift_windows` and
+`summary.accepted_wrong`. Substituted replay rows face the same checks.
+An event window leaves the primary verdict and trajectory clock unchanged.
+
+* For an accepted countdown, require at least four consistent later
+  transitions for a local correction. Only correct between the first and
+  last supporting transitions. Fade the shift to zero over 500 ms at each
+  end. An outage or a non-live frame in the interval vetoes the correction.
+* A round rejected for sparse feed evidence can qualify between two
+  matched deaths if both portraits disappear near the expected times and
+  continuous banner evidence supports a third match. Check the first
+  appearance of every named banner for conflicts. Keep the rejection
+  for trajectory scoring and exclude this window from calibration.
+
+Use `EventWindow.video_ms` with a round-relative replay timestamp. Outside
+the inclusive `first_ms` and `last_ms` bounds it returns `None`. Within
+the bounds it adds `offset_ms` and any local correction. Drift intervals
+are relative to `action_ms`. The result estimates video time and does
+not establish that the event is visible.

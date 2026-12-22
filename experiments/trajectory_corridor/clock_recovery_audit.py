@@ -16,8 +16,10 @@ from src.vod_enrichment.trajectory_clock import ClockPolicy
 from src.vod_enrichment.trajectory_clock_inset import trace_inset
 from .clock_inset_capture import gallery_images, inset_images
 from src.vod_enrichment.trajectory_countdown import observe_clock
+from src.vod_enrichment.trajectory_event_drift import later_edges
+from src.vod_enrichment.trajectory_latency import portrait_gaps
 from .adaptive import _load
-from .clock_recovery import recover_clock
+from .clock_recovery import recover_clock, witnessed_events
 from .clock_recovery_capture import ClockReader
 from .countdown_audit import _bind, _compatible_origin, _fit, _reference
 from .evidence_io import publish
@@ -46,13 +48,14 @@ def _timing_rows(replay):
     ]
 
 
-def _evaluate(evidence, peers, rows, order, opening, frozen):
+def _evaluate(evidence, peers, rows, order, opening, frozen, *, witnesses=None):
     key = evidence.original.round_uid
     number = int(key.split("-r")[1])
     if set(frozen["mismatches"]) != {str(n) for n in order.usable if n != number}:
         raise ValueError("Incomplete mismatch challenge for " + key)
     changes = {}
     result = None
+    extra = {}
     for n in order.usable:
         # A substituted row cannot provide its own independent calibration.
         others = [p for i, p in peers.items() if i not in (number, n)]
@@ -66,10 +69,26 @@ def _evaluate(evidence, peers, rows, order, opening, frozen):
             opening=opening,
         )
         old = value.primary
+        event = None
+        if witnesses is not None:
+            event = witnessed_events(
+                evidence,
+                row["freezetimeEndT"],
+                row["events"],
+                order,
+                others,
+                opening,
+                value,
+                *witnesses,
+            )
         if n == number:
             if _json(old) != frozen["decision"]:
                 raise ValueError("Primary timing decision changed for " + key)
             result = value
+            if witnesses is not None:
+                extra["event_window"] = asdict(event) if event else None
+                extra["portrait_gaps"] = [asdict(g) for g in witnesses[0]]
+                extra["later_edges"] = [asdict(e) for e in witnesses[1]]
             continue
         previous = frozen["mismatches"][str(n)]
         if (
@@ -79,8 +98,10 @@ def _evaluate(evidence, peers, rows, order, opening, frozen):
             is not (_fit(evidence.original, row).feed_sync is not None)
         ):
             raise ValueError("Primary mismatch decision changed for " + key)
-        if value.method != "original" or value.decision.sync:
+        if value.method != "original" or value.decision.sync or event:
             changes[str(n)] = _json(value)
+            if event:
+                changes[str(n)]["event_window"] = asdict(event)
     if result is None:
         raise ValueError("Unbound video round " + key)
     resumption = None
@@ -99,6 +120,7 @@ def _evaluate(evidence, peers, rows, order, opening, frozen):
         resumption=resumption,
         tested=len(frozen["mismatches"]),
         accepted_wrong=changes,
+        **extra,
     )
 
 
@@ -115,6 +137,7 @@ def audit_map(
     scoreboards,
     videos,
     atlas,
+    event_witnesses=False,
 ):
     sid = keys[0].split("-")[0]
     original = clocks["rounds"]
@@ -126,7 +149,7 @@ def audit_map(
     rows = _timing_rows(replay)
     del replay
     evidence, peers, gates, result = {}, {}, {}, {}
-    records, insets = {}, {}
+    records, insets, witnesses = {}, {}, {}
     for key in keys:
         pin = pins[key]
         frozen = original[key]
@@ -191,6 +214,11 @@ def audit_map(
             peers[number] = check
         evidence[key] = reader.observe(observation, raw["frames"], feed)
         if order.shift == 0:
+            if event_witnesses:
+                witnesses[key] = (
+                    portrait_gaps(raw, feed),
+                    later_edges(reader.later_readings(observation)),
+                )
             records[key] = observation, feed
             inset = inset_images(reader.video, observation, feed)
             if inset:
@@ -204,7 +232,13 @@ def audit_map(
             evidence[key] = replace(evidence[key], inset=traces)
     for key, order, opening in gates.values():
         result[key] = _evaluate(
-            evidence[key], peers, rows, order, opening, original[key]
+            evidence[key],
+            peers,
+            rows,
+            order,
+            opening,
+            original[key],
+            witnesses=witnesses.get(key),
         )
     return result
 
@@ -238,6 +272,10 @@ def run(freeze, primary, output, *, links=None, **sources):
         tested=sum(r["tested"] for r in records.values()),
         accepted_wrong=sum(len(r["accepted_wrong"]) for r in records.values()),
     )
+    if sources.get("event_witnesses"):
+        windows = [r["event_window"] for r in records.values() if r.get("event_window")]
+        summary["event_windows"] = Counter(w["source"] for w in windows)
+        summary["drift_windows"] = sum(len(w["drift"]) for w in windows)
     expected = Counter()
     for key, row in clocks["rounds"].items():
         if (
@@ -279,6 +317,11 @@ def main():
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--atlas", type=Path, action="append", required=True)
     parser.add_argument("--links", type=Path)
+    parser.add_argument(
+        "--event-witnesses",
+        action="store_true",
+        help="Audit sparse HUD clocks and bounded changes in countdown phase",
+    )
     print(run(**vars(parser.parse_args())))
 
 
