@@ -296,8 +296,8 @@ def test_shared_exit_cannot_lose_life_confirmation_at_the_join():
 @pytest.mark.parametrize("mode", ["single", "relay"])
 def test_two_hidden_players_cannot_claim_the_same_spare_portraits(mode):
     raw, d, src = _scene(mode)
-    for roster in (raw["roster"], d["roster"]):
-        roster.append(dict(player_uid="second", team_uid="A", agent="second"))
+    # All three inputs share the same roster in _scene.
+    raw["roster"].append(dict(player_uid="second", team_uid="A", agent="second"))
     for i, obs in enumerate(raw["observations"]):
         for doc in (raw, d):
             players = doc["frames"][i]["players"]
