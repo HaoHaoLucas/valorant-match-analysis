@@ -854,6 +854,9 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
                 from .trajectory_track_outage import repair as track_outage
                 from .trajectory_track_spawn import repair as track_spawn
                 from .trajectory_track_return import repair as track_return
+                from .trajectory_track_shift import repair as track_shift
+                from .trajectory_track_group import repair as track_group
+                from .trajectory_track_cover import repair as track_cover
 
                 # Correct disputed assignments first. Gap recovery rechecks
                 # ownership against the resulting route before filling holes.
@@ -876,6 +879,9 @@ def recover_positions(raw, *, source, scope, colors, feed, returns, bundle, opti
                     ("track-outage", track_outage),
                     ("track-spawn", track_spawn),
                     ("track-return", track_return),
+                    ("track-shift", track_shift),
+                    ("track-group", track_group),
+                    ("track-cover", track_cover),
                 ):
                     if stage not in experiments:
                         continue

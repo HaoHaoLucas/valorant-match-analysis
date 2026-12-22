@@ -460,3 +460,25 @@ def test_reacquire_replay_requires_crowd_passes_and_records_each_stage(tmp_path,
             expand_experiments(PRESETS["observer-opening"] | {stage}, None)
     with pytest.raises(ValueError, match="full observer"):
         expand_experiments(["observer-reacquire"], {"p"})
+
+
+def test_boundary_checks_only_run_after_reacquisition(tmp_path, monkeypatch):
+    from src.vod_enrichment.trajectory_observer_paths import (
+        BOUNDARY_STAGES, PRESETS, expand_experiments,
+    )
+
+    run = _round(tmp_path, monkeypatch)
+    out = tmp_path / "boundaries"
+    comparison = replay(run, out, experiments=["observer-boundaries"])
+    previous = PRESETS["observer-reacquire"]
+    assert comparison["experiments"] == sorted(previous.union(BOUNDARY_STAGES))
+    assert not previous.intersection(BOUNDARY_STAGES)
+    receipt = read(out / "receipt.json")
+    for stage in BOUNDARY_STAGES:
+        assert stage not in read(run / "receipt.json")["experiments"]
+        key = stage.replace("-", "_")
+        assert comparison[key] == receipt[key] == {"windows": [], "applied_cells": 0}
+        with pytest.raises(ValueError, match="require all reacquisition"):
+            expand_experiments(PRESETS["observer-crowds"] | {stage}, None)
+    with pytest.raises(ValueError, match="full observer"):
+        expand_experiments(["observer-boundaries"], {"p"})
