@@ -10,6 +10,7 @@ from .trajectory_hidden_teammate import _conflict, _edges
 from .trajectory_hole_paths import _center, _knots
 from .trajectory_observer_index import _root
 from .trajectory_opening_paths import _sample
+from .trajectory_pair_identity import ambiguous_pair
 from .trajectory_overlap_chain import _candidate, _reachable, _consistent
 from .trajectory_overlap_recovery import _missing
 from .trajectory_sustained import registered_scene
@@ -225,6 +226,7 @@ def _plan(s, surface, u, others, a, b):
     if (
         not _agrees(s, u, a, changes[a]["position"], -1)
         or not _agrees(s, u, b, changes[b]["position"], 1)
+        or ambiguous_pair(s, u, changes, contacts[v])
         or not _safe_edges(s, u, changes)
         or carrier_conflict(
             s.raw,
