@@ -314,4 +314,10 @@ def repair(raw, routes, source, *, surface):
     s = registered_scene(raw, routes, source, surface=surface)
     if s is None:
         return dict(windows=[], applied_cells=0)
-    return _arbitrate(s, list(_plans(s, surface)), surface=surface)
+    from .trajectory_opening_release import repair as release
+
+    receipt = _arbitrate(s, list(_plans(s, surface)), surface=surface)
+    opening = release(raw, routes, source, surface=surface)
+    receipt["windows"].extend(opening["windows"])
+    receipt["applied_cells"] += opening["applied_cells"]
+    return receipt
