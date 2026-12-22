@@ -501,3 +501,27 @@ known replay or another round, or fail the visual checks. The receipt
 includes the sampled presentation times and the template detection IDs.
 Estimates retain ambiguous identity. Teammates keep their observations,
 and tracking breaks remain in the output.
+
+### Checking identity conflicts during an overlap
+
+```sh
+python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/crowds --experiment observer-crowds
+```
+
+This full-observer replay extends `observer-opening`. All previous presets
+and the default export retain their existing behavior. The four stages
+run in the order shown. Each stage rechecks the current route against
+native observer evidence and reports its decisions in the receipt.
+
+| Receipt field | Evidence used |
+| --- | --- |
+| `track_mirror` | An isolated jump coincides with an independently tracked opponent playing the same agent. The replacement must be supported on the original team. |
+| `track_mixed` | Confirmed identities flank a detour with repeated stationary detections or shared centers. The return follows a tracker break after an unsupported prior. |
+| `track_bracket` | A moving group explains an opening hold, or a measured departure and return expose a detour through a disputed detection. |
+| `track_departure` | A compact cluster of detections with conflicting team evidence leads to a fast interpolation. A unique moving teammate and repeated independent return observations must corroborate the replacement. |
+
+Accepted positions remain estimates with ambiguous identity. A shared
+observation listed in `attribution_only_ids` loses its association with
+the disputed player. The other player keeps the original evidence.
+A missing or invalid minimap, a life change or a verified relocation
+blocks a repair across that boundary.
