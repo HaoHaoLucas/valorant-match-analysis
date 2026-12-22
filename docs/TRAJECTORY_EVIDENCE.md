@@ -549,3 +549,27 @@ solely for identity. The other player's state remains unchanged. In
 `track_return`, a new break at the first live frame prevents a line
 from the discarded prior to the estimate. The original tracker reset
 and all earlier life states remain intact.
+
+### Rechecking teleport and occlusion boundaries
+
+```sh
+python -m src.vod_enrichment.trajectory_evidence_replay runs/capture runs/boundaries --experiment observer-boundaries
+```
+
+This optional full-observer preset extends `observer-reacquire`. Earlier
+presets and the default export retain their original behavior. The three
+stages report accepted windows in the replay receipt.
+
+| Field | Evidence and effect |
+| --- | --- |
+| `track_shift` | A named Omen HUD slot spends its ultimate, the portrait disappears between two stable positions, and a nearby teammate's portrait changes during the overlap. The estimate records separate breaks at disappearance and separation to avoid interpolating across the map. |
+| `track_group` | Same-round portrait templates identify the visible part of an obscured player. A separate match on the first frame after the break can replace that frame's disputed group membership. The intervening gap stays empty. |
+| `track_cover` | An opposing player using the same agent explains a disputed track. Repeated secondary centers near one teammate support a short estimate. Shared observations stay with their other owners. |
+
+The first two stages require the registered source video. They check the
+media digest and decoded presentation times before using pixels. If the
+file is unavailable, those stages leave the route unchanged. The final
+stage uses the captured detections. All three keep inferred positions
+ambiguous. In particular, the two Omen boundaries are video estimates.
+A small alignment change can place a reference sample on the opposite
+side of a teleport.
