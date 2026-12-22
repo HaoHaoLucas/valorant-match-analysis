@@ -25,7 +25,8 @@ from src.vod_enrichment.trajectory_countdown import (
     ObservedClock,
     TimingDecision,
 )
-from .countdown_audit import _decide
+from src.vod_enrichment.trajectory_event_drift import EventWindow, drift_windows
+from .countdown_audit import _decide, _event_timing
 
 
 @dataclass(frozen=True)
@@ -104,16 +105,9 @@ def _verified_appearances(evidence, base, events, remove):
     return replace(raw, appearances=observed), old
 
 
-def _repeat_decision(evidence, base, events, order, peers, opening):
+def _repeat_fit(evidence, base, events):
     raw = evidence.original
     if not evidence.repeats or raw.blocked_pts:
-        return None
-    support = {
-        p.round_uid: p.calibration_delta
-        for p in peers
-        if p.round_uid != base.round_uid and p.calibration_delta is not None
-    }
-    if len(support) < 2 or max(support.values()) - min(support.values()) > 150:
         return None
     deaths = Counter(str(e["targetId"]) for e in events if e["type"] == "kill")
     remove = set()
@@ -155,6 +149,21 @@ def _repeat_decision(evidence, base, events, order, peers, opening):
         or not retained < Counter(updated.pairs)
         or Counter(updated.pairs) != Counter(updated.inliers)
     ):
+        return None
+    return updated
+
+
+def _repeat_decision(evidence, base, events, order, peers, opening):
+    raw = evidence.original
+    support = {
+        p.round_uid: p.calibration_delta
+        for p in peers
+        if p.round_uid != base.round_uid and p.calibration_delta is not None
+    }
+    if len(support) < 2 or max(support.values()) - min(support.values()) > 150:
+        return None
+    updated = _repeat_fit(evidence, base, events)
+    if updated is None:
         return None
     delay = median(support.values())
     expected = base.timer.origin_ms - base.action_ms - delay
@@ -365,3 +374,98 @@ def recover_clock(evidence, action_ms, events, order, peers, *, opening):
     else:
         return original
     return ClockResult(primary, decision, method) if decision else original
+
+
+def _portrait_event_window(evidence, base, events, order, peers, opening, gaps):
+    """Corroborate the event layer only. Never add a calibration peer."""
+    if (
+        len(base.inliers) != 2
+        or len(base.pairs) != 2
+        or evidence.overflow
+        or evidence.inset
+        or any(p.calibration_delta is not None for p in peers)
+        or abs(base.timer.origin_ms - opening) > 150
+    ):
+        return None
+    updated = _repeat_fit(evidence, base, events)
+    if updated is None or len(updated.inliers) < 3:
+        return None
+    decision = _decide(updated, order, peers, opening=opening)
+    event = _event_timing(updated, decision, opening)
+    if event.source != "countdown":
+        return None
+    offset = event.offset_ms
+    deaths = {}
+    for e in events:
+        if e["type"] == "kill":
+            deaths.setdefault(str(e["targetId"]), []).append(e["t"])
+    # Even a duplicate that lacks a continuous trace can veto the row.
+    # Only its first appearance is checked, and it never earns extra votes.
+    first = {}
+    for uid, pts in evidence.original.appearances:
+        first[uid] = min(pts, first.get(uid, pts))
+    for uid, pts in first.items():
+        times = deaths.get(uid.rsplit("-", 1)[-1], [])
+        if (
+            len(times) != 1
+            or times[0] < base.action_ms
+            or not -50 <= pts - times[0] - offset <= 400
+        ):
+            return None
+    witnesses = set()
+    for gap in gaps:
+        if gap.player_uid not in first or gap.video_ms != first[gap.player_uid]:
+            continue
+        pid = gap.player_uid.rsplit("-", 1)[-1]
+        t = deaths[pid][0]
+        if (t, gap.video_ms) not in base.inliers:
+            continue
+        if not abs(gap.video_ms - gap.gap_ms - t - offset) <= 100:
+            return None
+        witnesses.add(pid)
+    if len(witnesses) != 2:
+        return None
+    lo, hi = sorted(t for t, _ in base.inliers)
+    start, end = lo + offset, hi + offset
+    if (
+        hi - lo < 2000
+        or not base.video_window[0] <= start < end <= base.video_window[1]
+        or any(not lo <= t <= hi for t, _ in updated.inliers)
+        or any(start <= t <= end for t in evidence.nonlive)
+        or any(a <= end and b >= start for a, b in base.outages)
+    ):
+        return None
+    return EventWindow("portrait_countdown", offset, base.action_ms, lo, hi)
+
+
+def witnessed_events(
+    evidence, action_ms, events, order, peers, opening, result, gaps, edges
+):
+    """Attach a diagnostic event clock without revising either route verdict."""
+    if order.shift != 0 or opening is None or action_ms is None:
+        return None
+    check = evidence.original.match(action_ms, events)
+    if check.timer.origin_ms is None or result.method != "original":
+        return None
+    if result.primary.reason == "unconfirmed_sparse_feed":
+        return _portrait_event_window(
+            evidence, check, events, order, peers, opening, gaps
+        )
+    event = _event_timing(check, result.primary, opening)
+    if event.source != "countdown":
+        return None
+    origin = check.timer.origin_ms
+    start, end = check.video_window
+    if not start <= origin < end:
+        return None
+    windows = drift_windows(
+        edges, origin, outages=check.outages, nonlive=evidence.nonlive
+    )
+    return EventWindow(
+        "countdown",
+        event.offset_ms,
+        action_ms,
+        action_ms,
+        end - event.offset_ms,
+        windows,
+    )

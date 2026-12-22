@@ -18,11 +18,15 @@ from src.vod_enrichment.trajectory_precision_clock import (
     snapshot_timing,
 )
 from src.vod_enrichment.trajectory_snapshot_phase import portrait_timing
+from src.vod_enrichment.trajectory_portrait_witnesses import witness_timing
+from src.vod_enrichment.trajectory_latency import portrait_gaps
 
 from .sensitivity import by_snapshot, matched_counts
 
 
-def compare_snapshot_timing(replay, rnd, frames, feed, policy, *, gaps=None):
+def compare_snapshot_timing(
+    replay, rnd, frames, feed, policy, *, gaps=None, witness_capture=None
+):
     """Freeze timing before loading coordinates, then compare native frames."""
     fit = fit_clock(rnd["events"], feed, policy)
     sync = fit.sync()
@@ -31,10 +35,24 @@ def compare_snapshot_timing(replay, rnd, frames, feed, policy, *, gaps=None):
     )
     result = dict(timing=asdict(timing))
     before, after = 0, timing.shift_ms
+    if witness_capture is not None:
+        raw, banners = witness_capture
+        if (
+            gaps is not None
+            or banners["events"] != feed
+            or not frames
+            or banners["round_uid"] != frames[0]["round_uid"]
+        ):
+            raise ValueError("Unmatched witness input")
+        gaps = portrait_gaps(raw, banners)
     if gaps is not None:
         correction = portrait_timing(replay, rnd, fit, timing, gaps)
         result["portrait_timing"] = asdict(correction)
         before, after = timing.shift_ms, correction.shift_ms
+        if witness_capture is not None:
+            witness = witness_timing(replay, rnd, fit, timing, correction, raw, gaps)
+            result["witness_timing"] = asdict(witness)
+            before, after = correction.shift_ms, witness.shift_ms
     if not sync:
         return result
     index = FrameIndex(frames)

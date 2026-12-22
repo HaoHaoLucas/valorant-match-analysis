@@ -191,6 +191,17 @@ class ClockReader:
             video, media, glyphs, TimerAtlas.load(selected), tuple(timer["rect"])
         )
 
+    def later_readings(self, original):
+        if self.media_sha256 != original.media_sha256:
+            raise ValueError("Mismatched clock media")
+        origin = original.timer.origin_ms
+        if origin is None:
+            return
+        start = max(original.video_window[0], origin + 16600)
+        stop = min(original.video_window[1], origin + 89000)
+        if start < stop:
+            yield from _resume_digits(self.video, self.atlas, self.rect, start, stop)
+
     def observe(self, original, frames, feed):
         if self.media_sha256 != original.media_sha256:
             raise ValueError("Mismatched clock media")
