@@ -17,7 +17,7 @@ from src.vod_enrichment.trajectory_countdown import (
     observe_clock,
 )
 from src.vod_enrichment.trajectory_latency import delay_evidence
-from src.vod_enrichment.trajectory_precision_clock import event_timing
+from src.vod_enrichment.trajectory_precision_clock import EventTiming, event_timing
 from .adaptive import _load, calibrate
 from .expanded import expire, retained, score, sha
 from .matched_archive import check_timeline, frozen_candidate
@@ -98,6 +98,18 @@ def _decide(check, order, peers, *, opening=None):
     if decision.sync and not _compatible_origin(check, decision.sync, opening):
         return TimingDecision(None, "unresolved", reason="scoreboard_time_conflict")
     return decision
+
+
+def _event_timing(check, decision, opening):
+    """The event offset must independently pass the scoreboard check."""
+    timing = event_timing(check, decision)
+    if timing.source == "countdown" and not _compatible_origin(
+        check, {"offset": timing.offset_ms}, opening
+    ):
+        return EventTiming(
+            decision.sync["offset"], "baseline", "scoreboard_time_conflict"
+        )
+    return timing
 
 
 def _challenge(rows, order, observation, number, peers, *, opening=None):
@@ -326,7 +338,7 @@ def freeze_clocks(
             )
             if event_precision:
                 records[row.round_uid]["event_timing"] = asdict(
-                    event_timing(row, decision)
+                    _event_timing(row, decision, opening)
                 )
     result = dict(
         freeze=sha(config),

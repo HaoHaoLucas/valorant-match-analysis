@@ -522,3 +522,18 @@ def test_event_precision_needs_clean_feed_and_reliable_transitions():
     rejected = check(shift=2000)
     invalid = event_timing(rejected, decide_clock(rejected, []))
     assert invalid.source == "unresolved" and invalid.offset_ms is None
+
+
+def test_event_precision_rechecks_scoreboard_after_changing_offset():
+    from experiments.trajectory_corridor.countdown_audit import _decide, _event_timing
+    from src.vod_enrichment.trajectory_clock import RoundOrder
+
+    row = check("s", shift=400)
+    decision = _decide(row, RoundOrder(0, (1,), (), None), [], opening=3200)
+    assert decision.sync["offset"] + row.action_ms == 2300
+    assert _event_timing(row, decision, 3000).source == "countdown"
+    fallback = _event_timing(row, decision, 3200)
+    assert fallback.reason == "scoreboard_time_conflict"
+    assert (
+        fallback.source == "baseline" and fallback.offset_ms == decision.sync["offset"]
+    )
