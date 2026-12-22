@@ -28,7 +28,9 @@ _REFERENCES = (
 )
 
 
-def _safe_to_replace(p, *, opening=False, hole=False, departure=False):
+def _safe_to_replace(
+    p, *, opening=False, hole=False, departure=False, retired_prediction=None
+):
     return (
         (
             p.get("life_state") == "alive"
@@ -52,6 +54,12 @@ def _safe_to_replace(p, *, opening=False, hole=False, departure=False):
             and p.get("method") == "native_portrait_evidence"
             or departure
             and p.get("method") == "native_teleport_portrait_boundary"
+            or (
+                retired_prediction is not None
+                and p.get("method") == "occluded_peer_prediction"
+                and p.get("occlusion_anchors") == "bracketed"
+                and retired_prediction in p.get("support_ids", ())
+            )
         )
         and not p.get("provenance", {}).get("human_confirmed")
         and not any(
@@ -362,6 +370,13 @@ def _revision(scene, plan):
                 or reacquired and plan.get("opening", False),
                 hole=hole or reacquired,
                 departure=duplicate and t in plan.get("departure_holds", ()),
+                retired_prediction=(
+                    next(iter(retired))
+                    if reacquired
+                    and plan.get("reason") == "weak_prediction_anchor"
+                    and len(retired) == 1
+                    else None
+                ),
             )
             or any(not _allowed(scene, uid, oid) or oid in retired for oid in ids)
             or any(oid not in retired for oid in p.get("observation_ids", ()))
