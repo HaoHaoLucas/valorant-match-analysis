@@ -268,3 +268,14 @@ def test_position_region_is_checked_but_never_converted_to_a_point():
     before = deepcopy(p)
     assert repair(raw, d, src, surface=Floor())["applied_cells"] == 79
     assert d["frames"][12]["players"][0] == before
+
+
+def test_release_must_not_borrow_support_from_a_later_tracker_life():
+    raw, routes, source = _scene()
+    frames = routes["frames"]
+    frames[80]["players"][0]["position_source"] = "tracked"
+    for frame in frames[81:]:
+        frame["players"][0]["life_segment_id"] = 2
+    before = deepcopy(routes)
+    assert not repair(raw, routes, source, surface=Floor())["applied_cells"]
+    assert routes == before

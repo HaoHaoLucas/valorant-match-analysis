@@ -154,7 +154,8 @@ def _departure(s, u):
         # between shared and held positions before the portrait separates.
         not valid_point(target)
         or any(
-            not s.continuous([z], u)
+            s.player(z, u).get("life_segment_id") != contact.get("life_segment_id")
+            or not s.continuous([z], u)
             or not s.player(z, u).get("position")
             or dist(s.player(z, u)["position"], target) > 3
             or s.player(z, u).get("boundary_reason")
