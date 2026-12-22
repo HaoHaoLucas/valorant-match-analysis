@@ -9,7 +9,11 @@ import re
 import orjson
 
 from src.vod_enrichment.trajectory_clock import ClockPolicy
-from src.vod_enrichment.trajectory_latency import delay_evidence, source_delay
+from src.vod_enrichment.trajectory_latency import (
+    delay_evidence,
+    portrait_gaps,
+    source_delay,
+)
 from .clock_audit import compare_clocks, compare_snapshot_timing
 from .discontinuity import repair_discontinuities
 from .expanded import expire, inputs, retained, sha
@@ -26,7 +30,16 @@ def calibrate(evidence):
 
 
 def evaluate(
-    rep, rnd, route, feed, delay, *, raw=None, source=None, snapshot_precision=False
+    rep,
+    rnd,
+    route,
+    feed,
+    delay,
+    *,
+    raw=None,
+    source=None,
+    snapshot_precision=False,
+    portrait_precision=False,
 ):
     """Measure timing first, then isolate motion changes under each identical clock."""
     media = route["provenance"]["upstream"]["media_sha256"]
@@ -36,7 +49,24 @@ def evaluate(
         adaptive=delay.policy(media),
     )
     extra = {}
-    if snapshot_precision:
+    if snapshot_precision and portrait_precision:
+        raise ValueError("Choose one timing comparison")
+    if portrait_precision:
+        if (
+            raw is None
+            or raw["provenance"]["media_sha256"] != media
+            or feed["round_uid"] != route["frames"][0]["round_uid"]
+        ):
+            raise ValueError("Expected matching portrait capture")
+        extra["portrait_comparison"] = compare_snapshot_timing(
+            rep,
+            rnd,
+            route["frames"],
+            feed["events"],
+            policies["adaptive"],
+            gaps=portrait_gaps(raw, feed),
+        )
+    elif snapshot_precision:
         extra["snapshot_comparison"] = compare_snapshot_timing(
             rep, rnd, route["frames"], feed["events"], policies["adaptive"]
         )
@@ -58,11 +88,17 @@ def summary(records):
     common = defaultdict(Counter)
     coverage = defaultdict(Counter)
     motion = defaultdict(Counter)
-    snapshots = defaultdict(Counter)
+    comparisons = defaultdict(lambda: defaultdict(Counter))
     for record in records:
-        if "snapshot_comparison" in record:
-            comparison = record["snapshot_comparison"]
-            snapshots["reasons"][comparison["timing"]["reason"]] += 1
+        for key, receipt in (
+            ("snapshot_comparison", "timing"),
+            ("portrait_comparison", "portrait_timing"),
+        ):
+            if key not in record:
+                continue
+            comparison = record[key]
+            snapshots = comparisons[key]
+            snapshots["reasons"][comparison[receipt]["reason"]] += 1
             for scope in ("wide", "strict"):
                 for arm, counts in comparison.get(scope, {}).items():
                     snapshots[scope + "/" + arm].update(counts)
@@ -78,8 +114,7 @@ def summary(records):
             for scope, rows in record["motion"][arm].items():
                 motion[arm + "/" + scope].update(rows["counts"])
     result = dict(common=common, coverage=coverage, motion=motion)
-    if snapshots:
-        result["snapshot_comparison"] = snapshots
+    result.update(comparisons)
     return result
 
 
@@ -99,7 +134,16 @@ def _load(archive, capture, key, pin):
     return route, feed, source, raw
 
 
-def run(archive, capture, references, freeze, output, *, snapshot_precision=False):
+def run(
+    archive,
+    capture,
+    references,
+    freeze,
+    output,
+    *,
+    snapshot_precision=False,
+    portrait_precision=False,
+):
     payload_freeze = freeze.read_bytes()
     pins = orjson.loads(payload_freeze)
     if (
@@ -133,6 +177,7 @@ def run(archive, capture, references, freeze, output, *, snapshot_precision=Fals
             raw=raw,
             source=source,
             snapshot_precision=snapshot_precision,
+            portrait_precision=portrait_precision,
         )
     result = dict(
         freeze=sha(payload_freeze),
@@ -146,7 +191,13 @@ def run(archive, capture, references, freeze, output, *, snapshot_precision=Fals
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument(
+        "--portrait-precision",
+        action="store_true",
+        help="Compare matched portrait timing against guarded snapshot timing",
+    )
+    comparison.add_argument(
         "--snapshot-precision",
         action="store_true",
         help="Compare guarded snapshot timing with the adaptive feed clock",

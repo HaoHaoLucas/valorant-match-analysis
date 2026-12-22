@@ -23,6 +23,34 @@ class SnapshotTiming:
     first_snapshot_ms: float | None = None
 
 
+def snapshot_support(events):
+    """Collect the round reset and independent disappearance intervals."""
+    deaths = defaultdict(list)
+    last = {}
+    ticks = defaultdict(set)
+    for event in events:
+        kind = event["type"]
+        if kind == "kill":
+            deaths[str(event["targetId"])].append(_finite(event["t"]))
+        elif kind == "snapshot":
+            uid = str(event["actorId"])
+            t = _finite(event["t"])
+            last[uid] = max(last.get(uid, t), t)
+            ticks[t].add(uid)
+    times = sorted(ticks)
+    bounds = []
+    unique = {uid: ks[0] for uid, ks in deaths.items() if len(ks) == 1}
+    for uid, death in unique.items():
+        if uid not in last:
+            continue
+        t = last[uid]
+        i = bisect_right(times, t)
+        if i == len(times) or not 800 <= times[i] - t <= 1200:
+            continue
+        bounds.append((t - death, times[i] - death))
+    return times, len(ticks[times[0]]) if times else 0, bounds, unique
+
+
 def snapshot_timing(round_number, events, sync, *, latency_ms):
     """Advance only demonstrably late snapshots on an existing feed clock.
 
@@ -40,35 +68,14 @@ def snapshot_timing(round_number, events, sync, *, latency_ms):
         # The opening snapshot of a map often follows the regular 1 Hz
         # cadence rather than the short pair seen at round resets.
         return SnapshotTiming(sync, "opening_round")
-    deaths = defaultdict(list)
-    last = {}
-    ticks = defaultdict(set)
-    for event in events:
-        kind = event["type"]
-        if kind == "kill":
-            deaths[str(event["targetId"])].append(_finite(event["t"]))
-        elif kind == "snapshot":
-            uid = str(event["actorId"])
-            t = _finite(event["t"])
-            last[uid] = max(last.get(uid, t), t)
-            ticks[t].add(uid)
-    times = sorted(ticks)
+    times, first_count, bounds, _ = snapshot_support(events)
     if (
         len(times) < 3
         or not 0 <= times[0] <= 700
         or times[1] - times[0] > 800
-        or len(ticks[times[0]]) < 5
+        or first_count < 5
     ):
         return SnapshotTiming(sync, "no_reset_pair")
-    bounds = []
-    for uid, kills in deaths.items():
-        if len(kills) != 1 or uid not in last:
-            continue
-        t = last[uid]
-        i = bisect_right(times, t)
-        if i == len(times) or not 800 <= times[i] - t <= 1200:
-            continue
-        bounds.append((t - kills[0], times[i] - kills[0]))
     if len(bounds) < 4:
         return SnapshotTiming(
             sync,

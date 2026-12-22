@@ -17,26 +17,36 @@ from src.vod_enrichment.trajectory_precision_clock import (
     snapshot_boundaries,
     snapshot_timing,
 )
+from src.vod_enrichment.trajectory_snapshot_phase import portrait_timing
 
 from .sensitivity import by_snapshot, matched_counts
 
 
-def compare_snapshot_timing(replay, rnd, frames, feed, policy):
+def compare_snapshot_timing(replay, rnd, frames, feed, policy, *, gaps=None):
     """Freeze timing before loading coordinates, then compare native frames."""
-    sync = fit_clock(rnd["events"], feed, policy).sync()
+    fit = fit_clock(rnd["events"], feed, policy)
+    sync = fit.sync()
     timing = snapshot_timing(
         rnd["roundNum"], rnd["events"], sync, latency_ms=policy.latency_ms
     )
     result = dict(timing=asdict(timing))
+    before, after = 0, timing.shift_ms
+    if gaps is not None:
+        correction = portrait_timing(replay, rnd, fit, timing, gaps)
+        result["portrait_timing"] = asdict(correction)
+        before, after = timing.shift_ms, correction.shift_ms
     if not sync:
         return result
     index = FrameIndex(frames)
     base = RoundClock.from_sync(sync, first=0)
-    edges = snapshot_boundaries(index) if timing.shift_ms else ()
-    trial = SnapshotClock(base, timing.shift_ms, edges)
+    edges = snapshot_boundaries(index) if before or after else ()
+    original = SnapshotClock(base, before, edges) if before else base
+    trial = SnapshotClock(base, after, edges)
     samples = list(reference_samples(replay, rnd))
-    prior = by_snapshot(score_samples(samples, index, base))
-    updated = by_snapshot(score_samples(samples, index, trial)) if edges else prior
+    prior = by_snapshot(score_samples(samples, index, original))
+    updated = (
+        by_snapshot(score_samples(samples, index, trial)) if before != after else prior
+    )
     rows = dict(prior=prior, updated=updated)
     result["wide"] = matched_counts(rows, "prior")
     result["strict"] = matched_counts(

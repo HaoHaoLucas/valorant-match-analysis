@@ -133,6 +133,20 @@ Use `--snapshot-precision` with `adaptive` to compare the adaptive clock with a 
 
 The correction tapers to zero near cuts, sampling gaps, life transitions and breaks in position availability. Each player at the same replay timestamp uses the same nearest decoded frame. No replay coordinates enter calibration. In `snapshot_comparison`, inspect `timing` per round and `reasons` in the summary. Compare `strict/prior` and `strict/updated` between the first and last feed anchors. The diagnostic `wide` comparison includes eligible snapshots before the first anchor. Check `considered` against `eligible` for coverage changes and divide each error sum by `paired` for mean position error. These distances cannot measure absolute timing error in milliseconds.
 
+### Paired portrait timing
+
+Use `--portrait-precision` with `adaptive` to measure the incremental change from the guarded snapshot clock. Select only one timing comparison per run.
+
+```sh
+python -m experiments.trajectory_corridor.adaptive ARCHIVE CAPTURE REFERENCES FREEZE.json OUTPUT.json --portrait-precision
+```
+
+The new arm uses only unique victims whose killfeed observations agree with the existing clock fit. Each observation maps its own replay death to a sustained portrait disappearance in the raw detector frames. Pairing by victim cancels the sampling delay of that particular banner. The fit requires agreement across deaths spanning at least two seconds. Existing late-snapshot corrections and unresolved rounds are preserved.
+
+The replay's full map supplies an offline timing signature. At least three non-opening rounds and at least one third of non-opening rounds with snapshots must begin with a snapshot at exactly zero to qualify for the repeated-reset model. Its empirical phase candidates are −20 ms, the first tick minus 20 ms for a delayed reset, and 95 ms for supported map openings. Only a unique phase consistent with at least four victim disappearance intervals is accepted. Two closely agreeing portrait observations can suffice for these maps. Other maps need at least three consistent observations, independent evidence of delayed sampling and a discrepancy of at least 100 ms. The applied shift leaves a 25 ms allowance for detector sampling and uses the same continuity boundaries as the guarded clock.
+
+Inspect `portrait_comparison` in each round and in the summary. The per-round `timing` and `portrait_timing` receipts give the prior and updated shifts relative to the adaptive offset. The latter also reports the phase, portrait offset, support and reason when available. The raw portrait offset is an intermediate estimate. Use the bounded shift and frozen boundaries for sampling. Neither the event clock nor the exported video route changes.
+
 ## Abrupt motion experiment
 
 ```sh
