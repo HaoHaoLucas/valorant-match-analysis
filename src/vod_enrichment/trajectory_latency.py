@@ -62,7 +62,14 @@ def _disappearance(window, uid, feed_ms):
     return gap if 0 <= gap <= 700 else None
 
 
-def delay_evidence(raw, feed):
+@dataclass(frozen=True)
+class PortraitGap:
+    player_uid: str
+    video_ms: float
+    gap_ms: float
+
+
+def portrait_gaps(raw, feed):
     """Only use pre-solver detections. Death-truncated tracks are circular evidence."""
     media = raw["provenance"]["media_sha256"]
     key = feed["round_uid"]
@@ -105,8 +112,17 @@ def delay_evidence(raw, feed):
         window = [f for f in ticks if t - 1100 <= f["video_ms"] <= t + 350]
         gap = _disappearance(window, uid, t)
         if gap is not None:
-            votes.append(gap)
-    return DelayEvidence(media, key, tuple(votes))
+            votes.append(PortraitGap(uid, t, gap))
+    return tuple(votes)
+
+
+def delay_evidence(raw, feed):
+    votes = portrait_gaps(raw, feed)
+    return DelayEvidence(
+        raw["provenance"]["media_sha256"],
+        feed["round_uid"],
+        tuple(v.gap_ms for v in votes),
+    )
 
 
 def source_delay(evidence):
