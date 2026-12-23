@@ -238,3 +238,13 @@ def test_export_checks_receipt_and_never_replaces_an_existing_review(
     config.write_bytes(config.read_bytes() + b" ")
     with pytest.raises(ValueError):
         review.export(tmp_path, config, tmp_path / "other.json")
+
+
+def test_prior_review_cannot_be_overwritten_by_a_missing_position_fill():
+    _, route, _ = scene()
+    old = dict(window(point(80)), rule="occlusion_evidence")
+    new = dict(window(point(0), point(80, 30)), rule="weak_observation")
+    for order in ([old, new], [new, old]):
+        assert review.resolve(route, order) == dict(accepted=[old], conflicts=[new])
+    rival = dict(window(point(80, 30)), rule="mirror_path_evidence")
+    assert review.resolve(route, [old, rival, new])["accepted"] == []

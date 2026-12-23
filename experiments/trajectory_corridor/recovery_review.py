@@ -14,6 +14,8 @@ from src.vod_enrichment.trajectory_team_paths import valid_point
 from . import (
     global_assignment,
     long_interpolation,
+    mirror_path_evidence,
+    occlusion_evidence,
     opening_contacts,
     overlap_ownership,
     weak_observation,
@@ -21,6 +23,8 @@ from . import (
 from .evidence_io import publish
 
 RULES = (
+    mirror_path_evidence,
+    occlusion_evidence,
     overlap_ownership,
     long_interpolation,
     global_assignment,
@@ -73,7 +77,7 @@ def _check_capture(raw, route, source, uid):
 
 
 def resolve(route, windows):
-    """Reject every conflicting window in full, regardless of evaluation order."""
+    """Preserve prior reviewed positions, abstaining on ties within either tier."""
     frames = {f["video_ms"]: f for f in route["frames"]}
     claims = defaultdict(dict)
     for i, w in enumerate(windows):
@@ -98,9 +102,19 @@ def resolve(route, windows):
             if i in slot:
                 raise ValueError("Duplicate timestamp in hypothesis")
             slot[i] = tuple(xy)
-    rejected = {
-        i for slot in claims.values() if len(set(slot.values())) > 1 for i in slot
-    }
+    rejected = set()
+    for slot in claims.values():
+        if len(set(slot.values())) == 1:
+            continue
+        prior = {
+            i
+            for i in slot
+            if windows[i].get("rule") in ("mirror_path_evidence", "occlusion_evidence")
+        }
+        if prior and len({slot[i] for i in prior}) == 1:
+            rejected.update(slot.keys() - prior)
+        else:
+            rejected.update(slot)
     return dict(
         accepted=[w for i, w in enumerate(windows) if i not in rejected],
         conflicts=[w for i, w in enumerate(windows) if i in rejected],
@@ -111,7 +125,12 @@ def review(raw, route, source, round_uid):
     _check_capture(raw, route, source, round_uid)
     windows = []
     for rule in RULES:
-        for proposal in rule.proposals(raw, route, source):
+        proposals = (
+            rule.evaluate(raw, route, source, physical=True)
+            if rule is mirror_path_evidence
+            else rule.proposals(raw, route, source)
+        )
+        for proposal in proposals:
             windows.append(dict(proposal, rule=rule.__name__.split(".")[-1]))
     return resolve(route, windows)
 

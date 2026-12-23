@@ -8,10 +8,12 @@ python -m experiments.trajectory_corridor.recovery_review runs/round-01 recordin
 
 The input directory must contain the original `receipt.json`, `raw.json` and `routes.json`. The reviewer checks the recording, configuration, roster and native frame identities. It verifies the configuration and route digests from the receipt and records the input hashes in the new file. Keep a separate acquisition record for the raw detector file. A legacy V2 receipt does not independently authenticate that file.
 
-Each entry in `accepted` names a player, a rule and the proposed positions at specific native video times. For offline evaluation, copy the baseline position stream and replace only slots matching both `player_uid` and `video_ms`. Treat the new positions as ambiguous estimates. Never transfer observation IDs or infer that the guiding teammate was the target. A rejected window appears in `conflicts` if another window gives a different position for any shared slot. The entire conflicting window is withheld. The original route, life states, visual detections and clock remain unchanged.
+Each entry in `accepted` names a player, a rule and the proposed positions at specific native video times. For offline evaluation, copy the baseline position stream and replace only slots matching both `player_uid` and `video_ms`. Treat the new positions as ambiguous estimates. Never transfer observation IDs or infer that the guiding teammate was the target. If two proposals disagree at any shared slot, withhold both complete windows and record them in `conflicts`. Previously reviewed mirror and occlusion proposals take precedence over new windows when the previous proposals agree. The original route, life states, visual detections and clock remain unchanged.
 
 | Rule | Evidence |
 |---|---|
+| `mirror_path_evidence` | Check the mirrored identity and registered map traversal together. |
+| `occlusion_evidence` | Estimate an obscured path from visible contacts and continuity checks. |
 | `overlap_ownership` | A disputed portrait stays near a teammate between two confirmed observations. |
 | `long_interpolation` | An abrupt jump leaves a player at a persistent icon. Team detections and registered terrain support an alternative. Include `web/public/minimaps` in sparse checkouts. |
 | `global_assignment` | Two simultaneous copies of one portrait compete for the same player. The moving path connects the confirmed observations. |
