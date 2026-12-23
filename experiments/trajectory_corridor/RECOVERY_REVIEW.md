@@ -22,4 +22,15 @@ Each entry in `accepted` names a player, a rule and the proposed positions at sp
 | `weak_observation` | Missing positions have repeated weak portrait evidence or a close companion with supporting observations. |
 | `opening_contacts` | At the beginning of a recording a distant stationary assignment gives way to a consistent portrait. Follow unclaimed detections backwards. A prior can follow one nearby teammate only if the stale marker persists alongside the returning portrait. |
 
+## Reviewing early movement
+
+The following rules run after the original seven rules. Any window touching a previously accepted player and time is withheld in full, even if the overlapping coordinates agree. Remaining alternatives use the same conflict checks. All proposals are position estimates. The rules can also fire later in the round when the same evidence appears.
+
+| Rule | Evidence |
+|---|---|
+| `opening_bootstrap` | A unique teammate stays visible until a missing player separates and is identified repeatedly. |
+| `occluded_return` | A stationary teammate covers a missing player within one shot. A preceding shared contact or a returning portrait supports the estimate. |
+| `prior_reentry` | An unsupported location jumps away from and back to a continuous path, or an opening prior conflicts with an independently visible path. |
+| `split_interpolation` | An implausible detour leads from a shared contact to an independently observed opponent playing the same agent. The original teammate stays visible through the return. |
+
 Use a fresh output path. Freeze the review before opening replay coordinates. Score the same eligible player snapshots before and after applying it. Report losses, missing points and severe errors alongside gains. Use independent series for evaluation, and keep the separate countdown check in the paired scorer when timer evidence is available.

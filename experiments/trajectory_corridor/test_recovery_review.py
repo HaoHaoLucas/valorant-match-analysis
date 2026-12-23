@@ -255,3 +255,25 @@ def test_reject_team_only_minimap():
     raw["minimap_team_uid"] = "A"
     with pytest.raises(ValueError, match="full observer"):
         review.review(raw, route, source, "m-r001")
+
+
+def test_accepted_positions_take_precedence_before_comparing_new_rules():
+    _, route, _ = scene()
+    old = dict(window(point(80)), rule="opening_contacts")
+    rejected = window(point(240))
+    overlap = window(point(80), point(160))
+    independent = window(point(160, 30))
+    previous = dict(accepted=[old], conflicts=[rejected])
+    for additions in ([overlap, independent], [independent, overlap]):
+        assert review.extend_review(route, previous, additions) == dict(
+            accepted=[old, independent], conflicts=[rejected, overlap]
+        )
+    assert previous == dict(accepted=[old], conflicts=[rejected])
+
+
+def test_new_rules_abstain_on_disagreement():
+    _, route, _ = scene()
+    tied = [window(point(80)), window(point(80, 30), point(160))]
+    assert review.extend_review(route, dict(accepted=[], conflicts=[]), tied) == dict(
+        accepted=[], conflicts=tied
+    )

@@ -15,13 +15,23 @@ from . import (
     global_assignment,
     long_interpolation,
     mirror_path_evidence,
+    occluded_return,
     occlusion_evidence,
+    opening_bootstrap,
     opening_contacts,
     overlap_ownership,
+    prior_reentry,
+    split_interpolation,
     weak_observation,
 )
 from .evidence_io import publish
 
+ADDITIONAL_RULES = (
+    opening_bootstrap,
+    occluded_return,
+    prior_reentry,
+    split_interpolation,
+)
 RULES = (
     mirror_path_evidence,
     occlusion_evidence,
@@ -30,6 +40,7 @@ RULES = (
     global_assignment,
     weak_observation,
     opening_contacts,
+    *ADDITIONAL_RULES,
 )
 
 
@@ -125,7 +136,7 @@ def resolve(route, windows):
 
 def review(raw, route, source, round_uid):
     _check_capture(raw, route, source, round_uid)
-    windows = []
+    windows, additions = [], []
     for rule in RULES:
         proposals = (
             rule.evaluate(raw, route, source, physical=True)
@@ -133,8 +144,31 @@ def review(raw, route, source, round_uid):
             else rule.proposals(raw, route, source)
         )
         for proposal in proposals:
-            windows.append(dict(proposal, rule=rule.__name__.split(".")[-1]))
-    return resolve(route, windows)
+            target = additions if rule in ADDITIONAL_RULES else windows
+            target.append(dict(proposal, rule=rule.__name__.split(".")[-1]))
+    return extend_review(route, resolve(route, windows), additions)
+
+
+def extend_review(route, previous, additions):
+    """Reserve previously accepted slots before comparing new alternatives."""
+    if not additions:
+        return previous
+    reserved = {
+        (w["player_uid"], p["video_ms"])
+        for w in previous["accepted"]
+        for p in w["points"]
+    }
+    eligible, withheld = [], []
+    for w in additions:
+        if any((w["player_uid"], p["video_ms"]) in reserved for p in w["points"]):
+            withheld.append(w)
+        else:
+            eligible.append(w)
+    result = resolve(route, eligible)
+    return dict(
+        accepted=previous["accepted"] + result["accepted"],
+        conflicts=previous["conflicts"] + withheld + result["conflicts"],
+    )
 
 
 def export(run, config, output):
