@@ -7,13 +7,13 @@ portrait for the target. Preserve every existing position and observation.
 from itertools import pairwise
 from math import dist
 
-from src.vod_enrichment.alignment import nonlive_frame, valid_minimap_frame
+from src.vod_enrichment.alignment import valid_minimap_frame
 from src.vod_enrichment.trajectory_alternative_guards import protected_player
 from src.vod_enrichment.trajectory_team_paths import valid_point
 from src.vod_enrichment.trajectory_teleport import teleport_agent
 
 from .mirrored_brackets import _continuous, _observed
-from .recovery_guards import portrait_evidence, relocated_players
+from .recovery_guards import native_window, portrait_evidence, relocated_players
 from .weak_observation import _grid
 
 
@@ -93,12 +93,6 @@ def _conflict(ticks, times, rows, evidence, uid, peer, b, c):
         t = tick["video_ms"]
         if t > times[c]:
             break
-        if (
-            nonlive_frame(tick)
-            or tick.get("cut")
-            or tick.get("validity", {}).get("cut")
-        ):
-            return True
         if t >= times[b] or not valid_minimap_frame(tick):
             continue
         xy = rows[t][peer]["position"]
@@ -151,7 +145,9 @@ def proposals(raw, route, source):
         if c is None or not _continuous(frames, rows, [uid], 0, c):
             continue
         if (
-            not _continuous(raw["frames"], native, [uid], 0, c)
+            not native_window(
+                raw, rows, [uid], 0, c, target=uid, output=(times[0], times[b - 1])
+            )
             or any(native[i][uid].get("position") is not None for i in range(b))
             or any(
                 valid_minimap_frame(frames[i]) != valid_minimap_frame(raw["frames"][i])

@@ -13,7 +13,7 @@ from src.vod_enrichment.trajectory_alternative_guards import protected_player
 from src.vod_enrichment.trajectory_team_paths import valid_point
 
 from .mirrored_brackets import _continuous
-from .recovery_guards import portrait_evidence, relocated_players
+from .recovery_guards import native_window, portrait_evidence, relocated_players
 from .weak_observation import _candidates, _grid, _strong, _tracks
 
 
@@ -72,27 +72,17 @@ def _return(votes, times, rows, peers):
 def _supported(raw, fs, rows, times, uid, guide, peers, evidence, votes, a, b):
     if guide not in peers or not _continuous(fs, rows, (uid, guide), a, b):
         return False
-    if {uid, guide} & relocated_players(raw, times[a], times[b]):
+    if not native_window(
+        raw, rows, (uid, guide), a, b, target=uid, output=(times[a], times[b])
+    ) or {uid, guide} & relocated_players(raw, times[a], times[b]):
         return False
     reference = rows[a][guide].get("position")
     if not valid_point(reference):
         return False
     observed = []
     for i in range(a, b + 1):
-        original = raw["frames"][i]
-        native = {p["player_uid"]: p for p in original["players"]}
-        if (
-            valid_minimap_frame(fs[i]) != valid_minimap_frame(original)
-            or nonlive_frame(original)
-            or original.get("cut")
-            or original.get("validity", {}).get("cut")
-            or any(
-                v not in native
-                or native[v].get("life_state") not in ("alive", "unknown")
-                or protected_player(rows[i][v])
-                or protected_player(native[v])
-                for v in (uid, guide)
-            )
+        if valid_minimap_frame(fs[i]) != valid_minimap_frame(raw["frames"][i]) or any(
+            protected_player(rows[i][v]) for v in (uid, guide)
         ):
             return False
         if not valid_minimap_frame(fs[i]):

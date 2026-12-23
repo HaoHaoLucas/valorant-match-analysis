@@ -9,7 +9,7 @@ from src.vod_enrichment.trajectory_team_paths import valid_point
 from src.vod_enrichment.trajectory_teleport import teleport_agent
 
 from .mirrored_brackets import _continuous, _observed, _path
-from .recovery_guards import portrait_evidence, relocated_players
+from .recovery_guards import native_window, portrait_evidence, relocated_players
 
 
 def _spans(rows, times, uid, rival):
@@ -143,7 +143,6 @@ def proposals(raw, route, source):
     times = [f["video_ms"] for f in frames]
     rows = [{p["player_uid"]: p for p in f["players"]} for f in frames]
     roster = {p["player_uid"]: p for p in route["roster"]}
-    native = None
     evidence = None
     result = []
     for uid, person in roster.items():
@@ -166,9 +165,6 @@ def proposals(raw, route, source):
                 continue
             if evidence is None:
                 evidence = portrait_evidence(raw)
-                native = [
-                    {p["player_uid"]: p for p in f["players"]} for f in raw["frames"]
-                ]
             peers = [
                 v
                 for v, p in roster.items()
@@ -186,11 +182,18 @@ def proposals(raw, route, source):
             actors = {uid, peer, rival}
             if (
                 not _continuous(frames, rows, actors, start, end)
-                or any(not actors.issubset(native[i]) for i in range(start, end + 1))
-                or not _continuous(raw["frames"], native, actors, start, end)
+                or not native_window(
+                    raw,
+                    rows,
+                    actors,
+                    start,
+                    end,
+                    target=uid,
+                    output=(times[a + 1], times[c - 1]),
+                )
                 or actors & relocated_players(raw, times[start], times[end])
                 or any(
-                    protected_player(rows[i][v]) or protected_player(native[i][v])
+                    protected_player(rows[i][v])
                     for i in range(start, end + 1)
                     for v in actors
                 )

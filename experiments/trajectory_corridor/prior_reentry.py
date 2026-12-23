@@ -9,7 +9,7 @@ from src.vod_enrichment.trajectory_team_paths import valid_point
 from src.vod_enrichment.trajectory_teleport import teleport_agent
 
 from .mirrored_brackets import _continuous, _limit_motion, _observed, _path
-from .recovery_guards import portrait_evidence, relocated_players
+from .recovery_guards import native_window, portrait_evidence, relocated_players
 
 
 def _votes(tick, uid, evidence):
@@ -39,25 +39,9 @@ def _safe(raw, frames, rows, uids, a, b):
         raw, frames[a]["video_ms"], frames[b]["video_ms"]
     ) & set(uids):
         return False
-    start, end = frames[a]["video_ms"], frames[b]["video_ms"]
-    visible = {f["video_ms"] for f in frames[a : b + 1] if valid_minimap_frame(f)}
-    if any(
-        start <= o["video_ms"] <= end
-        and o["video_ms"] in visible
-        and not valid_minimap_frame(o)
-        for o in raw["observations"]
-    ):
-        return False
-    for i in range(a, b + 1):
-        if any(protected_player(rows[i][u]) for u in uids):
-            return False
-        if any(
-            protected_player(p) or p.get("life_state") == "dead"
-            for p in raw["frames"][i]["players"]
-            if p["player_uid"] in uids
-        ):
-            return False
-    return True
+    return native_window(raw, rows, uids, a, b) and not any(
+        protected_player(rows[i][u]) for i in range(a, b + 1) for u in uids
+    )
 
 
 def _guide(rows, frames, uid, ally, a, b):
