@@ -100,6 +100,36 @@ python -m experiments.trajectory_corridor.summarize DESTINATION
 
 The target PTS is `replay_ms + feed_offset_ms - minimap_delay_ms + shift_ms`. Delay defaults to zero. In this example the three targets precede the fitted killfeed time by 300, 500 and 0 ms respectively. Choose a single delay before evaluation. The shift grid is diagnostic and leaves the stored clock and route unchanged. Both scoring arms share the same clock. The summary rejects mixed policies and shift grids.
 
+## Checking the round against the HUD countdown
+
+The optional `paired --countdown-guard TIMERS` flag checks the selected
+feed clock before either route is scored. Capture the live action timer
+independently of the replay events. Supply one capture per video, named
+`TIMERS/<media_sha256>.json`. Use the exact archive round IDs as keys
+in the starts file. Each value is a coarse opening PTS in milliseconds.
+
+```sh
+python -m experiments.trajectory_corridor.countdown_capture VIDEO ATLAS.npz STARTS.json "TIMERS/${MEDIA_SHA256}.json"
+python -m experiments.trajectory_corridor.paired ARCHIVE REFERENCES FREEZE.json SELECTION.json DESTINATION --countdown-guard TIMERS --minimap-delay-ms 300
+```
+
+Set `--rect X Y W H` on the capture command for a nondefault HUD layout.
+The fit needs at least six stable countdown transitions. The start hint
+only selects the search window. If the trajectory starts late, verify
+that the preceding second of the timer recording shows live play, since
+the trajectory has no cut flags for that second. In the trajectory
+window, missing frames, cuts and nonlive footage suppress timer readings.
+
+The selected feed clock must map the replay action start within 500 ms
+of the fitted timer origin, with strictly more than half of the unique
+victim pairs supporting the feed fit. A failed fit or weak evidence
+produces a null sync and no scored snapshots. A missing or mismatched
+capture aborts the run. Per-round clock receipts retain the capture
+hash, timer origin, transition count, signed residual (feed projection
+minus timer origin) and rejection reason. The guard leaves accepted
+offsets and anchor ranges unchanged. Timer and minimap layers can have
+different delays, so the residual measures agreement with the HUD only.
+
 ## Clock sensitivity on matched snapshots
 
 For multiple shifts including zero, `paired` writes `matched_main` for the current candidate. The summary reports these totals under `SHIFT/main/matched`. The ordinary per-shift scores still show each arm's own coverage. To compare different clock policies on a frozen route, use `clock_audit.compare_clocks` with a mapping of names to `ClockPolicy` values and an explicit baseline key. It reports each policy's coverage and the intersection across all policies. A rejected round contributes no common samples.

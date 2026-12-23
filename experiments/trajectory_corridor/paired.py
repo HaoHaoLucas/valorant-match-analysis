@@ -21,6 +21,7 @@ from src.vod_enrichment.trajectory_clock import (
     RoundClock,
     fit_clock,
 )
+from src.vod_enrichment.trajectory_countdown import observe_clock
 from src.vod_enrichment.trajectory_v2 import SPEED
 from .expanded import archived_observations, inputs, expire, retained, score, sha
 from .evaluate import load_round
@@ -142,7 +143,47 @@ def check(route, action):
             prev = t, p["position"]
 
 
-def run(job, *, policy=ClockPolicy()):
+def guarded_clock(folder, key, route, feed, rnd, policy):
+    """Match raw countdown readings to the frozen route by recording and round."""
+    media = route["provenance"]["upstream"]["media_sha256"]
+    if not re.fullmatch(r"[a-f0-9]{64}", media) or feed["round_uid"] != key:
+        raise ValueError("Invalid timer recording or feed identity")
+    payload = (folder / (media + ".json")).read_bytes()
+    source = orjson.loads(payload)
+    if (
+        source["media_sha256"] != media
+        or not re.fullmatch(r"[a-f0-9]{64}", source["atlas_sha256"])
+        or key not in source["rounds"]
+    ):
+        raise ValueError("No matching countdown capture for " + key)
+    sample = source["rounds"][key]
+    observed = observe_clock(
+        media_sha256=media,
+        round_uid=key,
+        start_ms=sample["start_ms"],
+        readings=sample["readings"],
+        frames=route["frames"],
+        feed=feed["events"],
+        roster=route["roster"],
+        policy=policy,
+        timer_preroll=True,
+    )
+    action = rnd.get("freezetimeEndT")
+    fit = observed.guarded_fit(action, rnd["events"])
+    origin = observed.timer.origin_ms
+    residual = None
+    if origin is not None and fit.feed_offset_ms is not None and action is not None:
+        residual = fit.feed_offset_ms - policy.latency_ms + action - origin
+    return fit, dict(
+        countdown_guard=True,
+        timer_sha256=sha(payload),
+        timer_origin_ms=origin,
+        timer_edges=len(observed.timer.transitions),
+        timer_residual_ms=residual,
+    )
+
+
+def run(job, *, policy=ClockPolicy(), countdown_guard=None):
     (
         key,
         tag,
@@ -186,7 +227,11 @@ def run(job, *, policy=ClockPolicy()):
     payload = (references / (mid + ".json")).read_bytes()
     rep = orjson.loads(payload)["replayData"]
     rnd = next(r for r in rep["rounds"] if r["roundNum"] == int(num))
-    fit = fit_clock(rnd["events"], feed["events"], policy)
+    timer = {}
+    if countdown_guard is None:
+        fit = fit_clock(rnd["events"], feed["events"], policy)
+    else:
+        fit, timer = guarded_clock(countdown_guard, key, route, feed, rnd, policy)
     sync = fit.sync()
     if legacy_pin and (
         legacy_pin["replay"] != sha(payload)
@@ -198,7 +243,7 @@ def run(job, *, policy=ClockPolicy()):
     )
     record = dict(
         pin=pin,
-        clock=fit.audit(),
+        clock=dict(fit.audit(), **timer),
         audit=dict(corridor=shared, previous=old, current=new),
         scores={},
     )
@@ -264,6 +309,11 @@ def main():
         default=0,
         help="Subtract this many ms from killfeed PTS for minimap sampling",
     )
+    parser.add_argument(
+        "--countdown-guard",
+        type=Path,
+        help="Require timer evidence in DIR/<media SHA-256>.json and majority feed support",
+    )
     parser.add_argument("--export", action="store_true")
     args = parser.parse_args()
     policy = ClockPolicy(args.clock_mode, args.minimap_delay_ms)
@@ -303,7 +353,8 @@ def main():
     args.output.mkdir(parents=True, exist_ok=False)
     totals = defaultdict(Counter)
     with ProcessPoolExecutor(args.workers) as pool:
-        for key, tag, reports in pool.map(partial(run, policy=policy), jobs):
+        worker = partial(run, policy=policy, countdown_guard=args.countdown_guard)
+        for key, tag, reports in pool.map(worker, jobs):
             for parts, counts in reports.items():
                 totals["/".join((tag, *parts))].update(counts)
             print(key, tag, flush=True)
@@ -313,6 +364,8 @@ def main():
         selection=sha(selection_data),
         totals=totals,
     )
+    if args.countdown_guard is not None:
+        result["clock"]["countdown_guard"] = True
     (args.output / "summary.json").write_bytes(
         orjson.dumps(result, option=orjson.OPT_INDENT_2)
     )
