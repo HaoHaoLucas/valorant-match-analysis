@@ -164,6 +164,32 @@ exceeds 75 ms. The adjustment leaves 25 ms of sampling uncertainty. All
 scoring uses the existing anchor boundaries. Replay positions enter only
 after the timing decision.
 
+### Calibrating the witness clock
+
+Run `adaptive` with `--portrait-calibration` alone to compare against
+`--portrait-witnesses`. The `calibration_comparison` receipt includes
+`witness_timing` and `calibrated_timing`. It uses the same native frames,
+reference timestamps and continuity boundaries as the earlier comparison.
+
+On regular resets, if the observed portrait offset minus the snapshot
+phase calls for sampling at least 25 ms earlier than the witness clock,
+allow 25 ms for late portrait disappearance. Limit the additional advance
+to 75 ms. For a proposed move to a later frame, retain the previous
+portrait clock when two independent spike badge losses bracket that clock
+at a carrier death and a plant by a different player. Each transition
+requires three named sightings, four absences and uninterrupted video.
+Both rules are experimental. They leave repeated zero-reset streams alone.
+
+An `insufficient_replay_span` rejection can still have an `event_only`
+receipt. Two or more unique named banner matches must agree on the offset
+within 50 ms and span every death over at least two seconds. Require
+every other victim (at least two) to disappear independently within
+100 ms of the frozen prediction. Repeated deaths, missing identities,
+cuts and prolonged gaps invalidate the interval. Read the inclusive
+round-relative bounds in `calibrated_timing.event_window`. This estimate
+does not change the rejection, add trajectory samples or enter source
+delay calibration as an accepted clock.
+
 ## Abrupt motion experiment
 
 ```sh

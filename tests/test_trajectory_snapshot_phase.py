@@ -268,3 +268,148 @@ def test_scoring_uses_the_same_native_frames_and_unchanged_reference_keys(monkey
     )
     assert other["portrait_timing"] == result["portrait_timing"]
     assert other["strict"]["updated"]["gain_accurate"] == 0
+
+
+def test_calibration_is_paired_and_retains_repeated_resets(capture):
+    args, raw = capture
+    result = adaptive.evaluate(*args, raw=raw, portrait_calibration=True)
+    assert adaptive.summary([result])["calibration_comparison"]["reasons"] == {
+        "retained": 1
+    }
+    receipt = result.pop("calibration_comparison")
+    assert (
+        receipt["calibrated_timing"]["shift_ms"]
+        == receipt["witness_timing"]["shift_ms"]
+    )
+    assert result == adaptive.evaluate(*args, raw=raw)
+    with pytest.raises(ValueError):
+        adaptive.evaluate(
+            *args, raw=raw, portrait_calibration=True, portrait_witnesses=True
+        )
+
+
+def test_regular_early_adjustments_are_bounded_and_do_not_create_anchors():
+    from src.vod_enrichment.trajectory_portrait_calibration import calibrate_portraits
+    from src.vod_enrichment.trajectory_portrait_witnesses import WitnessTiming
+    from src.vod_enrichment.trajectory_snapshot_phase import PortraitTiming
+
+    rep, rnd, fit, _, _ = fixture(reset=False)
+
+    def shift(offset, reason="within_tolerance", prior=0):
+        w = WitnessTiming(prior, reason, 180, 4, offset)
+        result = calibrate_portraits(
+            rep, rnd, {}, {}, fit, [], PortraitTiming(0, "weak_portrait_support"), w
+        )
+        assert result.event_window is None
+        return result.shift_ms
+
+    assert shift(156) == 0
+    assert shift(155) == -50
+    assert shift(110) == -75
+    assert shift(55, "portrait_witnesses", -100) == -150
+    assert shift(55, "insufficient_witnesses") == 0
+
+
+def test_badge_reversion_requires_independent_carriers_and_valid_video():
+    from src.vod_enrichment.trajectory_portrait_calibration import _badges_agree
+
+    events = [
+        dict(type="kill", targetId=1, t=1000),
+        dict(type="plant", actorId=2, t=4000),
+    ]
+    frames = [dict(video_ms=t, view_valid=True) for t in range(0, 5000, 50)]
+    samples = {}
+    for when, uid in [(1000, "map-1"), (4000, "map-2")]:
+        for dt in range(-300, 401, 100):
+            samples[str(when + dt)] = (
+                dict(
+                    method="named_hud_and_minimap_spike",
+                    player_uid=uid,
+                    hud_badge_score=0.85,
+                )
+                if dt <= 0
+                else None
+            )
+    raw = dict(
+        spike_carrier_samples=samples,
+        frames=frames,
+        roster=[dict(player_uid=f"map-{i}") for i in (1, 2)],
+    )
+    assert _badges_agree(raw, events, 120, 20)
+    assert not _badges_agree(raw, events[:1], 120, 20)
+    assert not _badges_agree(raw, events, 120, -20)
+    assert not _badges_agree(raw, [*events, events[0]], 120, 20)
+    frames[19]["cut"] = True
+    assert not _badges_agree(raw, events, 120, 20)
+    frames[19]["cut"] = False
+    samples["3900"]["hud_badge_score"] = 0.4
+    assert not _badges_agree(raw, events, 120, 20)
+
+
+def delayed_capture(args, raw):
+    from experiments.trajectory_corridor.clock_audit import compare_snapshot_timing
+
+    rep, rnd, route, feed, _ = args
+    rnd["freezetimeEndT"] = 100
+    for e in feed["events"][1:3]:
+        e["video_ms"] += 1500
+
+    def compare():
+        return compare_snapshot_timing(
+            rep,
+            rnd,
+            route["frames"],
+            feed["events"],
+            ClockPolicy(),
+            witness_capture=(raw, feed),
+            calibrate=True,
+        )
+
+    return compare
+
+
+def test_delayed_banners_provide_only_a_bounded_event_receipt(capture):
+    compare = delayed_capture(*capture)
+    r = compare()
+    assert r["timing"]["baseline"] is None
+    assert "strict" not in r and "wide" not in r
+    c = r["calibrated_timing"]
+    assert c["reason"] == "event_only" and c["shift_ms"] == 0
+    assert c["event_window"] == dict(
+        source="delayed_banners",
+        offset_ms=150,
+        action_ms=100,
+        first_ms=1500,
+        last_ms=5300,
+        drift=(),
+    )
+
+
+@pytest.mark.parametrize(
+    "fault", ["cut", "outage", "missing", "reappearance", "misbound", "repeat", "early"]
+)
+def test_delayed_banners_need_every_other_actor_and_continuity(capture, fault):
+    from src.vod_enrichment.trajectory_latency import portrait_gaps
+    from src.vod_enrichment.trajectory_portrait_calibration import _delayed_banners
+
+    args, raw = capture
+    compare = delayed_capture(args, raw)
+    assert compare()["calibrated_timing"]["event_window"] is not None
+    _, rnd, _, feed, _ = args
+    if fault == "cut":
+        raw["frames"][34]["cut"] = True
+    elif fault == "outage":
+        raw["frames"][33]["view_valid"] = raw["frames"][34]["view_valid"] = False
+    elif fault == "missing":
+        feed["events"].pop(1)
+    elif fault == "reappearance":
+        raw["observations"][32]["detections"].append(
+            dict(detector_score=1, visual_identity_scores={"map-1": 1})
+        )
+    elif fault == "misbound":
+        rnd["events"][1]["targetId"], rnd["events"][2]["targetId"] = 2, 1
+    elif fault == "repeat":
+        rnd["events"].append(rnd["events"][2])
+    elif fault == "early":
+        rnd["freezetimeEndT"] = 2000
+    assert _delayed_banners(raw, feed, rnd, portrait_gaps(raw, feed)) is None

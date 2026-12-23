@@ -41,6 +41,7 @@ def evaluate(
     snapshot_precision=False,
     portrait_precision=False,
     portrait_witnesses=False,
+    portrait_calibration=False,
 ):
     """Measure timing first, then isolate motion changes under each identical clock."""
     media = route["provenance"]["upstream"]["media_sha256"]
@@ -50,9 +51,19 @@ def evaluate(
         adaptive=delay.policy(media),
     )
     extra = {}
-    if sum((snapshot_precision, portrait_precision, portrait_witnesses)) > 1:
+    if (
+        sum(
+            (
+                snapshot_precision,
+                portrait_precision,
+                portrait_witnesses,
+                portrait_calibration,
+            )
+        )
+        > 1
+    ):
         raise ValueError("Choose one timing comparison")
-    if portrait_precision or portrait_witnesses:
+    if portrait_precision or portrait_witnesses or portrait_calibration:
         if (
             raw is None
             or raw["provenance"]["media_sha256"] != media
@@ -60,14 +71,17 @@ def evaluate(
         ):
             raise ValueError("Expected matching portrait capture")
         key = "witness_comparison" if portrait_witnesses else "portrait_comparison"
+        if portrait_calibration:
+            key = "calibration_comparison"
         extra[key] = compare_snapshot_timing(
             rep,
             rnd,
             route["frames"],
             feed["events"],
             policies["adaptive"],
-            gaps=None if portrait_witnesses else portrait_gaps(raw, feed),
-            witness_capture=(raw, feed) if portrait_witnesses else None,
+            gaps=portrait_gaps(raw, feed) if portrait_precision else None,
+            witness_capture=None if portrait_precision else (raw, feed),
+            calibrate=portrait_calibration,
         )
     elif snapshot_precision:
         extra["snapshot_comparison"] = compare_snapshot_timing(
@@ -97,6 +111,7 @@ def summary(records):
             ("snapshot_comparison", "timing"),
             ("portrait_comparison", "portrait_timing"),
             ("witness_comparison", "witness_timing"),
+            ("calibration_comparison", "calibrated_timing"),
         ):
             if key not in record:
                 continue
@@ -148,6 +163,7 @@ def run(
     snapshot_precision=False,
     portrait_precision=False,
     portrait_witnesses=False,
+    portrait_calibration=False,
 ):
     payload_freeze = freeze.read_bytes()
     pins = orjson.loads(payload_freeze)
@@ -184,6 +200,7 @@ def run(
             snapshot_precision=snapshot_precision,
             portrait_precision=portrait_precision,
             portrait_witnesses=portrait_witnesses,
+            portrait_calibration=portrait_calibration,
         )
     result = dict(
         freeze=sha(payload_freeze),
@@ -198,6 +215,11 @@ def run(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument(
+        "--portrait-calibration",
+        action="store_true",
+        help="Compare calibrated portrait timing with the witness clock",
+    )
     comparison.add_argument(
         "--portrait-witnesses",
         action="store_true",
