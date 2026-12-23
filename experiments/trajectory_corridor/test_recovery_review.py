@@ -248,3 +248,10 @@ def test_prior_review_cannot_be_overwritten_by_a_missing_position_fill():
         assert review.resolve(route, order) == dict(accepted=[old], conflicts=[new])
     rival = dict(window(point(80, 30)), rule="mirror_path_evidence")
     assert review.resolve(route, [old, rival, new])["accepted"] == []
+
+
+def test_reject_team_only_minimap():
+    raw, route, source = scene()
+    raw["minimap_team_uid"] = "A"
+    with pytest.raises(ValueError, match="full observer"):
+        review.review(raw, route, source, "m-r001")

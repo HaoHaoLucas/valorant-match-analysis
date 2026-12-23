@@ -14,12 +14,14 @@ from src.vod_enrichment.trajectory_team_paths import valid_point
 from src.vod_enrichment.trajectory_teleport import teleport_agent
 
 from .mirrored_brackets import _continuous, _guide, _observed, _path
+from .recovery_guards import portrait_evidence, relocated_players
 
 
-def _strong(d, uid, team):
+def _strong(evidence, tick, d, uid, team):
     return (
         valid_point(d.get("center_plot"))
         and d.get("visual_team_uid") == team
+        and evidence.allows(tick["video_ms"], d["detection_id"], uid)
         and d.get("detector_score", 0) >= 0.55
         and d.get("visual_identity_scores", {}).get(uid, 0) >= 0.85
     )
@@ -35,24 +37,26 @@ def _matches(p, d):
     )
 
 
-def _confirmed(row, tick, uid, team):
+def _confirmed(evidence, row, tick, uid, team):
     p = row[uid]
     if not _observed(p):
         return False
     did = p["observation_ids"][0]
     return any(
-        d.get("detection_id") == did and _matches(p, d) and _strong(d, uid, team)
+        d.get("detection_id") == did
+        and _matches(p, d)
+        and _strong(evidence, tick, d, uid, team)
         for d in tick["detections"]
     )
 
 
-def _contacts(frames, rows, ticks, times, uid, team):
+def _contacts(evidence, frames, rows, ticks, times, uid, team):
     """Admit a named shared contact when a portrait starts hidden."""
     anchors = {
         i
         for i, t in ticks.items()
         if rows[i][uid].get("identity_status") == "assigned"
-        and _confirmed(rows[i], t, uid, team)
+        and _confirmed(evidence, rows[i], t, uid, team)
     }
     left = peer = None
     shared = None
@@ -83,7 +87,7 @@ def _contacts(frames, rows, ticks, times, uid, team):
         other = next(iter(candidates - {uid}))
         if (
             other not in row
-            or not _confirmed(row, ticks[i], other, team)
+            or not _confirmed(evidence, row, ticks[i], other, team)
             or not set(p.get("observation_ids", ())).intersection(
                 row[other]["observation_ids"]
             )
@@ -97,7 +101,7 @@ def _contacts(frames, rows, ticks, times, uid, team):
             left, peer = i, other
 
 
-def _collision(rows, ticks, times, uid, opponents, far):
+def _collision(evidence, rows, ticks, times, uid, opponents, far):
     """A single shared box is insufficient. Confirm the passing rival on both sides."""
     for i in far:
         p = rows[i][uid]
@@ -116,7 +120,7 @@ def _collision(rows, ticks, times, uid, opponents, far):
                 dt = times[j] - times[i]
                 if (
                     150 <= abs(dt) <= 800
-                    and _confirmed(rows[j], ticks[j], rival, team)
+                    and _confirmed(evidence, rows[j], ticks[j], rival, team)
                     and dist(rows[j][rival]["position"], p["position"]) < 5
                 ):
                     sides[int(dt > 0)] += 1
@@ -125,7 +129,7 @@ def _collision(rows, ticks, times, uid, opponents, far):
     return False
 
 
-def _evidence(rows, ticks, times, uid, team, guide, opponents, a, c, shared):
+def _evidence(evidence, rows, ticks, times, uid, team, guide, opponents, a, c, shared):
     # Require a remote assignment unreachable from at least one endpoint.
     # This is only a trigger, never sufficient to reject a real displacement.
     far = []
@@ -136,7 +140,7 @@ def _evidence(rows, ticks, times, uid, team, guide, opponents, a, c, shared):
         p = rows[i][uid]
         if not valid_point(pos):
             return
-        if _confirmed(rows[i], tick, guide, team):
+        if _confirmed(evidence, rows[i], tick, guide, team):
             if times[i] - times[last_guide] > 2000:
                 return
             last_guide = i
@@ -152,7 +156,9 @@ def _evidence(rows, ticks, times, uid, team, guide, opponents, a, c, shared):
             if not any(_matches(p, d) for d in tick["detections"]):
                 return
             far.append(i)
-        strong = [d for d in tick["detections"] if _strong(d, uid, team)]
+        strong = [
+            d for d in tick["detections"] if _strong(evidence, tick, d, uid, team)
+        ]
         if any(dist(d["center_plot"], pos) > 4.5 for d in strong):
             return
         if last_guide == i and min(times[i] - times[a], times[c] - times[i]) >= 500:
@@ -176,7 +182,7 @@ def _evidence(rows, ticks, times, uid, team, guide, opponents, a, c, shared):
             return "shared_portrait_outlier"
     elif len(side_votes) >= 3:
         return "companion_portrait_return"
-    elif _collision(rows, ticks, times, uid, opponents, far):
+    elif _collision(evidence, rows, ticks, times, uid, opponents, far):
         return "companion_mirror_collision"
 
 
@@ -227,6 +233,7 @@ def proposals(raw, route, source):
         previous = i
         if valid_minimap_frame(tick) and valid_minimap_frame(frames[i]):
             ticks[i] = tick
+    evidence = portrait_evidence(raw)
     result = []
     for uid, p in roster.items():
         team = p.get("team_uid")
@@ -242,7 +249,7 @@ def proposals(raw, route, source):
             and q["team_uid"] != team
             and p["agent"] == q.get("agent")
         }
-        for a, c, shared in _contacts(frames, rows, ticks, times, uid, team):
+        for a, c, shared in _contacts(evidence, frames, rows, ticks, times, uid, team):
             if (
                 not _continuous(frames, rows, [uid], a, c)
                 or not valid_point(rows[a][uid].get("position"))
@@ -253,14 +260,10 @@ def proposals(raw, route, source):
             if len(guides) != 1 or shared and guides[0] != shared:
                 continue
             guide = guides[0]
-            if any(
-                v.get("player_uid") in (uid, guide)
-                and times[a] <= v.get("video_ms", -1) <= times[c]
-                for name in ("visual_relocations", "possible_visual_relocations")
-                for v in raw.get(name, ())
-            ):
+            if {uid, guide} & relocated_players(raw, times[a], times[c]):
                 continue
             reason = _evidence(
+                evidence,
                 rows,
                 {i: ticks[i] for i in range(a + 1, c) if i in ticks},
                 times,

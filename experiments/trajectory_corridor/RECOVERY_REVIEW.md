@@ -6,6 +6,8 @@ Run the reviewer from the checkout that contains the map artwork and the recover
 python -m experiments.trajectory_corridor.recovery_review runs/round-01 recordings.json review/round-01.json
 ```
 
+Use a full observer minimap. Team-restricted captures are rejected. Portrait votes respect the original V2 per-player and observer exclusions. A possible relocation overlapping the proposed path disqualifies the corresponding support even if the landing occurs later.
+
 The input directory must contain the original `receipt.json`, `raw.json` and `routes.json`. The reviewer checks the recording, configuration, roster and native frame identities. It verifies the configuration and route digests from the receipt and records the input hashes in the new file. Keep a separate acquisition record for the raw detector file. A legacy V2 receipt does not independently authenticate that file.
 
 Each entry in `accepted` names a player, a rule and the proposed positions at specific native video times. For offline evaluation, copy the baseline position stream and replace only slots matching both `player_uid` and `video_ms`. Treat the new positions as ambiguous estimates. Never transfer observation IDs or infer that the guiding teammate was the target. If two proposals disagree at any shared slot, withhold both complete windows and record them in `conflicts`. Previously reviewed mirror and occlusion proposals take precedence over new windows when the previous proposals agree. The original route, life states, visual detections and clock remain unchanged.

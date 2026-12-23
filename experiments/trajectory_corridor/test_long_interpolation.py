@@ -200,3 +200,11 @@ def test_continuous_window_can_bridge_short_coordinate_gap(recording):
     assert {p["video_ms"] for p in plan["points"]} == set(range(1000, 7000, 100))
     route["frames"][26]["view_valid"] = False
     assert recovery.proposals(*recording) == []
+
+
+def test_relocation_landing_after_the_window(recording):
+    raw, route, source = recording
+    raw["possible_visual_relocations"] = [
+        dict(player_uid="p", previous_video_ms=6500, video_ms=8000)
+    ]
+    assert not recovery.proposals(raw, route, source)

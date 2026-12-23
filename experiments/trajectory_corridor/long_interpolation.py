@@ -15,7 +15,8 @@ from src.vod_enrichment.trajectory_route_surface import load
 from src.vod_enrichment.trajectory_team_paths import nodes, valid_point
 
 from .mirrored_brackets import _continuous
-from .physical_paths import _clear, _repair, _SPEED
+from .physical_paths import _SPEED, _clear, _repair
+from .recovery_guards import relocated_players
 
 
 def _windows(times, states, valid):
@@ -98,13 +99,17 @@ def _evidence(ticks, grid, start, end, icon, exit_xy, uid, teams):
     )
 
 
-def _candidate_centres(ticks, grid, teams, uid, surface, icon, start, end, left, right):
+def _candidate_centres(
+    ticks, grid, teams, uid, surface, icon, start, end, left, right, relocated
+):
     for tick in ticks:
         t = tick["video_ms"]
         if not start <= t <= end:
             continue
         by_id = {d["detection_id"]: d for d in tick["detections"]}
         for xy, did, owner, _ in nodes(tick, grid[t], teams[uid], teams, uid):
+            if owner in relocated:
+                continue
             det = by_id[did]
             score = det.get("detector_score", 0)
             if (
@@ -270,6 +275,7 @@ def proposals(raw, route, source):
         states = [row[uid] for row in rows]
         for left, a, b, right in _windows(times, states, valid):
             lo = left if left is not None else a
+            relocated = relocated_players(raw, times[lo], times[right])
             start, end = times[a], times[b]
             if (
                 not _continuous(frames, rows, [uid], a, b)
@@ -287,12 +293,7 @@ def proposals(raw, route, source):
                     or states[i].get("life_state") not in ("alive", "unknown")
                     for i in range(lo, right + 1)
                 )
-                or any(
-                    v.get("player_uid") == uid
-                    and times[lo] <= v.get("video_ms", -1) <= times[right]
-                    for field in ("visual_relocations", "possible_visual_relocations")
-                    for v in raw.get(field, ())
-                )
+                or uid in relocated
             ):
                 continue
             icon = states[a]["position"]
@@ -306,7 +307,17 @@ def proposals(raw, route, source):
                     return []
             candidates = list(
                 _candidate_centres(
-                    ticks, grid, teams, uid, surface, icon, start, end, entry, exit_xy
+                    ticks,
+                    grid,
+                    teams,
+                    uid,
+                    surface,
+                    icon,
+                    start,
+                    end,
+                    entry,
+                    exit_xy,
+                    relocated,
                 )
             )
             path = _best_path(candidates, surface, start, end, entry, exit_xy)

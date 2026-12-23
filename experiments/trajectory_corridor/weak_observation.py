@@ -9,14 +9,15 @@ from bisect import bisect_left, bisect_right
 from itertools import groupby, pairwise
 from math import dist
 
-from src.vod_enrichment.alignment import valid_minimap_frame, nonlive_frame
+from src.vod_enrichment.alignment import nonlive_frame, valid_minimap_frame
 from src.vod_enrichment.trajectory_clock import _finite
 from src.vod_enrichment.trajectory_team_paths import valid_point
 
 from .mirrored_brackets import _continuous, _observed
+from .recovery_guards import portrait_evidence, relocated_players
 
 
-def _candidates(tick, uid, team, row):
+def _candidates(tick, uid, team, row, evidence):
     """A low absolute identity score needs explicit color and clear separation."""
     candidates = []
     if not valid_minimap_frame(tick) or len(tick["detections"]) > 12:
@@ -26,6 +27,7 @@ def _candidates(tick, uid, team, row):
             det.get("visual_team_uid") != team
             or not 0.40 <= det.get("detector_score", 0) <= 1
             or not det.get("detection_id")
+            or not evidence.allows(tick["video_ms"], det["detection_id"], uid)
             or not valid_point(det.get("center_plot"))
         ):
             continue
@@ -168,6 +170,7 @@ def proposals(raw, route, source):
     roster, rows, times, ticks, ts = _grid(raw, route, source)
     if not source.get("map_name") or source["map_name"].casefold() == "bind":
         return []
+    evidence = portrait_evidence(raw)
     out = []
     indices = dict(zip(times, range(len(times))))
     for uid, person in roster.items():
@@ -193,14 +196,9 @@ def proposals(raw, route, source):
             a, b = ids[0], ids[-1]
             if times[b] - times[a] < 350:
                 continue
-            relocated = {
-                v["player_uid"]
-                for field in ("visual_relocations", "possible_visual_relocations")
-                for v in raw.get(field, ())
-                if times[max(0, a - 1)]
-                <= v["video_ms"]
-                <= times[min(len(times) - 1, b + 1)]
-            }
+            relocated = relocated_players(
+                raw, times[max(0, a - 1)], times[min(len(times) - 1, b + 1)]
+            )
             if uid in relocated:
                 continue
             ev = {}
@@ -208,7 +206,7 @@ def proposals(raw, route, source):
                 i = indices[tick["video_ms"]]
                 if not valid_minimap_frame(fs[i]):
                     continue
-                candidates = _candidates(tick, uid, team, rows[i])
+                candidates = _candidates(tick, uid, team, rows[i], evidence)
                 if len(candidates) > 1:
                     ev[i] = None  # Do not interpolate through competing detections.
                 elif candidates:

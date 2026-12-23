@@ -34,6 +34,8 @@ RULES = (
 
 
 def _check_capture(raw, route, source, uid):
+    if raw.get("minimap_team_uid") is not None:
+        raise ValueError("Recovery requires a full observer minimap")
     frames = route["frames"]
     roster = route["roster"]
     if (

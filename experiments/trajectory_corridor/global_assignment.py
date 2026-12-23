@@ -14,6 +14,7 @@ from src.vod_enrichment.trajectory_clock import _finite
 from src.vod_enrichment.trajectory_team_paths import valid_point
 
 from .mirrored_brackets import _limit_motion
+from .recovery_guards import portrait_evidence, relocated_players
 
 
 def _tracks(raw, route, source):
@@ -49,6 +50,7 @@ def _tracks(raw, route, source):
         rows.append(row)
 
     indices = {t: i for i, t in enumerate(times)}
+    evidence = portrait_evidence(raw)
     tracks = defaultdict(list)
     last = -1
     for obs in raw["observations"]:
@@ -70,6 +72,7 @@ def _tracks(raw, route, source):
             if (
                 not key
                 or not roster.get(uid)
+                or not evidence.allows(obs["video_ms"], key, uid)
                 or det.get("visual_team_uid") != roster[uid]
                 or not 0.65 <= det.get("detector_score", 0) <= 1
                 or not 0.75 <= scores[uid] <= 1
@@ -93,13 +96,7 @@ def _tracks(raw, route, source):
 def _connected(raw, frames, times, rows, uid, a, d):
     # A solver break from a vacated prior is allowed. A real recording cut,
     # change of life or independent displacement signal vetoes the whole span.
-    if any(
-        ev.get("player_uid") == uid
-        and ev["video_ms"] >= times[a]
-        and ev.get("previous_video_ms", ev["video_ms"]) <= times[d]
-        for field in ("visual_relocations", "possible_visual_relocations")
-        for ev in raw.get(field, ())
-    ):
+    if uid in relocated_players(raw, times[a], times[d]):
         return False
     # Detector segment counters also advance for unrelated deaths.
     # Check cuts and the target's life on the native grid instead.

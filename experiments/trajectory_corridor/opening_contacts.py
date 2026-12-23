@@ -7,15 +7,18 @@ from math import dist
 from src.vod_enrichment.alignment import valid_minimap_frame
 from src.vod_enrichment.trajectory_team_paths import valid_point
 from src.vod_enrichment.trajectory_teleport import teleport_agent
+
 from .mirrored_brackets import _continuous, _observed
+from .recovery_guards import portrait_evidence, relocated_players
 
 
-def _candidates(tick, uid, team, near, radius, confidence):
+def _candidates(evidence, tick, uid, team, near, radius, confidence):
     for d in tick["detections"]:
         xy = d.get("center_plot")
         if (
             valid_point(xy)
             and d.get("visual_team_uid") == team
+            and evidence.allows(tick["video_ms"], d["detection_id"], uid)
             and 0.5 <= d.get("detector_score", 0) <= 1
             and confidence <= d.get("visual_identity_scores", {}).get(uid, 0) <= 1
             and dist(xy, near) <= radius
@@ -23,7 +26,7 @@ def _candidates(tick, uid, team, near, radius, confidence):
             yield d
 
 
-def _trace(ticks, frames, rows, uid, team, b):
+def _trace(evidence, ticks, frames, rows, uid, team, b):
     """Walk backwards only through unclaimed detections. Leave ties unresolved."""
     end = frames[b]["video_ms"]
     xy = rows[b][uid]["position"]
@@ -35,7 +38,14 @@ def _trace(ticks, frames, rows, uid, team, b):
             continue
         if t - now > 280:
             break
-        matches = list(_candidates(tick, uid, team, xy, 1.4 + 0.007 * (t - now), 0.55))
+        # A duplicate is ambiguous, even if both boxes were excluded from voting.
+        if any(
+            evidence.records.get(d["detection_id"]) is None for d in tick["detections"]
+        ):
+            break
+        matches = list(
+            _candidates(evidence, tick, uid, team, xy, 1.4 + 0.007 * (t - now), 0.55)
+        )
         if not matches:
             continue
         if len(matches) != 1:
@@ -70,7 +80,7 @@ def _observations(frames, rows, uid, path):
     return points
 
 
-def _companion(frames, rows, roster, uid, b, path, ticks):
+def _companion(evidence, frames, rows, roster, uid, b, path, ticks):
     """A stationary false portrait can remain visible after separation."""
     if (
         teleport_agent(roster[uid]["agent"])
@@ -89,8 +99,10 @@ def _companion(frames, rows, roster, uid, b, path, ticks):
     if not any(
         b <= i
         and frames[i]["video_ms"] - frames[b]["video_ms"] <= 350
-        and any(_candidates(tick, uid, team, stale, 2, 0.6))
-        and any(_candidates(tick, uid, team, rows[b][uid]["position"], 3, 0.8))
+        and any(_candidates(evidence, tick, uid, team, stale, 2, 0.6))
+        and any(
+            _candidates(evidence, tick, uid, team, rows[b][uid]["position"], 3, 0.8)
+        )
         for i, tick in ticks
     ):
         return None
@@ -139,6 +151,7 @@ def proposals(raw, route, source):
         and valid_minimap_frame(o)
         and valid_minimap_frame(frames[idx[o["video_ms"]]])
     ]
+    evidence = portrait_evidence(raw)
     result = []
     for uid, r in roster.items():
         team = r["team_uid"]
@@ -167,21 +180,17 @@ def proposals(raw, route, source):
                 for i, tick in ticks
                 if b <= i
                 and times[i] - times[b] <= 500
-                and any(_candidates(tick, uid, team, positions[b], 3, 0.8))
+                and any(_candidates(evidence, tick, uid, team, positions[b], 3, 0.8))
             ]
             if len(post) < 3 or not _continuous(frames, rows, [uid], b, post[-1]):
                 continue
-            if any(
-                e["player_uid"] == uid and e["video_ms"] <= times[post[-1]]
-                for field in ("visual_relocations", "possible_visual_relocations")
-                for e in raw.get(field, ())
-            ):
+            if uid in relocated_players(raw, times[0], times[post[-1]]):
                 continue
-            path = _trace(ticks, frames, rows, uid, team, b)
+            path = _trace(evidence, ticks, frames, rows, uid, team, b)
             if not path:
                 continue
             guide, companion = _companion(
-                frames, rows, roster, uid, b, path, ticks
+                evidence, frames, rows, roster, uid, b, path, ticks
             ) or (None, [])
             # Keep the unambiguous prefix of a direct assignment unchanged.
             if not companion:
@@ -196,11 +205,7 @@ def proposals(raw, route, source):
                 path = [(i, xy) for i, xy in path if i > last]
                 if len(path) < 8 or times[b] - times[path[0][0]] < 700:
                     continue
-            elif any(
-                e["player_uid"] == guide and e["video_ms"] <= times[b]
-                for field in ("visual_relocations", "possible_visual_relocations")
-                for e in raw.get(field, ())
-            ):
+            elif guide in relocated_players(raw, times[0], times[b]):
                 continue
             points = [dict(video_ms=times[i], position=list(p)) for i, p in companion]
             points.extend(_observations(frames, rows, uid, path + [(b, positions[b])]))
