@@ -4,7 +4,7 @@ Countdown PTS and killfeed PTS describe different display layers. Calibrate thei
 relative delay only on other rounds of the same video. Neither fit reads positions.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 from statistics import median
 
@@ -203,11 +203,34 @@ class ObservedClock:
     outages: tuple
     video_window: tuple[float, float]
 
+    def _fit(self, events):
+        feed = (dict(player_uid=uid, video_ms=t) for uid, t in self.appearances)
+        return fit_clock(events, feed, self.policy)
+
+    def guarded_fit(self, action_ms, events):
+        """Veto a feed-only alignment without shifting or extending its anchors.
+
+        This deliberately has no peer fallback. Call match and decide_clock
+        instead for the separate multi-round calibration and outage checks.
+        """
+        fit = self._fit(events)
+        if fit.reason:
+            return fit
+        if action_ms is None or _finite(action_ms) < 0:
+            return replace(fit, reason="no_action_start")
+        if self.timer.origin_ms is None or self.timer.reason:
+            return replace(fit, reason=self.timer.reason or "no_countdown")
+        if 2 * len(fit.inliers) <= len(fit.pairs):
+            return replace(fit, reason="minority_feed_support")
+        delta = fit.clock.video_ms(action_ms) - _finite(self.timer.origin_ms)
+        if abs(delta) > MAX_ANCHOR_RESIDUAL_MS:
+            return replace(fit, reason="feed_timer_conflict")
+        return fit
+
     def match(self, action_ms, events):
         if action_ms is not None and _finite(action_ms) < 0:
             raise ValueError("Invalid action start")
-        feed = (dict(player_uid=uid, video_ms=t) for uid, t in self.appearances)
-        fit = fit_clock(events, feed, self.policy)
+        fit = self._fit(events)
         return ClockCheck(
             self.media_sha256,
             self.round_uid,
@@ -235,8 +258,13 @@ def observe_clock(
     frames,
     policy=ClockPolicy(),
     roster=None,
+    timer_preroll=False,
 ):
-    """Classify all feed appearances before considering any replay round."""
+    """Classify feed appearances before considering any replay round.
+
+    For a separately captured live timer, allow the opening second before
+    the cropped trajectory. The coarse hint is never substituted for digits.
+    """
     if not media_sha256 or not round_uid or not frames:
         raise ValueError("Missing media or round identity")
     if any(f.get("round_uid") != round_uid for f in frames):
@@ -260,6 +288,9 @@ def observe_clock(
 
     def live_readings():
         for t, digit in readings:
+            if timer_preroll and window[0] - 1000 <= _finite(t) < window[0]:
+                yield t, digit
+                continue
             f = index.native_frame(t)
             visible = (
                 window[0] <= t <= window[1]
