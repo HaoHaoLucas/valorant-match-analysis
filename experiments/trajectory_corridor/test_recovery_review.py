@@ -1,0 +1,240 @@
+"""Native time, attribution and publication checks for the offline reviewer."""
+
+from copy import deepcopy
+from hashlib import sha256
+
+import orjson
+import pytest
+
+from . import opening_contacts, recovery_review as review
+
+
+def scene(*, prior=False):
+    roster = [
+        dict(player_uid=u, team_uid="A", agent=a)
+        for u, a in [("u", "sage"), ("v", "neon")]
+    ]
+    frames = []
+    ticks = []
+    for i in range(30):
+        xy = [20 + i / 20, 40]
+        arrived = i >= 22
+
+        def player(uid, pos, source):
+            return dict(
+                player_uid=uid,
+                life_state="alive",
+                position=pos,
+                position_source=source,
+                observation_ids=[uid + str(i)] if source == "observed" else [],
+                identity_status="assigned" if source == "observed" else "ambiguous",
+                method="v2_track_assignment"
+                if source == "observed"
+                else "v2_last_or_next_location",
+            )
+
+        target = player(
+            "u",
+            xy if arrived else [80, 80],
+            "observed" if arrived else ("prior_only" if prior else "tracked"),
+        )
+        frames.append(
+            dict(
+                round_uid="m-r001",
+                video_ms=i * 80,
+                view_valid=True,
+                players=[target, player("v", xy, "observed")],
+            )
+        )
+
+        def detection(location, name):
+            return dict(
+                detection_id=name + str(i),
+                center_plot=location,
+                visual_team_uid="A",
+                detector_score=0.9,
+                visual_identity_scores={"u": 0.96},
+            )
+
+        detections = [detection(xy, "u")] if i >= (21 if prior else 8) else []
+        if prior:
+            detections.append(detection([80, 80], "static"))
+        ticks.append(
+            dict(
+                round_uid="m-r001",
+                video_ms=i * 80,
+                view_valid=True,
+                detections=detections,
+            )
+        )
+    prov = dict(media_sha256="media", matched_replay_positions_used=False)
+    raw = dict(
+        provenance=prov,
+        observations=ticks,
+        frames=deepcopy(frames),
+        roster=roster,
+        map_uid="m",
+    )
+    route = dict(
+        provenance=dict(upstream=prov.copy()), frames=frames, roster=roster, map_uid="m"
+    )
+    source = dict(map_id="m", roster=roster, map_name="ascent", media_sha256="media")
+    return raw, route, source
+
+
+@pytest.mark.parametrize("prior", [True, False])
+def test_separation_preserves_anchor_and_inputs(prior):
+    args = scene(prior=prior)
+    before = deepcopy(args)
+    (w,) = opening_contacts.proposals(*args)
+    assert w["points"][0]["video_ms"] == (0 if prior else 640)
+    assert w["points"][-1]["video_ms"] == 1680
+    assert w["peer_frames"] == (21 if prior else 0)
+    assert w["guide"] == ("v" if prior else None)
+    assert args == before
+
+
+@pytest.mark.parametrize(
+    "cause",
+    [
+        "cut",
+        "dead",
+        "movement",
+        "mirror",
+        "owned",
+        "competing",
+        "assigned",
+        "bind",
+        "brief",
+    ],
+)
+def test_abstain(cause):
+    raw, route, source = scene()
+    frames = route["frames"]
+    ticks = raw["observations"]
+    if cause == "cut":
+        frames[15]["cut"] = True
+    if cause == "dead":
+        frames[15]["players"][0]["life_state"] = "dead"
+    if cause == "movement":
+        raw["visual_relocations"] = [dict(player_uid="u", video_ms=880)]
+    if cause == "mirror":
+        for tick in ticks[8:]:
+            tick["detections"][0]["visual_team_uid"] = "B"
+    if cause == "owned":
+        frames[19]["players"][1]["observation_ids"] = ["u19"]
+    if cause == "competing":
+        ticks[20]["detections"] *= 2
+    if cause == "assigned":
+        frames[16]["players"][0]["identity_status"] = "assigned"
+    if cause == "bind":
+        source["map_name"] = "Bind"
+    if cause == "brief":
+        for tick in ticks[:18]:
+            tick["detections"] = []
+    assert not opening_contacts.proposals(raw, route, source)
+
+
+def test_prior_needs_surviving_false_target_and_continuous_guide():
+    raw, route, source = scene(prior=True)
+    raw["possible_visual_relocations"] = [dict(player_uid="v", video_ms=400)]
+    assert not opening_contacts.proposals(raw, route, source)
+    raw["possible_visual_relocations"] = []
+    for tick in raw["observations"][22:]:
+        tick["detections"].pop()
+    assert not opening_contacts.proposals(raw, route, source)
+
+
+def point(t, x=20):
+    return dict(video_ms=t, position=[x, 40])
+
+
+def window(*points):
+    return dict(player_uid="u", points=list(points))
+
+
+def test_conflicting_windows_rejected_whole_even_if_last_two_agree():
+    _, route, _ = scene()
+    windows = [
+        window(point(0), point(80)),
+        window(point(80, 30)),
+        window(point(80, 30), point(160)),
+    ]
+    single = window(point(240))
+    for order in (windows, windows[::-1]):
+        assert review.resolve(route, [*order, single]) == dict(
+            accepted=[single], conflicts=order
+        )
+
+
+@pytest.mark.parametrize(
+    "points",
+    [
+        [],
+        [point(2)],
+        [point(80), point(80)],
+        [point(80, True)],
+        [point(80, 101)],
+        [point(80, float("nan"))],
+    ],
+)
+def test_bad_points(points):
+    with pytest.raises(ValueError):
+        review.resolve(scene()[1], [window(*points)])
+
+
+@pytest.mark.parametrize(
+    "cause",
+    ["unsynced", "leak", "wrong_media", "wrong_round", "duplicate_tick", "dead", "cut"],
+)
+def test_fail_closed(cause, monkeypatch):
+    raw, route, src = scene()
+    monkeypatch.setattr(review, "RULES", (opening_contacts,))
+    if cause == "unsynced":
+        raw["frames"][10]["video_ms"] += 1
+    if cause == "leak":
+        raw["provenance"]["matched_replay_positions_used"] = True
+    if cause == "wrong_media":
+        src["media_sha256"] = "other"
+    if cause == "wrong_round":
+        raw["observations"][2]["round_uid"] = "other"
+    if cause == "duplicate_tick":
+        raw["observations"][3]["video_ms"] = 160
+    if cause in ("dead", "cut"):
+        if cause == "dead":
+            route["frames"][1]["players"][0]["life_state"] = "dead"
+        else:
+            route["frames"][1]["cut"] = True
+        with pytest.raises(ValueError):
+            review.resolve(route, [window(point(80))])
+    else:
+        with pytest.raises(ValueError):
+            review.review(raw, route, src, "m-r001")
+
+
+def test_export_checks_receipt_and_never_replaces_an_existing_review(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(review, "RULES", (opening_contacts,))
+    raw, route, source = scene()
+    config = tmp_path / "config.json"
+    output = tmp_path / "review.json"
+    config.write_bytes(orjson.dumps({"sources": {"m": source}}))
+    (tmp_path / "raw.json").write_bytes(orjson.dumps(raw))
+    data = orjson.dumps(route)
+    (tmp_path / "routes.json").write_bytes(data)
+    receipt = dict(
+        pipeline="v2",
+        round_uid="m-r001",
+        config_sha256=sha256(config.read_bytes()).hexdigest(),
+        media_sha256="media",
+        routes_sha256=sha256(data).hexdigest(),
+    )
+    (tmp_path / "receipt.json").write_bytes(orjson.dumps(receipt))
+    assert review.export(tmp_path, config, output)["accepted"] == 1
+    assert (tmp_path / "routes.json").read_bytes() == data
+    with pytest.raises(FileExistsError):
+        review.export(tmp_path, config, output)
+    config.write_bytes(config.read_bytes() + b" ")
+    with pytest.raises(ValueError):
+        review.export(tmp_path, config, tmp_path / "other.json")

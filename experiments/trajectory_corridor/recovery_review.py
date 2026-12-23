@@ -1,0 +1,162 @@
+"""Combine independent visual position hypotheses without changing a frozen V2 capture."""
+
+import argparse
+from collections import defaultdict
+from hashlib import sha256
+from pathlib import Path
+
+import orjson
+
+from src.vod_enrichment.alignment import valid_minimap_frame
+from src.vod_enrichment.trajectory_clock import _finite
+from src.vod_enrichment.trajectory_team_paths import valid_point
+
+from . import (
+    global_assignment,
+    long_interpolation,
+    opening_contacts,
+    overlap_ownership,
+    weak_observation,
+)
+from .evidence_io import publish
+
+RULES = (
+    overlap_ownership,
+    long_interpolation,
+    global_assignment,
+    weak_observation,
+    opening_contacts,
+)
+
+
+def _check_capture(raw, route, source, uid):
+    frames = route["frames"]
+    roster = route["roster"]
+    if (
+        not frames
+        or not roster
+        or route["map_uid"] != raw["map_uid"]
+        or source["map_id"] != route["map_uid"]
+        or source["roster"] != roster
+        or raw["roster"] != roster
+        or raw["provenance"]["media_sha256"] != source["media_sha256"]
+        or raw["provenance"].get("matched_replay_positions_used") is not False
+        or raw["provenance"] != route["provenance"]["upstream"]
+        or len(raw["frames"]) != len(frames)
+    ):
+        raise ValueError("Capture, route and recording configuration do not match")
+    ids = {p["player_uid"] for p in roster}
+    if len(ids) != len(roster):
+        raise ValueError("Duplicate player")
+    times = set()
+    last = float("-inf")
+    for f, original in zip(frames, raw["frames"]):
+        t = _finite(f["video_ms"])
+        if (
+            t <= last
+            or original["video_ms"] != t
+            or f["round_uid"] != uid
+            or original["round_uid"] != uid
+            or valid_minimap_frame(f) != valid_minimap_frame(original)
+            or len(f["players"]) != len(ids)
+            or {p["player_uid"] for p in f["players"]} != ids
+        ):
+            raise ValueError("Inconsistent native frames")
+        times.add(t)
+        last = t
+    last = float("-inf")
+    for tick in raw["observations"]:
+        t = _finite(tick["video_ms"])
+        if t <= last or t not in times or tick["round_uid"] != uid:
+            raise ValueError("Unmatched detector tick")
+        last = t
+
+
+def resolve(route, windows):
+    """Reject every conflicting window in full, regardless of evaluation order."""
+    frames = {f["video_ms"]: f for f in route["frames"]}
+    claims = defaultdict(dict)
+    for i, w in enumerate(windows):
+        uid = w["player_uid"]
+        if not w["points"]:
+            raise ValueError("Empty hypothesis")
+        for point in w["points"]:
+            t = _finite(point["video_ms"])
+            f = frames.get(t)
+            if not f or not valid_minimap_frame(f):
+                raise ValueError("Not a live native frame")
+            player = next((p for p in f["players"] if p["player_uid"] == uid), None)
+            xy = point["position"]
+            if (
+                not player
+                or player["life_state"] not in ("alive", "unknown")
+                or not valid_point(xy)
+                or any(isinstance(x, bool) for x in xy)
+            ):
+                raise ValueError("Invalid position hypothesis")
+            slot = claims[uid, t]
+            if i in slot:
+                raise ValueError("Duplicate timestamp in hypothesis")
+            slot[i] = tuple(xy)
+    rejected = {
+        i for slot in claims.values() if len(set(slot.values())) > 1 for i in slot
+    }
+    return dict(
+        accepted=[w for i, w in enumerate(windows) if i not in rejected],
+        conflicts=[w for i, w in enumerate(windows) if i in rejected],
+    )
+
+
+def review(raw, route, source, round_uid):
+    _check_capture(raw, route, source, round_uid)
+    windows = []
+    for rule in RULES:
+        for proposal in rule.proposals(raw, route, source):
+            windows.append(dict(proposal, rule=rule.__name__.split(".")[-1]))
+    return resolve(route, windows)
+
+
+def export(run, config, output):
+    """Publish a separate review file. Only use complete, immutable V2 captures."""
+    pins = {}
+
+    def read(path):
+        data = path.read_bytes()
+        pins[path.name] = sha256(data).hexdigest()
+        return orjson.loads(data)
+
+    receipt = read(run / "receipt.json")
+    route = read(run / "routes.json")
+    raw = read(run / "raw.json")
+    data = config.read_bytes()
+    if (
+        receipt["pipeline"] != "v2"
+        or receipt["routes_sha256"] != pins["routes.json"]
+        or receipt["config_sha256"] != sha256(data).hexdigest()
+        or receipt["media_sha256"] != raw["provenance"]["media_sha256"]
+    ):
+        raise ValueError("Unverified V2 artifacts")
+    source = orjson.loads(data)["sources"][route["map_uid"]]
+    result = review(raw, route, source, receipt["round_uid"])
+    record = dict(
+        round_uid=receipt["round_uid"],
+        capture=pins,
+        config_sha256=receipt["config_sha256"],
+        media_sha256=receipt["media_sha256"],
+        position_estimates=True,
+        **result,
+    )
+    digest = publish(output, orjson.dumps(record))
+    return dict(
+        sha256=digest,
+        accepted=len(result["accepted"]),
+        conflicts=len(result["conflicts"]),
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run", type=Path)
+    parser.add_argument("config", type=Path)
+    parser.add_argument("output", type=Path)
+    print(orjson.dumps(export(**vars(parser.parse_args()))).decode())
