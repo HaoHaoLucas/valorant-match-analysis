@@ -190,6 +190,31 @@ round-relative bounds in `calibrated_timing.event_window`. This estimate
 does not change the rejection, add trajectory samples or enter source
 delay calibration as an accepted clock.
 
+## Reviewing a contested interpolation endpoint
+
+```sh
+python -m experiments.trajectory_corridor.mirrored_brackets ROUTES.json CONFIG.json REVIEW.json
+```
+
+Use the original V2 observer routes and corresponding video source config.
+The command writes a new review file with input hashes. It leaves observations,
+life states, default routes and clocks untouched. Each proposal gives the
+player, opposing player on the same agent, supporting teammate, endpoint
+times and estimated positions at valid native frame times.
+
+Look for a long ambiguous interpolation that ends on an opposing portrait.
+The opponent needs independent observations on both sides of the contact.
+The missing player must reappear too far away for ordinary movement, with
+exactly one continuously tracked teammate near both outside anchors.
+Exclude Bind and agents with teleport mechanics. The estimate follows
+the local group around that teammate, with a speed limit of eight plot
+units per second and fixed outside anchors. Isolated invalid minimap
+frames receive no point. Cuts, replays and extended gaps veto the proposal.
+
+These hypotheses are for visual review. Players can split from a group,
+and the estimated path has no wall collision check. Keep the original
+timing boundaries when comparing the two paths on raw replay snapshots.
+
 ## Abrupt motion experiment
 
 ```sh
