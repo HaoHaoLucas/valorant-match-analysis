@@ -74,7 +74,11 @@ def aggregate(records):
     matched = None
     for item in records:
         audit = item.get("clock", {})
-        current = (audit.get("mode", "legacy"), audit.get("latency_ms", 0))
+        current = (
+            audit.get("mode", "legacy"),
+            audit.get("latency_ms", 0),
+            audit.get("countdown_guard", False),
+        )
         if policy is None:
             policy = current
         if current != policy:
@@ -117,8 +121,11 @@ def aggregate(records):
                 )
     if not ids:
         raise ValueError("Empty selection")
+    clock = dict(mode=policy[0], latency_ms=policy[1])
+    if policy[2]:
+        clock["countdown_guard"] = True
     return dict(
-        clock=dict(mode=policy[0], latency_ms=policy[1]),
+        clock=clock,
         rounds=len(ids),
         maps=len(maps),
         series=len({k.split("-")[0] for k in maps}),
