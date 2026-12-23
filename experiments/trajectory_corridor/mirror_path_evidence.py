@@ -4,6 +4,7 @@ from math import dist
 from src.vod_enrichment.alignment import valid_minimap_frame, nonlive_frame
 from src.vod_enrichment.trajectory_team_paths import valid_point
 from .mirrored_brackets import proposals
+from .physical_paths import physical_proposals
 
 
 def _supports(detection, uid, other, team):
@@ -20,6 +21,13 @@ def _evidence(plan, observations, frames, teams):
     def player(t, u):
         return next(p for p in frames[t]["players"] if p["player_uid"] == u)
 
+    if any(
+        player(t, u).get("verified_displacement")
+        for t in frames
+        if plan["start_ms"] <= t <= end
+        for u in (uid, rival, plan["guide"])
+    ):
+        return
     site = player(tip, uid)["position"]
     returned = player(end, uid)["position"]
     sides = [set(), set()]
@@ -103,7 +111,7 @@ def _evidence(plan, observations, frames, teams):
         )
 
 
-def evaluate(raw, route, source):
+def evaluate(raw, route, source, *, physical=False):
     """Filter review candidates only. Match detector ticks to exact native PTS."""
     result = proposals(route, source)
     if not result:
@@ -128,8 +136,9 @@ def evaluate(raw, route, source):
         if t not in frames or frames[t]["round_uid"] != row["round_uid"] or t in seen:
             raise ValueError("Detector round or timeline mismatch")
         seen.add(t)
-    return [
+    accepted = [
         dict(p, identity_evidence=e)
         for p in result
         if (e := _evidence(p, obs, frames, teams))
     ]
+    return physical_proposals(route, source, accepted) if physical else accepted
