@@ -19,13 +19,22 @@ from src.vod_enrichment.trajectory_precision_clock import (
 )
 from src.vod_enrichment.trajectory_snapshot_phase import portrait_timing
 from src.vod_enrichment.trajectory_portrait_witnesses import witness_timing
+from src.vod_enrichment.trajectory_portrait_calibration import calibrate_portraits
 from src.vod_enrichment.trajectory_latency import portrait_gaps
 
 from .sensitivity import by_snapshot, matched_counts
 
 
 def compare_snapshot_timing(
-    replay, rnd, frames, feed, policy, *, gaps=None, witness_capture=None
+    replay,
+    rnd,
+    frames,
+    feed,
+    policy,
+    *,
+    gaps=None,
+    witness_capture=None,
+    calibrate=False,
 ):
     """Freeze timing before loading coordinates, then compare native frames."""
     fit = fit_clock(rnd["events"], feed, policy)
@@ -35,6 +44,8 @@ def compare_snapshot_timing(
     )
     result = dict(timing=asdict(timing))
     before, after = 0, timing.shift_ms
+    if calibrate and witness_capture is None:
+        raise ValueError("Expected a witness capture for calibration")
     if witness_capture is not None:
         raw, banners = witness_capture
         if (
@@ -53,6 +64,12 @@ def compare_snapshot_timing(
             witness = witness_timing(replay, rnd, fit, timing, correction, raw, gaps)
             result["witness_timing"] = asdict(witness)
             before, after = correction.shift_ms, witness.shift_ms
+            if calibrate:
+                calibrated = calibrate_portraits(
+                    replay, rnd, raw, banners, fit, gaps, correction, witness
+                )
+                result["calibrated_timing"] = asdict(calibrated)
+                before, after = witness.shift_ms, calibrated.shift_ms
     if not sync:
         return result
     index = FrameIndex(frames)
