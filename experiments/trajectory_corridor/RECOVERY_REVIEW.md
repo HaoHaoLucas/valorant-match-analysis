@@ -45,4 +45,17 @@ A registered map can identify a suspicious assignment. The artwork has approxima
 
 These estimates do not transfer observation ownership or update the solver. Keep the registered artwork in `web/public/minimaps` when evaluating these rules. The three rules skip Bind and recordings without adequate map support. The full reviewer rejects team-restricted captures at input validation.
 
+### Overlapping portraits and background detections
+
+The last review pass reserves every earlier accepted position. Conflicting new estimates for the same player and timestamp are withheld as complete windows. All four rules operate on the observer capture and leave detection ownership, life states and solver output intact.
+
+| Rule | Evidence |
+|---|---|
+| `static_marker` | A stationary off-map detection appears before and after two missing intervals, and repeatedly shows the wrong team while assigned. Identity witnesses bracket a path supported by unowned and overlapping team portraits. |
+| `repeated_portrait` | Several aligned detections repeatedly vote for one identity during a physically implausible detour. An independently tracked teammate corroborates a short, traversable path between the flanking observations. |
+| `crowd_pair` | A nearby teammate remains visible through a short loss of contact between two observations in the same shot. Only empty positions are filled. |
+| `crowd_edge` | At a shot or life boundary, one side of a missing interval has a verified identity and nearby detections support continuing the track inside the same shot. Only empty positions are filled. |
+
+These are offline estimates. Inspect the supporting frames before using them as evidence of a particular movement. In particular, a group centre does not uniquely locate a hidden player.
+
 Use a fresh output path. Freeze the review before opening replay coordinates. Score the same eligible player snapshots before and after applying it. Report losses, missing points and severe errors alongside gains. Use independent series for evaluation, and keep the separate countdown check in the paired scorer when timer evidence is available.

@@ -12,6 +12,8 @@ from src.vod_enrichment.trajectory_clock import _finite
 from src.vod_enrichment.trajectory_team_paths import valid_point
 
 from . import (
+    crowd_edge,
+    crowd_pair,
     global_assignment,
     long_interpolation,
     mirror_path_evidence,
@@ -21,7 +23,9 @@ from . import (
     opening_contacts,
     overlap_ownership,
     prior_reentry,
+    repeated_portrait,
     split_interpolation,
+    static_marker,
     surface_companion,
     surface_portrait,
     surface_stationary,
@@ -29,6 +33,7 @@ from . import (
 )
 from .evidence_io import publish
 
+CONTACT_RULES = (static_marker, repeated_portrait, crowd_pair, crowd_edge)
 SURFACE_RULES = (surface_companion, surface_portrait, surface_stationary)
 ADDITIONAL_RULES = (
     opening_bootstrap,
@@ -46,6 +51,7 @@ RULES = (
     opening_contacts,
     *ADDITIONAL_RULES,
     *SURFACE_RULES,
+    *CONTACT_RULES,
 )
 
 
@@ -141,7 +147,7 @@ def resolve(route, windows):
 
 def review(raw, route, source, round_uid):
     _check_capture(raw, route, source, round_uid)
-    windows, additions, surface = [], [], []
+    windows, additions, surface, contact = [], [], [], []
     for rule in RULES:
         proposals = (
             rule.evaluate(raw, route, source, physical=True)
@@ -151,10 +157,13 @@ def review(raw, route, source, round_uid):
         target = additions if rule in ADDITIONAL_RULES else windows
         if rule in SURFACE_RULES:
             target = surface
+        elif rule in CONTACT_RULES:
+            target = contact
         for proposal in proposals:
             target.append(dict(proposal, rule=rule.__name__.split(".")[-1]))
     previous = extend_review(route, resolve(route, windows), additions)
-    return extend_review(route, previous, surface)
+    previous = extend_review(route, previous, surface)
+    return extend_review(route, previous, contact)
 
 
 def extend_review(route, previous, additions):

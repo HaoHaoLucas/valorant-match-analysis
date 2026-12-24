@@ -298,3 +298,34 @@ def test_surface_review_cannot_displace_a_previously_accepted_window(monkeypatch
         dict(independent, rule="surface_companion"),
     ]
     assert result["conflicts"] == [dict(overlap, rule="surface_portrait")]
+
+
+def test_contact_recovery_reserves_surface_estimates_before_comparing_new_windows(
+    monkeypatch,
+):
+    raw, route, source = scene()
+    first = window(point(80))
+    blocked = window(point(80, 28), point(160, 30))
+    free = window(point(160))
+    other = window(point(240, 27))
+    conflict = window(point(240, 29))
+    rules = (
+        review.static_marker,
+        review.crowd_edge,
+        review.surface_stationary,
+        review.crowd_pair,
+        review.repeated_portrait,
+    )
+    monkeypatch.setattr(review, "RULES", rules)
+    for rule, w in zip(rules, (blocked, free, first, other, conflict)):
+        monkeypatch.setattr(rule, "proposals", lambda *args, w=w: [w])
+    result = review.review(raw, route, source, "m-r001")
+    assert [w["rule"] for w in result["accepted"]] == [
+        "surface_stationary",
+        "crowd_edge",
+    ]
+    assert {w["rule"] for w in result["conflicts"]} == {
+        "static_marker",
+        "crowd_pair",
+        "repeated_portrait",
+    }
