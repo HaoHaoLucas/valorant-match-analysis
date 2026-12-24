@@ -174,3 +174,41 @@ def test_reject_uncertain_contact(reason):
     elif reason == "gap_claim":
         fs[12]["players"][0]["observation_ids"] = ["ally-12"]
     assert proposals(raw, rt, source) == []
+
+
+@pytest.mark.parametrize("native", [True, False])
+def test_leave_explicit_teleport_gaps_empty(native):
+    raw, route, source = _scene()
+    capture = raw if native else route
+    capture["frames"][9]["players"][0]["method"] = "native_teleport_occluded"
+    assert not proposals(raw, route, source)
+
+
+def test_group_member_cannot_share_an_independent_witness():
+    raw, route, source = _scene()
+    for frame in (route["frames"][0], route["frames"][-1]):
+        target, _, other = frame["players"]
+        other.update(
+            method="v2_visible_team_group",
+            observation_ids=list(target["observation_ids"]),
+        )
+    assert not proposals(raw, route, source)
+
+
+def test_shared_group_inside_the_gap_carries_no_identity_vote():
+    raw, route, source = _scene()
+    frames = route["frames"]
+
+    def share(i):
+        _, guide, other = frames[i]["players"]
+        other.update(
+            method="v2_visible_team_group",
+            observation_ids=list(guide["observation_ids"]),
+        )
+
+    share(9)
+    assert proposals(raw, route, source)
+    for i in range(1, 19):
+        if i != 4:
+            share(i)
+    assert not proposals(raw, route, source)

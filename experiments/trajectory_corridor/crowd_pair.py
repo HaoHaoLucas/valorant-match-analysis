@@ -18,11 +18,10 @@ def _portrait(row, t, uid, evidence):
     ids = row[uid]["observation_ids"]
     if len(ids) != 1 or not evidence.allows(t, ids[0], uid):
         return
-    if any(
-        ids[0] in p.get("observation_ids", ())
-        for u, p in row.items()
-        if u != uid and _observed(p)
-    ):
+    shared = [
+        p for u, p in row.items() if u != uid and ids[0] in p.get("observation_ids", ())
+    ]
+    if any(p.get("method") != "v2_visible_team_group" for p in shared):
         return
     d = evidence.detection(t, ids[0])
     if (
@@ -30,7 +29,9 @@ def _portrait(row, t, uid, evidence):
         and dist(d["center_plot"], row[uid]["position"]) <= 1
         and 0.4 <= d.get("detector_score", 0) <= 1
     ):
-        return d.get("visual_identity_scores", {})
+        # A visible group may guide the interior spatially. It contributes
+        # no identity vote and cannot establish either endpoint.
+        return {} if shared else d.get("visual_identity_scores", {})
 
 
 def _pair(fs, rows, times, uid, guide, a, b, evidence):
@@ -124,7 +125,10 @@ def proposals(raw, route, source):
             # A downstream route may have dropped an original observation.
             # An empty solved slot alone does not authorize replacing it.
             if any(
-                p.get("position") is not None or p.get("observation_ids")
+                p.get("position") is not None
+                or p.get("observation_ids")
+                or p.get("method") == "native_teleport_occluded"
+                or rows[i][uid].get("method") == "native_teleport_occluded"
                 for i in missing
                 for p in raw["frames"][i]["players"]
                 if p["player_uid"] == uid

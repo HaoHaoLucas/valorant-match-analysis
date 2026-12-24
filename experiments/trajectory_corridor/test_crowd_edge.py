@@ -166,3 +166,22 @@ def test_large_jump_from_a_visible_position_is_rejected():
         route["frames"][i]["players"][1]["position"] = [34, 31]
         raw["observations"][i]["detections"][-1]["center_plot"] = [34, 31]
     assert not crowd_edge.proposals(raw, route, source)
+
+
+@pytest.mark.parametrize("native", [True, False])
+def test_preserve_explicit_teleport_occlusion(native):
+    raw, route, source = scene("out")
+    capture = raw if native else route
+    capture["frames"][6]["players"][0]["method"] = "native_teleport_occluded"
+    assert not crowd_edge.proposals(raw, route, source)
+
+
+def test_two_previous_votes_cannot_override_excluded_contact():
+    raw, route, source = scene("out")
+    contact = next(
+        d
+        for d in raw["observations"][2]["detections"]
+        if d["detection_id"] == "contact-2"
+    )
+    contact["suppressed_uids"] = ["target"]
+    assert not crowd_edge.proposals(raw, route, source)

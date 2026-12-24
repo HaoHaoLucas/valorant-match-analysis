@@ -259,11 +259,20 @@ def proposals(raw, route, source):
                 continue
             if any(
                 native[i][uid].get("position") is not None
+                or native[i][uid].get("method") == "native_teleport_occluded"
+                or rows[i][uid].get("method") == "native_teleport_occluded"
                 or rows[i][uid].get("identity_status") == "assigned"
                 or native[i][uid].get("identity_status") == "assigned"
                 or rows[i][uid].get("observation_ids")
                 or native[i][uid].get("observation_ids")
                 for i in gap
+            ):
+                continue
+            # An earlier or later witness cannot override a veto on the
+            # actual observation from which the estimate is extended.
+            if any(
+                not ev.allows(times[anchor], oid, uid)
+                for oid in rows[anchor][uid].get("observation_ids", ())
             ):
                 continue
             confirmed = (_confirmation if anchor > end else _previous)(
