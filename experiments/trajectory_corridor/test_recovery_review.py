@@ -277,3 +277,24 @@ def test_new_rules_abstain_on_disagreement():
     assert review.extend_review(route, dict(accepted=[], conflicts=[]), tied) == dict(
         accepted=[], conflicts=tied
     )
+
+
+def test_surface_review_cannot_displace_a_previously_accepted_window(monkeypatch):
+    raw, route, src = scene()
+    old = window(point(80))
+    overlap = window(point(80, 35), point(160, 40))
+    independent = window(point(160))
+    order = (
+        review.surface_portrait,
+        review.opening_bootstrap,
+        review.surface_companion,
+    )
+    monkeypatch.setattr(review, "RULES", order)
+    for rule, proposal in zip(order, (overlap, old, independent)):
+        monkeypatch.setattr(rule, "proposals", lambda *args, w=proposal: [w])
+    result = review.review(raw, route, src, "m-r001")
+    assert result["accepted"] == [
+        dict(old, rule="opening_bootstrap"),
+        dict(independent, rule="surface_companion"),
+    ]
+    assert result["conflicts"] == [dict(overlap, rule="surface_portrait")]

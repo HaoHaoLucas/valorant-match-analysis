@@ -22,10 +22,14 @@ from . import (
     overlap_ownership,
     prior_reentry,
     split_interpolation,
+    surface_companion,
+    surface_portrait,
+    surface_stationary,
     weak_observation,
 )
 from .evidence_io import publish
 
+SURFACE_RULES = (surface_companion, surface_portrait, surface_stationary)
 ADDITIONAL_RULES = (
     opening_bootstrap,
     occluded_return,
@@ -41,6 +45,7 @@ RULES = (
     weak_observation,
     opening_contacts,
     *ADDITIONAL_RULES,
+    *SURFACE_RULES,
 )
 
 
@@ -136,17 +141,20 @@ def resolve(route, windows):
 
 def review(raw, route, source, round_uid):
     _check_capture(raw, route, source, round_uid)
-    windows, additions = [], []
+    windows, additions, surface = [], [], []
     for rule in RULES:
         proposals = (
             rule.evaluate(raw, route, source, physical=True)
             if rule is mirror_path_evidence
             else rule.proposals(raw, route, source)
         )
+        target = additions if rule in ADDITIONAL_RULES else windows
+        if rule in SURFACE_RULES:
+            target = surface
         for proposal in proposals:
-            target = additions if rule in ADDITIONAL_RULES else windows
             target.append(dict(proposal, rule=rule.__name__.split(".")[-1]))
-    return extend_review(route, resolve(route, windows), additions)
+    previous = extend_review(route, resolve(route, windows), additions)
+    return extend_review(route, previous, surface)
 
 
 def extend_review(route, previous, additions):

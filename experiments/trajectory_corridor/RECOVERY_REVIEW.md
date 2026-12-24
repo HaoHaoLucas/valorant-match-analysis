@@ -33,4 +33,16 @@ The following rules run after the original seven rules. Any window touching a pr
 | `prior_reentry` | An unsupported location jumps away from and back to a continuous path, or an opening prior conflicts with an independently visible path. |
 | `split_interpolation` | An implausible detour leads from a shared contact to an independently observed opponent playing the same agent. The original teammate stays visible through the return. |
 
+## Resolving background detections
+
+A registered map can identify a suspicious assignment. The artwork has approximate edges, so an isolated excursion outside the walkable area never suffices to delete or move a position. The following rules only propose alternatives with separate visual support. They run after earlier reviews, reserve previously accepted slots and withhold conflicting alternatives as complete windows.
+
+| Rule | Evidence |
+|---|---|
+| `surface_portrait` | At the end of a shot, an unclaimed same-team portrait keeps moving and receives repeated identity votes while the assigned marker stays outside the map. |
+| `surface_stationary` | The same stationary location is supported on both sides of a jump into the background and by detections throughout the interval. |
+| `surface_companion` | Team detections link observations across a background excursion with a moving path consistent with the registered map. |
+
+These estimates do not transfer observation ownership or update the solver. Keep the registered artwork in `web/public/minimaps` when evaluating these rules. The three rules skip Bind and recordings without adequate map support. The full reviewer rejects team-restricted captures at input validation.
+
 Use a fresh output path. Freeze the review before opening replay coordinates. Score the same eligible player snapshots before and after applying it. Report losses, missing points and severe errors alongside gains. Use independent series for evaluation, and keep the separate countdown check in the paired scorer when timer evidence is available.
