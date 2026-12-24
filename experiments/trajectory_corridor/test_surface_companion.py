@@ -205,3 +205,33 @@ def test_reject_wrong_capture(monkeypatch):
     src["media_sha256"] = "other"
     with pytest.raises(ValueError):
         rule.proposals(raw, rt, src)
+
+
+@pytest.mark.parametrize(
+    "scores,guide",
+    [
+        ({"p": 0.055, "g": 0.94}, True),
+        ({"p": 0.6, "g": 0.6}, False),
+        ({"p": 0.7, "g": 0.9}, False),
+    ],
+)
+def test_competing_identity_cannot_confirm_the_path(monkeypatch, scores, guide):
+    raw, rt, src = capture(monkeypatch, guide=guide)
+    for tick in raw["observations"][5:36]:
+        tick["detections"][0]["visual_identity_scores"] = scores
+    assert not rule.proposals(raw, rt, src)
+
+
+@pytest.mark.parametrize("fault", ["shared_id", "invalid_score", "null_map"])
+def test_independent_witness_required(monkeypatch, fault):
+    raw, rt, src = capture(monkeypatch)
+    if fault == "null_map":
+        src["map_name"] = None
+    elif fault == "shared_id":
+        for f in rt["frames"][:5]:
+            p, g = f["players"]
+            g["observation_ids"] = list(p["observation_ids"])
+    else:
+        for tick in raw["observations"][:5]:
+            tick["detections"][0]["detector_score"] = 1.1
+    assert not rule.proposals(raw, rt, src)

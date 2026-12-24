@@ -60,6 +60,14 @@ def _spans(rows, times, live, uid, surface):
         yield a, b
 
 
+def _identity_vote(detection, uid):
+    scores = detection.get("visual_identity_scores", {})
+    score = scores.get(uid, 0)
+    if 0 < score <= 1 and all(0 <= v < score for q, v in scores.items() if q != uid):
+        return score
+    return 0
+
+
 def _witness(rows, times, evidence, uid, endpoint, direction, *, minimum=0.6):
     pos = rows[endpoint][uid]["position"]
     for i in range(endpoint, len(times) if direction > 0 else -1, direction):
@@ -70,15 +78,17 @@ def _witness(rows, times, evidence, uid, endpoint, direction, *, minimum=0.6):
             continue
         for oid in p["observation_ids"]:
             t = times[i]
-            if not evidence.allows(t, oid, uid):
+            if not evidence.allows(t, oid, uid) or any(
+                oid in other.get("observation_ids", ())
+                for key, other in rows[i].items()
+                if key != uid
+            ):
                 continue
             d = evidence.detection(t, oid)
-            scores = d.get("visual_identity_scores", {})
             if (
                 d.get("visual_team_uid") == evidence.teams[uid]
-                and d.get("detector_score", 0) >= 0.4
-                and minimum <= scores.get(uid, 0) <= 1
-                and all(v < scores[uid] for q, v in scores.items() if q != uid)
+                and 0.4 <= d.get("detector_score", 0) <= 1
+                and _identity_vote(d, uid) >= minimum
                 and valid_point(d.get("center_plot"))
                 and dist(p["position"], d["center_plot"]) <= 1
             ):
@@ -123,11 +133,7 @@ def _path(ticks, frames, evidence, uid, surface, start, end, left, right):
             ):
                 continue
             # Do not borrow identity votes from a teammate's box.
-            strength = (
-                d.get("visual_identity_scores", {}).get(uid, 0) if not current else 0
-            )
-            if not 0 <= strength <= 1:
-                continue
+            strength = _identity_vote(d, uid) if not current else 0
             key = t, tuple(xy)
             if key in support:
                 return
@@ -155,9 +161,11 @@ def _path(ticks, frames, evidence, uid, surface, start, end, left, right):
 
 
 def proposals(raw, route, source):
-    if raw.get("minimap_team_uid") is not None or source.get(
-        "map_name", ""
-    ).casefold() in ("", "bind"):
+    if (
+        raw.get("minimap_team_uid") is not None
+        or not source.get("map_name")
+        or source["map_name"].casefold() == "bind"
+    ):
         return []
     roster, rows, times, ticks, _ = _grid(raw, route, source)
     fs = route["frames"]
