@@ -134,7 +134,7 @@ def _windows(rows, times, u):
 
 def _background(raw, rows, times, u, a, m, n, b, ev, surface):
     # A lone exit portrait is admissible only when the native capture
-    # independently assigned it with a strong detector and identity vote.
+    # also assigned it with a strong detector and identity vote.
     exit_det = _owned(rows[b], times[b], u, ev)
     if (
         not exit_det
@@ -149,7 +149,17 @@ def _background(raw, rows, times, u, a, m, n, b, ev, surface):
     for i in range(a + 1, b + 1):
         p = rows[i][u]
         native = next(q for q in raw["frames"][i]["players"] if q["player_uid"] == u)
-        if p.get("boundary_reason") and not _reacquired(p):
+        if (p.get("boundary_reason") or p.get("break_before")) and not _reacquired(p):
+            if p.get("boundary_reason") or (
+                p.get("method") != "expired_observer_prior"
+                and valid_minimap_frame(raw["frames"][i - 1])
+            ):
+                return False
+        if _observed(p) and any(
+            p["observation_ids"][0] in q.get("observation_ids", ())
+            for q in raw["frames"][i]["players"]
+            if q["player_uid"] != u
+        ):
             return False
         if (
             native.get("position") is not None
@@ -164,11 +174,6 @@ def _background(raw, rows, times, u, a, m, n, b, ev, surface):
                 or native.get("identity_status") != "assigned"
                 or native.get("position") != p["position"]
                 or native.get("observation_ids") != p["observation_ids"]
-                or any(
-                    p["observation_ids"][0] in q.get("observation_ids", ())
-                    for q in raw["frames"][i]["players"]
-                    if q["player_uid"] != u
-                )
             ):
                 return False
         if i == b:
@@ -197,14 +202,14 @@ def _background(raw, rows, times, u, a, m, n, b, ev, surface):
             return False
 
 
-def _supported_gap(rows, times, actors, u, ev, i, point):
+def _supported_gap(rows, times, actors, u, ev, a, b, i, point):
     # Registration can drop out for one timestamp. Require the same
     # independently assigned teammate in the local stack on both sides.
     sides = []
     for step in (-1, 1):
         seen = set()
         j = i + step
-        while 0 <= j < len(times) and abs(times[j] - times[i]) <= 250:
+        while a <= j <= b and abs(times[j] - times[i]) <= 250:
             for q in actors - {u}:
                 d = _owned(rows[j], times[j], q, ev)
                 if (
@@ -504,7 +509,7 @@ def proposals(raw, route, source):
             if repaired:
                 path, edges = repaired
                 if gaps and not _supported_gap(
-                    rows, times, actors, u, ev, min(gaps), path[min(gaps) - a - 1]
+                    rows, times, actors, u, ev, a, b, min(gaps), path[min(gaps) - a - 1]
                 ):
                     continue
                 result.append(
