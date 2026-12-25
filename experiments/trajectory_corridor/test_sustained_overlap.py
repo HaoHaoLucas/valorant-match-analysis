@@ -260,3 +260,36 @@ def test_rejects_unsupported_or_discontinuous_evidence(fault, monkeypatch):
     elif fault == "boundary":
         fs[66]["players"][0]["boundary_reason"] = "teleport"
     assert not rule.proposals(raw, route, src)
+
+
+@pytest.mark.parametrize("upper", [True, False])
+def test_offset_from_valid_positions_can_leave_the_map(upper):
+    raw, route, src = _scene()
+    for i, tick in enumerate(raw["observations"]):
+        y = 97 + min(2.95, max(0, i - 5) * 0.3)
+        for f in (raw["frames"][i], route["frames"][i]):
+            target, guide = f["players"][:2]
+            guide["position"][1] = y if upper else 100 - y
+            if target["position"]:
+                z = 98.4 if 2 <= i <= 5 else 99
+                target["position"][1] = z if upper else 100 - z
+        for d in tick["detections"]:
+            if d["detection_id"].startswith("g-"):
+                d["center_plot"][1] = y if upper else 100 - y
+            elif d["detection_id"].startswith("p-"):
+                d["center_plot"][1] = 99 if upper else 1
+    assert not rule.proposals(raw, route, src)
+
+
+def test_missing_guide_rejected_before_comparing_other_teammates():
+    raw, route, src = _scene()
+    for fs in (raw["frames"], route["frames"]):
+        fs[90]["players"][1].update(
+            position=None, observation_ids=[], identity_status="unassigned", method=None
+        )
+    raw["observations"][90]["detections"].pop(0)
+    _, rows, times, _, _ = rule._grid(raw, route, src)
+    assert not rule._visible_team(
+        rows, times, list(range(len(rows))), "hijg", "g", rule.portrait_evidence(raw)
+    )
+    assert not rule.proposals(raw, route, src)

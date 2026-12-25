@@ -76,6 +76,8 @@ def _anchor(rows, times, live, uid, ally, start, step, ev):
 
 
 def _visible_team(rows, times, visible, allies, guide, ev):
+    if any(not valid_point(rows[i][guide]["position"]) for i in visible):
+        return False
     for q in allies:
         seen = []
         for i in visible:
@@ -252,9 +254,11 @@ def _estimate(surface, rows, times, segments, uid, guide, lo, hi):
             continue
         if len(indices) < 2:
             return
-        repaired = _repair(
-            surface, [times[i] for i in indices], [xy(i) for i in indices]
-        )
+        path = [xy(i) for i in indices]
+        # Even valid endpoints can displace an intermediate point off-map.
+        if not all(map(valid_point, path)):
+            return
+        repaired = _repair(surface, [times[i] for i in indices], path)
         if not repaired:
             return
         for i, position in zip(indices, repaired[0]):
