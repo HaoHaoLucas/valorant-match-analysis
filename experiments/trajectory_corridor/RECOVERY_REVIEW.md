@@ -90,7 +90,7 @@ The final pass keeps all earlier accepted windows. If a new hypothesis would rep
 | `false_portrait` | In an opening collision with an opponent using the same agent, require an independent native assignment and repeated free detections near one teammate. When a static decoy conflicts with a verified Yoru arrival, preserve the movement break. |
 | `portrait_prior` | Follow free detections corroborated by a teammate when a distant marker persists or a later position has been copied backwards. |
 | `vacated_site` | When a player leaves a previous location, require corroboration near an independently tracked teammate. Stop at the last supported observation before a loss of visibility. |
-| `fifth_portrait` | When an earlier position has expired, require four other players to have separate observations, a single spare team portrait nearby and repeated identity votes. Start a new segment and estimate the stationary centre only between supported readings. |
+| `fifth_portrait` | When an earlier position has expired, require four other players to have separate observations, a single spare team portrait nearby and repeated identity votes. Estimate the stationary centre only between supported readings. A matching weak portrait track can confirm a single adjoining extension. Require agreement across the overlap and a traversable join before proposing only the unoccupied flank. |
 
 Check the original minimap alongside these estimates. Neither a stationary group nor a nearby teammate gives a unique position for a hidden player. Treat each break as a new segment.
 

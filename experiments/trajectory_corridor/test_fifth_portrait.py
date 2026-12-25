@@ -9,6 +9,7 @@ from . import fifth_portrait as rule
 
 
 def scene(monkeypatch):
+    monkeypatch.setattr(rule.weak_observation, "proposals", lambda *_: [])
     white = Surface(np.full((201, 201), 255, np.uint8))
     monkeypatch.setattr(rule, "load", lambda *_: white)
     roster = [
@@ -198,3 +199,62 @@ def test_reject_unsupported_fifth_center(monkeypatch, fault):
             position=[75, 40], break_before=False, method="v2_track_assignment"
         )
     assert not rule.proposals(raw, route, source)
+
+
+@pytest.mark.parametrize(
+    "start,end,expected",
+    [(1, 9, (10, 17)), (11, 17, (1, 10)), (4, 10, None), (1, 17, None), (2, 4, None)],
+)
+def test_overlap_can_confirm_a_single_adjacent_flank(monkeypatch, start, end, expected):
+    args = scene(monkeypatch)
+    old = dict(
+        reason="weak_portrait_track",
+        player_uid="p",
+        points=[
+            dict(video_ms=i * 80, position=[10.1, 30]) for i in range(start, end + 1)
+        ],
+    )
+    monkeypatch.setattr(rule.weak_observation, "proposals", lambda *_: [old])
+    before = deepcopy(old)
+    ws = rule.proposals(*args)
+    assert old == before
+    if expected is None:
+        assert not ws
+        return
+    (w,) = ws
+    a, b = expected
+    assert w["reason"] == "corroborated_portrait_extension"
+    assert w["start_ms"] == a * 80 and w["end_ms"] == b * 80
+    assert [p["video_ms"] for p in w["points"]] == list(range(a * 80, b * 80 + 1, 80))
+    assert bool(w["points"][0].get("break_before")) == (a == 1)
+
+
+@pytest.mark.parametrize(
+    "problem", ["unrelated", "gap", "position", "speed", "break", "two"]
+)
+def test_ambiguous_or_disconnected_neighbour_abstains(monkeypatch, problem):
+    args = scene(monkeypatch)
+    prior = [
+        dict(
+            reason="weak_portrait_track",
+            player_uid="p",
+            points=[dict(video_ms=i * 80, position=[10, 30]) for i in range(1, 9)],
+        )
+    ]
+    p = prior[0]
+    if problem == "unrelated":
+        p["reason"] = "overlapping_teammate"
+    elif problem == "gap":
+        p["points"].pop(4)
+    elif problem == "position":
+        p["points"][3]["position"] = [11, 30]
+    elif problem == "speed":
+        p["points"][-1]["position"] = [10.48, 30]
+        for grid in (args[0]["frames"], args[1]["frames"], args[0]["observations"]):
+            grid[9]["video_ms"] = 685
+    elif problem == "break":
+        p["points"][4]["break_before"] = True
+    else:
+        prior.append(deepcopy(p))
+    monkeypatch.setattr(rule.weak_observation, "proposals", lambda *_: prior)
+    assert not rule.proposals(*args)

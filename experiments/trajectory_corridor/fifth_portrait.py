@@ -13,8 +13,9 @@ from src.vod_enrichment.trajectory_alternative_guards import protected_player
 from src.vod_enrichment.trajectory_route_surface import load
 from src.vod_enrichment.trajectory_team_paths import valid_point
 
+from . import weak_observation
 from .mirrored_brackets import _continuous
-from .physical_paths import _clear
+from .physical_paths import _clear, _SPEED
 from .portal_return import _owned
 from .recovery_guards import native_window, portrait_evidence, relocated_players
 from .surface_companion import _identity_vote
@@ -183,6 +184,57 @@ def _estimate(raw, fs, rows, times, u, team, run, surface):
     )
 
 
+def _extension(proposal, earlier, surface):
+    """Keep a separate flank only when the shared part confirms the centre."""
+    pts = proposal["points"]
+    times = {p["video_ms"] for p in pts}
+    overlap = [
+        w
+        for w in earlier
+        if w["player_uid"] == proposal["player_uid"]
+        and any(p["video_ms"] in times for p in w["points"])
+    ]
+    if not overlap:
+        return proposal
+    if len(overlap) != 1 or overlap[0]["reason"] != "weak_portrait_track":
+        return
+    anchors = {p["video_ms"]: p for p in overlap[0]["points"]}
+    seen = [i for i, p in enumerate(pts) if p["video_ms"] in anchors]
+    center = pts[0]["position"]
+    if (
+        len(seen) < 4
+        or seen[-1] - seen[0] + 1 != len(seen)
+        or any(
+            dist(center, anchors[pts[i]["video_ms"]]["position"]) > 0.5
+            or anchors[pts[i]["video_ms"]].get("break_before")
+            for i in seen
+        )
+    ):
+        return
+    if seen[-1] == len(pts) - 1 and seen[0] > 0:
+        flank = pts[: seen[0]]
+        join = anchors[pts[seen[0]]["video_ms"]]
+        edge = flank[-1]
+    elif seen[0] == 0 and seen[-1] < len(pts) - 1:
+        flank = pts[seen[-1] + 1 :]
+        join = anchors[pts[seen[-1]]["video_ms"]]
+        edge = flank[0]
+    else:
+        return
+    gap = abs(join["video_ms"] - edge["video_ms"])
+    if dist(center, join["position"]) > gap * _SPEED or not _clear(
+        surface, center, join["position"]
+    ):
+        return
+    return dict(
+        proposal,
+        points=flank,
+        start_ms=flank[0]["video_ms"],
+        end_ms=flank[-1]["video_ms"],
+        reason="corroborated_portrait_extension",
+    )
+
+
 def proposals(raw, route, source):
     if (
         raw.get("minimap_team_uid") is not None
@@ -209,4 +261,7 @@ def proposals(raw, route, source):
                 proposal = _estimate(raw, fs, rows, times, u, team, run, surface)
                 if proposal:
                     out.append(proposal)
-    return out
+    if not out:
+        return []
+    earlier = weak_observation.proposals(raw, route, source)
+    return [w for draft in out if (w := _extension(draft, earlier, surface))]
