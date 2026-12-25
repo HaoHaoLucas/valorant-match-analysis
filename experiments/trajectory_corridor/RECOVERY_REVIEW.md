@@ -60,12 +60,21 @@ These are offline estimates. Inspect the supporting frames before using them as 
 
 ### Relocation and fast movement
 
-The final pass checks the original observation stream after reserving all earlier estimates.
+The mobility pass checks the original observation stream after reserving all earlier estimates.
 
 - `portal_return` starts a new Yoru segment when the solver has retained the departure position or drawn an implausible bridge despite repeated independent observations at the destination. The first recovered point carries `break_before: true`. Preserve this flag when displaying or exporting reviewed points. Never draw a line from the old location to the arrival. The first visible detector reading bounds the transition without identifying the exact ability activation time.
 - The reverse case, `portal_future_prior`, restores the measured departure when a later arrival has been copied back to the start of a shot. It keeps a break at the shot start and marks another at the first retained arrival prior. Between the last direct reading and the observed arrival, this boundary indicates uncertainty about the jump time.
 - `fast_contact` fills short gaps in a Neon track using a registered path and nearby team observations. A handoff just before a cut uses evidence only from the same side. Ambiguous, occupied or non-live frames remain untouched.
 
 Inspect jump boundaries on the native video timeline. A shifted reference clock can move a snapshot across a discontinuity even when both video observations are correct. Keep such cases in the reported score and show timing sensitivity separately.
+
+### Extended overlap
+
+The last pass considers only empty positions. Earlier accepted windows retain priority.
+
+- `sustained_overlap` requires paired portraits before and after a long absence, shared group observations on entry, and an isolated guide with three other teammates tracked independently. The estimate follows the guide with endpoint offsets and checks each visible section against the registered map and speed limit. A brief synchronized loss of the layout can span a camera change. Reject replay frames and unsupported discontinuities. Leave every invalid frame empty and preserve `break_before` on the first estimate after each interruption.
+- `opening_overlap` considers an unobserved player at the start of a recording. Repeated unclaimed team detections near one teammate must lead to distinct portrait votes as the pair separates. The other live teammates must have independent detections during separation. The estimate stops at the last supported vote.
+
+Both rules produce spatial estimates. Even when all checks pass, a nearby portrait alone cannot establish the hidden player's exact position. Inspect disappearances, camera changes and separation at native frame times.
 
 Use a fresh output path. Freeze the review before opening replay coordinates. Score the same eligible player snapshots before and after applying it. Report losses, missing points and severe errors alongside gains. Use independent series for evaluation, and keep the separate countdown check in the paired scorer when timer evidence is available.

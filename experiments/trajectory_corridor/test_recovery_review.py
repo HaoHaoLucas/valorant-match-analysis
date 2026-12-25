@@ -345,3 +345,22 @@ def test_mobility_preserves_discontinuity_and_reserves_contacts(monkeypatch):
     assert [w["rule"] for w in result["accepted"]] == ["crowd_pair", "portal_return"]
     assert result["accepted"][1]["points"][0] == landing
     assert [w["rule"] for w in result["conflicts"]] == ["fast_contact"]
+
+
+def test_extended_overlap_reserves_prior_slots_and_keeps_camera_breaks(monkeypatch):
+    raw, route, source = scene()
+    reserved = window(point(80))
+    blocked = window(point(80, 28), point(160))
+    start = dict(point(240), break_before=True)
+    free = window(start, point(320))
+    rules = (review.opening_overlap, review.sustained_overlap, review.fast_contact)
+    monkeypatch.setattr(review, "RULES", rules)
+    for rule, w in zip(rules, (blocked, free, reserved)):
+        monkeypatch.setattr(rule, "proposals", lambda *args, w=w: [w])
+    result = review.review(raw, route, source, "m-r001")
+    assert [w["rule"] for w in result["accepted"]] == [
+        "fast_contact",
+        "sustained_overlap",
+    ]
+    assert result["accepted"][1]["points"][0] == start
+    assert [w["rule"] for w in result["conflicts"]] == ["opening_overlap"]

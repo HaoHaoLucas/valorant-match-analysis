@@ -22,6 +22,7 @@ from . import (
     occlusion_evidence,
     opening_bootstrap,
     opening_contacts,
+    opening_overlap,
     overlap_ownership,
     portal_return,
     prior_reentry,
@@ -31,10 +32,12 @@ from . import (
     surface_companion,
     surface_portrait,
     surface_stationary,
+    sustained_overlap,
     weak_observation,
 )
 from .evidence_io import publish
 
+OVERLAP_RULES = (sustained_overlap, opening_overlap)
 MOBILITY_RULES = (portal_return, fast_contact)
 CONTACT_RULES = (static_marker, repeated_portrait, crowd_pair, crowd_edge)
 SURFACE_RULES = (surface_companion, surface_portrait, surface_stationary)
@@ -56,6 +59,7 @@ RULES = (
     *SURFACE_RULES,
     *CONTACT_RULES,
     *MOBILITY_RULES,
+    *OVERLAP_RULES,
 )
 
 
@@ -152,6 +156,7 @@ def resolve(route, windows):
 def review(raw, route, source, round_uid):
     _check_capture(raw, route, source, round_uid)
     windows, additions, surface, contact, mobility = [], [], [], [], []
+    overlap = []
     for rule in RULES:
         proposals = (
             rule.evaluate(raw, route, source, physical=True)
@@ -165,12 +170,15 @@ def review(raw, route, source, round_uid):
             target = contact
         elif rule in MOBILITY_RULES:
             target = mobility
+        elif rule in OVERLAP_RULES:
+            target = overlap
         for proposal in proposals:
             target.append(dict(proposal, rule=rule.__name__.split(".")[-1]))
     previous = extend_review(route, resolve(route, windows), additions)
     previous = extend_review(route, previous, surface)
     previous = extend_review(route, previous, contact)
-    return extend_review(route, previous, mobility)
+    previous = extend_review(route, previous, mobility)
+    return extend_review(route, previous, overlap)
 
 
 def extend_review(route, previous, additions):
