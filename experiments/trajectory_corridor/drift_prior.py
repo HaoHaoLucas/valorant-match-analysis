@@ -258,7 +258,11 @@ def _opening_support(raw, rows, times, ticks, uid, guide, first, ev):
                     or dist(d["center_plot"], xy) > 1
                 ):
                     return
-            if all(_owned(ev, rows[i], times[i], v) for v in others):
+            if all(
+                _owned(ev, rows[i], times[i], v)
+                and dist(rows[i][v]["position"], d["center_plot"]) >= 0.5
+                for v in others
+            ):
                 distinct += 1
             free.append((i, d["center_plot"], _identity_vote(d, uid)))
     if (
@@ -321,28 +325,54 @@ def _support(raw, rows, times, ticks, uid, a, first, last, b, ev, path):
     return any(i < first for i in direct) and any(i > last for i in direct)
 
 
-def _barrier(raw, fs, rows, actors, i):
+def _barrier(raw, fs, rows, actors, i, ev):
     if not valid_minimap_frame(fs[i]) or not valid_minimap_frame(raw["frames"][i]):
         return True
     native = raw["frames"][i]["players"]
-    for q in actors:
-        for p in (rows[i][q], next(p for p in native if p["player_uid"] == q)):
-            if (
-                protected_player(p)
-                or p.get("method") == "native_teleport_occluded"
-                or p.get("identity_conflict")
-                or p.get("position_region")
-                or p.get("rejected_observation_ids")
-                or p.get("camera_gap_estimate")
-            ):
-                return True
-        if any(
-            oid in p.get("observation_ids", ())
-            for oid in rows[i][q].get("observation_ids", ())
-            for p in native
-            if p["player_uid"] != q
+    t = fs[i]["video_ms"]
+    for p in (*native, *rows[i].values()):
+        q = p["player_uid"]
+        if q not in actors:
+            continue
+        if (
+            protected_player(p)
+            or p.get("method") == "native_teleport_occluded"
+            or p.get("identity_conflict")
+            or p.get("position_region")
+            or p.get("rejected_observation_ids")
+            or p.get("camera_gap_estimate")
         ):
             return True
+        # A suppressed guide reading is a veto even when nearby frames
+        # have enough clean sightings to establish a continuous track.
+        for oid in p.get("observation_ids", ()):
+            d = ev.detection(t, oid)
+            if (
+                not ev.allows(t, oid, q)
+                or d.get("visual_team_uid") != ev.teams[q]
+                or not valid_point(p.get("position"))
+                or not valid_point(d.get("center_plot"))
+                or dist(p["position"], d["center_plot"]) > 1
+                or any(
+                    oid in other.get("observation_ids", ())
+                    for other in native
+                    if other["player_uid"] != q
+                )
+            ):
+                return True
+            # The first return may still share the guide's box. Both
+            # route entries must explicitly describe this overlap.
+            if any(
+                oid in other.get("observation_ids", ())
+                and (
+                    v not in actors
+                    or p.get("position_source") != "group_shared"
+                    or other.get("position_source") != "group_shared"
+                )
+                for v, other in rows[i].items()
+                if v != q
+            ):
+                return True
     return False
 
 
@@ -416,7 +446,9 @@ def proposals(raw, route, source):
                     target=uid,
                     output=(times[lo], times[b - 1]),
                 )
-                or any(_barrier(raw, fs, rows, actors, i) for i in range(start, c + 1))
+                or any(
+                    _barrier(raw, fs, rows, actors, i, ev) for i in range(start, c + 1)
+                )
             ):
                 continue
             free = ()
