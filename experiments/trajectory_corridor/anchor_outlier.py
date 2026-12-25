@@ -68,7 +68,7 @@ def _windows(rows, times, u):
             and valid_point(p.get("position"))
             for p in (row[u] for row in rows[a + 1 : m])
         ) and _frozen(rows, u, m, b):
-            yield a, m, m, b
+            yield a, m, m, b, False
 
     # A burst of two weak readings may open its own track between frozen
     # priors. Require independent, impossible jumps at both track boundaries.
@@ -97,7 +97,125 @@ def _windows(rows, times, u):
             or not _frozen(rows, u, n, b)
         ):
             continue
-        yield a, m, n, b
+        yield a, m, n, b, False
+
+    # Two expired priors can isolate a singleton followed by a brief burst
+    # on a different part of the background. The jump must be impossible
+    # even with both priors' missing time available for travel.
+    for j in range(1, len(seen) - 4):
+        a, m, first = seen[j - 1 : j + 2]
+        if times[first] - times[m] < 5000 or times[m] - times[a] < 1000:
+            continue
+        k = j + 2
+        while k < len(seen) and times[seen[k]] - times[first] <= 1200:
+            k += 1
+        if k == len(seen) or k - j < 4:
+            continue
+        n, b = seen[k - 1 : k + 1]
+        if (
+            times[b] - times[n] < 5000
+            or times[b] - times[a] > 20000
+            or not _reacquired(rows[first][u])
+            or not _reacquired(rows[b][u])
+            or rows[first - 1][u].get("method") != "expired_observer_prior"
+            or rows[b - 1][u].get("method") != "expired_observer_prior"
+            or dist(rows[m][u]["position"], rows[first][u]["position"])
+            <= 5 + _SPEED * (times[first] - times[m])
+            or dist(rows[m][u]["position"], rows[a][u]["position"]) < 15
+            or dist(rows[n][u]["position"], rows[b][u]["position"]) < 20
+            or any(
+                dist(rows[i][u]["position"], rows[first][u]["position"]) > 5
+                for i in seen[j + 1 : k]
+            )
+        ):
+            continue
+        yield a, m, n, b, True
+
+
+def _background(raw, rows, times, u, a, m, n, b, ev, surface):
+    # A lone exit portrait is admissible only when the native capture
+    # independently assigned it with a strong detector and identity vote.
+    exit_det = _owned(rows[b], times[b], u, ev)
+    if (
+        not exit_det
+        or exit_det["detector_score"] < 0.7
+        or _identity_vote(exit_det, u) < 0.9
+        or rows[a][u].get("break_before")
+        or rows[a][u].get("boundary_reason")
+        or rows[m][u].get("identity_status") != "assigned"
+        or surface.distance_at(rows[a][u]["position"]) > 0.55
+    ):
+        return False
+    for i in range(a + 1, b + 1):
+        p = rows[i][u]
+        native = next(q for q in raw["frames"][i]["players"] if q["player_uid"] == u)
+        if p.get("boundary_reason") and not _reacquired(p):
+            return False
+        if (
+            native.get("position") is not None
+            or native.get("observation_ids")
+            or native.get("identity_status") == "assigned"
+            or i in (m, b)
+        ):
+            if (
+                not _observed(p)
+                or p.get("position_source") != "observed"
+                or native.get("position_source") != "observed"
+                or native.get("identity_status") != "assigned"
+                or native.get("position") != p["position"]
+                or native.get("observation_ids") != p["observation_ids"]
+                or any(
+                    p["observation_ids"][0] in q.get("observation_ids", ())
+                    for q in raw["frames"][i]["players"]
+                    if q["player_uid"] != u
+                )
+            ):
+                return False
+        if i == b:
+            return (
+                p.get("identity_status") == "assigned"
+                and surface.distance_at(p["position"]) <= 0.55
+            )
+        if _observed(p):
+            d = _owned(rows[i], times[i], u, ev)
+            margin = 1 if i == m else 3
+            if (
+                not d
+                or d["detector_score"] > 0.7
+                or surface.distance_at(d["center_plot"]) < margin
+                or surface.distance_at(p["position"]) < margin
+                or (i != m and p.get("identity_status") != "ambiguous")
+            ):
+                return False
+        elif p.get("observation_ids") or p.get("identity_status") == "assigned":
+            return False
+        elif valid_minimap_frame(raw["frames"][i]) and p.get("method") not in (
+            "expired_observer_prior",
+            "v2_last_or_next_location",
+            "v2_bracket",
+        ):
+            return False
+
+
+def _supported_gap(rows, times, actors, u, ev, i, point):
+    # Registration can drop out for one timestamp. Require the same
+    # independently assigned teammate in the local stack on both sides.
+    sides = []
+    for step in (-1, 1):
+        seen = set()
+        j = i + step
+        while 0 <= j < len(times) and abs(times[j] - times[i]) <= 250:
+            for q in actors - {u}:
+                d = _owned(rows[j], times[j], q, ev)
+                if (
+                    d
+                    and rows[j][q].get("identity_status") == "assigned"
+                    and dist(d["center_plot"], point) <= 3
+                ):
+                    seen.add(q)
+            j += step
+        sides.append(seen)
+    return bool(sides[0] & sides[1])
 
 
 def _witness(rows, times, u, start, step, ev):
@@ -185,13 +303,31 @@ def _isolated(raw, rows, times, u, a, m, n, b, ev, surface):
     return True
 
 
-def _track(ticks, grid, by_time, ev, u, surface, icon, start, end, left, right, burst):
+def _track(
+    ticks,
+    grid,
+    by_time,
+    ev,
+    u,
+    surface,
+    icon,
+    start,
+    end,
+    left,
+    right,
+    burst,
+    background,
+):
     # A second credible remote reading or an independent identity anchor
     # could indicate a real displacement. Do not replace either.
     valid = []
     for tick in ticks:
         t = tick["video_ms"]
         if not start < t < end:
+            continue
+        if background and not valid_minimap_frame(grid[t]):
+            if tick["detections"] or valid_minimap_frame(tick):
+                return
             continue
         selected = []
         for d in tick["detections"]:
@@ -200,6 +336,13 @@ def _track(ticks, grid, by_time, ev, u, surface, icon, start, end, left, right, 
             pos = d.get("center_plot")
             if not valid_point(pos):
                 return
+            if background:
+                if surface.distance_at(pos) >= 1:
+                    continue
+                if _identity_vote(d, u) >= 0.7:
+                    return
+                selected.append(d)
+                continue
             # A burst can include unassigned detector duplicates. Only
             # discount weak duplicates at the same deep off-map location.
             if (
@@ -289,7 +432,7 @@ def proposals(raw, route, source):
     for u, person in roster.items():
         if not person.get("team_uid"):
             continue
-        for a, m, n, b in _windows(rows, times, u):
+        for a, m, n, b, background in _windows(rows, times, u):
             if ev is None:
                 ev = portrait_evidence(raw)
                 surface = load(source, fs)
@@ -298,16 +441,18 @@ def proposals(raw, route, source):
                 grid = dict(zip(times, fs))
                 by_time = dict(zip(times, rows))
             lo = _witness(rows, times, u, a, -1, ev)
-            hi = _witness(rows, times, u, b, 1, ev)
+            hi = b if background else _witness(rows, times, u, b, 1, ev)
             if lo is None or hi is None:
                 continue
             actors = {q for q, team in ev.teams.items() if team == ev.teams[u]}
+            gaps = {i for i in range(lo, hi + 1) if not valid_minimap_frame(fs[i])}
+            check = _background if background else _isolated
             if (
-                not _continuous(fs, rows, actors, lo, hi)
+                (gaps and (not background or len(gaps) > 1 or not a < min(gaps) < m))
+                or not _continuous(fs, rows, actors, lo, hi)
                 or relocated_players(raw, times[lo], times[hi]) & actors
                 or any(
-                    not valid_minimap_frame(fs[i])
-                    or not valid_minimap_frame(raw["frames"][i])
+                    valid_minimap_frame(fs[i]) != valid_minimap_frame(raw["frames"][i])
                     or any(
                         protected_player(rows[i][q])
                         or rows[i][q].get("method") == "native_teleport_occluded"
@@ -329,7 +474,7 @@ def proposals(raw, route, source):
                     target=u,
                     output=(times[a + 1], times[b - 1]),
                 )
-                or not _isolated(raw, rows, times, u, a, m, n, b, ev, surface)
+                or not check(raw, rows, times, u, a, m, n, b, ev, surface)
             ):
                 continue
             start, end = times[a], times[b]
@@ -348,14 +493,20 @@ def proposals(raw, route, source):
                 left,
                 right,
                 times[m] if m != n else None,
+                background,
             )
             if not knots:
                 continue
+            stamps = [times[i] for i in range(a, b + 1) if i not in gaps]
             repaired = _smooth(
-                times[a : b + 1], [(start, left, 0), *knots, (end, right, 0)], surface
+                stamps, [(start, left, 0), *knots, (end, right, 0)], surface
             )
             if repaired:
                 path, edges = repaired
+                if gaps and not _supported_gap(
+                    rows, times, actors, u, ev, min(gaps), path[min(gaps) - a - 1]
+                ):
+                    continue
                 result.append(
                     dict(
                         player_uid=u,
@@ -366,7 +517,7 @@ def proposals(raw, route, source):
                         repaired_edges=edges,
                         points=[
                             dict(video_ms=t, position=p)
-                            for t, p in zip(times[a + 1 : b], path[1:-1])
+                            for t, p in zip(stamps[1:-1], path[1:-1])
                         ],
                     )
                 )
