@@ -1,4 +1,4 @@
-"""Review a single weak remote detection between confirmed crowd contacts.
+"""Review isolated remote detections between confirmed crowd contacts.
 
 A long interpolation and a frozen prior can amplify one misplaced detection.
 Follow team-coloured centres only for spatial context, leaving the original
@@ -23,6 +23,22 @@ from .surface_companion import _identity_vote
 from .weak_observation import _grid
 
 
+def _frozen(rows, u, a, b):
+    return all(
+        p.get("method") == "v2_last_or_next_location"
+        and p.get("position_source") == "prior_only"
+        and p.get("position") == rows[a][u]["position"]
+        for p in (row[u] for row in rows[a + 1 : b])
+    )
+
+
+def _reacquired(p):
+    return (
+        p.get("break_before")
+        and p.get("boundary_reason") == "unsupported_prior_reacquisition"
+    )
+
+
 def _windows(rows, times, u):
     seen = [i for i, row in enumerate(rows) if _observed(row[u])]
     for a, m, b in zip(seen, seen[1:], seen[2:]):
@@ -39,8 +55,7 @@ def _windows(rows, times, u):
             or far.get("identity_status") != "assigned"
             or left.get("break_before")
             or left.get("boundary_reason")
-            or not right.get("break_before")
-            or right.get("boundary_reason") != "unsupported_prior_reacquisition"
+            or not _reacquired(right)
             or dist(left["position"], right["position"]) > 15
             or dist(left["position"], icon) < 20
             or dist(icon, right["position"])
@@ -52,13 +67,37 @@ def _windows(rows, times, u):
             and p.get("position_source") == "interpolated"
             and valid_point(p.get("position"))
             for p in (row[u] for row in rows[a + 1 : m])
-        ) and all(
-            p.get("method") == "v2_last_or_next_location"
-            and p.get("position_source") == "prior_only"
-            and p.get("position") == icon
-            for p in (row[u] for row in rows[m + 1 : b])
+        ) and _frozen(rows, u, m, b):
+            yield a, m, m, b
+
+    # A burst of two weak readings may open its own track between frozen
+    # priors. Require independent, impossible jumps at both track boundaries.
+    for a, m, n, b in zip(seen, seen[1:], seen[2:], seen[3:]):
+        if (
+            m - a < 3
+            or not 1000 <= times[m - 1] - times[a + 1] <= 5000
+            or times[n] - times[m] > 500
+            or times[b] - times[n] < 1000
+            or times[b] - times[m] > 5000
         ):
-            yield a, m, b
+            continue
+        left, first, last, right = (rows[i][u] for i in (a, m, n, b))
+        if (
+            left.get("break_before")
+            or left.get("boundary_reason")
+            or not _reacquired(first)
+            or not _reacquired(right)
+            or dist(left["position"], right["position"]) > 15
+            or dist(first["position"], last["position"]) > 1
+            or dist(left["position"], first["position"])
+            <= max(20, 3 + _SPEED * (times[m] - times[a]))
+            or dist(last["position"], right["position"])
+            <= max(20, 3 + _SPEED * (times[b] - times[n]))
+            or not _frozen(rows, u, a, m)
+            or not _frozen(rows, u, n, b)
+        ):
+            continue
+        yield a, m, n, b
 
 
 def _witness(rows, times, u, start, step, ev):
@@ -87,22 +126,38 @@ def _witness(rows, times, u, start, step, ev):
                 return i
 
 
-def _isolated(raw, rows, times, u, a, m, b, ev):
-    pivot = rows[m][u]
-    d = _owned(rows[m], times[m], u, ev)
-    if not d or d["detector_score"] > 0.6 or _identity_vote(d, u) < 0.6:
-        return False
+def _isolated(raw, rows, times, u, a, m, n, b, ev, surface):
+    if m != n:
+        anchors = {oid for j in (m, n) for oid in rows[j][u]["observation_ids"]}
+        if (
+            any(surface.distance_at(rows[j][u]["position"]) > 0.55 for j in (a, b))
+            or any(surface.distance_at(rows[j][u]["position"]) < 5 for j in (m, n))
+            or any(
+                oid not in anchors
+                for row in rows[m : n + 1]
+                for key in ("identity_support_ids", "support_ids")
+                for oid in row[u].get(key, ())
+            )
+        ):
+            return False
     for i in range(a + 1, b):
         p = rows[i][u]
-        if p.get("boundary_reason") or p.get("break_before"):
+        if not (i == m < n) and (p.get("boundary_reason") or p.get("break_before")):
             return False
         native = next(q for q in raw["frames"][i]["players"] if q["player_uid"] == u)
-        if i == m:
+        if i in (m, n):
+            d = _owned(rows[i], times[i], u, ev)
             if (
-                native.get("position_source") != "observed"
+                not d
+                or d["detector_score"] > 0.6
+                or _identity_vote(d, u) < 0.6
+                or (m != n and surface.distance_at(d["center_plot"]) < 5)
+                or p.get("position_source") != "observed"
+                or p.get("identity_status") != "assigned"
+                or native.get("position_source") != "observed"
                 or native.get("identity_status") != "assigned"
-                or native.get("position") != pivot["position"]
-                or native.get("observation_ids") != pivot["observation_ids"]
+                or native.get("position") != p["position"]
+                or native.get("observation_ids") != p["observation_ids"]
                 or any(
                     d["detection_id"] in q.get("observation_ids", ())
                     for q in raw["frames"][i]["players"]
@@ -112,16 +167,25 @@ def _isolated(raw, rows, times, u, a, m, b, ev):
                 return False
         elif (
             p.get("observation_ids")
-            or p.get("identity_status") == "assigned"
             or native.get("position") is not None
             or native.get("observation_ids")
             or native.get("identity_status") == "assigned"
         ):
             return False
+        elif m < i < n:
+            if (
+                p.get("method") != "v2_bracket"
+                or p.get("position_source") != "interpolated"
+                or not valid_point(p.get("position"))
+                or dist(p["position"], rows[m][u]["position"]) > 1
+            ):
+                return False
+        elif p.get("identity_status") == "assigned":
+            return False
     return True
 
 
-def _track(ticks, grid, by_time, ev, u, surface, icon, start, end, left, right):
+def _track(ticks, grid, by_time, ev, u, surface, icon, start, end, left, right, burst):
     # A second credible remote reading or an independent identity anchor
     # could indicate a real displacement. Do not replace either.
     valid = []
@@ -136,6 +200,16 @@ def _track(ticks, grid, by_time, ev, u, surface, icon, start, end, left, right):
             pos = d.get("center_plot")
             if not valid_point(pos):
                 return
+            # A burst can include unassigned detector duplicates. Only
+            # discount weak duplicates at the same deep off-map location.
+            if (
+                burst is not None
+                and abs(t - burst) <= 500
+                and dist(pos, icon["center_plot"]) <= 3
+                and surface.distance_at(pos) >= 5
+                and 0 < d.get("detector_score", 0) <= 0.6
+            ):
+                continue
             if (
                 _identity_vote(d, u) >= 0.4
                 and d["detection_id"] != icon["detection_id"]
@@ -215,7 +289,7 @@ def proposals(raw, route, source):
     for u, person in roster.items():
         if not person.get("team_uid"):
             continue
-        for a, m, b in _windows(rows, times, u):
+        for a, m, n, b in _windows(rows, times, u):
             if ev is None:
                 ev = portrait_evidence(raw)
                 surface = load(source, fs)
@@ -255,14 +329,25 @@ def proposals(raw, route, source):
                     target=u,
                     output=(times[a + 1], times[b - 1]),
                 )
-                or not _isolated(raw, rows, times, u, a, m, b, ev)
+                or not _isolated(raw, rows, times, u, a, m, n, b, ev, surface)
             ):
                 continue
             start, end = times[a], times[b]
             left, right = rows[a][u]["position"], rows[b][u]["position"]
             icon = ev.detection(times[m], rows[m][u]["observation_ids"][0])
             knots = _track(
-                ticks, grid, by_time, ev, u, surface, icon, start, end, left, right
+                ticks,
+                grid,
+                by_time,
+                ev,
+                u,
+                surface,
+                icon,
+                start,
+                end,
+                left,
+                right,
+                times[m] if m != n else None,
             )
             if not knots:
                 continue

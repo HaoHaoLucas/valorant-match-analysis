@@ -106,6 +106,111 @@ def test_replaces_interpolation_false_anchor_and_prior_without_moving_edges():
     assert all(dist(p["position"], q["position"]) <= 0.8 for p, q in pairwise(points))
 
 
+@pytest.fixture
+def burst(monkeypatch):
+    raw, route, source = _scene()
+    fs, native, ticks = route["frames"], raw["frames"], raw["observations"]
+    mask = np.full((201, 201), 255, dtype=np.uint8)
+    mask[100:140, 120:160] = 0
+    surface = Surface(mask)
+    monkeypatch.setattr(rule, "load", lambda *_: surface)
+    for f in fs[3:33]:
+        f["players"][0].update(
+            method="v2_last_or_next_location",
+            position_source="prior_only",
+            position=[20.2, 30],
+        )
+    icon = ticks[34]["detections"].pop(0)
+    for i in (33, 35):
+        key = f"p-{i}"
+        for frames in (fs, native):
+            frames[i]["players"][0] = dict(
+                frames[34]["players"][0], observation_ids=[key]
+            )
+        ticks[i]["detections"].append(dict(icon, detection_id=key))
+    fs[33]["players"][0].update(
+        break_before=True, boundary_reason="unsupported_prior_reacquisition"
+    )
+    fs[34]["players"][0].update(
+        method="v2_bracket",
+        position_source="interpolated",
+        observation_ids=[],
+        support_ids=["p-33", "p-35"],
+    )
+    native[34]["players"][0] = deepcopy(native[32]["players"][0])
+    # One unassigned duplicate near the two weak detector readings.
+    ticks[31]["detections"].append(dict(icon, detection_id="extra"))
+    return raw, route, source
+
+
+def test_two_off_map_anchors_between_frozen_priors(burst):
+    before = deepcopy(burst)
+    (w,) = rule.proposals(*burst)
+    assert before == burst
+    assert (w["player_uid"], w["start_ms"], w["end_ms"]) == ("p", 200, 4500)
+    assert [p["video_ms"] for p in w["points"]] == list(range(300, 4500, 100))
+    assert all(
+        dist(p["position"], [20 + p["video_ms"] / 1000, 30]) < 0.25 for p in w["points"]
+    )
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "on_map",
+        "no_break",
+        "bad_prior",
+        "strong_anchor",
+        "shared_anchor",
+        "wrong_support",
+        "exit_break",
+        "early_duplicate",
+        "second_track",
+        "confirmed",
+        "cut",
+        "life",
+        "pov",
+        "relocation",
+        "displaced",
+    ],
+)
+def test_reject_off_map_burst(burst, fault, monkeypatch):
+    raw, route, source = burst
+    fs, nf, ticks = route["frames"], raw["frames"], raw["observations"]
+    if fault == "on_map":
+        surface = Surface(np.full((201, 201), 255, dtype=np.uint8))
+        monkeypatch.setattr(rule, "load", lambda *_: surface)
+    elif fault == "no_break":
+        fs[33]["players"][0]["break_before"] = False
+    elif fault == "bad_prior":
+        fs[22]["players"][0]["position"] = [24, 30]
+    elif fault == "strong_anchor":
+        ticks[35]["detections"][-1]["detector_score"] = 0.95
+    elif fault == "shared_anchor":
+        nf[35]["players"][2]["observation_ids"] = ["p-35"]
+    elif fault == "wrong_support":
+        fs[34]["players"][0]["support_ids"].append("p-45")
+    elif fault == "exit_break":
+        fs[35]["players"][0]["break_before"] = True
+    elif fault == "early_duplicate":
+        ticks[25]["detections"].append(ticks[31]["detections"].pop())
+    elif fault == "second_track":
+        ticks[31]["detections"][-1]["center_plot"] = [23, 30]
+    elif fault == "confirmed":
+        fs[35]["players"][0]["provenance"] = {"human_confirmed": True}
+    elif fault == "cut":
+        ticks[34]["cut"] = True
+    elif fault == "life":
+        nf[35]["players"][0]["life_state"] = "dead"
+    elif fault == "pov":
+        ticks[31]["detections"][-1]["named_pov_evidence"] = {"player_uid": "p"}
+    elif fault == "relocation":
+        raw["visual_relocations"] = [dict(player_uid="p", video_ms=3400)]
+    elif fault == "displaced":
+        fs[35]["players"][0]["position"] = [69, 59]
+    assert not rule.proposals(raw, route, source)
+
+
 @pytest.mark.parametrize(
     "fault",
     [
