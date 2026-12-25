@@ -2,7 +2,7 @@
 
 Both players have to join the same small area, lose their independent
 portraits, and separate again with verified identities. A still teammate
-and unclaimed detections support holding their last distinct positions.
+and unclaimed detections support holding their last verified positions.
 Never claim the teammate's observation or join paths across layout loss.
 """
 
@@ -143,6 +143,50 @@ def _hidden(raw, rows, times, ticks, live, u, lo, hi):
     return indices
 
 
+def _held_position(raw, rows, times, who, anchors, prior, stop, ev):
+    """Prefer the last direct reading when two original portraits agree.
+
+    The held prior can originate from a blended detection during the merge.
+    A tracked or changing anchor offers no reason to shift that prior.
+    """
+    positions = []
+    for i in anchors:
+        p = rows[i][who]
+        q = next(q for q in raw["frames"][i]["players"] if q["player_uid"] == who)
+        if (
+            p.get("position_source") != "observed"
+            or q.get("position_source") != "observed"
+            or q.get("identity_status") != "assigned"
+            or q.get("position") != p["position"]
+            or q.get("observation_ids") != p["observation_ids"]
+            or dist(p["position"], prior) > 1
+        ):
+            return prior
+        positions.append(p["position"])
+    if dist(*positions) > 0.5 or any(
+        _strong(rows[i], times[i], who, ev) for i in range(anchors[-1] + 1, stop)
+    ):
+        return prior
+    return positions[-1]
+
+
+def _hold(times, live, indices, prior, position):
+    """Constrain the small entry correction from the last retained frame."""
+    origin = times[indices[0] - 1]
+    delta = dist(prior, position)
+    points = []
+    for i in indices:
+        allowance = _SPEED * (times[i] - origin)
+        xy = list(position)
+        if allowance < delta:
+            xy = [a + (b - a) * allowance / delta for a, b in zip(prior, position)]
+        point = dict(video_ms=times[i], position=xy)
+        if not live[i - 1]:
+            point["break_before"] = True
+        points.append(point)
+    return points
+
+
 def _block(raw, fs, rows, times, ticks, live, team, first, second, ev, surface):
     lo, hi, u = first
     next_lo, _, v = second
@@ -248,14 +292,26 @@ def _block(raw, fs, rows, times, ticks, live, team, first, second, ev, surface):
     valid = [i for i in range(a, b + 1) if live[i]]
     if not _visible_team(rows, times, valid, visible, guide, ev):
         return
-    if not _contacts(
-        raw, rows, times, ticks, {u: left, v: right}, guide, merging[1], lo, ev
-    ):
+    estimates = {
+        u: _held_position(raw, rows, times, u, entering, left, lo, ev),
+        v: _held_position(raw, rows, times, v, merging, right, next_lo, ev),
+    }
+    if not 0.25 <= dist(estimates[u], estimates[v]) <= 3:
         return
+    # Keep the original free-box support and veto a correction if the same
+    # identity votes no longer agree with the proposed positions.
+    for targets in ({u: left, v: right}, estimates):
+        if not _contacts(raw, rows, times, ticks, targets, guide, merging[1], lo, ev):
+            return
     result = []
-    for who, start, position in ((u, lo, left), (v, next_lo, right)):
+    for who, start, prior in ((u, lo, left), (v, next_lo, right)):
         indices = _hidden(raw, rows, times, ticks, live, who, start, hi)
-        if not indices or not _clear(surface, position, position):
+        position = estimates[who]
+        if (
+            not indices
+            or not _clear(surface, prior, position)
+            or any(dist(rows[i][guide]["position"], position) > 3.5 for i in indices)
+        ):
             return
         # Do not leave a speed or wall violation at a retained exit.
         if indices[-1] == hi and not rows[hi + 1][who].get("break_before"):
@@ -264,12 +320,6 @@ def _block(raw, fs, rows, times, ticks, live, team, first, second, ev, surface):
                 surface, position, end
             ):
                 return
-        points = []
-        for i in indices:
-            point = dict(video_ms=times[i], position=list(position))
-            if not live[i - 1]:
-                point["break_before"] = True
-            points.append(point)
         result.append(
             dict(
                 player_uid=who,
@@ -277,7 +327,7 @@ def _block(raw, fs, rows, times, ticks, live, team, first, second, ev, surface):
                 reason="stationary_triple_stack",
                 start_ms=times[a],
                 end_ms=times[b],
-                points=points,
+                points=_hold(times, live, indices, prior, position),
             )
         )
     return result

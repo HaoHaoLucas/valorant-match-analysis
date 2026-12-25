@@ -357,3 +357,68 @@ def test_abstain_if_either_hidden_player_or_guide_is_unsupported(
         for i in (148, 149, 150):
             _drop(raw, route, i)
     assert not rule.proposals(raw, route, source)
+
+
+def _move_b(raw, route, i, xy):
+    for stream in (raw, route):
+        stream["frames"][i]["players"][1]["position"] = list(xy)
+    next(
+        d for d in raw["observations"][i]["detections"] if d["detection_id"] == f"b-{i}"
+    )["center_plot"] = list(xy)
+
+
+@pytest.mark.parametrize("xy", [[20.8, 29], [20, 28.2]])
+def test_direct_stable_anchors_override_blended_prior_with_speed_limit(surface, xy):
+    raw, route, source = _scene()
+    for i in (12, 13, 161, 162, 163):
+        _move_b(raw, route, i, xy)
+    before = deepcopy((raw, route, source))
+    first, second = rule.proposals(raw, route, source)
+    assert before == (raw, route, source)
+    assert all(p["position"] == [20, 30] for p in first["points"])
+    assert second["points"][0]["position"] == pytest.approx(
+        [(a + b) / 2 for a, b in zip(xy, [20, 29])]
+    )
+    assert all(p["position"] == pytest.approx(xy) for p in second["points"][1:])
+
+
+@pytest.mark.parametrize("fault", ["moving", "tracked", "mismatch"])
+def test_no_correction_from_uncertain_anchors(surface, fault):
+    raw, route, source = _scene()
+    for i in (12, 13):
+        _move_b(raw, route, i, [20.8, 29])
+    if fault == "moving":
+        _move_b(raw, route, 12, [20.1, 29])
+    elif fault == "tracked":
+        raw["frames"][12]["players"][1]["position_source"] = "tracked"
+    else:
+        raw["frames"][12]["players"][1]["position"] = [20.5, 29]
+    _, second = rule.proposals(raw, route, source)
+    assert all(p["position"] == [20, 29] for p in second["points"])
+
+
+def test_reject_correction_creating_exit_jump(surface):
+    raw, route, source = _scene()
+    for i in (12, 13):
+        _move_b(raw, route, i, [20.8, 29])
+    assert not rule.proposals(raw, route, source)
+
+
+def test_no_correction_if_contacts_disagree_with_direct_anchors(surface):
+    raw, route, source = _scene()
+    for i in (12, 13, 161, 162, 163):
+        _move_b(raw, route, i, [20.8, 29])
+    raw["observations"][22]["detections"][-1]["center_plot"] = [19, 29]
+    assert not rule.proposals(raw, route, source)
+
+
+def test_no_correction_if_newer_solo_reading_supersedes_pair(surface):
+    raw, route, source = _scene()
+    _move_b(raw, route, 11, [20.8, 29])
+    _move_b(raw, route, 12, [20.8, 29])
+    # Only b has a strong identity vote on the next frame.
+    next(
+        d for d in raw["observations"][13]["detections"] if d["detection_id"] == "g-13"
+    )["visual_identity_scores"]["g"] = 0.1
+    _, second = rule.proposals(raw, route, source)
+    assert all(p["position"] == [20, 29] for p in second["points"])
