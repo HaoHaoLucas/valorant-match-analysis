@@ -1,0 +1,275 @@
+"""The crowd path may replace only a supported, isolated detector error."""
+
+from copy import deepcopy
+from itertools import pairwise
+from math import dist
+
+import numpy as np
+import pytest
+
+from src.vod_enrichment.trajectory_route_surface import Surface
+
+from . import anchor_outlier as rule
+
+
+@pytest.fixture(autouse=True)
+def registered(monkeypatch):
+    surface = Surface(np.full((201, 201), 255, dtype=np.uint8))
+    monkeypatch.setattr(rule, "load", lambda *_: surface)
+
+
+def _scene():
+    roster = [
+        dict(player_uid=q, agent=agent, team_uid="home")
+        for q, agent in zip("pgh", ("sage", "sova", "omen"))
+    ]
+    fs, native, ticks = [], [], []
+    for i in range(51):
+        meta = dict(round_uid="round", video_ms=i * 100, view_valid=True)
+        players, ds = [], []
+        for u, offset in (("p", 0), ("g", -1), ("h", 1)):
+            player = dict(
+                player_uid=u,
+                life_state="alive",
+                position=None,
+                position_source=None,
+                identity_status="unassigned",
+                observation_ids=[],
+            )
+            players.append(player)
+            if u == "p" and 2 < i < 45 and i != 34:
+                continue
+            isolated = u == "p" and i == 34
+            pos = [70, 60] if isolated else [20 + i / 10, 30 + offset]
+            oid = f"{u}-{i}"
+            player.update(
+                method="v2_track_assignment",
+                position=pos,
+                position_source="observed",
+                observation_ids=[oid],
+                identity_status="assigned",
+            )
+            ds.append(
+                dict(
+                    detection_id=oid,
+                    detector_score=0.5 if isolated else 0.95,
+                    center_plot=pos,
+                    visual_team_uid="home",
+                    visual_identity_scores={u: 0.97},
+                )
+            )
+        native.append(dict(meta, players=deepcopy(players)))
+        p = players[0]
+        if 2 < i < 34:
+            p.update(
+                method="v2_bracket",
+                identity_status="ambiguous",
+                position_source="interpolated",
+                position=[20.2 + (i - 2) * (70 - 20.2) / 32, 30 + (i - 2) * 30 / 32],
+            )
+        if 34 < i < 45:
+            p.update(
+                method="v2_last_or_next_location",
+                identity_status="ambiguous",
+                position_source="prior_only",
+                position=[70, 60],
+            )
+        if i == 45:
+            p.update(
+                break_before=True, boundary_reason="unsupported_prior_reacquisition"
+            )
+        fs.append(dict(meta, players=players))
+        ticks.append(dict(meta, detections=ds))
+    origin = dict(matched_replay_positions_used=False, media_sha256="asset")
+    raw = dict(
+        map_uid="m", roster=roster, frames=native, observations=ticks, provenance=origin
+    )
+    route = dict(
+        map_uid="m", roster=roster, frames=fs, provenance=dict(upstream=origin)
+    )
+    return raw, route, dict(map_id="m", map_name="ascent", media_sha256="asset")
+
+
+def test_replaces_interpolation_false_anchor_and_prior_without_moving_edges():
+    raw, route, source = _scene()
+    before = deepcopy((raw, route, source))
+    (w,) = rule.proposals(raw, route, source)
+    assert before == (raw, route, source)
+    assert w["player_uid"] == "p"
+    assert [p["video_ms"] for p in w["points"]] == list(range(300, 4500, 100))
+    assert all(set(p) == {"position", "video_ms"} for p in w["points"])
+    assert all(
+        dist(p["position"], [20 + p["video_ms"] / 1000, 30]) < 0.25 for p in w["points"]
+    )
+    fs = route["frames"]
+    points = [fs[2]["players"][0], *w["points"], fs[45]["players"][0]]
+    assert all(dist(p["position"], q["position"]) <= 0.8 for p, q in pairwise(points))
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "bind",
+        "restricted",
+        "no_surface",
+        "cut",
+        "raw_cut",
+        "tick_cut",
+        "replay",
+        "late_replay",
+        "invalid",
+        "native_invalid",
+        "life",
+        "raw_life",
+        "ally_life",
+        "review",
+        "raw_review",
+        "relocation",
+        "ally_relocation",
+        "teleport",
+        "no_break",
+        "wrong_break",
+        "mid_break",
+        "left_break",
+        "bad_prior",
+        "other_anchor",
+        "claimed",
+        "raw_conflict",
+        "raw_occupied",
+        "weak_start",
+        "weak_end",
+        "wrong_side",
+        "strong_pivot",
+        "only_prior",
+        "weak_pivot",
+        "extra_remote",
+        "extra_local",
+        "pov",
+        "arc",
+        "duplicate",
+        "denied",
+        "no_support",
+        "no_guide",
+        "single_detection",
+        "blocked_surface",
+        "missing_ticks",
+        "long_pause",
+        "wrong_roster",
+    ],
+)
+def test_reject_unsupported_excursion(fault, monkeypatch):
+    raw, route, src = _scene()
+    fs, nf, ticks = route["frames"], raw["frames"], raw["observations"]
+    pivot = ticks[34]["detections"][0]
+    if fault == "bind":
+        src["map_name"] = "Bind"
+    elif fault == "restricted":
+        raw["minimap_team_uid"] = "home"
+    elif fault == "no_surface":
+        monkeypatch.setattr(rule, "load", lambda *_: None)
+    elif fault == "blocked_surface":
+        monkeypatch.setattr(
+            rule, "load", lambda *_: Surface(np.zeros((201, 201), dtype=np.uint8))
+        )
+    elif fault == "cut":
+        fs[11]["cut"] = True
+    elif fault == "raw_cut":
+        nf[39]["validity"] = {"cut": True}
+    elif fault == "tick_cut":
+        ticks[15]["cut"] = True
+    elif fault == "replay":
+        ticks[16]["broadcast_replay"] = True
+    elif fault == "late_replay":
+        ticks[46]["broadcast_replay"] = True
+    elif fault == "invalid":
+        fs[22]["view_valid"] = False
+    elif fault == "native_invalid":
+        nf[20]["view_valid"] = False
+    elif fault == "life":
+        fs[15]["players"][0]["life_state"] = "dead"
+    elif fault == "raw_life":
+        nf[41]["players"][0]["life_state"] = "dead"
+    elif fault == "ally_life":
+        nf[24]["players"][1]["life_state"] = "dead"
+    elif fault == "review":
+        fs[29]["players"][0]["provenance"] = {"human_confirmed": True}
+    elif fault == "raw_review":
+        nf[15]["players"][2]["verified_displacement"] = True
+    elif fault in ("relocation", "ally_relocation"):
+        raw["possible_visual_relocations"] = [
+            dict(
+                player_uid="p" if fault == "relocation" else "h",
+                previous_video_ms=4000,
+                video_ms=7000,
+            )
+        ]
+    elif fault == "teleport":
+        nf[20]["players"][0]["method"] = "native_teleport_occluded"
+    elif fault == "no_break":
+        fs[45]["players"][0]["break_before"] = False
+    elif fault == "wrong_break":
+        fs[45]["players"][0]["boundary_reason"] = "other"
+    elif fault == "mid_break":
+        fs[27]["players"][0]["break_before"] = True
+    elif fault == "left_break":
+        fs[2]["players"][0]["break_before"] = True
+    elif fault == "bad_prior":
+        fs[39]["players"][0]["position"] = [23, 65]
+    elif fault == "other_anchor":
+        fs[26]["players"][0]["observation_ids"] = ["g-26"]
+    elif fault == "claimed":
+        fs[34]["players"][1]["observation_ids"] = ["p-34"]
+    elif fault == "raw_conflict":
+        nf[34]["players"][1]["observation_ids"] = ["p-34"]
+    elif fault == "raw_occupied":
+        nf[12]["players"][0]["position"] = [50, 40]
+    elif fault == "weak_start":
+        for tick in ticks[:3]:
+            tick["detections"][0]["visual_identity_scores"] = {}
+    elif fault == "weak_end":
+        for tick in ticks[45:]:
+            tick["detections"][0]["visual_identity_scores"] = {}
+    elif fault == "wrong_side":
+        pivot["visual_team_uid"] = "opponent"
+    elif fault == "strong_pivot":
+        pivot["detector_score"] = 0.96
+    elif fault == "only_prior":
+        nf[34]["players"][0]["position_source"] = "prior_only"
+    elif fault == "weak_pivot":
+        pivot["visual_identity_scores"] = {"p": 0.2}
+    elif fault == "extra_remote":
+        ticks[30]["detections"].append(
+            dict(pivot, detection_id="dup", visual_identity_scores={})
+        )
+    elif fault == "extra_local":
+        ticks[40]["detections"].append(
+            dict(pivot, detection_id="local", center_plot=[24, 31])
+        )
+    elif fault == "pov":
+        ticks[10]["detections"][0]["named_pov_evidence"] = {"player_uid": "p"}
+    elif fault == "arc":
+        pivot["native_arc_evidence"] = {"team_uid": "opponent"}
+    elif fault == "duplicate":
+        pivot["detection_id"] = "p-46"
+    elif fault == "denied":
+        pivot["suppressed_uids"] = ["p"]
+    elif fault == "no_support":
+        for tick in ticks[3:34]:
+            for d in tick["detections"]:
+                d["visual_identity_scores"] = {}
+    elif fault == "no_guide":
+        for tick in ticks[3:34]:
+            for d in tick["detections"]:
+                d["suppressed_uids"] = ["p"]
+    elif fault == "single_detection":
+        for tick in ticks[3:34]:
+            tick["detections"].pop()
+    elif fault == "missing_ticks":
+        del ticks[10:30]
+    elif fault == "long_pause":
+        for group in (fs, nf, ticks):
+            for f in group[31:]:
+                f["video_ms"] += 2000
+    elif fault == "wrong_roster":
+        nf[37]["players"].pop()
+    assert not rule.proposals(raw, route, src)
