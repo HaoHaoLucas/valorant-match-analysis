@@ -332,6 +332,43 @@ def _proposal(
     formation = _formation(rows, times, ev, allies, stop, middle, late)
     if not formation:
         return
+    # The centred median also consumes sightings up to 200 ms beyond
+    # the last formation point. Explicit vetoes apply to every input.
+    until = min(stop, bisect_right(times, times[late[0][0]] + 200))
+    for i in range(until):
+        native = raw["frames"][i]["players"]
+        for p in (*native, *rows[i].values()):
+            q = p["player_uid"]
+            if q not in formation[:2]:
+                continue
+            if p.get("identity_conflict") or p.get("rejected_observation_ids"):
+                return
+            for oid in p.get("observation_ids", ()):
+                if not ev.allows(times[i], oid, q):
+                    return
+                # A group estimate may refer to the observed teammate.
+                # Never reuse an unrelated or explicitly excluded box.
+                for other in (*native, *rows[i].values()):
+                    v = other["player_uid"]
+                    if (
+                        v != q
+                        and oid in other.get("observation_ids", ())
+                        and (
+                            v not in allies
+                            or not ev.allows(times[i], oid, v)
+                            or "group_shared"
+                            not in (
+                                p.get("position_source"),
+                                other.get("position_source"),
+                            )
+                            and not any(
+                                rows[i][who].get("position_source") == "group_shared"
+                                and oid in rows[i][who].get("observation_ids", ())
+                                for who in (q, v)
+                            )
+                        )
+                    ):
+                        return
     known = _accepted(raw, route, source, previous, u, times, stop, middle)
     if not known:
         return

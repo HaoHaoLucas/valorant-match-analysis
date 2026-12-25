@@ -271,3 +271,24 @@ def test_rejected_weak_estimate_cannot_anchor_an_extension(monkeypatch):
     )
     for kept in ([prior], []):
         assert not rule.proposals(*args, previous=dict(accepted=kept, conflicts=[weak]))
+
+
+def test_no_jump_to_immediately_adjacent_accepted_position(monkeypatch):
+    args = scene(monkeypatch)
+    for grid in (args[0]["frames"], args[1]["frames"], args[0]["observations"]):
+        for i, t in enumerate(grid):
+            t["video_ms"] = i * 100
+    for i, t in enumerate(args[0]["observations"]):
+        if i < 13:
+            t["detections"][0]["visual_identity_scores"]["p"] = 0.035
+        else:
+            t["detections"][0]["center_plot"] = [70, 15]
+    prior = dict(
+        player_uid="p",
+        reason="weak_portrait_track",
+        points=[dict(video_ms=i * 100, position=[70, 15]) for i in range(13, 18)],
+    )
+    previous = dict(accepted=[prior], conflicts=[])
+    assert not rule.proposals(*args, previous=previous)
+    prior["points"][0]["break_before"] = True
+    assert rule.proposals(*args, previous=previous)[0]["end_ms"] == 1200

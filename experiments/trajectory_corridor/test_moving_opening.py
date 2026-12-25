@@ -291,3 +291,21 @@ def test_ambiguous_or_conflicting_evidence(scene, fault):
     elif fault == "raw_owner":
         raw["frames"][106]["players"][1]["observation_ids"] = ["contact-106"]
     assert not rule.proposals(raw, route, source, previous=previous)
+
+
+@pytest.mark.parametrize("fault", ["suppressed", "conflict", "rejected", "other_owner"])
+def test_vetoes_also_apply_to_positions_used_in_the_median(scene, fault):
+    raw, route, source, previous, _ = scene
+    lead = next(p for p in route["frames"][70]["players"] if p["player_uid"] == "l")
+    if fault == "suppressed":
+        for tick in raw["observations"][50:180]:
+            tick["detections"][0]["suppressed_uids"] = ["l"]
+            tick["detections"][1]["suppressed_uids"] = ["g"]
+    elif fault == "conflict":
+        lead["identity_conflict"] = True
+    elif fault == "rejected":
+        lead["rejected_observation_ids"] = ["denied"]
+    else:
+        other = next(p for p in raw["frames"][70]["players"] if p["player_uid"] == "g")
+        other["observation_ids"] = list(lead["observation_ids"])
+    assert not rule.proposals(raw, route, source, previous=previous)

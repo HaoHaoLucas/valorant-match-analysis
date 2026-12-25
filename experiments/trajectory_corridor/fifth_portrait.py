@@ -271,11 +271,33 @@ def proposals(raw, route, source, *, previous=None):
         for w in previous["conflicts"]
         for p in w["points"]
     }
-    return [
-        w
-        for draft in out
-        if not any(
-            (draft["player_uid"], p["video_ms"]) in rejected for p in draft["points"]
-        )
-        and (w := _extension(draft, previous["accepted"], surface))
-    ]
+    retained = {
+        (w["player_uid"], p["video_ms"]): p
+        for w in previous["accepted"]
+        for p in w["points"]
+    }
+    indices = {t: i for i, t in enumerate(times)}
+    verified = []
+    for draft in out:
+        uid = draft["player_uid"]
+        if any((uid, p["video_ms"]) in rejected for p in draft["points"]):
+            continue
+        window = _extension(draft, previous["accepted"], surface)
+        if not window:
+            continue
+        last = window["points"][-1]
+        i = indices[last["video_ms"]] + 1
+        if i < len(times):
+            right = retained.get((uid, times[i]))
+            if (
+                right
+                and not right.get("break_before")
+                and (
+                    dist(last["position"], right["position"])
+                    > _SPEED * (times[i] - times[i - 1])
+                    or not _clear(surface, last["position"], right["position"])
+                )
+            ):
+                continue
+        verified.append(window)
+    return verified

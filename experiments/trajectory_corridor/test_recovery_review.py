@@ -375,13 +375,12 @@ def test_stack_and_portrait_review_respects_previous_windows_and_ties(monkeypatc
     second = window(point(240, 25))
     arrival = window(dict(point(320), break_before=True))
     assert (
-        review.RULES[-9:]
+        review.RULES[-8:]
         == review.EXTENDED_RULES
         == (
             review.triple_stack,
             review.anchor_outlier,
             review.drift_prior,
-            review.false_excursion,
             review.false_portrait,
             review.portrait_prior,
             review.vacated_site,
@@ -394,7 +393,7 @@ def test_stack_and_portrait_review_respects_previous_windows_and_ties(monkeypatc
     )
     for rule, proposals in zip(
         review.RULES,
-        ([blocked], [free], [first], [second], [arrival], [], [], [], [], [old]),
+        ([blocked], [free], [first], [arrival], [second], [], [], [], [old]),
         strict=True,
     ):
         monkeypatch.setattr(rule, "proposals", lambda *args, ws=proposals, **kwargs: ws)
@@ -407,7 +406,7 @@ def test_stack_and_portrait_review_respects_previous_windows_and_ties(monkeypatc
     assert {w["rule"] for w in result["conflicts"]} == {
         "triple_stack",
         "drift_prior",
-        "false_excursion",
+        "portrait_prior",
     }
 
 
