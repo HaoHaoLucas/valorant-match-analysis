@@ -84,10 +84,13 @@ The final pass keeps all earlier accepted windows. If a new hypothesis would rep
 | Rule | Evidence and limits |
 |---|---|
 | `triple_stack` | Two teammates disappear into a stationary group and separate with distinct identities. Hold their last supported positions only while the third player stays still and the other players remain accounted for. Leave ambiguous and invalid frames empty. |
-| `anchor_outlier` | An isolated remote detection skews both an interpolation and a subsequent prior. Require visual support near the crowd, a feasible path, and confirmed contact on both sides. |
+| `anchor_outlier` | An isolated remote detection or a brief cluster outside the map distorts the surrounding path. Require visual support near the crowd, a feasible path, and confirmed contact on both sides. |
 | `drift_prior` | A weak opening detection or persistent background marker leaves a stale position far from the next observed track. Require one independently supported teammate and local evidence. |
 | `false_excursion` | Several unreachable portraits leave a stale position. Require separate local detections and a continuous companion track. A cut can terminate the estimate only if every distant observation lies outside the registered surface and the agent cannot teleport. |
 | `false_portrait` | In an opening collision with an opponent using the same agent, require an independent native assignment and repeated free detections near one teammate. When a static decoy conflicts with a verified Yoru arrival, preserve the movement break. |
+| `portrait_prior` | Follow free detections corroborated by a teammate when a distant marker persists or a later position has been copied backwards. |
+| `vacated_site` | When a player leaves a previous location, require corroboration near an independently tracked teammate. Stop at the last supported observation before a loss of visibility. |
+| `fifth_portrait` | When an earlier position has expired, require four other players to have separate observations, a single spare team portrait nearby and repeated identity votes. Start a new segment and estimate the stationary centre only between supported readings. |
 
 Check the original minimap alongside these estimates. Neither a stationary group nor a nearby teammate gives a unique position for a hidden player. Treat each break as a new segment.
 

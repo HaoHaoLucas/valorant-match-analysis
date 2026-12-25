@@ -19,6 +19,7 @@ from . import (
     false_excursion,
     false_portrait,
     fast_contact,
+    fifth_portrait,
     global_assignment,
     long_interpolation,
     mirror_path_evidence,
@@ -29,6 +30,7 @@ from . import (
     opening_overlap,
     overlap_ownership,
     portal_return,
+    portrait_prior,
     prior_reentry,
     repeated_portrait,
     split_interpolation,
@@ -38,6 +40,7 @@ from . import (
     surface_stationary,
     sustained_overlap,
     triple_stack,
+    vacated_site,
     weak_observation,
 )
 from .evidence_io import publish
@@ -48,6 +51,9 @@ EXTENDED_RULES = (
     drift_prior,
     false_excursion,
     false_portrait,
+    portrait_prior,
+    vacated_site,
+    fifth_portrait,
 )
 OVERLAP_RULES = (sustained_overlap, opening_overlap)
 MOBILITY_RULES = (portal_return, fast_contact)

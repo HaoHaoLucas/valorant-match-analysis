@@ -375,7 +375,7 @@ def test_stack_and_portrait_review_respects_previous_windows_and_ties(monkeypatc
     second = window(point(240, 25))
     arrival = window(dict(point(320), break_before=True))
     assert (
-        review.RULES[-5:]
+        review.RULES[-8:]
         == review.EXTENDED_RULES
         == (
             review.triple_stack,
@@ -383,13 +383,20 @@ def test_stack_and_portrait_review_respects_previous_windows_and_ties(monkeypatc
             review.drift_prior,
             review.false_excursion,
             review.false_portrait,
+            review.portrait_prior,
+            review.vacated_site,
+            review.fifth_portrait,
         )
     )
     monkeypatch.setattr(
         review, "RULES", (*review.EXTENDED_RULES, review.sustained_overlap)
     )
-    for rule, w in zip(review.RULES, (blocked, free, first, second, arrival, old)):
-        monkeypatch.setattr(rule, "proposals", lambda *args, w=w: [w])
+    for rule, proposals in zip(
+        review.RULES,
+        ([blocked], [free], [first], [second], [arrival], [], [], [], [old]),
+        strict=True,
+    ):
+        monkeypatch.setattr(rule, "proposals", lambda *args, ws=proposals: ws)
     result = review.review(raw, route, source, "m-r001")
     assert result["accepted"] == [
         dict(old, rule="sustained_overlap"),
