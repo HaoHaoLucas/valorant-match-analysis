@@ -12,12 +12,17 @@ from src.vod_enrichment.trajectory_clock import _finite
 from src.vod_enrichment.trajectory_team_paths import valid_point
 
 from . import (
+    anchor_outlier,
     crowd_edge,
     crowd_pair,
+    drift_prior,
+    false_portrait,
     fast_contact,
+    fifth_portrait,
     global_assignment,
     long_interpolation,
     mirror_path_evidence,
+    moving_opening,
     occluded_return,
     occlusion_evidence,
     opening_bootstrap,
@@ -25,6 +30,7 @@ from . import (
     opening_overlap,
     overlap_ownership,
     portal_return,
+    portrait_prior,
     prior_reentry,
     repeated_portrait,
     split_interpolation,
@@ -33,10 +39,22 @@ from . import (
     surface_portrait,
     surface_stationary,
     sustained_overlap,
+    triple_stack,
+    vacated_site,
     weak_observation,
 )
 from .evidence_io import publish
 
+EXTENDED_RULES = (
+    triple_stack,
+    anchor_outlier,
+    drift_prior,
+    false_portrait,
+    portrait_prior,
+    vacated_site,
+    fifth_portrait,
+    moving_opening,
+)
 OVERLAP_RULES = (sustained_overlap, opening_overlap)
 MOBILITY_RULES = (portal_return, fast_contact)
 CONTACT_RULES = (static_marker, repeated_portrait, crowd_pair, crowd_edge)
@@ -60,6 +78,7 @@ RULES = (
     *CONTACT_RULES,
     *MOBILITY_RULES,
     *OVERLAP_RULES,
+    *EXTENDED_RULES,
 )
 
 
@@ -156,8 +175,11 @@ def resolve(route, windows):
 def review(raw, route, source, round_uid):
     _check_capture(raw, route, source, round_uid)
     windows, additions, surface, contact, mobility = [], [], [], [], []
-    overlap = []
+    overlap, extended, dependent = [], [], []
     for rule in RULES:
+        if rule in (fifth_portrait, moving_opening):
+            dependent.append(rule)
+            continue
         proposals = (
             rule.evaluate(raw, route, source, physical=True)
             if rule is mirror_path_evidence
@@ -172,13 +194,19 @@ def review(raw, route, source, round_uid):
             target = mobility
         elif rule in OVERLAP_RULES:
             target = overlap
+        elif rule in EXTENDED_RULES:
+            target = extended
         for proposal in proposals:
             target.append(dict(proposal, rule=rule.__name__.split(".")[-1]))
     previous = extend_review(route, resolve(route, windows), additions)
     previous = extend_review(route, previous, surface)
     previous = extend_review(route, previous, contact)
     previous = extend_review(route, previous, mobility)
-    return extend_review(route, previous, overlap)
+    previous = extend_review(route, previous, overlap)
+    for rule in dependent:
+        for proposal in rule.proposals(raw, route, source, previous=previous):
+            extended.append(dict(proposal, rule=rule.__name__.split(".")[-1]))
+    return extend_review(route, previous, extended)
 
 
 def extend_review(route, previous, additions):

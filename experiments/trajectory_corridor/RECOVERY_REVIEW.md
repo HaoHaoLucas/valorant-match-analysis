@@ -70,11 +70,28 @@ Inspect jump boundaries on the native video timeline. A shifted reference clock 
 
 ### Extended overlap
 
-The last pass considers only empty positions. Earlier accepted windows retain priority.
+The extended overlap pass considers only empty positions. Earlier accepted windows retain priority.
 
 - `sustained_overlap` requires paired portraits before and after a long absence, shared group observations on entry, and an isolated guide with three other teammates tracked independently. The estimate follows the guide with endpoint offsets and checks each visible section against the registered map and speed limit. A brief synchronized loss of the layout can span a camera change. Reject replay frames and unsupported discontinuities. Leave every invalid frame empty and preserve `break_before` on the first estimate after each interruption.
 - `opening_overlap` considers an unobserved player at the start of a recording. Repeated unclaimed team detections near one teammate must lead to distinct portrait votes as the pair separates. The other live teammates must have independent detections during separation. The estimate stops at the last supported vote.
 
 Both rules produce spatial estimates. Even when all checks pass, a nearby portrait alone cannot establish the hidden player's exact position. Inspect disappearances, camera changes and separation at native frame times.
+
+### Stationary stacks and conflicting portraits
+
+The final pass keeps all earlier accepted windows. If a new hypothesis would replace even one of those positions, the entire new window is withheld. Conflicting new hypotheses also abstain. These estimates leave the V2 capture, identity assignments and life states intact.
+
+| Rule | Evidence and limits |
+|---|---|
+| `triple_stack` | Two teammates disappear into a stationary group and separate with distinct identities. Hold their last supported positions only while the third player stays still and the other players remain accounted for. Leave ambiguous and invalid frames empty. |
+| `anchor_outlier` | An isolated remote detection or a brief cluster outside the map distorts the surrounding path. Repeated off-map detections after two expired priors require corroboration on both sides of any single invalid frame. Keep that frame empty. Require visual support near the crowd, a feasible path, and confirmed contact on both sides. |
+| `drift_prior` | A weak opening detection or persistent background marker leaves a stale position far from the next observed track. Require one independently supported teammate and local evidence. |
+| `false_portrait` | In an opening collision with an opponent using the same agent, require an independent native assignment and repeated free detections near one teammate. When a static decoy conflicts with a verified Yoru arrival, preserve the movement break. |
+| `portrait_prior` | Follow free detections corroborated by a teammate when a distant marker persists or a later position has been copied backwards. |
+| `vacated_site` | When a player leaves a previous location, require corroboration near an independently tracked teammate. Stop at the last supported observation before a loss of visibility. |
+| `fifth_portrait` | When an earlier position has expired, require four other players to have separate observations, a single spare team portrait nearby and repeated identity votes. Estimate the stationary centre only between supported readings. A matching weak portrait track can confirm a single adjoining extension. Require agreement across the overlap and a traversable join before proposing only the unoccupied flank. |
+| `moving_opening` | At the start of a shot, compare the moving group with separate middle and late portrait readings. Require an exact match to a previously accepted weak track and retain it unchanged. |
+
+Check the original minimap alongside these estimates. Neither a stationary group nor a nearby teammate gives a unique position for a hidden player. Treat each break as a new segment.
 
 Use a fresh output path. Freeze the review before opening replay coordinates. Score the same eligible player snapshots before and after applying it. Report losses, missing points and severe errors alongside gains. Use independent series for evaluation, and keep the separate countdown check in the paired scorer when timer evidence is available.
