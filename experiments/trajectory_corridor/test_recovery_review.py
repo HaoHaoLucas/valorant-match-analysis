@@ -364,3 +364,40 @@ def test_extended_overlap_reserves_prior_slots_and_keeps_camera_breaks(monkeypat
     ]
     assert result["accepted"][1]["points"][0] == start
     assert [w["rule"] for w in result["conflicts"]] == ["opening_overlap"]
+
+
+def test_stack_and_portrait_review_respects_previous_windows_and_ties(monkeypatch):
+    raw, route, source = scene()
+    old = window(point(80))
+    blocked = window(point(80, 24), point(160))
+    free = window(point(160))
+    first = window(point(240, 24))
+    second = window(point(240, 25))
+    arrival = window(dict(point(320), break_before=True))
+    assert (
+        review.RULES[-5:]
+        == review.EXTENDED_RULES
+        == (
+            review.triple_stack,
+            review.anchor_outlier,
+            review.drift_prior,
+            review.false_excursion,
+            review.false_portrait,
+        )
+    )
+    monkeypatch.setattr(
+        review, "RULES", (*review.EXTENDED_RULES, review.sustained_overlap)
+    )
+    for rule, w in zip(review.RULES, (blocked, free, first, second, arrival, old)):
+        monkeypatch.setattr(rule, "proposals", lambda *args, w=w: [w])
+    result = review.review(raw, route, source, "m-r001")
+    assert result["accepted"] == [
+        dict(old, rule="sustained_overlap"),
+        dict(free, rule="anchor_outlier"),
+        dict(arrival, rule="false_portrait"),
+    ]
+    assert {w["rule"] for w in result["conflicts"]} == {
+        "triple_stack",
+        "drift_prior",
+        "false_excursion",
+    }

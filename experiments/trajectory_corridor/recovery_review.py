@@ -12,8 +12,12 @@ from src.vod_enrichment.trajectory_clock import _finite
 from src.vod_enrichment.trajectory_team_paths import valid_point
 
 from . import (
+    anchor_outlier,
     crowd_edge,
     crowd_pair,
+    drift_prior,
+    false_excursion,
+    false_portrait,
     fast_contact,
     global_assignment,
     long_interpolation,
@@ -33,10 +37,18 @@ from . import (
     surface_portrait,
     surface_stationary,
     sustained_overlap,
+    triple_stack,
     weak_observation,
 )
 from .evidence_io import publish
 
+EXTENDED_RULES = (
+    triple_stack,
+    anchor_outlier,
+    drift_prior,
+    false_excursion,
+    false_portrait,
+)
 OVERLAP_RULES = (sustained_overlap, opening_overlap)
 MOBILITY_RULES = (portal_return, fast_contact)
 CONTACT_RULES = (static_marker, repeated_portrait, crowd_pair, crowd_edge)
@@ -60,6 +72,7 @@ RULES = (
     *CONTACT_RULES,
     *MOBILITY_RULES,
     *OVERLAP_RULES,
+    *EXTENDED_RULES,
 )
 
 
@@ -156,7 +169,7 @@ def resolve(route, windows):
 def review(raw, route, source, round_uid):
     _check_capture(raw, route, source, round_uid)
     windows, additions, surface, contact, mobility = [], [], [], [], []
-    overlap = []
+    overlap, extended = [], []
     for rule in RULES:
         proposals = (
             rule.evaluate(raw, route, source, physical=True)
@@ -172,13 +185,16 @@ def review(raw, route, source, round_uid):
             target = mobility
         elif rule in OVERLAP_RULES:
             target = overlap
+        elif rule in EXTENDED_RULES:
+            target = extended
         for proposal in proposals:
             target.append(dict(proposal, rule=rule.__name__.split(".")[-1]))
     previous = extend_review(route, resolve(route, windows), additions)
     previous = extend_review(route, previous, surface)
     previous = extend_review(route, previous, contact)
     previous = extend_review(route, previous, mobility)
-    return extend_review(route, previous, overlap)
+    previous = extend_review(route, previous, overlap)
+    return extend_review(route, previous, extended)
 
 
 def extend_review(route, previous, additions):
