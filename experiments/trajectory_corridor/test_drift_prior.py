@@ -182,6 +182,10 @@ def test_two_witnessed_recoveries(opening):
         "guide_disappears",
         "guide_conflict",
         "guide_denied",
+        "guide_duplicate",
+        "guide_drift",
+        "return_duplicate",
+        "native_duplicate",
         "many_guides",
         "pov",
         "contradiction",
@@ -251,8 +255,15 @@ def test_no_override_of_protected_or_unconfirmed_positions(opening, fault, monke
     elif fault == "guide_conflict":
         orig[19]["players"][1]["identity_conflict"] = True
     elif fault == "guide_denied":
-        for t in ticks[16:23]:
-            t["detections"][0]["suppressed_uids"] = ["g"]
+        ticks[19]["detections"][0]["suppressed_uids"] = ["g"]
+    elif fault == "guide_duplicate":
+        fs[19]["players"][2]["observation_ids"] = ["g-19"]
+    elif fault == "guide_drift":
+        ticks[19]["detections"][0]["center_plot"] = [68, 36]
+    elif fault == "return_duplicate":
+        fs[end]["players"][2]["observation_ids"] = [f"p-{end}"]
+    elif fault == "native_duplicate":
+        orig[19]["players"][2]["observation_ids"] = ["g-19"]
     elif fault == "many_guides":
         for f, t in zip(fs, ticks):
             g, h = f["players"][1:3]
@@ -310,6 +321,7 @@ def test_no_override_of_protected_or_unconfirmed_positions(opening, fault, monke
         "denied",
         "raw_observation",
         "duplicate",
+        "same_center",
         "no_champion",
     ],
 )
@@ -336,6 +348,9 @@ def test_opening_requires_a_weak_isolated_marker_and_distinct_contact(fault):
     elif fault == "duplicate":
         boxes = ticks[10]["detections"]
         boxes.append(dict(boxes[-1], detection_id="dupe"))
+    elif fault == "same_center":
+        for tick in ticks[7:13]:
+            tick["detections"][-1]["center_plot"] = tick["detections"][0]["center_plot"]
     elif fault == "no_champion":
         for tick in ticks[7:13]:
             tick["detections"][1]["visual_identity_scores"] = {}
@@ -383,3 +398,21 @@ def test_background_requires_two_sided_evidence(fault):
     elif fault == "shared":
         route["frames"][31]["players"][2]["observation_ids"] = ["p-31"]
     assert not rule.proposals(raw, route, src)
+
+
+@pytest.mark.parametrize("claim", ["both", "one", "third"])
+def test_only_explicit_pair_can_share_the_reacquisition_box(claim):
+    raw, route, src = _scene(False)
+    p, g, h = route["frames"][40]["players"][:3]
+    for actor in raw["frames"][40]["players"][:2]:
+        actor.update(position=None, observation_ids=[], identity_status="unassigned")
+    for actor in [p, g] + ([h] if claim == "third" else []):
+        actor.update(
+            position=g["position"],
+            observation_ids=["g-40"],
+            position_source="group_shared",
+            identity_status="ambiguous",
+        )
+    if claim == "one":
+        p["position_source"] = "tracked"
+    assert bool(rule.proposals(raw, route, src)) == (claim == "both")
