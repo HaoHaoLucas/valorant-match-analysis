@@ -271,3 +271,16 @@ def test_refuse_ambiguous_ownership_unsafe_motion_or_broken_continuity(
     elif fault == "shared":
         d["shared_uids"] = ["u", "v"]
     assert not rule.proposals(raw, route, src)
+
+
+@pytest.mark.parametrize("separate", [True, False])
+def test_reject_unreachable_exit_unless_a_new_segment_begins(scene, separate):
+    for f in scene[1]["frames"][16:]:
+        f["players"][0].update(
+            position=[41.4, 40],
+            position_source="prior_only",
+            method="v2_last_or_next_location",
+            identity_status="ambiguous",
+            break_before=separate,
+        )
+    assert bool(rule.proposals(*scene)) is separate

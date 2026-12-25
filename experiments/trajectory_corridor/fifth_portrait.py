@@ -13,7 +13,6 @@ from src.vod_enrichment.trajectory_alternative_guards import protected_player
 from src.vod_enrichment.trajectory_route_surface import load
 from src.vod_enrichment.trajectory_team_paths import valid_point
 
-from . import weak_observation
 from .mirrored_brackets import _continuous
 from .physical_paths import _clear, _SPEED
 from .portal_return import _owned
@@ -196,7 +195,7 @@ def _extension(proposal, earlier, surface):
     ]
     if not overlap:
         return proposal
-    if len(overlap) != 1 or overlap[0]["reason"] != "weak_portrait_track":
+    if len(overlap) != 1 or overlap[0].get("reason") != "weak_portrait_track":
         return
     anchors = {p["video_ms"]: p for p in overlap[0]["points"]}
     seen = [i for i, p in enumerate(pts) if p["video_ms"] in anchors]
@@ -235,7 +234,7 @@ def _extension(proposal, earlier, surface):
     )
 
 
-def proposals(raw, route, source):
+def proposals(raw, route, source, *, previous=None):
     if (
         raw.get("minimap_team_uid") is not None
         or not source.get("map_name")
@@ -263,5 +262,20 @@ def proposals(raw, route, source):
                     out.append(proposal)
     if not out:
         return []
-    earlier = weak_observation.proposals(raw, route, source)
-    return [w for draft in out if (w := _extension(draft, earlier, surface))]
+    # Only reviewed windows can provide the adjoining endpoint. A
+    # rejected candidate proves neither continuity nor an empty interval.
+    if previous is None:
+        return out
+    rejected = {
+        (w["player_uid"], p["video_ms"])
+        for w in previous["conflicts"]
+        for p in w["points"]
+    }
+    return [
+        w
+        for draft in out
+        if not any(
+            (draft["player_uid"], p["video_ms"]) in rejected for p in draft["points"]
+        )
+        and (w := _extension(draft, previous["accepted"], surface))
+    ]

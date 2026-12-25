@@ -213,3 +213,28 @@ def test_require_independent_evidence_and_unchanged_segment(monkeypatch, fault):
         for i, f in enumerate(fs):
             f["players"][0]["life_segment_id"] = int(i >= 10)
     assert rule.proposals(raw, route, source) == []
+
+
+def test_final_guide_detection_cannot_be_suppressed(monkeypatch):
+    raw, rt, s = scene(monkeypatch, cut=True)
+    raw["observations"][24]["detections"][0]["suppressed_uids"] = ["g"]
+    assert not rule.proposals(raw, rt, s)
+
+
+def test_native_assignment_cannot_be_covered_by_a_stale_prior(monkeypatch):
+    raw, rt, s = scene(monkeypatch)
+    raw["observations"][14]["detections"].append(_detection("confirmed", "p", [32, 22]))
+    raw["frames"][14]["players"][0].update(
+        position=[32, 22],
+        position_source="observed",
+        identity_status="assigned",
+        observation_ids=["confirmed"],
+    )
+    assert not rule.proposals(raw, rt, s)
+
+
+@pytest.mark.parametrize("field", ["identity_conflict", "rejected_observation_ids"])
+def test_conflicted_guide_is_not_evidence(monkeypatch, field):
+    raw, rt, s = scene(monkeypatch)
+    raw["frames"][7]["players"][1][field] = ["g-7"]
+    assert not rule.proposals(raw, rt, s)

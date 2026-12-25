@@ -23,6 +23,7 @@ from . import (
     global_assignment,
     long_interpolation,
     mirror_path_evidence,
+    moving_opening,
     occluded_return,
     occlusion_evidence,
     opening_bootstrap,
@@ -54,6 +55,7 @@ EXTENDED_RULES = (
     portrait_prior,
     vacated_site,
     fifth_portrait,
+    moving_opening,
 )
 OVERLAP_RULES = (sustained_overlap, opening_overlap)
 MOBILITY_RULES = (portal_return, fast_contact)
@@ -175,8 +177,11 @@ def resolve(route, windows):
 def review(raw, route, source, round_uid):
     _check_capture(raw, route, source, round_uid)
     windows, additions, surface, contact, mobility = [], [], [], [], []
-    overlap, extended = [], []
+    overlap, extended, dependent = [], [], []
     for rule in RULES:
+        if rule in (fifth_portrait, moving_opening):
+            dependent.append(rule)
+            continue
         proposals = (
             rule.evaluate(raw, route, source, physical=True)
             if rule is mirror_path_evidence
@@ -200,6 +205,9 @@ def review(raw, route, source, round_uid):
     previous = extend_review(route, previous, contact)
     previous = extend_review(route, previous, mobility)
     previous = extend_review(route, previous, overlap)
+    for rule in dependent:
+        for proposal in rule.proposals(raw, route, source, previous=previous):
+            extended.append(dict(proposal, rule=rule.__name__.split(".")[-1]))
     return extend_review(route, previous, extended)
 
 

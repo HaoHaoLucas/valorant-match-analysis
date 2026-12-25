@@ -9,7 +9,6 @@ from . import fifth_portrait as rule
 
 
 def scene(monkeypatch):
-    monkeypatch.setattr(rule.weak_observation, "proposals", lambda *_: [])
     white = Surface(np.full((201, 201), 255, np.uint8))
     monkeypatch.setattr(rule, "load", lambda *_: white)
     roster = [
@@ -214,9 +213,8 @@ def test_overlap_can_confirm_a_single_adjacent_flank(monkeypatch, start, end, ex
             dict(video_ms=i * 80, position=[10.1, 30]) for i in range(start, end + 1)
         ],
     )
-    monkeypatch.setattr(rule.weak_observation, "proposals", lambda *_: [old])
     before = deepcopy(old)
-    ws = rule.proposals(*args)
+    ws = rule.proposals(*args, previous=dict(accepted=[old], conflicts=[]))
     assert old == before
     if expected is None:
         assert not ws
@@ -256,5 +254,20 @@ def test_ambiguous_or_disconnected_neighbour_abstains(monkeypatch, problem):
         p["points"][4]["break_before"] = True
     else:
         prior.append(deepcopy(p))
-    monkeypatch.setattr(rule.weak_observation, "proposals", lambda *_: prior)
-    assert not rule.proposals(*args)
+    assert not rule.proposals(*args, previous=dict(accepted=prior, conflicts=[]))
+
+
+def test_rejected_weak_estimate_cannot_anchor_an_extension(monkeypatch):
+    args = scene(monkeypatch)
+    weak = dict(
+        reason="weak_portrait_track",
+        player_uid="p",
+        points=[dict(video_ms=i * 80, position=[10.1, 30]) for i in range(1, 10)],
+    )
+    prior = dict(
+        rule="mirror_path_evidence",
+        player_uid="p",
+        points=[dict(video_ms=720, position=[70, 15])],
+    )
+    for kept in ([prior], []):
+        assert not rule.proposals(*args, previous=dict(accepted=kept, conflicts=[weak]))

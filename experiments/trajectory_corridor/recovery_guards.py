@@ -63,3 +63,21 @@ def native_window(raw, rows, actors, a, b, *, target=None, output=None):
         ):
             return False
     return True
+
+
+def exclusive_guide(raw, row, i, uid, ev):
+    """A guide cannot inherit a denied or multiply claimed observation."""
+    f = raw["frames"][i]
+    players = (*f["players"], *row.values())
+    for p in players:
+        if p["player_uid"] != uid:
+            continue
+        if p.get("identity_conflict") or p.get("rejected_observation_ids"):
+            return False
+        for oid in p.get("observation_ids", ()):
+            if not ev.allows(f["video_ms"], oid, uid) or any(
+                q["player_uid"] != uid and oid in q.get("observation_ids", ())
+                for q in players
+            ):
+                return False
+    return True

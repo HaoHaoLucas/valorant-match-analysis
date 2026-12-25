@@ -375,7 +375,7 @@ def test_stack_and_portrait_review_respects_previous_windows_and_ties(monkeypatc
     second = window(point(240, 25))
     arrival = window(dict(point(320), break_before=True))
     assert (
-        review.RULES[-8:]
+        review.RULES[-9:]
         == review.EXTENDED_RULES
         == (
             review.triple_stack,
@@ -386,6 +386,7 @@ def test_stack_and_portrait_review_respects_previous_windows_and_ties(monkeypatc
             review.portrait_prior,
             review.vacated_site,
             review.fifth_portrait,
+            review.moving_opening,
         )
     )
     monkeypatch.setattr(
@@ -393,10 +394,10 @@ def test_stack_and_portrait_review_respects_previous_windows_and_ties(monkeypatc
     )
     for rule, proposals in zip(
         review.RULES,
-        ([blocked], [free], [first], [second], [arrival], [], [], [], [old]),
+        ([blocked], [free], [first], [second], [arrival], [], [], [], [], [old]),
         strict=True,
     ):
-        monkeypatch.setattr(rule, "proposals", lambda *args, ws=proposals: ws)
+        monkeypatch.setattr(rule, "proposals", lambda *args, ws=proposals, **kwargs: ws)
     result = review.review(raw, route, source, "m-r001")
     assert result["accepted"] == [
         dict(old, rule="sustained_overlap"),
@@ -408,3 +409,27 @@ def test_stack_and_portrait_review_respects_previous_windows_and_ties(monkeypatc
         "drift_prior",
         "false_excursion",
     }
+
+
+def test_dependent_rules_see_only_the_completed_earlier_pass(monkeypatch):
+    raw, route, source = scene()
+    old = window(point(80))
+    first = window(point(160))
+    observed = []
+
+    def dependent(*args, previous):
+        observed.append(previous)
+        return []
+
+    monkeypatch.setattr(
+        review,
+        "RULES",
+        (review.fifth_portrait, review.anchor_outlier, review.sustained_overlap),
+    )
+    monkeypatch.setattr(review.fifth_portrait, "proposals", dependent)
+    monkeypatch.setattr(review.anchor_outlier, "proposals", lambda *_: [first])
+    monkeypatch.setattr(review.sustained_overlap, "proposals", lambda *_: [old])
+    review.review(raw, route, source, "m-r001")
+    assert observed == [
+        dict(accepted=[dict(old, rule="sustained_overlap")], conflicts=[])
+    ]

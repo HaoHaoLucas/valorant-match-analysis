@@ -314,3 +314,13 @@ def test_only_an_unclaimed_persistent_supplementary_match_can_be_ignored(fault):
     elif fault == "unclear":
         extra["native_arc_evidence"] = {"team_uid": "A"}
     assert not false_portrait.proposals(raw, route, source)
+
+
+@pytest.mark.parametrize("denied", [True, False])
+def test_no_denied_or_duplicated_guide_observation(denied):
+    raw, route, source = _scene()
+    if denied:
+        raw["observations"][11]["detections"][1]["suppressed_uids"] = ["g"]
+    else:
+        raw["frames"][11]["players"][5]["observation_ids"] = ["g-11"]
+    assert not false_portrait.proposals(raw, route, source)

@@ -14,7 +14,12 @@ from . import portal_return
 from .fast_contact import _owned
 from .mirrored_brackets import _continuous, _observed
 from .physical_paths import _repair
-from .recovery_guards import native_window, portrait_evidence, relocated_players
+from .recovery_guards import (
+    exclusive_guide,
+    native_window,
+    portrait_evidence,
+    relocated_players,
+)
 from .surface_companion import _identity_vote
 from .weak_observation import _grid
 
@@ -319,6 +324,8 @@ def _opening(raw, fs, rows, times, ticks, ev, surface, u, v, allies):
     if len(guides) != 1:
         return
     guide, votes = guides[0]
+    if not all(exclusive_guide(raw, rows[i], i, guide, ev) for i in range(b + 1)):
+        return
     if not _native_anchor(raw, rows, times, ev, u, guide, b):
         return
     if (

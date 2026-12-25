@@ -16,7 +16,12 @@ from src.vod_enrichment.trajectory_teleport import teleport_agent
 from .mirrored_brackets import _continuous, _observed
 from .physical_paths import _repair, _SPEED
 from .portal_return import _owned
-from .recovery_guards import native_window, portrait_evidence, relocated_players
+from .recovery_guards import (
+    exclusive_guide,
+    native_window,
+    portrait_evidence,
+    relocated_players,
+)
 from .surface_companion import _identity_vote
 from .weak_observation import _fill, _grid
 
@@ -65,21 +70,13 @@ def _supports(raw, rows, times, ticks, u, v, a, m, b, ev, surface):
         xy = ally.get("position")
         if (
             not valid_point(xy)
+            or not exclusive_guide(raw, rows[i], i, v, ev)
             or ally.get("boundary_reason")
             or (i > a and ally.get("break_before"))
         ):
             return
         d = _owned(rows[i], times[i], v, ev)
-        if (
-            d
-            and _identity_vote(d, v) >= 0.6
-            and d["detector_score"] >= 0.4
-            and not any(
-                d["detection_id"] in p.get("observation_ids", ())
-                for p in raw["frames"][i]["players"]
-                if p["player_uid"] != v
-            )
-        ):
+        if d and _identity_vote(d, v) >= 0.6 and d["detector_score"] >= 0.4:
             guide.append(i)
         if i in (a, b):
             continue
@@ -286,6 +283,29 @@ def _window(raw, fs, rows, times, ticks, u, agent, a, m, n, b, cut, ev, surface)
         return
     points = _reachable(rows, times, u, v, left, b, cut, near, surface)
     if points:
+        for i, point in enumerate(points, left + 1):
+            native = next(
+                p for p in raw["frames"][i]["players"] if p["player_uid"] == u
+            )
+            if native.get("identity_status") == "assigned":
+                xy = native.get("position")
+                if (
+                    not valid_point(xy)
+                    or any(
+                        not ev.allows(times[i], oid, u)
+                        for oid in native.get("observation_ids", ())
+                    )
+                    or (
+                        dist(xy, point["position"]) > 1.5
+                        and not (
+                            _observed(rows[i][u])
+                            and native.get("observation_ids")
+                            == rows[i][u]["observation_ids"]
+                            and dist(xy, rows[i][u]["position"]) <= 1
+                        )
+                    )
+                ):
+                    return
         return dict(
             player_uid=u,
             guide=v,

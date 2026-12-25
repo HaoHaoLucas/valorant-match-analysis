@@ -14,7 +14,7 @@ from src.vod_enrichment.trajectory_team_paths import valid_point
 from .drift_prior import _barrier
 from .fast_contact import _owned
 from .mirrored_brackets import _continuous, _observed
-from .physical_paths import _repair, _SPEED
+from .physical_paths import _clear, _repair, _SPEED
 from .recovery_guards import native_window, portrait_evidence, relocated_players
 from .surface_companion import _identity_vote
 from .weak_observation import _grid, _fill
@@ -138,6 +138,21 @@ def _path(surface, rows, times, u, v, a, hits):
     xy[0] = rows[a][u]["position"]
     if not all(map(valid_point, xy)):
         return
+    # Both endpoints of a repair are fixed. Guard the return to an
+    # existing position even when no gap remains after the final contact.
+    if b + 1 < len(rows):
+        next_player = rows[b + 1][u]
+        end = next_player.get("position")
+        if (
+            end is not None
+            and not next_player.get("break_before")
+            and (
+                not valid_point(end)
+                or dist(xy[-1], end) > _SPEED * (times[b + 1] - times[b])
+                or not _clear(surface, xy[-1], end)
+            )
+        ):
+            return
     fixed = _repair(surface, times[a : b + 1], xy)
     if (
         fixed
