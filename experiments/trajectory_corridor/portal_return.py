@@ -64,8 +64,95 @@ def _confirmed(rows, times, uid, a, b, evidence):
                 return i
 
 
+def _departure(raw, rows, times, uid, a, b, evidence):
+    """Locate the last exclusive pre-jump reading, leaving its prefix intact."""
+    old, new = rows[a][uid], rows[b][uid]
+    inside = [row[uid] for row in rows[a + 1 : b]]
+    if not inside or any(
+        p.get("break_before")
+        or p.get("boundary_reason")
+        or p.get("identity_status") == "assigned"
+        for p in inside
+    ):
+        return
+    # A straight bridge is also suspect when its endpoint distance alone
+    # exceeds the speed budget and the raw portraits jump immediately.
+    if all(
+        p.get("method") == "v2_bracket"
+        and p.get("position_source") == "interpolated"
+        and not p.get("observation_ids")
+        for p in inside
+    ):
+        if (
+            not new.get("break_before")
+            and not new.get("boundary_reason")
+            and dist(old["position"], new["position"])
+            > 2 + _SPEED * (times[b] - times[a])
+        ):
+            return a
+        return
+    if not new.get("break_before") or new.get("identity_status") != "assigned":
+        return
+
+    def prior(p):
+        return (
+            p.get("method") == "v2_last_or_next_location"
+            and p.get("position_source") == "prior_only"
+            and p.get("position") == old["position"]
+            and not p.get("observation_ids")
+        )
+
+    if new.get("boundary_reason") == "unsupported_prior_reacquisition" and all(
+        map(prior, inside)
+    ):
+        return a
+    # The route may start with a brief group assignment before retaining
+    # the old position. Never replace that group or any pre-jump readings.
+    if new.get("boundary_reason") or inside[0].get("method") != "v2_visible_team_group":
+        return
+    last = None
+    for i in range(a + 1, b):
+        p = rows[i][uid]
+        if not prior(p):
+            if (
+                p.get("method") != "v2_visible_team_group"
+                or times[i] - times[a] > 300
+                or not valid_point(p.get("position"))
+                or dist(p["position"], old["position"]) > 3
+            ):
+                return
+            continue
+        native = next(
+            (q for q in raw["frames"][i]["players"] if q["player_uid"] == uid), None
+        )
+        if not native or not valid_point(native.get("position")):
+            continue
+        if dist(native["position"], old["position"]) > 3:
+            break
+        ids = native.get("observation_ids", ())
+        if len(ids) == 1 and evidence.allows(times[i], ids[0], uid):
+            d = evidence.detection(times[i], ids[0])
+            if (
+                native.get("identity_status") == "assigned"
+                and native.get("position_source") == "observed"
+                and d.get("visual_team_uid") == evidence.teams[uid]
+                and _identity_vote(d, uid) >= 0.8
+                and d.get("center_plot") == native["position"]
+                and 0.5 <= d.get("detector_score", 0) <= 1
+                and not any(
+                    ids[0] in q.get("observation_ids", ())
+                    for q in raw["frames"][i]["players"]
+                    if q["player_uid"] != uid
+                )
+            ):
+                last = i
+    if last is not None and all(prior(rows[i][uid]) for i in range(last + 1, b)):
+        return last
+
+
 def _arrival(raw, rows, times, detections, uid, a, b, evidence):
     track, original = [], {}
+    colored = 0
     for i in range(a + 1, b):
         players = raw["frames"][i]["players"]
         native = next((p for p in players if p["player_uid"] == uid), None)
@@ -73,7 +160,17 @@ def _arrival(raw, rows, times, detections, uid, a, b, evidence):
             return
         for d in detections.get(times[i], ()):
             score = _identity_vote(d, uid)
-            if score < 0.5 or d.get("visual_team_uid") != evidence.teams[uid]:
+            if score < 0.5:
+                continue
+            if d.get("visual_team_uid") != evidence.teams[uid] and not (
+                track
+                and d.get("visual_team_uid") is None
+                and score >= 0.8
+                and native.get("observation_ids") == [d.get("detection_id")]
+                and native.get("position") == d.get("center_plot")
+                and native.get("identity_status") == "assigned"
+                and native.get("position_source") == "observed"
+            ):
                 continue
             oid = d.get("detection_id")
             xy = d.get("center_plot")
@@ -92,10 +189,12 @@ def _arrival(raw, rows, times, detections, uid, a, b, evidence):
             if track:
                 j, prev, _ = track[-1]
                 dt = times[i] - times[j]
-                if not 0 < dt <= 200 or dist(prev, xy) > 0.6 + _SPEED * dt:
+                # Three ticks at 14.985 Hz span 200.2 ms.
+                if not 0 < dt <= 201 or dist(prev, xy) > 0.6 + _SPEED * dt:
                     return
             elif times[i] - times[a] > 500 or dist(xy, rows[a][uid]["position"]) < 20:
                 return
+            colored += d.get("visual_team_uid") == evidence.teams[uid]
             track.append((i, xy, score))
             if (
                 native.get("observation_ids") == [oid]
@@ -110,6 +209,7 @@ def _arrival(raw, rows, times, detections, uid, a, b, evidence):
             return
     if (
         len(track) >= 6
+        and colored >= 4
         and len(original) >= 3
         and track[0][0] in original
         and sum(score >= 0.8 for _, _, score in track) >= 4
@@ -141,7 +241,10 @@ def _window(raw, fs, rows, times, detections, uid, a, b, evidence):
     end = _confirmed(rows, times, uid, a, b, evidence)
     if end is None:
         return
-    arrival = _arrival(raw, rows, times, detections, uid, a, b, evidence)
+    departure = _departure(raw, rows, times, uid, a, b, evidence)
+    if departure is None:
+        return
+    arrival = _arrival(raw, rows, times, detections, uid, departure, b, evidence)
     if not arrival:
         return
     track, original = arrival
@@ -153,7 +256,19 @@ def _window(raw, fs, rows, times, detections, uid, a, b, evidence):
     path = _fill([*track, (b, right, 0)], times)
     guide = None
     actors = {uid}
-    if dt > 200:
+    # When replacing an impossible linear bridge, a long run of arrival
+    # observations can itself anchor a short tail. At the speed limit the
+    # deviation from linear interpolation is at most speed * duration / 2
+    # for fixed endpoints. Never use a weakly identified guide as evidence.
+    bounded_tail = (
+        rows[a + 1][uid].get("method") == "v2_bracket"
+        and _SPEED * dt / 2 <= 3.5
+        and times[last] - times[first] >= 1000
+        and len(track) >= 12
+        and track[-1][2] >= 0.6
+        and dist(track[-1][1], right) <= 3
+    )
+    if dt > 200 and not bounded_tail:
         guides = [
             u
             for u, team in evidence.teams.items()
@@ -171,7 +286,16 @@ def _window(raw, fs, rows, times, detections, uid, a, b, evidence):
         or any(
             not valid_minimap_frame(fs[i])
             or not valid_minimap_frame(raw["frames"][i])
-            or any(protected_player(rows[i][u]) for u in actors)
+            or any(
+                protected_player(rows[i][u])
+                or rows[i][u].get("method") == "native_teleport_occluded"
+                for u in actors
+            )
+            or any(
+                q.get("method") == "native_teleport_occluded"
+                for q in raw["frames"][i]["players"]
+                if q["player_uid"] in actors
+            )
             for i in range(a, end + 1)
         )
         or not native_window(
@@ -214,19 +338,6 @@ def proposals(raw, route, source):
             if (
                 not 500 <= times[b] - times[a] <= 6000
                 or dist(old["position"], new["position"]) < 20
-                or new.get("boundary_reason") != "unsupported_prior_reacquisition"
-                or not new.get("break_before")
-                or new.get("identity_status") != "assigned"
-                or any(
-                    p.get("method") != "v2_last_or_next_location"
-                    or p.get("position_source") != "prior_only"
-                    or p.get("position") != old["position"]
-                    or p.get("observation_ids")
-                    or p.get("identity_status") == "assigned"
-                    or p.get("break_before")
-                    or p.get("boundary_reason")
-                    for p in (rows[i][uid] for i in range(a + 1, b))
-                )
             ):
                 continue
             if evidence is None:

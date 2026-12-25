@@ -47,7 +47,7 @@ These estimates do not transfer observation ownership or update the solver. Keep
 
 ### Overlapping portraits and background detections
 
-The last review pass reserves every earlier accepted position. Conflicting new estimates for the same player and timestamp are withheld as complete windows. All four rules operate on the observer capture and leave detection ownership, life states and solver output intact.
+The contact review pass reserves every earlier accepted position. Conflicting new estimates for the same player and timestamp are withheld as complete windows. All four rules operate on the observer capture and leave detection ownership, life states and solver output intact.
 
 | Rule | Evidence |
 |---|---|
@@ -57,5 +57,14 @@ The last review pass reserves every earlier accepted position. Conflicting new e
 | `crowd_edge` | At a shot or life boundary, one side of a missing interval has a verified identity and nearby detections support continuing the track inside the same shot. Only empty positions are filled. |
 
 These are offline estimates. Inspect the supporting frames before using them as evidence of a particular movement. In particular, a group centre does not uniquely locate a hidden player.
+
+### Relocation and fast movement
+
+The final pass checks the original observation stream after reserving all earlier estimates.
+
+- `portal_return` starts a new Yoru segment when the solver has retained the departure position or drawn an implausible bridge despite repeated independent observations at the destination. The first recovered point carries `break_before: true`. Preserve this flag when displaying or exporting reviewed points. Never draw a line from the old location to the arrival. The first visible detector reading bounds the transition without identifying the exact ability activation time.
+- `fast_contact` fills short gaps in a Neon track using a registered path and nearby team observations. A handoff just before a cut uses evidence only from the same side. Ambiguous, occupied or non-live frames remain untouched.
+
+Inspect jump boundaries on the native video timeline. A shifted reference clock can move a snapshot across a discontinuity even when both video observations are correct. Keep such cases in the reported score and show timing sensitivity separately.
 
 Use a fresh output path. Freeze the review before opening replay coordinates. Score the same eligible player snapshots before and after applying it. Report losses, missing points and severe errors alongside gains. Use independent series for evaluation, and keep the separate countdown check in the paired scorer when timer evidence is available.

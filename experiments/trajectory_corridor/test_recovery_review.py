@@ -329,3 +329,19 @@ def test_contact_recovery_reserves_surface_estimates_before_comparing_new_window
         "crowd_pair",
         "repeated_portrait",
     }
+
+
+def test_mobility_preserves_discontinuity_and_reserves_contacts(monkeypatch):
+    raw, route, source = scene()
+    first = window(point(80))
+    blocked = window(point(80, 28), point(160, 30))
+    landing = dict(point(160), break_before=True)
+    free = window(landing, point(240))
+    rules = (review.fast_contact, review.portal_return, review.crowd_pair)
+    monkeypatch.setattr(review, "RULES", rules)
+    for rule, w in zip(rules, (blocked, free, first)):
+        monkeypatch.setattr(rule, "proposals", lambda *args, w=w: [w])
+    result = review.review(raw, route, source, "m-r001")
+    assert [w["rule"] for w in result["accepted"]] == ["crowd_pair", "portal_return"]
+    assert result["accepted"][1]["points"][0] == landing
+    assert [w["rule"] for w in result["conflicts"]] == ["fast_contact"]

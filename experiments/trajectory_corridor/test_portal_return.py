@@ -242,3 +242,95 @@ def test_reject_unsupported_or_protected_jump(fault):
         del orig[16]
         del ticks[16]
     assert proposals(raw, rt, src) == []
+
+
+def _bridge(raw, route):
+    frames = route["frames"]
+    for i, f in enumerate(frames[1:14], 1):
+        f["players"][0].update(
+            position=[10 + 53.5 * i / 14, 40 - 10 * i / 14],
+            position_source="interpolated",
+            method="v2_bracket",
+        )
+    right = frames[14]["players"][0]
+    right.pop("break_before")
+    right.pop("boundary_reason")
+
+
+def test_replace_impossible_bridge_from_first_visible_arrival():
+    raw, route, src = _scene()
+    _bridge(raw, route)
+    (w,) = proposals(raw, route, src)
+    assert w["points"][0] == dict(video_ms=200, position=[60.5, 30], break_before=True)
+    route["frames"][7]["players"][0]["observation_ids"] = ["conflict"]
+    assert not proposals(raw, route, src)
+
+
+def test_short_tail_after_long_direct_track_needs_no_companion():
+    raw, route, src = _scene(overlap=False)
+    _bridge(raw, route)
+    for tick in raw["observations"]:
+        tick["detections"][-1]["visual_identity_scores"] = {}
+    # Insert three more interpolated frames just before reacquisition.
+    for fs in (route["frames"], raw["frames"], raw["observations"]):
+        for f in fs[14:]:
+            f["video_ms"] += 300
+        for i in range(14, 17):
+            new = deepcopy(fs[13])
+            if "detections" in new:
+                new["detections"] = []
+            elif fs is raw["frames"]:
+                for p in new["players"]:
+                    p.update(
+                        position=None, observation_ids=[], identity_status="unassigned"
+                    )
+            new["video_ms"] = i * 100
+            fs.insert(i, new)
+    (w,) = proposals(raw, route, src)
+    assert w["guide"] is None and w["measured_ticks"] == 12
+    raw["observations"][13]["detections"][0]["visual_identity_scores"] = {"p": 0.55}
+    assert not proposals(raw, route, src)
+
+
+@pytest.mark.parametrize("fault", ["none", "far", "weak", "shared", "boundary"])
+def test_group_departure_preserves_the_last_old_observation(fault):
+    raw, route, src = _scene()
+    f = route["frames"]
+    f[14]["players"][0].pop("boundary_reason")
+    f[1]["players"][0].update(method="v2_visible_team_group", position=[10.1, 40])
+    d = raw["observations"][2]["detections"][0]
+    d["center_plot"] = [10.25, 40]
+    raw["frames"][2]["players"][0]["position"] = d["center_plot"]
+    if fault == "far":
+        f[1]["players"][0]["position"] = [33, 44]
+    if fault == "weak":
+        d["visual_identity_scores"] = {"p": 0.3}
+    if fault == "shared":
+        raw["frames"][2]["players"][1]["observation_ids"] = ["p-2"]
+    if fault == "boundary":
+        f[2]["players"][0]["break_before"] = True
+    result = proposals(raw, route, src)
+    if fault == "none":
+        (w,) = result
+        assert w["points"][0]["video_ms"] == 300
+        assert w["points"][0]["break_before"]
+    else:
+        assert not result
+
+
+def test_neutral_team_reading_needs_raw_assignment_and_repeated_team_evidence():
+    raw, route, src = _scene()
+    raw["observations"][5]["detections"][0]["visual_team_uid"] = None
+    assert proposals(raw, route, src)
+    raw["frames"][5]["players"][0]["identity_status"] = "ambiguous"
+    assert not proposals(raw, route, src)
+    raw["frames"][5]["players"][0]["identity_status"] = "assigned"
+    for tick in raw["observations"][3:7]:
+        tick["detections"][0]["visual_team_uid"] = None
+    assert not proposals(raw, route, src)
+
+
+def test_native_occlusion_vetoes_overlap():
+    raw, route, src = _scene()
+    raw["frames"][11]["players"][1]["method"] = "native_teleport_occluded"
+    assert not proposals(raw, route, src)
