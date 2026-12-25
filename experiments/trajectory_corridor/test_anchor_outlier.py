@@ -281,6 +281,21 @@ def test_two_expired_priors_ignore_only_the_single_invalid_timestamp(background)
     assert not rule.proposals(*background)
 
 
+def test_gap_witness_must_come_from_the_candidate_window(background):
+    raw, route, _ = background
+    # At 250 ms the first guide before the gap is at 200 ms. The earlier
+    # 100 ms observation belongs only to the identity confirmation interval.
+    for stream in (raw["frames"], route["frames"], raw["observations"]):
+        stream[3].update(view_valid=False, video_ms=250)
+        for f in stream[4:]:
+            f["video_ms"] -= 100
+    raw["observations"][3]["detections"] = []
+    assert rule.proposals(*background)
+    for ally in route["frames"][2]["players"][1:]:
+        ally["identity_status"] = "ambiguous"
+    assert not rule.proposals(*background)
+
+
 @pytest.mark.parametrize(
     "fault",
     [
@@ -295,6 +310,8 @@ def test_two_expired_priors_ignore_only_the_single_invalid_timestamp(background)
         "life",
         "second_identity",
         "raw_conflict",
+        "raw_only_claim",
+        "unexplained_break",
         "prior",
         "pov",
         "other_break",
@@ -329,6 +346,11 @@ def test_reject_two_expired_priors(background, fault, monkeypatch):
         )
     elif fault == "raw_conflict":
         nf[86]["players"][2]["observation_ids"] = ["p-86"]
+    elif fault == "raw_only_claim":
+        nf[86]["players"][0] = deepcopy(nf[83]["players"][0])
+        nf[86]["players"][2]["observation_ids"] = ["p-86"]
+    elif fault == "unexplained_break":
+        fs[60]["players"][0]["break_before"] = True
     elif fault == "prior":
         fs[84]["players"][0]["method"] = "other"
     elif fault == "pov":
