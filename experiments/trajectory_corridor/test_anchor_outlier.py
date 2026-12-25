@@ -211,6 +211,133 @@ def test_reject_off_map_burst(burst, fault, monkeypatch):
     assert not rule.proposals(raw, route, source)
 
 
+@pytest.fixture
+def background(monkeypatch):
+    raw, route, source = _scene()
+    mask = np.full((201, 201), 255, dtype=np.uint8)
+    mask[120:160, :] = 0
+    surface = Surface(mask)
+    monkeypatch.setattr(rule, "load", lambda *_: surface)
+    fs, nf, ticks = [], [], []
+    for i in range(148):
+        remote = i in (25, 85, 86, 87)
+        j = 34 if remote else 2 if i <= 2 or i >= 145 else 3
+        frame = deepcopy(raw["frames"][j])
+        tick = deepcopy(raw["observations"][j])
+        frame["video_ms"] = tick["video_ms"] = i * 100
+        people = {p["player_uid"]: p for p in frame["players"]}
+        for d in tick["detections"]:
+            u = d["detection_id"][0]
+            key = f"{u}-{i}"
+            xy = d["center_plot"].copy()
+            xy[0] = 20 + i / 10
+            if u == "p" and remote:
+                xy = [80 if i == 25 else 10, 70]
+            people[u].update(position=xy, observation_ids=[key])
+            d.update(center_plot=xy, detection_id=key)
+        nf.append(frame)
+        ticks.append(tick)
+        route_frame = deepcopy(frame)
+        fs.append(route_frame)
+        p = route_frame["players"][0]
+        if j == 3:
+            p.update(
+                position=fs[-2]["players"][0]["position"],
+                identity_status="ambiguous",
+                method="v2_last_or_next_location",
+                position_source="prior_only",
+            )
+        if i in (84, 144):
+            p.update(
+                method="expired_observer_prior",
+                position=None,
+                position_source=None,
+                identity_status="unassigned",
+            )
+        if 85 <= i <= 87:
+            p["identity_status"] = "ambiguous"
+        if i in (85, 145):
+            p.update(
+                break_before=True, boundary_reason="unsupported_prior_reacquisition"
+            )
+    raw.update(frames=nf, observations=ticks)
+    route.update(frames=fs)
+    return raw, route, source
+
+
+def test_two_expired_priors_ignore_only_the_single_invalid_timestamp(background):
+    raw, route, source = background
+    (w,) = rule.proposals(*background)
+    assert len(w["points"]) == 142
+    for stream in (raw["frames"], route["frames"], raw["observations"]):
+        stream[14]["view_valid"] = False
+        stream[14]["video_ms"] = 1350
+        for f in stream[15:]:
+            f["video_ms"] -= 100
+    raw["observations"][14]["detections"] = []
+    (w,) = rule.proposals(raw, route, source)
+    assert [p["video_ms"] for p in w["points"]] == list(range(300, 14400, 100))
+    raw["frames"][14]["cut"] = True
+    assert not rule.proposals(*background)
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "weak_exit",
+        "denied",
+        "wrong_color",
+        "strong",
+        "confirmed",
+        "on_map",
+        "cut",
+        "replay",
+        "life",
+        "second_identity",
+        "raw_conflict",
+        "prior",
+        "pov",
+        "other_break",
+    ],
+)
+def test_reject_two_expired_priors(background, fault, monkeypatch):
+    raw, route, source = background
+    fs, nf, ticks = route["frames"], raw["frames"], raw["observations"]
+    if fault == "weak_exit":
+        ticks[145]["detections"][0]["visual_identity_scores"] = {"p": 0.7}
+    elif fault == "denied":
+        ticks[86]["detections"][0]["suppressed_uids"] = ["p"]
+    elif fault == "wrong_color":
+        ticks[85]["detections"][0]["visual_team_uid"] = "away"
+    elif fault == "strong":
+        ticks[25]["detections"][0]["detector_score"] = 0.95
+    elif fault == "confirmed":
+        fs[25]["players"][0]["verified_displacement"] = True
+    elif fault == "on_map":
+        monkeypatch.setattr(
+            rule, "load", lambda *_: Surface(np.full((201, 201), 255, dtype=np.uint8))
+        )
+    elif fault == "cut":
+        nf[76]["cut"] = True
+    elif fault == "replay":
+        ticks[87]["broadcast_replay"] = True
+    elif fault == "life":
+        fs[11]["players"][0]["life_state"] = "dead"
+    elif fault == "second_identity":
+        ticks[62]["detections"].append(
+            dict(ticks[25]["detections"][0], detection_id="other", center_plot=[40, 40])
+        )
+    elif fault == "raw_conflict":
+        nf[86]["players"][2]["observation_ids"] = ["p-86"]
+    elif fault == "prior":
+        fs[84]["players"][0]["method"] = "other"
+    elif fault == "pov":
+        ticks[25]["detections"][0]["named_pov_evidence"] = {"player_uid": "p"}
+    elif fault == "other_break":
+        fs[85]["players"][0]["boundary_reason"] = "other"
+    assert not rule.proposals(raw, route, source)
+
+
 @pytest.mark.parametrize(
     "fault",
     [
