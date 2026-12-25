@@ -150,7 +150,7 @@ def _departure(raw, rows, times, uid, a, b, evidence):
         return last
 
 
-def _arrival(raw, rows, times, detections, uid, a, b, evidence):
+def _portrait_run(raw, rows, times, detections, uid, a, b, evidence, opposite):
     track, original = [], {}
     colored = 0
     for i in range(a + 1, b):
@@ -192,7 +192,7 @@ def _arrival(raw, rows, times, detections, uid, a, b, evidence):
                 # Three ticks at 14.985 Hz span 200.2 ms.
                 if not 0 < dt <= 201 or dist(prev, xy) > 0.6 + _SPEED * dt:
                     return
-            elif times[i] - times[a] > 500 or dist(xy, rows[a][uid]["position"]) < 20:
+            elif times[i] - times[a] > 500 or dist(xy, opposite) < 20:
                 return
             colored += d.get("visual_team_uid") == evidence.teams[uid]
             track.append((i, xy, score))
@@ -237,6 +237,95 @@ def _escort(rows, times, path, ally, last, b, evidence):
     )
 
 
+def _blocked(raw, fs, rows, times, actors, uid, a, end, first, b):
+    return (
+        not _continuous(fs, rows, actors, a, end)
+        or relocated_players(raw, times[a], times[end]) & actors
+        or any(
+            not valid_minimap_frame(fs[i])
+            or not valid_minimap_frame(raw["frames"][i])
+            or any(
+                protected_player(rows[i][u])
+                or rows[i][u].get("method") == "native_teleport_occluded"
+                for u in actors
+            )
+            or any(
+                q.get("method") == "native_teleport_occluded"
+                for q in raw["frames"][i]["players"]
+                if q["player_uid"] in actors
+            )
+            for i in range(a, end + 1)
+        )
+        or not native_window(
+            raw, rows, actors, a, end, target=uid, output=(times[first], times[b - 1])
+        )
+    )
+
+
+def _backfill(raw, fs, rows, times, detections, uid, b, evidence):
+    """Undo a future arrival copied backwards to the start of a shot."""
+    right = rows[b][uid]
+    if right.get("break_before") or right.get("boundary_reason"):
+        return
+    for first in range(b - 1, -1, -1):
+        p = rows[first][uid]
+        if (
+            times[b] - times[first] > 4000
+            or p.get("method") != "v2_last_or_next_location"
+            or p.get("position_source") != "prior_only"
+            or p.get("identity_status") != "ambiguous"
+            or p.get("observation_ids")
+            or p.get("boundary_reason")
+            or p.get("position") != right["position"]
+        ):
+            return
+        if p.get("break_before"):
+            break
+    else:
+        return
+    if not first or valid_minimap_frame(fs[first - 1]) or times[b] - times[first] < 500:
+        return
+    end = _confirmed(rows, times, uid, b, b, evidence)
+    if end is None or _blocked(raw, fs, rows, times, {uid}, uid, first, end, first, b):
+        return
+    result = _portrait_run(
+        raw, rows, times, detections, uid, first - 1, b, evidence, right["position"]
+    )
+    if not result:
+        return
+    track, original = result
+    last = track[-1][0]
+    # Preserve the existing arrival prior after the last measured point.
+    # A break marks the interval of uncertainty, not a measured cast time.
+    if (
+        track[0][0] != first
+        or len(original) != len(track)
+        or times[b] - times[last] > 120
+        or last + 1 >= b
+        or any(score < 0.8 for _, _, score in track)
+        or any(
+            dist(x, y) > _SPEED * (times[j] - times[i])
+            for (i, x, _), (j, y, _) in pairwise(track)
+        )
+    ):
+        return
+    path = _fill(track, times)
+    points = [dict(video_ms=times[i], position=path[i]) for i in range(first, last + 1)]
+    points[0]["break_before"] = True
+    points.append(
+        dict(video_ms=times[last + 1], position=right["position"], break_before=True)
+    )
+    return dict(
+        player_uid=uid,
+        guide=None,
+        reason="portal_future_prior",
+        measured_ticks=len(track),
+        start_ms=times[first],
+        end_ms=times[b],
+        points=points,
+    )
+
+
 def _window(raw, fs, rows, times, detections, uid, a, b, evidence):
     end = _confirmed(rows, times, uid, a, b, evidence)
     if end is None:
@@ -244,7 +333,17 @@ def _window(raw, fs, rows, times, detections, uid, a, b, evidence):
     departure = _departure(raw, rows, times, uid, a, b, evidence)
     if departure is None:
         return
-    arrival = _arrival(raw, rows, times, detections, uid, departure, b, evidence)
+    arrival = _portrait_run(
+        raw,
+        rows,
+        times,
+        detections,
+        uid,
+        departure,
+        b,
+        evidence,
+        rows[departure][uid]["position"],
+    )
     if not arrival:
         return
     track, original = arrival
@@ -280,28 +379,7 @@ def _window(raw, fs, rows, times, detections, uid, a, b, evidence):
             return
         guide = guides[0]
         actors.add(guide)
-    if (
-        not _continuous(fs, rows, actors, a, end)
-        or relocated_players(raw, times[a], times[end]) & actors
-        or any(
-            not valid_minimap_frame(fs[i])
-            or not valid_minimap_frame(raw["frames"][i])
-            or any(
-                protected_player(rows[i][u])
-                or rows[i][u].get("method") == "native_teleport_occluded"
-                for u in actors
-            )
-            or any(
-                q.get("method") == "native_teleport_occluded"
-                for q in raw["frames"][i]["players"]
-                if q["player_uid"] in actors
-            )
-            for i in range(a, end + 1)
-        )
-        or not native_window(
-            raw, rows, actors, a, end, target=uid, output=(times[first], times[b - 1])
-        )
-    ):
+    if _blocked(raw, fs, rows, times, actors, uid, a, end, first, b):
         return
     points = [dict(video_ms=times[i], position=path[i]) for i in range(first, b)]
     points[0]["break_before"] = True
@@ -332,7 +410,18 @@ def proposals(raw, route, source):
     for uid, person in roster.items():
         if teleport_agent(person.get("agent")) != "yoru" or not person.get("team_uid"):
             continue
-        seen = (i for i, row in enumerate(rows) if _observed(row[uid]))
+        seen = [i for i, row in enumerate(rows) if _observed(row[uid])]
+        for b in seen:
+            if not b or rows[b - 1][uid].get("position_source") != "prior_only":
+                continue
+            if evidence is None:
+                evidence = portrait_evidence(raw)
+                detections = {tick["video_ms"]: tick["detections"] for tick in ticks}
+            w = _backfill(
+                raw, route["frames"], rows, times, detections, uid, b, evidence
+            )
+            if w:
+                out.append(w)
         for a, b in pairwise(seen):
             old, new = rows[a][uid], rows[b][uid]
             if (

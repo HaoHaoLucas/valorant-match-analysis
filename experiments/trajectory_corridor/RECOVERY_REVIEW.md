@@ -63,6 +63,7 @@ These are offline estimates. Inspect the supporting frames before using them as 
 The final pass checks the original observation stream after reserving all earlier estimates.
 
 - `portal_return` starts a new Yoru segment when the solver has retained the departure position or drawn an implausible bridge despite repeated independent observations at the destination. The first recovered point carries `break_before: true`. Preserve this flag when displaying or exporting reviewed points. Never draw a line from the old location to the arrival. The first visible detector reading bounds the transition without identifying the exact ability activation time.
+- The reverse case, `portal_future_prior`, restores the measured departure when a later arrival has been copied back to the start of a shot. It keeps a break at the shot start and marks another at the first retained arrival prior. Between the last direct reading and the observed arrival, this boundary indicates uncertainty about the jump time.
 - `fast_contact` fills short gaps in a Neon track using a registered path and nearby team observations. A handoff just before a cut uses evidence only from the same side. Ambiguous, occupied or non-live frames remain untouched.
 
 Inspect jump boundaries on the native video timeline. A shifted reference clock can move a snapshot across a discontinuity even when both video observations are correct. Keep such cases in the reported score and show timing sensitivity separately.

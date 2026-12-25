@@ -334,3 +334,82 @@ def test_native_occlusion_vetoes_overlap():
     raw, route, src = _scene()
     raw["frames"][11]["players"][1]["method"] = "native_teleport_occluded"
     assert not proposals(raw, route, src)
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "none",
+        "no_break",
+        "no_cut",
+        "competing",
+        "unowned",
+        "weak",
+        "moved",
+        "protected",
+        "weak_exit",
+        "missing_tail",
+        "late_cut",
+        "different_prior",
+    ],
+)
+def test_future_arrival_cannot_displace_a_visible_departure(fault):
+    raw, route, src = _scene(overlap=False)
+    frames = route["frames"]
+    native = raw["frames"]
+    ticks = raw["observations"]
+    right = frames[14]["players"][0]
+    right.pop("break_before")
+    right.pop("boundary_reason")
+    ticks[14]["detections"][0]["visual_identity_scores"] = {"p": 0.95}
+    for fs in (frames, native, ticks):
+        for i, f in enumerate(fs):
+            f["video_ms"] = 60 * i
+        fs[1]["view_valid"] = False
+    for i in range(2, 14):
+        frames[i]["players"][0]["position"] = right["position"]
+        xy = [10 + i / 4, 40]
+        native[i]["players"][0]["position"] = xy
+        ticks[i]["detections"][0]["center_plot"] = xy
+    frames[2]["players"][0]["break_before"] = True
+    native[13]["players"][0].update(
+        position=None, observation_ids=[], identity_status="unassigned"
+    )
+    ticks[13]["detections"].pop(0)
+    if fault == "no_break":
+        frames[2]["players"][0].pop("break_before")
+    elif fault == "no_cut":
+        frames[1]["view_valid"] = True
+    elif fault == "competing":
+        ticks[5]["detections"].append(
+            dict(ticks[5]["detections"][0], detection_id="tie")
+        )
+    elif fault == "unowned":
+        native[6]["players"][0].update(position=None, observation_ids=[])
+    elif fault == "weak":
+        ticks[7]["detections"][0]["visual_identity_scores"] = {"p": 0.6}
+    elif fault == "moved":
+        raw["visual_relocations"] = [dict(player_uid="p", video_ms=450)]
+    elif fault == "protected":
+        native[10]["players"][0]["verified_displacement"] = True
+    elif fault == "weak_exit":
+        ticks[14]["detections"][0]["visual_identity_scores"] = {"p": 0.2}
+    elif fault == "missing_tail":
+        native[12]["players"][0].update(position=None, observation_ids=[])
+        ticks[12]["detections"].pop(0)
+    elif fault == "late_cut":
+        frames[10]["cut"] = True
+    elif fault == "different_prior":
+        frames[12]["players"][0]["position"] = [12, 33]
+    result = proposals(raw, route, src)
+    if fault != "none":
+        assert not result
+        return
+    (w,) = result
+    assert w["reason"] == "portal_future_prior"
+    points = w["points"]
+    assert [p["video_ms"] for p in points if p.get("break_before")] == [120, 780]
+    assert [p["position"] for p in points[:-1]] == [
+        f["players"][0]["position"] for f in native[2:13]
+    ]
+    assert points[-1]["position"] == right["position"]
