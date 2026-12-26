@@ -57,7 +57,6 @@ def _track_offsets(
     reserved,
     boundaries,
     anchors,
-    confidence,
     params,
     agent,
     stabilized,
@@ -87,7 +86,7 @@ def _track_offsets(
         xy[i] = stabilized.get(key, p["position"])
         if owned and a.clearance >= 0.75:
             isolated[i] = True
-            scores.append(confidence[ids[0]])
+            scores.append(a.detector_score)
         receive[i] = (
             key in stabilized
             and dist(xy[i], raw[i]) > 1e-10
@@ -139,12 +138,6 @@ def calibrate(raw, route, source, profile, *, previous=None):
     reserved = spatial._fixed(raw, route, previous)
     anchors = spatial._anchors(raw, route, layout, reserved, include_crowded=True)
     boundaries = spatial._detector_boundaries(raw)
-    confidence = {
-        d["detection_id"]: d["detector_score"]
-        for tick in raw["observations"]
-        for d in tick["detections"]
-        if d["detection_id"] in anchors
-    }
     frames = route["frames"]
     times = [f["video_ms"] for f in frames]
     route_live, live = spatial._frame_support(raw, route, layout, stabilize=True)
@@ -165,7 +158,6 @@ def calibrate(raw, route, source, profile, *, previous=None):
             reserved,
             boundaries,
             anchors,
-            confidence,
             params,
             player["agent"],
             result,

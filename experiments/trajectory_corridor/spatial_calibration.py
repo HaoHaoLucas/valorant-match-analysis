@@ -161,6 +161,7 @@ class _Anchor:
     uid: str
     segment: int
     clearance: float
+    detector_score: float
 
 
 def _positions(players, t, reserved):
@@ -251,7 +252,7 @@ def _anchors(raw, route, layout, reserved, *, include_crowded=False):
                 min((dist(pos, q) for q in peers), default=100) / layout.diameter
             )
             if include_crowded or clearance >= 0.75:
-                result[ids[0]] = _Anchor(i, uid, tick["segment_id"], clearance)
+                result[ids[0]] = _Anchor(i, uid, tick["segment_id"], clearance, score)
     return result
 
 

@@ -62,6 +62,22 @@ def test_visual_replay_flag_vetoes_clean_upstream(floor):
         training_pairs(*args[:3], [("u", 100, 200, [30.4, 50])])
 
 
+@pytest.mark.parametrize("score", [0.99, float("nan")])
+def test_replayed_id_cannot_change_live_score_or_training_pairs(floor, score):
+    raw, route, source, profile = args = inputs()
+    profile["visual"]["weights"][:2] = [[0, 0], [0, 0.1]]
+    tick = raw["observations"][-1]
+    tick["broadcast_replay"] = True
+    snapshots = [("u", 300, 1300, [31.2, 50]), ("u", 0, 1000, [30, 50])]
+    before = calibrate(*args)
+    pairs = training_pairs(raw, route, source, snapshots)
+    assert len(pairs) == 1 and pairs[0]["detector_score"] == 0.9
+    assert ("u", 0) in before
+    tick["detections"][0].update(detection_id="0", detector_score=score)
+    assert calibrate(*args) == before
+    assert training_pairs(raw, route, source, iter(snapshots)) == pairs
+
+
 def test_training_uses_the_matched_id_and_pts_in_snapshot_order():
     raw, route, source, _ = inputs()
     raw["observations"][2]["detections"][0]["detector_score"] = 0.7
@@ -241,6 +257,21 @@ def examples():
                         native=[(28 + x * 2.76) / 720, (28 + y * 2.76) / 720],
                         target=[x + delta, y],
                     )
+
+
+def test_series_keys_match_across_exclusion_weights_and_support():
+    rows = list(examples())
+    mixed = [
+        dict(r, series=int(r["series"])) if i % 3 else r for i, r in enumerate(rows)
+    ]
+    assert fit_profile(mixed) == fit_profile(rows)
+    assert geometry_profile(mixed, exclude_series="3") == geometry_profile(
+        rows, exclude_series=3
+    )
+    two = [dict(r, series=1) if r["series"] == "3" else r for r in rows]
+    assert geometry_profile(two)["maps"]["ascent"]["series"] == 2
+    with pytest.raises(ValueError, match="cross-series"):
+        fit_profile(two)
 
 
 def test_all_encodes_of_the_excluded_series_stay_out_of_both_fits():

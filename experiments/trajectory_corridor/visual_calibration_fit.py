@@ -11,23 +11,13 @@ from . import visual_calibration_model as visual
 
 def training_pairs(raw, route, source, snapshots, *, previous=None):
     """Attach the roster agent and detector score to each isolated training pair."""
-    snapshots = list(snapshots)
-    pairs = geometry.training_pairs(raw, route, source, snapshots, previous=previous)
-    if not pairs:
-        return []
-    layout = spatial._layout(raw, route, source)
-    anchors = spatial._anchors(raw, route, layout, spatial._fixed(raw, route, previous))
-    scores = {
-        (a.uid, tick["video_ms"]): d["detector_score"]
-        for tick in raw["observations"]
-        for d in tick["detections"]
-        if (a := anchors.get(d["detection_id"])) and a.clearance >= 1.5
-    }
     agents = {p["player_uid"]: p["agent"] for p in route["roster"]}
-    selected = ((u, t) for u, t, _, _ in snapshots if (u, t) in scores)
-    for row, key in zip(pairs, selected, strict=True):
-        row.update(agent=agents[key[0]], detector_score=scores[key])
-    return pairs
+    return [
+        dict(row, agent=agents[anchor.uid], detector_score=anchor.detector_score)
+        for row, anchor in geometry._observations(
+            raw, route, source, snapshots, previous
+        )
+    ]
 
 
 def _classes(rows):
@@ -83,11 +73,8 @@ def _fit(rows, maps, names):
 
 def fit_profile(pairs, *, exclude_series=()):
     """Exclude entire series before selecting classes or fitting either model."""
-    if isinstance(exclude_series, (int, str)):
-        exclude_series = (exclude_series,)
-    excluded = set(map(str, exclude_series))
-    train = [r for r in pairs if str(r["series"]) not in excluded]
-    profile = geometry.fit_profile(train)
+    train = geometry._training_rows(pairs, exclude_series)
+    profile = geometry._profile(train)
     rows = [r for r in train if r["map_name"] in profile["maps"]]
     names = _classes(rows)
     profile["visual"] = dict(
