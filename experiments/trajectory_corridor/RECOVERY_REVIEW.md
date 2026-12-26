@@ -8,6 +8,41 @@ python -m experiments.trajectory_corridor.recovery_review runs/round-01 recordin
 
 Use a full observer minimap. Team-restricted captures are rejected. Portrait votes respect the original V2 per-player and observer exclusions. A possible relocation overlapping the proposed path disqualifies the corresponding support even if the landing occurs later.
 
+### Optional carried Spike evidence
+
+For a native 1280 × 720 recording with the `name_over_hp` layout, pass
+`--carrier-video recording.mp4` to the same command. The reviewer verifies
+the recording digest and decodes every third valid detector timestamp.
+The `carrier_evidence.readings` entries hold the native timestamp in
+milliseconds, the player identified by the side card and the position
+inferred from the minimap marker. Either reading can be null. Other
+resolutions or layouts require omitting the option.
+
+The `carrier_path` pass runs last. It requires repeated independent
+matches between a named card and a unique moving or stationary marker.
+It cannot assign the marker from color alone. The fit can fill missing
+positions inside its support or adjust uncertain estimates, including
+a short transition back to an existing estimate. It checks adjacent
+positions, map geometry, motion, camera continuity and life boundaries.
+The output retains both marker and named timestamps. Inspect them when a
+player drops the Spike, passes it to a teammate or uses an ability. These
+estimates never grant ownership of a detection.
+
+### Applying a frozen calibration
+
+Add `--spatial-profile profile.json` to apply the [spatial calibration](SPATIAL_CALIBRATION.md)
+after all review windows, including the optional Spike pass. Use a profile
+fitted on separate series. The review stores its digest and a separate
+`spatial_calibration.points` array. This array can be empty when the
+layout is unsupported. Each entry contains `player_uid`, `video_ms` and
+`position`. Apply these points to a copy after the accepted windows.
+The two sets of positions are disjoint.
+
+For snapshot comparisons, build the clock on the original frames. Use
+[phase alignment](PHASE_ALIGNMENT.md) for optional timing adjustments
+inside the accepted interval. Report any [additional tail coverage](TAIL_CLOCK.md)
+separately, keeping post-round observations apart from action time.
+
 The input directory must contain the original `receipt.json`, `raw.json` and `routes.json`. The reviewer checks the recording, configuration, roster and native frame identities. It verifies the configuration and route digests from the receipt and records the input hashes in the new file. Keep a separate acquisition record for the raw detector file. A legacy V2 receipt does not independently authenticate that file.
 
 Each entry in `accepted` names a player, a rule and the proposed positions at specific native video times. For offline evaluation, copy the baseline position stream and replace only slots matching both `player_uid` and `video_ms`. Treat the new positions as ambiguous estimates. Never transfer observation IDs or infer that the guiding teammate was the target. If two proposals disagree at any shared slot, withhold both complete windows and record them in `conflicts`. Previously reviewed mirror and occlusion proposals take precedence over new windows when the previous proposals agree. The original route, life states, visual detections and clock remain unchanged.
@@ -91,6 +126,41 @@ The final pass keeps all earlier accepted windows. If a new hypothesis would rep
 | `vacated_site` | When a player leaves a previous location, require corroboration near an independently tracked teammate. Stop at the last supported observation before a loss of visibility. |
 | `fifth_portrait` | When an earlier position has expired, require four other players to have separate observations, a single spare team portrait nearby and repeated identity votes. Estimate the stationary centre only between supported readings. A matching weak portrait track can confirm a single adjoining extension. Require agreement across the overlap and a traversable join before proposing only the unoccupied flank. |
 | `moving_opening` | At the start of a shot, compare the moving group with separate middle and late portrait readings. Require an exact match to a previously accepted weak track and retain it unchanged. |
+
+## Estimating motion from a single observation
+
+The `companion_prior` rule sees the complete review above. It considers
+constant positions copied forward or backward from one observation. A
+second portrait reading must confirm the player on the observed side.
+During the gap, only one teammate can be close enough at the point of
+contact. The teammate needs frequent measurements and repeated independent
+portrait readings. Another likely portrait of the player far from the
+teammate disqualifies the estimate.
+
+Two paths remain plausible while the player is obscured. The player could
+stay at the last visible location or move with the teammate. The estimate
+approaches the midpoint between these paths over half a second, with limits
+on speed and a check against registered map artwork. It keeps the original
+anchor and all previously accepted positions. The output records the guide,
+anchor time and confirming observation time. These estimates do not grant
+identity or observation ownership.
+
+The subsequent `coverage_contact` pass considers only missing rows at
+the edge of a continuous shot. It checks a short retained prior against
+a confirmed portrait and a uniquely supported teammate. The estimate
+can extend toward the shot boundary while that teammate remains visible.
+It keeps both the prior and earlier review windows fixed. A camera cut,
+relocation, conflicting identity or unsafe route prevents the extension.
+
+### Checking the path between observed positions
+
+The `portrait_bridge` pass looks for repeated detections between two
+fixed observations. It excludes centers claimed as direct or indirect
+support and rejects chains sharing evidence with another player. A
+candidate needs repeated identity votes, a feasible route to both
+endpoints and no collision with earlier review windows. Its estimate
+blends the supported path with the original interpolation. The output
+includes `anchor_ms`, `witness_ms` and `evidence_ids` for inspection.
 
 Check the original minimap alongside these estimates. Neither a stationary group nor a nearby teammate gives a unique position for a hidden player. Treat each break as a new segment.
 

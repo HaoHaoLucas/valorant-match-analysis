@@ -233,6 +233,48 @@ def test_export_checks_receipt_and_never_replaces_an_existing_review(
     (tmp_path / "receipt.json").write_bytes(orjson.dumps(receipt))
     assert review.export(tmp_path, config, output)["accepted"] == 1
     assert (tmp_path / "routes.json").read_bytes() == data
+    assert "carrier_evidence" not in orjson.loads(output.read_bytes())
+    assert "spatial_calibration" not in orjson.loads(output.read_bytes())
+    carrier = review.carrier_marker.CarrierEvidence(
+        "m-r001", "media", (0, 0, 200, 200), ((80, "u", [20, 40]),)
+    )
+    video = tmp_path / "recording.mp4"
+
+    def capture(path, original, recording):
+        assert path == video and original == raw and recording == source
+        return carrier
+
+    def proposals(*args, previous, carrier):
+        assert len(previous["accepted"]) == 1 and carrier.media_sha256 == "media"
+        return [dict(window(point(0)), rule="carrier_path")]
+
+    monkeypatch.setattr(review.carrier_marker, "capture", capture)
+    monkeypatch.setattr(review.carrier_path, "proposals", proposals)
+    from . import spatial_calibration
+
+    def calibrate(original, solved, recording, model, *, previous):
+        assert original == raw and solved == route and recording == source
+        assert model == {"schema": "test"}
+        assert previous["accepted"][-1]["rule"] == "carrier_path"
+        return {("v", 160): [34, 48]}
+
+    profile = tmp_path / "profile.json"
+    profile.write_bytes(orjson.dumps({"schema": "test"}))
+    monkeypatch.setattr(spatial_calibration, "calibrate", calibrate)
+    refined = tmp_path / "refined.json"
+    assert (
+        review.export(
+            tmp_path, config, refined, carrier_video=video, spatial_profile=profile
+        )["accepted"]
+        == 2
+    )
+    record = orjson.loads(refined.read_bytes())
+    assert record["carrier_evidence"]["readings"] == [[80, "u", [20, 40]]]
+    assert record["accepted"][-1]["rule"] == "carrier_path"
+    assert record["spatial_calibration"] == dict(
+        profile_sha256=sha256(profile.read_bytes()).hexdigest(),
+        points=[dict(player_uid="v", video_ms=160, position=[34, 48])],
+    )
     with pytest.raises(FileExistsError):
         review.export(tmp_path, config, output)
     config.write_bytes(config.read_bytes() + b" ")
@@ -375,7 +417,7 @@ def test_stack_and_portrait_review_respects_previous_windows_and_ties(monkeypatc
     second = window(point(240, 25))
     arrival = window(dict(point(320), break_before=True))
     assert (
-        review.RULES[-8:]
+        review.RULES[-len(review.FOLLOWUP_RULES) - 8 : -len(review.FOLLOWUP_RULES)]
         == review.EXTENDED_RULES
         == (
             review.triple_stack,
@@ -432,3 +474,84 @@ def test_dependent_rules_see_only_the_completed_earlier_pass(monkeypatch):
     assert observed == [
         dict(accepted=[dict(old, rule="sustained_overlap")], conflicts=[])
     ]
+
+
+def test_followup_uses_the_complete_review_even_if_rules_are_reordered(monkeypatch):
+    raw, route, source = scene()
+    first, second = window(point(80)), window(point(160))
+    conflicting, extra = window(point(160, 30)), window(point(240))
+    seen = []
+
+    def proposals(*args, previous):
+        seen.append(previous["accepted"])
+        return [conflicting, extra]
+
+    assert review.companion_prior in review.FOLLOWUP_RULES
+    assert review.RULES[-len(review.FOLLOWUP_RULES) :] == review.FOLLOWUP_RULES
+    monkeypatch.setattr(
+        review,
+        "RULES",
+        (review.companion_prior, review.moving_opening, review.sustained_overlap),
+    )
+    monkeypatch.setattr(review.sustained_overlap, "proposals", lambda *_: [first])
+    monkeypatch.setattr(
+        review.moving_opening, "proposals", lambda *_, previous: [second]
+    )
+    monkeypatch.setattr(review.companion_prior, "proposals", proposals)
+    result = review.review(raw, route, source, "m-r001")
+    expected = [
+        dict(first, rule="sustained_overlap"),
+        dict(second, rule="moving_opening"),
+    ]
+    assert seen == [expected]
+    assert result["accepted"] == [*expected, dict(extra, rule="companion_prior")]
+    assert result["conflicts"] == [dict(conflicting, rule="companion_prior")]
+
+
+def test_coverage_sees_accepted_companion_slots_regardless_of_input_order(monkeypatch):
+    raw, route, source = scene()
+    first, extra = window(point(80)), window(point(160))
+    collision = window(point(80, 40))
+    expected = dict(first, rule="companion_prior")
+    seen = []
+
+    def proposals(*args, previous):
+        seen.append(previous["accepted"])
+        return [collision, extra]
+
+    assert review.coverage_contact in review.RULES
+    monkeypatch.setattr(
+        review, "RULES", (review.coverage_contact, review.companion_prior)
+    )
+    monkeypatch.setattr(
+        review.companion_prior, "proposals", lambda *_, previous: [first]
+    )
+    monkeypatch.setattr(review.coverage_contact, "proposals", proposals)
+    result = review.review(raw, route, source, "m-r001")
+    assert seen == [[expected]]
+    assert result["accepted"] == [expected, dict(extra, rule="coverage_contact")]
+    assert result["conflicts"] == [dict(collision, rule="coverage_contact")]
+
+
+def test_interior_bridge_receives_both_earlier_adjustments(monkeypatch):
+    raw, route, source = scene()
+    first, second, third = (window(point(t)) for t in [80, 160, 240])
+    assert review.FOLLOWUP_RULES == (
+        review.companion_prior,
+        review.coverage_contact,
+        review.portrait_bridge,
+    )
+    monkeypatch.setattr(review, "RULES", tuple(reversed(review.FOLLOWUP_RULES)))
+    for rule, proposal in zip(review.FOLLOWUP_RULES, [first, second]):
+        monkeypatch.setattr(rule, "proposals", lambda *_, previous, w=proposal: [w])
+
+    def bridge(*_, previous):
+        assert [p["rule"] for p in previous["accepted"]] == [
+            "companion_prior",
+            "coverage_contact",
+        ]
+        return [third]
+
+    monkeypatch.setattr(review.portrait_bridge, "proposals", bridge)
+    result = review.review(raw, route, source, "m-r001")
+    assert result["accepted"][-1] == dict(third, rule="portrait_bridge")
