@@ -34,9 +34,38 @@ Use the original native frame index including cuts. The helper reserves reviewed
 - A trusted estimate uses the timer origin minus the action start, effective feed offset and snapshot phase. A missing or weak timer or inconclusive reset retains the accepted shift as its target. This fallback can still change the selected frame close to a boundary. Continue using the original clock when unchanged behavior is required.
 - `reason` reports `countdown` or `accepted_shift`. `target_shift_ms` is the full target. The paired tuples `ticks` and `native_ms` record every changed query and its selected video PTS.
 
+## Optional motion checks
+
+To follow more of the target shift when all tracks remain continuous, compute
+support from the unedited recording. Pass it as `motion=support` to
+`align_phase` in the example above. Reuse that support only with the same
+unchanged index and review.
+
+```python
+from experiments.trajectory_corridor.phase_alignment import motion_support
+
+support = motion_support(index, raw, route, previous=review)
+```
+
+This option uses video positions to check adjacent frames. The replay
+inputs are still limited to event types, timestamps and IDs. It inherits
+the reservations from `protected_times` and respects additional
+`protected_pts`. The raw recording, observation stream and route can all
+block a change. This includes cuts, life boundaries, disputed observations
+and the intervals of possible relocations.
+
+The original half-step remains available for assigned positions. To move
+closer to the target, each adjacent step must preserve position availability
+and stay within eight map percentage points per second for every player.
+There must be an assigned track across that step. An uncertain position
+can remain fixed with the same source and method. If it moves, both samples
+must share an eligible detection claimed solely by that player on the same
+segment, within 250 ms of both samples. This check grants no new identity
+or ownership. Compare both modes on the same snapshots and sources.
+
 ## Limits
 
-All players at the same replay snapshot share one PTS. The candidate starts at the original nearest valid frame. It walks at most 75 ms along actual frames, stopping at the first original boundary and before any protected, invalid or unsupported frame. Every present player needs an assigned observed, interpolated or tracked position source. The pass never changes a frame, identity, life state, missing interval or recovered coordinate. It never creates a new label.
+All players at the same replay snapshot share one PTS. The candidate starts at the original nearest valid frame. It walks at most 75 ms along actual frames and cannot cross a break or protected frame. Without motion support, each present player needs an assigned observed, interpolated or tracked position source. The pass never changes a frame, identity, life state, missing interval or recovered coordinate. It never creates a new label.
 
 If two distinct replay ticks have original frames within 150 ms, both are frozen to prevent overlapping choices. The overrides apply only at replay snapshot timestamps. Other queries use the original clock. This sparse mapping supports snapshot lookup and should not drive continuous playback or event alignment.
 

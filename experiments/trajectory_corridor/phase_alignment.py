@@ -21,6 +21,8 @@ from src.vod_enrichment.trajectory_precision_clock import (
 )
 from src.vod_enrichment.trajectory_snapshot_phase import _reset_phase
 
+from . import phase_motion
+
 
 @dataclass(frozen=True)
 class PhaseClock:
@@ -182,6 +184,12 @@ def _trusted(frame, protected):
     return present
 
 
+def motion_support(index, raw, route, *, previous=None):
+    """Freeze native video checks once, before testing alternative clocks."""
+    reserved = protected_times(raw, route, previous=previous)
+    return phase_motion.prepare(index, raw, route, reserved)
+
+
 def _candidate(index, clock, t, old, target, protected):
     times = index.times
     i = bisect_left(times, old)
@@ -220,6 +228,7 @@ def align_phase(
     action_ms,
     countdown: CountdownFit | None = None,
     protected_pts=(),
+    motion: phase_motion.MotionSupport | None = None,
 ) -> PhaseClock:
     """Return a separate snapshot clock. Use the original index including cuts.
 
@@ -235,6 +244,10 @@ def align_phase(
     if baseline.boundaries != snapshot_boundaries(index):
         raise ValueError("Snapshot boundaries must match the original frame index")
     protected = frozenset(_finite(t) for t in protected_pts)
+    if motion is not None:
+        if motion.index is not index:
+            raise ValueError("Motion evidence must match the original frame index")
+        protected |= motion.protected
     if not protected.issubset(index.times):
         raise ValueError("Protected timestamps must be native frames")
     times, first_count, bounds, _ = snapshot_support(events)
@@ -263,6 +276,10 @@ def align_phase(
     for t, pts in old.items():
         if t not in dense:
             new = _candidate(index, baseline, t, pts, target, protected)
+            if motion is not None:
+                new = motion.refine(
+                    pts, baseline.base.video_ms(t) + target, new, protected
+                )
             if new != pts:
                 edits[t] = new
     return PhaseClock(baseline, target, reason, tuple(edits), tuple(edits.values()))
