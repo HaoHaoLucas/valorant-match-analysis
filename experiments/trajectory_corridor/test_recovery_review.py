@@ -234,6 +234,7 @@ def test_export_checks_receipt_and_never_replaces_an_existing_review(
     assert review.export(tmp_path, config, output)["accepted"] == 1
     assert (tmp_path / "routes.json").read_bytes() == data
     assert "carrier_evidence" not in orjson.loads(output.read_bytes())
+    assert "spatial_calibration" not in orjson.loads(output.read_bytes())
     carrier = review.carrier_marker.CarrierEvidence(
         "m-r001", "media", (0, 0, 200, 200), ((80, "u", [20, 40]),)
     )
@@ -249,13 +250,31 @@ def test_export_checks_receipt_and_never_replaces_an_existing_review(
 
     monkeypatch.setattr(review.carrier_marker, "capture", capture)
     monkeypatch.setattr(review.carrier_path, "proposals", proposals)
+    from . import spatial_calibration
+
+    def calibrate(original, solved, recording, model, *, previous):
+        assert original == raw and solved == route and recording == source
+        assert model == {"schema": "test"}
+        assert previous["accepted"][-1]["rule"] == "carrier_path"
+        return {("v", 160): [34, 48]}
+
+    profile = tmp_path / "profile.json"
+    profile.write_bytes(orjson.dumps({"schema": "test"}))
+    monkeypatch.setattr(spatial_calibration, "calibrate", calibrate)
     refined = tmp_path / "refined.json"
     assert (
-        review.export(tmp_path, config, refined, carrier_video=video)["accepted"] == 2
+        review.export(
+            tmp_path, config, refined, carrier_video=video, spatial_profile=profile
+        )["accepted"]
+        == 2
     )
     record = orjson.loads(refined.read_bytes())
     assert record["carrier_evidence"]["readings"] == [[80, "u", [20, 40]]]
     assert record["accepted"][-1]["rule"] == "carrier_path"
+    assert record["spatial_calibration"] == dict(
+        profile_sha256=sha256(profile.read_bytes()).hexdigest(),
+        points=[dict(player_uid="v", video_ms=160, position=[34, 48])],
+    )
     with pytest.raises(FileExistsError):
         review.export(tmp_path, config, output)
     config.write_bytes(config.read_bytes() + b" ")

@@ -249,7 +249,7 @@ def extend_review(route, previous, additions):
     )
 
 
-def export(run, config, output, *, carrier_video=None):
+def export(run, config, output, *, carrier_video=None, spatial_profile=None):
     """Publish a separate review file. Only use complete, immutable V2 captures."""
     pins = {}
 
@@ -278,6 +278,18 @@ def export(run, config, output, *, carrier_video=None):
         )
         result = extend_review(route, result, proposals)
         result["carrier_evidence"] = carrier
+    if spatial_profile is not None:
+        from .spatial_calibration import calibrate
+
+        profile = spatial_profile.read_bytes()
+        points = calibrate(raw, route, source, orjson.loads(profile), previous=result)
+        result["spatial_calibration"] = dict(
+            profile_sha256=sha256(profile).hexdigest(),
+            points=[
+                dict(player_uid=uid, video_ms=t, position=xy)
+                for (uid, t), xy in sorted(points.items())
+            ],
+        )
     record = dict(
         round_uid=receipt["round_uid"],
         capture=pins,
@@ -299,6 +311,11 @@ if __name__ == "__main__":
     parser.add_argument("run", type=Path)
     parser.add_argument("config", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--spatial-profile",
+        type=Path,
+        help="Frozen spatial calibration JSON from separate development series",
+    )
     parser.add_argument(
         "--carrier-video",
         type=Path,
