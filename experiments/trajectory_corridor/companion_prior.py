@@ -15,8 +15,9 @@ from src.vod_enrichment.trajectory_alternative_guards import protected_player
 from src.vod_enrichment.trajectory_route_surface import load
 from src.vod_enrichment.trajectory_team_paths import valid_point
 
+from .companion_exit import ExitEvidence
 from .mirrored_brackets import _continuous, _observed
-from .physical_paths import _repair
+from .physical_paths import _repair, _SPEED
 from .portal_return import _owned
 from .recovery_guards import (
     exclusive_guide,
@@ -76,27 +77,40 @@ def _runs(frames, rows, times, uid):
 
 
 def _reserved(previous):
-    return {
-        (w["player_uid"], p["video_ms"])
-        for group in ("accepted", "conflicts")
-        for w in previous.get(group, ())
-        for p in w["points"]
-    }
+    reserved = {}
+    for group in ("accepted", "conflicts"):
+        for w in previous.get(group, ()):
+            for p in w["points"]:
+                key = w["player_uid"], p["video_ms"]
+                reserved[key] = (
+                    p.get("position")
+                    if group == "accepted" and key not in reserved
+                    else None
+                )
+    return reserved
 
 
-def _guide(row, uid, teams, reserved, stamp):
-    # An edited teammate can change which portrait is closest at contact.
-    if any((u, stamp) in reserved for u in row if teams[u] == teams[uid]):
-        return
-    # Require a clear nearest neighbor at contact. A crowded tie is unsafe
-    # even if only one of the neighbors passes the later tracking checks.
-    close = sorted(
-        (dist(row[uid]["position"], p["position"]), u)
-        for u, p in row.items()
-        if u != uid and teams[u] == teams[uid] and valid_point(p.get("position"))
-    )
+def _guide(row, uid, teams, reserved, stamp, *, allow_distant_edits=False):
+    # Check both the original and reviewed positions of every teammate.
+    # A unique, unedited guide must win against both sets of alternatives.
+    origin = row[uid]["position"]
+    close = []
+    for u, p in row.items():
+        if teams[u] != teams[uid]:
+            continue
+        if (u, stamp) in reserved:
+            if not allow_distant_edits or u == uid:
+                return
+            edited = reserved[u, stamp]
+            if not valid_point(edited) or any(isinstance(v, bool) for v in edited):
+                return
+            close.append((dist(origin, edited), u))
+        if u != uid and valid_point(p.get("position")):
+            close.append((dist(origin, p["position"]), u))
+    close.sort()
     if (
         close
+        and (close[0][1], stamp) not in reserved
         and close[0][0] <= _CONTACT
         and (
             len(close) == 1
@@ -224,22 +238,134 @@ def _track(rows, times, ticks, uid, guide, a, b, anchor, ev):
         return path
 
 
-def _estimate(surface, times, path, anchor, root, a, b):
+def _smoothed(times, path, i):
+    neighborhood = [
+        path[k]
+        for k in range(i - 4, i + 5)
+        if k in path and abs(times[k] - times[i]) <= 110
+    ]
+    return [mean(column) for column in zip(*neighborhood)]
+
+
+def _clearance(source):
+    # Keep the clearance required for an isolated calibrated portrait,
+    # even when the source uses larger icons than the contact radius.
+    rect = (source.get("registration") or {}).get("rect")
+    diameter = source.get("avatar_diameter_px")
+    if (
+        isinstance(rect, (list, tuple))
+        and len(rect) == 4
+        and type(rect[2]) is int
+        and rect[2] > 0
+        and type(diameter) in (int, float)
+    ):
+        return max(_CONTACT, 0.75 * 100 * diameter / rect[2])
+    return _CONTACT
+
+
+def _estimate(surface, times, path, anchor, root, a, b, margins=None):
     positions = []
     for i in range(a, b + 1):
-        # A short centered smoother attenuates small detector jitter.
-        neighborhood = [
-            path[k]
-            for k in range(max(a, i - 4), min(b, i + 4) + 1)
-            if abs(times[k] - times[i]) <= 110
-        ]
-        xy = [mean(column) for column in zip(*neighborhood)]
+        xy = _smoothed(times, path, i)
         dt = abs(times[i] - times[anchor])
         # Ramp from zero displacement over half a second, also limiting
         # radial speed when the two centers separate rapidly.
-        w = min(0.5, dt / 1000, 0.005 * dt / max(0.001, dist(root, xy)))
+        radius = max(0.001, dist(root, xy))
+        w = min(0.5, dt / 1000, 0.005 * dt / radius)
+        if margins is not None:
+            w = min(w, margins[i] / radius)
         positions.append([x + w * (y - x) for x, y in zip(root, xy)])
     return _repair(surface, times[a : b + 1], positions)
+
+
+def _switch(context, ticks, surface, uid, guide, anchor, lo, hi):
+    """Use the other shot only to identify the teammate seen on departure."""
+    raw, frames, rows, times = context.raw, context.frames, context.rows, context.times
+    ev, reserved = context.evidence, context.reserved
+    step = 1 if anchor < lo else -1
+    edge = hi if step > 0 else lo
+    found = context.reappearance(uid, edge, step)
+    if not found:
+        return
+    start, first, confirmed = found
+    other = _guide(rows[first], uid, ev.teams, reserved, times[first])
+    if (
+        not other
+        or other == guide
+        or not any(
+            member["player_uid"] == other and member.get("agent")
+            for member in raw["roster"]
+        )
+    ):
+        return
+    last = _confirmation(rows, times, uid, confirmed, step, ev)
+    if last is None or not all(
+        context.strong(i, other)
+        and _guide(rows[i], uid, ev.teams, reserved, times[i]) == other
+        for i in (confirmed, last)
+    ):
+        return
+    if not context.supports(uid, guide, other, anchor, edge, start, last, step):
+        return
+    for i, j in ((anchor, edge), (start, last)):
+        if not _safe(
+            raw,
+            frames,
+            rows,
+            times,
+            {uid, other},
+            min(i, j),
+            max(i, j),
+            ev,
+            reserved,
+            uid,
+            lo,
+            hi,
+        ):
+            return
+
+    # Only detections in the original shot may move the prior. The target
+    # stays at its anchor until the other portrait passes within contact.
+    root = rows[anchor][uid]["position"]
+    indices = range(anchor, edge + step, step)
+    if any(not valid_point(rows[i][other].get("position")) for i in indices):
+        return
+    pivot = min(indices, key=lambda i: dist(root, rows[i][other]["position"]))
+    if (
+        not context.strong(pivot, other)
+        or _guide(rows[pivot], uid, ev.teams, reserved, times[pivot]) != other
+        or dist(root, rows[first][uid]["position"])
+        > 1 + _SPEED * abs(times[first] - times[pivot])
+    ):
+        return
+    path = _track(
+        rows, times, ticks, uid, other, min(pivot, edge), max(pivot, edge), pivot, ev
+    )
+    if not path:
+        return
+    # Average the coincident and constant-offset hypotheses, then limit
+    # frame-to-frame speed as the two portraits start moving together.
+    offset = [(x - y) / 2 for x, y in zip(root, _smoothed(times, path, pivot))]
+    positions = [root]
+    for i in indices[1:]:
+        if i not in path:
+            positions.append(root)
+            continue
+        prior = positions[-1]
+        goal = [x + d for x, d in zip(_smoothed(times, path, i), offset)]
+        weight = min(
+            1, 0.005 * abs(times[i] - times[i - step]) / max(0.001, dist(prior, goal))
+        )
+        positions.append([x + weight * (y - x) for x, y in zip(prior, goal)])
+    a, b = sorted((anchor, edge))
+    fit = _repair(surface, times[a : b + 1], positions[::step])
+    if fit:
+        return fit, dict(
+            exit_guide_uid=other,
+            handoff_ms=times[pivot],
+            return_ms=times[first],
+            return_witness_ms=times[last],
+        )
 
 
 def proposals(raw, route, source, *, previous):
@@ -254,6 +380,7 @@ def proposals(raw, route, source, *, previous):
     ev = portrait_evidence(raw)
     ticks = {tick["video_ms"]: tick for tick in observations}
     reserved = _reserved(previous)
+    context = ExitEvidence(raw, frames, rows, times, ev, reserved)
     out = []
     surface = None
     for uid, r in roster.items():
@@ -265,7 +392,14 @@ def proposals(raw, route, source, *, previous):
                 for i in (lo - 1, hi + 1)
             ):
                 continue
-            guide = _guide(rows[anchor], uid, ev.teams, reserved, times[anchor])
+            guide = _guide(
+                rows[anchor],
+                uid,
+                ev.teams,
+                reserved,
+                times[anchor],
+                allow_distant_edits=True,
+            )
             if guide is None or not roster[guide].get("agent"):
                 continue
             step = -1 if anchor < lo else 1
@@ -298,9 +432,29 @@ def proposals(raw, route, source, *, previous):
                 if surface is None:
                     return []
             root = rows[anchor][uid]["position"]
-            fit = _estimate(surface, times, path, anchor, root, a, b)
+            margins = None
+            if any(
+                (u, times[anchor]) in reserved and ev.teams[u] == ev.teams[uid]
+                for u in rows[anchor]
+            ):
+                # A distant review can justify relaxing the anchor veto,
+                # but must not create contact with a previously clear guide.
+                limit = _clearance(source)
+                margins = {
+                    i: max(0, dist(root, rows[i][guide]["position"]) - limit)
+                    for i in range(a, b + 1)
+                }
+            fit = _estimate(surface, times, path, anchor, root, a, b, margins)
             if not fit:
                 continue
+            switched = None
+            if margins is None:
+                switched = _switch(context, ticks, surface, uid, guide, anchor, lo, hi)
+            elif fit[1] or all(pt == root for pt in fit[0]):
+                continue
+            evidence = {}
+            if switched:
+                fit, evidence = switched
             xy, repairs = fit
             out.append(
                 dict(
@@ -311,7 +465,10 @@ def proposals(raw, route, source, *, previous):
                     anchor_ms=times[anchor],
                     witness_ms=times[witness],
                     repaired_edges=repairs,
-                    reason="moving_companion_at_prior_anchor",
+                    reason="confirmed_companion_change"
+                    if evidence
+                    else "moving_companion_at_prior_anchor",
+                    **evidence,
                     points=[
                         dict(video_ms=times[i], position=xy[i - a])
                         for i in range(lo, hi + 1)
