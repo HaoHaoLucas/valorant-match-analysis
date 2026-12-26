@@ -4,8 +4,6 @@ from math import dist
 
 import numpy as np
 
-from src.vod_enrichment.alignment import valid_minimap_frame
-
 from . import spatial_calibration as spatial
 from . import visual_calibration_model as model
 
@@ -147,17 +145,9 @@ def calibrate(raw, route, source, profile, *, previous=None):
         for d in tick["detections"]
         if d["detection_id"] in anchors
     }
-    invalid = {
-        tick["video_ms"]
-        for tick in raw["observations"]
-        if not valid_minimap_frame(tick)
-        or tick.get("roi_px") != layout.rect
-        or tick.get("segment_id") is None
-    }
     frames = route["frames"]
     times = [f["video_ms"] for f in frames]
-    route_live = [valid_minimap_frame(f) for f in frames]
-    live = [ok and t not in invalid for ok, t in zip(route_live, times)]
+    route_live, live = spatial._frame_support(raw, route, layout, stabilize=True)
     rows = [{p["player_uid"]: p for p in f["players"]} for f in frames]
     originals = [{p["player_uid"]: p for p in f["players"]} for f in raw["frames"]]
     positions = [

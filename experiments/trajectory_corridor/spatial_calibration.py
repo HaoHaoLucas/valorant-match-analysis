@@ -451,6 +451,28 @@ def _isolated(times, live, track, native, anchors, reserved, layout, target, pos
         )
 
 
+def _frame_support(raw, route, layout, *, stabilize):
+    """Keep the native slot mask separate from valid filter support."""
+    frames = route["frames"]
+    times = [f["video_ms"] for f in frames]
+    invalid = {
+        tick["video_ms"]
+        for tick in raw["observations"]
+        if not valid_minimap_frame(tick)
+        or tick.get("roi_px") != layout.rect
+        or (stabilize and tick.get("segment_id") is None)
+    }
+    route_live = [valid_minimap_frame(f) for f in frames]
+    live = [
+        ok
+        and t not in invalid
+        and valid_minimap_frame(raw["frames"][i])
+        and not replay_overlap(raw, times[max(0, i - 1)], t)
+        for i, (ok, t) in enumerate(zip(route_live, times))
+    ]
+    return route_live, live
+
+
 def calibrate(raw, route, source, profile, *, previous=None, stabilize=False):
     """Return calibrated (player_uid, video_ms) positions without mutating V2.
 
@@ -469,21 +491,7 @@ def calibrate(raw, route, source, profile, *, previous=None, stabilize=False):
     boundaries = _detector_boundaries(raw) if stabilize else set()
     frames = route["frames"]
     times = [f["video_ms"] for f in frames]
-    invalid = {
-        tick["video_ms"]
-        for tick in raw["observations"]
-        if not valid_minimap_frame(tick)
-        or tick.get("roi_px") != layout.rect
-        or (stabilize and tick.get("segment_id") is None)
-    }
-    route_live = [valid_minimap_frame(f) for f in frames]
-    live = [
-        ok
-        and t not in invalid
-        and valid_minimap_frame(raw["frames"][i])
-        and not replay_overlap(raw, times[max(0, i - 1)], t)
-        for i, (ok, t) in enumerate(zip(route_live, times))
-    ]
+    route_live, live = _frame_support(raw, route, layout, stabilize=stabilize)
     rows = [{p["player_uid"]: p for p in f["players"]} for f in frames]
     originals = [{p["player_uid"]: p for p in f["players"]} for f in raw["frames"]]
     # A teammate can cross between the two detector ticks or be present

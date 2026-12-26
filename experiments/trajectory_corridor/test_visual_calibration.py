@@ -142,7 +142,8 @@ def test_ambiguous_prior_and_missing_slots_stay_at_the_motion_baseline(floor, ch
 
 
 @pytest.mark.parametrize(
-    "boundary", ["detector", "route", "native", "raw-life", "unknown"]
+    "boundary",
+    ["detector", "route", "native", "raw-life", "unknown", "raw-replay", "interval"],
 )
 def test_a_discontinuity_blocks_visual_support(floor, boundary):
     raw, route, source, profile = args = inputs()
@@ -162,6 +163,13 @@ def test_a_discontinuity_blocks_visual_support(floor, boundary):
             f["players"][0]["life_segment_id"] = 2
     if boundary == "unknown":
         route["frames"][1]["players"][0]["identity_status"] = "ambiguous"
+    if boundary == "raw-replay":
+        raw["frames"][1].update(
+            broadcast_replay=True, validity={"broadcast_replay": False}
+        )
+        route["frames"][1].update(validity={"broadcast_replay": True})
+    if boundary == "interval":
+        raw["broadcast_replay_intervals_ms"] = [[20, 30]]
     old = spatial.calibrate(*args, stabilize=True)
     new = calibrate(*args)
     assert old["u", 0] != new["u", 0]
