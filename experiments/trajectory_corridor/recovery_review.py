@@ -41,6 +41,7 @@ from . import (
     portrait_bridge,
     portrait_prior,
     prior_reentry,
+    relocation_destination,
     repeated_portrait,
     split_interpolation,
     static_marker,
@@ -55,7 +56,12 @@ from . import (
 from .evidence_io import publish
 
 PRE_CARRIER_RULES = (companion_prior, coverage_contact, portrait_bridge)
-CORROBORATION_RULES = (opening_marker, mid_match_marker, group_motion)
+CORROBORATION_RULES = (
+    opening_marker,
+    mid_match_marker,
+    group_motion,
+    relocation_destination,
+)
 FOLLOWUP_RULES = (*PRE_CARRIER_RULES, *CORROBORATION_RULES)
 EXTENDED_RULES = (
     triple_stack,

@@ -45,6 +45,12 @@ with an accepted player and time withholds the new window.
   and location within a stationary cluster. Its output retains ambiguous
   identity. Preserve the reported uncertainty and do not use the estimates
   as independent personal observations.
+- `relocation_destination` checks for a stale position after a jump. The
+  departing portrait, repeated evidence at the destination and the later
+  track must agree. The estimate starts at the first supported arrival.
+  Respect `break_before` on that point even if the original route held
+  the old location. The interval in `discontinuity` bounds the jump.
+  It does not establish the exact time of an ability cast.
 
 Add `--guard-round-crossings` to check for an
 [interpolation into the next round](CROSS_ROUND_GUARD.md). The review
@@ -173,6 +179,12 @@ on speed and a check against registered map artwork. It keeps the original
 anchor and all previously accepted positions. The output records the guide,
 anchor time and confirming observation time. These estimates do not grant
 identity or observation ownership.
+
+After a short interruption, `companion_exit` can check which teammate
+remains a plausible guide. It requires a direct return, another portrait
+vote and two nearby players whose observations support a stable view.
+Only identity evidence can cross the interruption. The position estimates
+stay on their own side of it, with the gap left intact.
 
 The subsequent `coverage_contact` pass considers only missing rows at
 the edge of a continuous shot. It checks a short retained prior against

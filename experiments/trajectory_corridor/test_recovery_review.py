@@ -603,6 +603,7 @@ def test_named_carrier_slots_are_preserved_before_new_evidence(monkeypatch):
         review.opening_marker,
         review.mid_match_marker,
         review.group_motion,
+        review.relocation_destination,
     )
     assert all(rule in review.RULES for rule in rules)
     monkeypatch.setattr(review, "RULES", tuple(reversed(rules)))
@@ -627,11 +628,19 @@ def test_named_carrier_slots_are_preserved_before_new_evidence(monkeypatch):
     monkeypatch.setattr(review.opening_marker, "proposals", later)
     monkeypatch.setattr(review.mid_match_marker, "proposals", later)
     monkeypatch.setattr(review.group_motion, "proposals", later)
+    monkeypatch.setattr(review.relocation_destination, "proposals", later)
     record = review.review(raw, route, source, "m-r001", carrier=marker)
     assert seen == [
         ["portrait_bridge", "carrier_path"],
         ["portrait_bridge", "carrier_path", "opening_marker"],
         ["portrait_bridge", "carrier_path", "opening_marker", "mid_match_marker"],
+        [
+            "portrait_bridge",
+            "carrier_path",
+            "opening_marker",
+            "mid_match_marker",
+            "group_motion",
+        ],
     ]
     assert [w["rule"] for w in record["accepted"]] == [
         "portrait_bridge",
@@ -639,6 +648,7 @@ def test_named_carrier_slots_are_preserved_before_new_evidence(monkeypatch):
         "opening_marker",
         "mid_match_marker",
         "group_motion",
+        "relocation_destination",
     ]
-    assert len(record["conflicts"]) == 3
+    assert len(record["conflicts"]) == 4
     assert record["accepted"][1]["points"] == [point(80)]
