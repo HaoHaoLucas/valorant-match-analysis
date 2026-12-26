@@ -252,7 +252,10 @@ def test_export_checks_receipt_and_never_replaces_an_existing_review(
     monkeypatch.setattr(review.carrier_path, "proposals", proposals)
     from . import spatial_calibration
 
-    def calibrate(original, solved, recording, model, *, previous):
+    options = []
+
+    def calibrate(original, solved, recording, model, *, previous, stabilize=False):
+        options.append(stabilize)
         assert original == raw and solved == route and recording == source
         assert model == {"schema": "test"}
         assert previous["accepted"][-1]["rule"] == "carrier_path"
@@ -275,6 +278,38 @@ def test_export_checks_receipt_and_never_replaces_an_existing_review(
         profile_sha256=sha256(profile.read_bytes()).hexdigest(),
         points=[dict(player_uid="v", video_ms=160, position=[34, 48])],
     )
+    stable = tmp_path / "stable.json"
+    with pytest.raises(ValueError, match="requires a spatial profile"):
+        review.export(tmp_path, config, stable, stabilize_motion=True)
+    assert not stable.exists()
+    review.export(
+        tmp_path,
+        config,
+        stable,
+        carrier_video=video,
+        spatial_profile=profile,
+        stabilize_motion=True,
+    )
+    updated = orjson.loads(stable.read_bytes())
+    assert options == [False, True]
+    assert updated["spatial_calibration"].pop("method") == "motion_stabilized_v1"
+    assert updated == record
+    assert "invalidated_positions" not in updated
+    invalid = [
+        {"player_uid": "v", "video_ms": 240, "reason": "cross_round_interpolation"}
+    ]
+
+    def audit(original, solved, *, previous):
+        assert original == raw and solved == route
+        assert previous["accepted"][-1]["rule"] == "carrier_path"
+        return invalid
+
+    monkeypatch.setattr(review.cross_round_guard, "inspect_crossings", audit)
+    checked = tmp_path / "guarded.json"
+    review.export(
+        tmp_path, config, checked, carrier_video=video, guard_round_crossings=True
+    )
+    assert orjson.loads(checked.read_bytes())["invalidated_positions"] == invalid
     with pytest.raises(FileExistsError):
         review.export(tmp_path, config, output)
     config.write_bytes(config.read_bytes() + b" ")
@@ -536,13 +571,13 @@ def test_coverage_sees_accepted_companion_slots_regardless_of_input_order(monkey
 def test_interior_bridge_receives_both_earlier_adjustments(monkeypatch):
     raw, route, source = scene()
     first, second, third = (window(point(t)) for t in [80, 160, 240])
-    assert review.FOLLOWUP_RULES == (
+    assert review.PRE_CARRIER_RULES == (
         review.companion_prior,
         review.coverage_contact,
         review.portrait_bridge,
     )
-    monkeypatch.setattr(review, "RULES", tuple(reversed(review.FOLLOWUP_RULES)))
-    for rule, proposal in zip(review.FOLLOWUP_RULES, [first, second]):
+    monkeypatch.setattr(review, "RULES", tuple(reversed(review.PRE_CARRIER_RULES)))
+    for rule, proposal in zip(review.PRE_CARRIER_RULES, [first, second]):
         monkeypatch.setattr(rule, "proposals", lambda *_, previous, w=proposal: [w])
 
     def bridge(*_, previous):
@@ -555,3 +590,58 @@ def test_interior_bridge_receives_both_earlier_adjustments(monkeypatch):
     monkeypatch.setattr(review.portrait_bridge, "proposals", bridge)
     result = review.review(raw, route, source, "m-r001")
     assert result["accepted"][-1] == dict(third, rule="portrait_bridge")
+
+
+def test_named_carrier_slots_are_preserved_before_new_evidence(monkeypatch):
+    raw, route, source = scene()
+    assert review.FOLLOWUP_RULES == (
+        *review.PRE_CARRIER_RULES,
+        *review.CORROBORATION_RULES,
+    )
+    rules = (
+        review.portrait_bridge,
+        review.opening_marker,
+        review.mid_match_marker,
+        review.group_motion,
+        review.relocation_destination,
+        review.return_detections,
+    )
+    assert all(rule in review.RULES for rule in rules)
+    monkeypatch.setattr(review, "RULES", tuple(reversed(rules)))
+    marker = object()
+    seen = []
+
+    def before(*_, previous):
+        assert not previous["accepted"]
+        return [window(point(0))]
+
+    def named(*_, previous, carrier):
+        assert carrier is marker
+        assert previous["accepted"][-1]["rule"] == "portrait_bridge"
+        return [dict(window(point(80)), rule="carrier_path")]
+
+    def later(*_, previous):
+        seen.append([w["rule"] for w in previous["accepted"]])
+        return [window(point(80, 40)), window(point(80 + 80 * len(seen)))]
+
+    monkeypatch.setattr(review.portrait_bridge, "proposals", before)
+    monkeypatch.setattr(review.carrier_path, "proposals", named)
+    monkeypatch.setattr(review.opening_marker, "proposals", later)
+    monkeypatch.setattr(review.mid_match_marker, "proposals", later)
+    monkeypatch.setattr(review.group_motion, "proposals", later)
+    monkeypatch.setattr(review.relocation_destination, "proposals", later)
+    monkeypatch.setattr(review.return_detections, "proposals", later)
+    record = review.review(raw, route, source, "m-r001", carrier=marker)
+    expected = [
+        "portrait_bridge",
+        "carrier_path",
+        "opening_marker",
+        "mid_match_marker",
+        "group_motion",
+        "relocation_destination",
+        "return_detections",
+    ]
+    assert seen == [expected[:i] for i in range(2, len(expected))]
+    assert [w["rule"] for w in record["accepted"]] == expected
+    assert len(record["conflicts"]) == len(expected) - 2
+    assert record["accepted"][1]["points"] == [point(80)]

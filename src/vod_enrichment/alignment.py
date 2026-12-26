@@ -90,15 +90,19 @@ def same_live_segment(segments: list[Segment], first_ms: float, second_ms: float
 
 
 def nonlive_frame(frame):
-    flags = frame.get('validity', {})
-    return (flags.get('broadcast_replay', frame.get('broadcast_replay', False))
-            or flags.get('clock_span_kind', frame.get('clock_span_kind')) not in (None, 'live'))
+    # Both the decoder and a later validity pass can identify a replay.
+    # An explicit veto from either source survives a stale live flag.
+    return any(flags.get('broadcast_replay')
+               or flags.get('clock_span_kind') not in (None, 'live')
+               for flags in (frame, frame.get('validity', {})))
 
 
 def valid_minimap_frame(frame):
     flags = frame.get('validity', {})
     return (frame.get('view_valid') is True and not nonlive_frame(frame)
             and not frame.get('cut') and not flags.get('cut')
+            and frame.get('layout_valid') is not False
+            and frame.get('registration_valid') is not False
             and flags.get('layout_valid') is not False
             and flags.get('registration_valid') is not False)
 
