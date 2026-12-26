@@ -325,6 +325,11 @@ def _reserved(previous):
 def _fixed(raw, route, previous):
     """Keep raw and reviewed commitments as immovable route boundaries."""
     fixed = _reserved(previous)
+    for cell in (previous or {}).get("invalidated_positions", ()):
+        key = cell["player_uid"], cell["video_ms"]
+        if key in fixed:
+            raise ValueError("Cannot invalidate a reviewed position")
+        fixed[key] = None
     roster = {p["player_uid"] for p in route["roster"]}
     for native, frame in zip(raw["frames"], route["frames"], strict=True):
         if (

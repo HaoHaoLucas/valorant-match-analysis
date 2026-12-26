@@ -159,6 +159,7 @@ def protected_times(raw, route, *, previous=None):
             result.add(b["video_ms"])
     if previous is not None:
         result.update(p["video_ms"] for w in previous["accepted"] for p in w["points"])
+        result.update(c["video_ms"] for c in previous.get("invalidated_positions", ()))
     return frozenset(result)
 
 

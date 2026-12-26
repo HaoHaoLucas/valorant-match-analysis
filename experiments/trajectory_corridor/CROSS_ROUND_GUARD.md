@@ -19,6 +19,12 @@ It leaves the inputs unchanged. Each record contains `round_uid`, `player_uid`,
 `partial_ms` detector ticks, if any. Use the captured native times without
 rounding. The result is local to a single capture.
 
+The offline review accepts `--guard-round-crossings` and stores these
+records under `invalidated_positions`. A review without that option
+has no such field. Pass the complete review to calibration and
+`phase_alignment.protected_times` so a later operation cannot silently
+restore an invalid interpolation or shift the lookup away from it.
+
 ## Evidence requirements
 
 - The existing reset detector confirms at least three distinct portraits

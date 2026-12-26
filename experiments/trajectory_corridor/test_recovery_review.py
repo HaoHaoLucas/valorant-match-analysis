@@ -294,6 +294,22 @@ def test_export_checks_receipt_and_never_replaces_an_existing_review(
     assert options == [False, True]
     assert updated["spatial_calibration"].pop("method") == "motion_stabilized_v1"
     assert updated == record
+    assert "invalidated_positions" not in updated
+    invalid = [
+        {"player_uid": "v", "video_ms": 240, "reason": "cross_round_interpolation"}
+    ]
+
+    def audit(original, solved, *, previous):
+        assert original == raw and solved == route
+        assert previous["accepted"][-1]["rule"] == "carrier_path"
+        return invalid
+
+    monkeypatch.setattr(review.cross_round_guard, "inspect_crossings", audit)
+    checked = tmp_path / "guarded.json"
+    review.export(
+        tmp_path, config, checked, carrier_video=video, guard_round_crossings=True
+    )
+    assert orjson.loads(checked.read_bytes())["invalidated_positions"] == invalid
     with pytest.raises(FileExistsError):
         review.export(tmp_path, config, output)
     config.write_bytes(config.read_bytes() + b" ")
@@ -582,7 +598,12 @@ def test_named_carrier_slots_are_preserved_before_new_evidence(monkeypatch):
         *review.PRE_CARRIER_RULES,
         *review.CORROBORATION_RULES,
     )
-    rules = (review.portrait_bridge, review.opening_marker, review.group_motion)
+    rules = (
+        review.portrait_bridge,
+        review.opening_marker,
+        review.mid_match_marker,
+        review.group_motion,
+    )
     assert all(rule in review.RULES for rule in rules)
     monkeypatch.setattr(review, "RULES", tuple(reversed(rules)))
     marker = object()
@@ -604,17 +625,20 @@ def test_named_carrier_slots_are_preserved_before_new_evidence(monkeypatch):
     monkeypatch.setattr(review.portrait_bridge, "proposals", before)
     monkeypatch.setattr(review.carrier_path, "proposals", named)
     monkeypatch.setattr(review.opening_marker, "proposals", later)
+    monkeypatch.setattr(review.mid_match_marker, "proposals", later)
     monkeypatch.setattr(review.group_motion, "proposals", later)
     record = review.review(raw, route, source, "m-r001", carrier=marker)
     assert seen == [
         ["portrait_bridge", "carrier_path"],
         ["portrait_bridge", "carrier_path", "opening_marker"],
+        ["portrait_bridge", "carrier_path", "opening_marker", "mid_match_marker"],
     ]
     assert [w["rule"] for w in record["accepted"]] == [
         "portrait_bridge",
         "carrier_path",
         "opening_marker",
+        "mid_match_marker",
         "group_motion",
     ]
-    assert len(record["conflicts"]) == 2
+    assert len(record["conflicts"]) == 3
     assert record["accepted"][1]["points"] == [point(80)]

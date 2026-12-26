@@ -18,7 +18,8 @@ milliseconds, the player identified by the side card and the position
 inferred from the minimap marker. Either reading can be null. Other
 resolutions or layouts require omitting the option.
 
-The `carrier_path` pass runs last. It requires repeated independent
+The `carrier_path` pass reserves supported positions before the marker
+and group passes. It requires repeated independent
 matches between a named card and a unique moving or stationary marker.
 It cannot assign the marker from color alone. The fit can fill missing
 positions inside its support or adjust uncertain estimates, including
@@ -27,6 +28,30 @@ positions, map geometry, motion, camera continuity and life boundaries.
 The output retains both marker and named timestamps. Inspect them when a
 player drops the Spike, passes it to a teammate or uses an ability. These
 estimates never grant ownership of a detection.
+
+### Stationary artifacts and crowded positions
+
+The remaining passes each receive the complete review so far. A conflict
+with an accepted player and time withholds the new window.
+
+- `opening_marker` checks a distant stationary portrait against registered
+  artwork, the return of the player and independent visual evidence. An
+  off-map machine assignment can be wrong even at high confidence. Keep
+  the original detections so the proposed alternative can be inspected.
+- `mid_match_marker` checks a single unsupported detection against the
+  surrounding shot and independent contacts. A persistent group and
+  the player's own later measurements can support a position estimate.
+- `group_motion` estimates movement into or out of overlapping portraits
+  and location within a stationary cluster. Its output retains ambiguous
+  identity. Preserve the reported uncertainty and do not use the estimates
+  as independent personal observations.
+
+Add `--guard-round-crossings` to check for an
+[interpolation into the next round](CROSS_ROUND_GUARD.md). The review
+lists `invalidated_positions` with both endpoint identifiers. Treat
+these positions as missing, keep the original player and time in the
+denominator, and leave the life state unchanged. Calibration and phase
+alignment reserve these cells. Keep the original route for comparison.
 
 ### Applying a frozen calibration
 
@@ -37,6 +62,10 @@ fitted on separate series. The review stores its digest and a separate
 layout is unsupported. Each entry contains `player_uid`, `video_ms` and
 `position`. Apply these points to a copy after the accepted windows.
 The two sets of positions are disjoint.
+
+Use `--stabilize-motion` with a spatial profile to test local motion
+fits and time-dependent registration. Compare the resulting speed,
+turns and instantaneous errors on matched snapshots as well as hit rates.
 
 For snapshot comparisons, build the clock on the original frames. Use
 [phase alignment](PHASE_ALIGNMENT.md) for optional timing adjustments

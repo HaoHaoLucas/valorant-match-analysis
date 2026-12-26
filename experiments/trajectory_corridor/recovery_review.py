@@ -17,6 +17,7 @@ from . import (
     carrier_path,
     companion_prior,
     coverage_contact,
+    cross_round_guard,
     crowd_edge,
     crowd_pair,
     drift_prior,
@@ -26,6 +27,7 @@ from . import (
     global_assignment,
     group_motion,
     long_interpolation,
+    mid_match_marker,
     mirror_path_evidence,
     moving_opening,
     occluded_return,
@@ -53,7 +55,7 @@ from . import (
 from .evidence_io import publish
 
 PRE_CARRIER_RULES = (companion_prior, coverage_contact, portrait_bridge)
-CORROBORATION_RULES = (opening_marker, group_motion)
+CORROBORATION_RULES = (opening_marker, mid_match_marker, group_motion)
 FOLLOWUP_RULES = (*PRE_CARRIER_RULES, *CORROBORATION_RULES)
 EXTENDED_RULES = (
     triple_stack,
@@ -183,7 +185,7 @@ def resolve(route, windows):
     )
 
 
-def review(raw, route, source, round_uid, *, carrier=None):
+def review(raw, route, source, round_uid, *, carrier=None, guard_round_crossings=False):
     _check_capture(raw, route, source, round_uid)
     windows, additions, surface, contact, mobility = [], [], [], [], []
     overlap, extended, dependent = [], [], []
@@ -237,6 +239,10 @@ def review(raw, route, source, round_uid, *, carrier=None):
         else:
             continue
         previous = extend_review(route, previous, refinements)
+    if guard_round_crossings:
+        previous["invalidated_positions"] = cross_round_guard.inspect_crossings(
+            raw, route, previous=previous
+        )
     return previous
 
 
@@ -270,6 +276,7 @@ def export(
     carrier_video=None,
     spatial_profile=None,
     stabilize_motion=False,
+    guard_round_crossings=False,
 ):
     """Publish a separate review file. Only use complete, immutable V2 captures."""
     if stabilize_motion and spatial_profile is None:
@@ -297,7 +304,14 @@ def export(
     if carrier_video is not None:
         _check_capture(raw, route, source, receipt["round_uid"])
         carrier = carrier_marker.capture(carrier_video, raw, source)
-    result = review(raw, route, source, receipt["round_uid"], carrier=carrier)
+    result = review(
+        raw,
+        route,
+        source,
+        receipt["round_uid"],
+        carrier=carrier,
+        guard_round_crossings=guard_round_crossings,
+    )
     if carrier is not None:
         result["carrier_evidence"] = carrier
     if spatial_profile is not None:
@@ -352,5 +366,10 @@ if __name__ == "__main__":
         "--stabilize-motion",
         action="store_true",
         help="Use temporal stabilization with --spatial-profile",
+    )
+    parser.add_argument(
+        "--guard-round-crossings",
+        action="store_true",
+        help="Withhold interpolations that cross into the next round",
     )
     print(orjson.dumps(export(**vars(parser.parse_args()))).decode())

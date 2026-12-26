@@ -221,6 +221,27 @@ def test_no_measurement_leaks_across_a_detector_segment(surface):
     assert edits and all(t < 100 for _, t in edits)
 
 
+@pytest.mark.parametrize("stabilize", [False, True])
+def test_cross_round_cells_cannot_be_restored_by_a_calibration(surface, stabilize):
+    from .phase_alignment import protected_times
+
+    raw, route, source, profile = scene()
+    cell = {"player_uid": "u", "video_ms": 150}
+    review = {"accepted": [], "invalidated_positions": [cell]}
+    result = spatial.calibrate(
+        raw, route, source, profile, previous=review, stabilize=stabilize
+    )
+    assert ("u", 150) not in result
+    assert protected_times(raw, route, previous=review) == {150}
+    review["accepted"].append(
+        {"player_uid": "u", "points": [dict(video_ms=150, position=[30, 50])]}
+    )
+    with pytest.raises(ValueError, match="Cannot invalidate"):
+        spatial.calibrate(
+            raw, route, source, profile, previous=review, stabilize=stabilize
+        )
+
+
 def test_an_original_claim_lost_in_the_solution_cannot_be_reinterpreted(surface):
     raw, route, source, profile = scene()
     raw["frames"][3]["players"][0].update(
