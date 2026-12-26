@@ -5,7 +5,7 @@ portrait, change life state, or supply an identity without the side card.
 """
 
 from bisect import bisect_left, bisect_right
-from itertools import groupby, combinations
+from itertools import combinations, groupby, pairwise
 from math import dist
 
 from src.vod_enrichment.alignment import valid_minimap_frame
@@ -22,11 +22,20 @@ from .weak_observation import _grid
 
 def _tracks(readings):
     """A change of holder splits the track even if the marker was obscured."""
-    for uid in sorted({k for _, k, _ in readings if k}):
+    claims = [(i, k) for i, (_, k, _) in enumerate(readings) if k]
+    # A blank card between two different holders cannot establish when the
+    # handoff happened. Neither side may borrow a marker inside that interval.
+    handoffs = {
+        i
+        for (a, left), (b, right) in pairwise(claims)
+        if left != right
+        for i in range(a + 1, b)
+    }
+    for uid in sorted({k for _, k in claims}):
         path = []
         named = False
         previous = None
-        for t, holder, xy in readings:
+        for i, (t, holder, xy) in enumerate(readings):
             if path:
                 last, prev, _ = path[-1]
                 # Require uninterrupted side-card confirmation for longer marker gaps.
@@ -39,7 +48,7 @@ def _tracks(readings):
                     if len(path) >= 4:
                         yield uid, path
                     path = []
-            if xy is not None and holder in (None, uid):
+            if i not in handoffs and xy is not None and holder in (None, uid):
                 path.append((t, xy, holder == uid))
                 named = holder == uid
             previous = t
@@ -346,9 +355,14 @@ def _independent(results, times):
     # Separate fits cannot guarantee a safe join if both change adjacent
     # frames. Withhold both rather than relying on proposal ordering.
     by_uid = {}
+    marker_owner = {}
+    conflicts = set()
     for i, w in enumerate(results):
         by_uid.setdefault(w["player_uid"], []).append((w["start_ms"], w["end_ms"], i))
-    conflicts = set()
+        for t in w.get("marker_ms", ()):
+            other = marker_owner.setdefault(t, i)
+            if i != other:
+                conflicts.update((i, other))
     for windows in by_uid.values():
         for (_, end, i), (start, _, j) in combinations(sorted(windows), 2):
             if bisect_left(times, start) <= bisect_left(times, end) + 1:

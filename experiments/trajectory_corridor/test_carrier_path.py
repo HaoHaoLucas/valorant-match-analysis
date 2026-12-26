@@ -246,3 +246,33 @@ def test_overlapping_and_touching_fits_are_withheld_together():
         )
     ]
     assert path._independent(windows, list(range(17))) == windows[-2:]
+
+
+@pytest.mark.parametrize("blanks", [1, 2, 3])
+def test_holder_change_does_not_lend_an_unnamed_marker_to_either_side(blanks):
+    raw, route, s, carrier = scene()
+    names = ["p"] * 4 + [None] * blanks + ["q"] * 4
+    for frames in (raw["frames"], route["frames"], raw["observations"]):
+        for i in range(len(frames), 3 * (len(names) - 1) + 1):
+            frames.append(dict(deepcopy(frames[-1]), video_ms=i * 70))
+    for stream in (raw, route):
+        for f in stream["frames"]:
+            f["players"][1] = dict(f["players"][0], player_uid="q")
+    readings = tuple((210 * i, uid, [20 + i * 0.65, 30]) for i, uid in enumerate(names))
+    left, right = propose(raw, route, s, replace(carrier, readings=readings))
+    assert left["player_uid"] == "p" and right["player_uid"] == "q"
+    assert left["marker_ms"] == [t for t, u, _ in readings if u == "p"]
+    assert right["marker_ms"] == [t for t, u, _ in readings if u == "q"]
+    assert left["end_ms"] == 630 and right["start_ms"] == 210 * (4 + blanks)
+    assert not path._independent(
+        [dict(left, marker_ms=[840]), dict(right, marker_ms=[840])],
+        [f["video_ms"] for f in route["frames"]],
+    )
+
+
+def test_single_holder_can_still_use_a_marker_when_one_card_is_unreadable():
+    raw, route, s, carrier = scene()
+    readings = list(carrier.readings)
+    readings[3] = (630, None, readings[3][2])
+    (result,) = propose(raw, route, s, replace(carrier, readings=tuple(readings)))
+    assert 630 in result["marker_ms"] and 630 not in result["named_ms"]
