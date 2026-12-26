@@ -9,7 +9,7 @@ from src.vod_enrichment.trajectory_route_surface import load
 from src.vod_enrichment.trajectory_team_paths import carrier_conflict, valid_point
 from src.vod_enrichment.trajectory_teleport import teleport_agent
 
-from .companion_prior import _safe
+from .companion_prior import _reserved, _safe
 from .mirrored_brackets import _observed
 from .physical_paths import _bad, _SPEED
 from .portal_return import _owned
@@ -52,12 +52,12 @@ def _windows(rows, times, uid):
             yield a, m, n, b
 
 
-def _contact(rows, times, ev, uid, a, m, n, b, reserved):
+def _contact(raw, rows, times, ev, uid, a, m, n, b, owners, reviewed):
     """A teammate occupied the landing site just before the excursion."""
     left, tip, tail, right = (rows[i][uid]["position"] for i in (a, m, n, b))
     dot = sum((x - y) * (z - w) for x, y, z, w in zip(tip, left, tail, right))
     if dot < 0.6 * dist(left, tip) * dist(right, tail):
-        return False
+        return None
     for i in range(m - 1, a - 1, -1):
         if times[m] - times[i] > 600:
             break
@@ -65,20 +65,26 @@ def _contact(rows, times, ev, uid, a, m, n, b, reserved):
             if (
                 v != uid
                 and ev.teams[v] == ev.teams[uid]
-                and (v, times[i]) not in reserved
+                and any(
+                    q["player_uid"] == v and q.get("life_state") == "alive"
+                    for q in raw["frames"][i]["players"]
+                )
                 and p.get("identity_status") == "assigned"
                 and p.get("life_state") == "alive"
-                and _owned(rows[i], times[i], v, ev)
+                and (d := _owned(rows[i], times[i], v, ev))
+                and not d.get("shared_uids")
+                and d["detection_id"] not in reviewed
+                and owners[d["detection_id"]] == {v}
                 and dist(p["position"], tip) <= 2
             ):
-                return True
-    return False
+                return v
+    return None
 
 
 def _support(ticks, uid, ev, claimed, xy, stamps):
     """Only independent strong readings of a single stationary portrait count."""
     support = []
-    for t in stamps:
+    for t in stamps[1:-1]:
         tick = ticks.get(t)
         if not tick:
             continue
@@ -111,7 +117,7 @@ def _support(ticks, uid, ev, claimed, xy, stamps):
             and _identity_vote(d, uid) >= 0.8
         ):
             support.append((t, oid))
-    count = sum(t in ticks for t in stamps)
+    count = sum(t in ticks for t in stamps[1:-1])
     if len(support) < max(4, 0.7 * count):
         return []
     knots = [stamps[0], *(t for t, _ in support), stamps[-1]]
@@ -138,26 +144,22 @@ def proposals(raw, route, source, *, previous):
     ev = portrait_evidence(raw)
     ticks = {t["video_ms"]: t for t in observations}
     frames = route["frames"]
-    reserved = {
-        (w["player_uid"], p["video_ms"])
-        for w in previous["accepted"]
-        for p in w["points"]
-    }
-    claimed = {
-        oid
-        for stream in (raw["frames"], frames)
-        for f in stream
-        for p in f["players"]
-        for key in ("observation_ids", "support_ids", "identity_support_ids")
-        for oid in p.get(key, ())
-    }
-    claimed.update(
-        oid for w in previous["accepted"] for oid in w.get("evidence_ids", ())
-    )
-    for window in previous["accepted"]:
-        if window.get("rule") == "relocation_destination":
-            for ids in window["evidence"].values():
-                claimed.update(ids)
+    reserved = _reserved(previous)
+    owners = {}
+    for stream in (raw["frames"], frames):
+        for frame in stream:
+            for p in frame["players"]:
+                for key in ("observation_ids", "support_ids", "identity_support_ids"):
+                    for oid in p.get(key, ()):
+                        owners.setdefault(oid, set()).add(p["player_uid"])
+    reviewed = set()
+    for group in ("accepted", "conflicts"):
+        for w in previous.get(group, ()):
+            reviewed.update(w.get("evidence_ids", ()))
+            if w.get("rule") == "relocation_destination":
+                for ids in w["evidence"].values():
+                    reviewed.update(ids)
+    claimed = reviewed.union(owners)
     surface = None
     out = []
     uses = Counter()
@@ -169,14 +171,18 @@ def proposals(raw, route, source, *, previous):
             valid_minimap_frame(f) for f in frames[a : b + 1]
         ):
             continue
-        if not _contact(rows, times, ev, uid, a, m, n, b, reserved):
+        peer = _contact(raw, rows, times, ev, uid, a, m, n, b, owners, reviewed)
+        if peer is None:
             continue
         if not _safe(
-            raw, frames, rows, times, {uid}, a, b, ev, reserved, uid, a + 1, b - 1
+            raw, frames, rows, times, {uid, peer}, a, b, ev, reserved, uid, a + 1, b - 1
         ):
             continue
         if not all(
-            (d := _owned(rows[i], times[i], uid, ev)) and _identity_vote(d, uid) >= 0.8
+            (d := _owned(rows[i], times[i], uid, ev))
+            and not d.get("shared_uids")
+            and d["detection_id"] not in reviewed
+            and _identity_vote(d, uid) >= 0.8
             for i in (a, b)
         ):
             continue
@@ -189,7 +195,7 @@ def proposals(raw, route, source, *, previous):
             ]
             for t in stamps
         }
-        support = _support(ticks, uid, ev, claimed, xy, times[m : n + 1])
+        support = _support(ticks, uid, ev, claimed, xy, stamps)
         if not support:
             continue
         if surface is None:

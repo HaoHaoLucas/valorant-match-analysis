@@ -236,3 +236,106 @@ def test_support_requires_single_nearby_detection(scene):
         d = tick["detections"][-1]
         tick["detections"].append(dict(d, detection_id=d["detection_id"] + "b"))
     assert not plans(scene)
+
+
+@pytest.mark.parametrize("stream", [0, 1])
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("identity_conflict", True),
+        ("rejected_observation_ids", ["v0"]),
+        ("life_state", "dead"),
+        ("provenance", {"human_confirmed": True}),
+        ("verified_displacement", True),
+    ],
+)
+def test_contact_must_be_safe_in_both_streams(scene, stream, field, value):
+    scene[stream]["frames"][0]["players"][1][field] = value
+    assert not plans(scene)
+
+
+@pytest.mark.parametrize("reason", ["shared", "other_owner", "indirect", "relocation"])
+def test_contact_must_be_exclusive_and_continuous(scene, reason):
+    raw, route, _ = scene
+    if reason == "shared":
+        raw["observations"][0]["detections"][1]["shared_uids"] = ["u", "v"]
+    elif reason == "other_owner":
+        raw["frames"][0]["players"][0]["observation_ids"] = ["v0"]
+    elif reason == "indirect":
+        route["frames"][1]["players"][0]["support_ids"] = ["v0"]
+    else:
+        raw["possible_visual_relocations"] = [
+            dict(player_uid="v", previous_video_ms=0, video_ms=70)
+        ]
+    assert not plans(scene)
+
+
+@pytest.mark.parametrize("group", ["accepted", "conflicts"])
+@pytest.mark.parametrize(
+    "record",
+    [
+        dict(points=[dict(video_ms=0)]),
+        dict(points=[], evidence_ids=["v0"]),
+        dict(points=[], evidence_ids=["free2", "free3", "free4"]),
+        dict(
+            points=[],
+            rule="relocation_destination",
+            evidence={"arrival_ids": ["free2", "free3", "free4"]},
+        ),
+    ],
+)
+def test_prior_contact_and_detection_claims(scene, group, record):
+    previous = {"accepted": [], "conflicts": []}
+    previous[group].append(dict(player_uid="v", **record))
+    assert not rule.proposals(*scene, previous=previous)
+
+
+def test_middle_run_cannot_bridge_unwitnessed_flanks(scene):
+    raw, route, _ = scene
+    originals = [
+        deepcopy(s) for s in (raw["frames"], route["frames"], raw["observations"])
+    ]
+    raw["frames"], route["frames"], raw["observations"] = [], [], []
+    for i in range(31):
+        anchor = i in (0, 30)
+        middle = 12 <= i <= 18
+        native, frame, tick = [
+            deepcopy(stream[0 if anchor else 1]) for stream in originals
+        ]
+        for f in (native, frame, tick):
+            f["video_ms"] = i * 100
+        xy = [20, 40] if anchor else [36, 40]
+        for f in (native, frame):
+            target, peer = f["players"]
+            peer.update(position=[36, 40], observation_ids=[f"v{i}"])
+            if target.get("observation_ids"):
+                target.update(position=xy, observation_ids=[f"u{i}"])
+        target = frame["players"][0]
+        if not anchor and not middle:
+            target.update(
+                position=[20 + 16 * min(i, 30 - i) / 12, 40],
+                method="v2_bracket",
+                position_source="interpolated",
+                observation_ids=[],
+            )
+        target_det, peer_det = tick["detections"][:2]
+        target_det.update(center_plot=xy, detection_id=f"u{i}")
+        peer_det.update(center_plot=[36, 40], detection_id=f"v{i}")
+        if middle:
+            tick["detections"][-1]["detection_id"] = f"free{i}"
+        elif not anchor:
+            tick["detections"] = [peer_det]
+        raw["frames"].append(native)
+        route["frames"].append(frame)
+        raw["observations"].append(tick)
+    assert not plans(scene)
+    ticks = raw["observations"]
+    raw["observations"] = [ticks[0], *ticks[12:19], ticks[-1]]
+    assert not plans(scene)
+    raw["observations"] = ticks
+    for i, tick in enumerate(raw["observations"][1:-1], 1):
+        if not 12 <= i <= 18:
+            tick["detections"].append(
+                dict(originals[2][1]["detections"][-1], detection_id=f"free{i}")
+            )
+    assert len(plans(scene)[0]["points"]) == 29
