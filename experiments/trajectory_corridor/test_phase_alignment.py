@@ -42,9 +42,9 @@ def events(first=0, *, late=False, second=1000):
     return data
 
 
-def timer(offset=100):
+def timer(offset=100, *, half=20):
     edges = tuple(
-        Transition(99 - k, k * 1000 + offset - 20, k * 1000 + offset + 20)
+        Transition(99 - k, k * 1000 + offset - half, k * 1000 + offset + half)
         for k in range(1, 9)
     )
     return CountdownFit(offset, edges, mad_ms=0, max_error_ms=0)
