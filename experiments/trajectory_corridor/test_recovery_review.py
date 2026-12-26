@@ -252,7 +252,10 @@ def test_export_checks_receipt_and_never_replaces_an_existing_review(
     monkeypatch.setattr(review.carrier_path, "proposals", proposals)
     from . import spatial_calibration
 
-    def calibrate(original, solved, recording, model, *, previous):
+    options = []
+
+    def calibrate(original, solved, recording, model, *, previous, stabilize=False):
+        options.append(stabilize)
         assert original == raw and solved == route and recording == source
         assert model == {"schema": "test"}
         assert previous["accepted"][-1]["rule"] == "carrier_path"
@@ -275,6 +278,22 @@ def test_export_checks_receipt_and_never_replaces_an_existing_review(
         profile_sha256=sha256(profile.read_bytes()).hexdigest(),
         points=[dict(player_uid="v", video_ms=160, position=[34, 48])],
     )
+    stable = tmp_path / "stable.json"
+    with pytest.raises(ValueError, match="requires a spatial profile"):
+        review.export(tmp_path, config, stable, stabilize_motion=True)
+    assert not stable.exists()
+    review.export(
+        tmp_path,
+        config,
+        stable,
+        carrier_video=video,
+        spatial_profile=profile,
+        stabilize_motion=True,
+    )
+    updated = orjson.loads(stable.read_bytes())
+    assert options == [False, True]
+    assert updated["spatial_calibration"].pop("method") == "motion_stabilized_v1"
+    assert updated == record
     with pytest.raises(FileExistsError):
         review.export(tmp_path, config, output)
     config.write_bytes(config.read_bytes() + b" ")
