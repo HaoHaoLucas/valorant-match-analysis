@@ -205,6 +205,32 @@ def test_reject_mismatched_or_missing_clock():
         align(ix, base, number=0)
 
 
+@pytest.mark.parametrize("other", ["12-m1-r003", "12-m2-r002", None])
+def test_mixed_rounds_are_rejected_even_on_identical_native_grids(other):
+    rows = frames()
+    for i, row in enumerate(rows):
+        row["round_uid"] = "12-m1-r002" if i < 101 else other
+    ix, base = clock(rows)
+    with pytest.raises(ValueError, match="round"):
+        align(ix, base, readings=timer())
+    prov = dict(matched_replay_positions_used=False)
+    raw = dict(frames=deepcopy(rows), provenance=prov)
+    route = dict(frames=rows, provenance=dict(upstream=prov))
+    with pytest.raises(ValueError, match="round"):
+        protected_times(raw, route)
+
+
+@pytest.mark.parametrize("uid", ["12-m1-r002", "12-m1-r2"])
+def test_recognizable_round_number_must_match_the_event_clock(uid):
+    rows = frames()
+    for row in rows:
+        row["round_uid"] = uid
+    ix, base = clock(rows)
+    assert align(ix, base, readings=timer()).video_ms(2000) == 2060
+    with pytest.raises(ValueError, match="round number"):
+        align(ix, base, readings=timer(), number=3)
+
+
 def test_verified_clock_still_uses_the_accepted_phase_without_a_countdown():
     ix, base = clock(shift=100)
     result = align(ix, base, sequence=events(first=200))
