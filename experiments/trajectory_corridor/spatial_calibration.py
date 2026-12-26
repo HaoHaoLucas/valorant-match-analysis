@@ -1,6 +1,6 @@
 """Optional native-pixel calibration of visually supported V2 positions."""
 
-from collections import Counter
+from collections import defaultdict
 from dataclasses import dataclass
 from math import dist, isfinite
 
@@ -163,6 +163,16 @@ class _Anchor:
     clearance: float
 
 
+def _positions(players, t, reserved):
+    """Prior reviews supply the actual geometry of neighbors on this frame."""
+    return {
+        p["player_uid"]: xy
+        for p in players
+        if p.get("life_state") != "dead"
+        and _xy(xy := reserved.get((p["player_uid"], t), p.get("position")))
+    }
+
+
 def _anchors(raw, route, layout, reserved):
     """Bind evidence by detection ID, ownership, native time and native pixel."""
     indices = {f["video_ms"]: i for i, f in enumerate(route["frames"])}
@@ -186,28 +196,35 @@ def _anchors(raw, route, layout, reserved):
             seen.add(key)
             detections[key] = d
         players = f["players"]
-        positions = {
-            q["player_uid"]: q["position"]
-            for q in players
-            if q.get("life_state") != "dead" and _xy(q.get("position"))
-        }
+        native = {q["player_uid"]: q for q in raw["frames"][i]["players"]}
+        positions = _positions(players, t, reserved)
         visual = {
             key: d["center_plot"]
             for key, d in detections.items()
             if _xy(d.get("center_plot"))
         }
-        owners = Counter(key for p in players for key in p.get("observation_ids", ()))
+        # The same player can own a detection in both streams. A competing
+        # original claim remains a conflict even if V2 later dropped it.
+        owners = defaultdict(set)
+        for q in (*players, *native.values()):
+            for key in q.get("observation_ids", ()):
+                owners[key].add(q["player_uid"])
         for p in players:
+            uid = p["player_uid"]
             ids = p.get("observation_ids", ())
+            original = native[uid]
+            claims = original.get("observation_ids", ())
             if (
                 p.get("method") != "v2_track_assignment"
                 or p.get("position_source") not in ("observed", "tracked")
                 or len(ids) != 1
-                or owners[ids[0]] != 1
+                or len(owners[ids[0]]) != 1
+                or (claims and claims != ids)
+                or original.get("life_state") not in ("alive", "unknown")
                 or not _clear(p, t, reserved)
             ):
                 continue
-            uid, pos = p["player_uid"], p["position"]
+            pos = p["position"]
             d = detections.get(ids[0])
             if not d or not evidence.allows(t, ids[0], uid):
                 continue
@@ -233,7 +250,7 @@ def _anchors(raw, route, layout, reserved):
     return result
 
 
-def _supported(times, live, track, anchors, reserved, i, diameter):
+def _supported(times, live, track, native, anchors, reserved, i, diameter):
     p = track[i]
     uid = p["player_uid"]
     if not _clear(p, times[i], reserved):
@@ -264,13 +281,17 @@ def _supported(times, live, track, anchors, reserved, i, diameter):
     ):
         return False
     for k in range(left + 1, right + 1):
-        if (
-            not live[k]
-            or not _clear(track[k], times[k], reserved)
-            or track[k].get("break_before")
-            or track[k].get("life_segment_id") != track[left].get("life_segment_id")
-        ):
+        if not live[k] or not _clear(track[k], times[k], reserved):
             return False
+        for stream in (track, native):
+            q = stream[k]
+            if (
+                q.get("life_state") not in ("alive", "unknown")
+                or q.get("break_before")
+                or q.get("boundary_reason")
+                or q.get("life_segment_id") != stream[left].get("life_segment_id")
+            ):
+                return False
     alpha = (times[i] - times[left]) / (times[right] - times[left])
     interpolation = [
         x + alpha * (y - x)
@@ -304,7 +325,13 @@ def _reserved(previous):
 def _fixed(raw, route, previous):
     """Keep raw and reviewed commitments as immovable route boundaries."""
     fixed = _reserved(previous)
+    roster = {p["player_uid"] for p in route["roster"]}
     for native, frame in zip(raw["frames"], route["frames"], strict=True):
+        if (
+            len(native["players"]) != len(roster)
+            or {p["player_uid"] for p in native["players"]} != roster
+        ):
+            raise ValueError("Inconsistent native roster")
         protected = {
             p["player_uid"]
             for p in native["players"]
@@ -346,25 +373,19 @@ def calibrate(raw, route, source, profile, *, previous=None):
     route_live = [valid_minimap_frame(f) for f in frames]
     live = [ok and t not in invalid for ok, t in zip(route_live, times)]
     rows = [{p["player_uid"]: p for p in f["players"]} for f in frames]
+    originals = [{p["player_uid"]: p for p in f["players"]} for f in raw["frames"]]
     # A teammate can cross between the two detector ticks or be present
     # only in a later recovery review. Check the output frame as well.
-    positions = [
-        {
-            u: xy
-            for u, p in row.items()
-            if p.get("life_state") != "dead"
-            and _xy(xy := reserved.get((u, t), p.get("position")))
-        }
-        for t, row in zip(times, rows)
-    ]
+    positions = [_positions(f["players"], t, reserved) for t, f in zip(times, frames)]
     result = {}
     for uid in rows[0]:
         track = [row[uid] for row in rows]
+        native = [row[uid] for row in originals]
         corrections = {}
         weights = [0.0] * len(frames)
         for i, valid in enumerate(live):
             if not valid or not _supported(
-                times, live, track, anchors, reserved, i, layout.diameter
+                times, live, track, native, anchors, reserved, i, layout.diameter
             ):
                 continue
             pos = track[i]["position"]
