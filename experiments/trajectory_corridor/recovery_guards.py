@@ -14,6 +14,14 @@ def portrait_evidence(raw):
     return WindowEvidence(raw, teams)
 
 
+def replay_overlap(raw, start, end):
+    """Include replay intervals even if the endpoints have stale live flags."""
+    return any(
+        lo <= end and hi >= start
+        for lo, hi in raw.get("broadcast_replay_intervals_ms", ())
+    )
+
+
 def relocated_players(raw, start, end):
     """A relocation can occur at any point between its two detections."""
     return {
@@ -41,6 +49,8 @@ def native_window(raw, rows, actors, a, b, *, target=None, output=None):
     if any(protected_player(row[u]) for row in native for u in actors):
         return False
     start, end = frames[0]["video_ms"], frames[-1]["video_ms"]
+    if replay_overlap(raw, start, end):
+        return False
     visible = {f["video_ms"] for f in frames if valid_minimap_frame(f)}
     for tick in raw["observations"]:
         t = tick["video_ms"]

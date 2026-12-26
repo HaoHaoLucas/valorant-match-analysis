@@ -49,21 +49,21 @@ class MotionSupport:
         return min((times[i], partial), key=lambda t: (abs(t - target), -t))
 
 
-def _usable(frame):
-    return (
-        valid_minimap_frame(frame)
-        and not frame.get("broadcast_replay")
-        and frame.get("clock_span_kind") in (None, "live")
-        and frame.get("layout_valid") is not False
-        and frame.get("registration_valid") is not False
-    )
-
-
 def _barriers(raw, index, protected):
     blocked = set(protected)
     times = index.times
+    for lo, hi in raw.get("broadcast_replay_intervals_ms", ()):
+        a, b = bisect_left(times, lo), bisect_right(times, hi)
+        if times and hi >= times[0] and lo <= times[-1]:
+            blocked.update(times[max(0, a - 1) : b + 1])
     for tick in raw.get("observations", ()):
-        if not _usable(tick):
+        if (
+            not index.frames
+            or tick.get("round_uid", index.frames[0]["round_uid"])
+            != index.frames[0]["round_uid"]
+        ):
+            raise ValueError("Mismatched observation round in phase evidence")
+        if not valid_minimap_frame(tick):
             t = tick["video_ms"]
             # A cut can also be stamped between decoded frames.
             i = bisect_left(times, t)
@@ -78,6 +78,35 @@ def _barriers(raw, index, protected):
             a, b = bisect_left(times, start), bisect_right(times, end)
             blocked.update(times[max(0, a - 1) : b + 1])
     return blocked
+
+
+def _witness(ev, t, uid, player, native, owners):
+    if player.get("method") != "v2_track_assignment" or player["life_state"] == "dead":
+        return None
+    ids = _ids(player)
+    if len(ids) != 1:
+        return None
+    oid = ids[0]
+    # The raw stream can lack an assignment. Never override a different one.
+    raw_ids = native.get("observation_ids") or ()
+    if (
+        not oid
+        or owners.get(oid) != {uid}
+        or raw_ids
+        and tuple(raw_ids) != (oid,)
+        or not ev.allows(t, oid, uid)
+    ):
+        return None
+    detection = ev.detection(t, oid)
+    xy = detection.get("center_plot")
+    if detection.get("shared_uids") or not valid_point(xy):
+        return None
+    for p in (player, native):
+        if p is native and not raw_ids and p.get("position") is None:
+            continue
+        if not valid_point(p.get("position")) or dist(p["position"], xy) > 1e-6:
+            return None
+    return oid
 
 
 def _signature(frame):
@@ -168,8 +197,8 @@ def prepare(index, raw, route, protected):
             raise ValueError("Mismatched motion roster")
         signature = (_signature(native), _signature(frame))
         if (
-            not _usable(native)
-            or not _usable(frame)
+            not valid_minimap_frame(native)
+            or not valid_minimap_frame(frame)
             or any(
                 original[uid]["life_state"] != p["life_state"] for uid, p in row.items()
             )
@@ -195,11 +224,9 @@ def prepare(index, raw, route, protected):
                 for oid in p.get("observation_ids") or ():
                     owners.setdefault(oid, set()).add(uid)
         for uid, p in row.items():
-            if p["life_state"] == "dead" or p.get("method") != "v2_track_assignment":
-                continue
-            for oid in _ids(p):
-                if owners[oid] == {uid} and evidence.allows(t, oid, uid):
-                    claims[segment, uid, oid] = t
+            oid = _witness(evidence, t, uid, p, original[uid], owners)
+            if oid is not None:
+                claims[segment, uid, oid] = t
     claims = {key: t for key, t in claims.items() if t not in blocked}
     links = tuple(
         i > 0

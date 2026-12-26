@@ -211,6 +211,11 @@ def test_cut_in_route_only(scene):
     assert not plans(scene)
 
 
+def test_replay_between_decoded_frames(scene):
+    scene[0]["broadcast_replay_intervals_ms"] = [[12, 30]]
+    assert not plans(scene)
+
+
 def test_arrival_evidence_is_already_claimed(scene):
     assert not plans(
         scene,

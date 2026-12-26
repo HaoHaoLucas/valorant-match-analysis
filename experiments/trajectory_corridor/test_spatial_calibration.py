@@ -126,6 +126,14 @@ def test_native_conversion_and_short_brackets_do_not_mutate_capture(scale):
     assert args == before
 
 
+@pytest.mark.parametrize("motion", [True, False])
+def test_no_calibration_inside_a_declared_replay(motion):
+    raw, route, source, profile = scene()
+    raw["broadcast_replay_intervals_ms"] = [[45, 205]]
+    changes = calibrate(raw, route, source, profile, stabilize=motion)
+    assert not any(45 <= t <= 205 for _, t in changes)
+
+
 @pytest.mark.parametrize("index", [0, 1])
 @pytest.mark.parametrize("slot", [2, 3])
 @pytest.mark.parametrize(

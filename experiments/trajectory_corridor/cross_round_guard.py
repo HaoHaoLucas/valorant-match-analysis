@@ -14,6 +14,7 @@ from .recovery_guards import (
     native_window,
     portrait_evidence,
     relocated_players,
+    replay_overlap,
 )
 
 
@@ -27,6 +28,8 @@ def _checked_claims(raw, route, previous, timeline):
         or not uid
         or not mid
         or not media
+        or route["provenance"].get("upstream") != raw["provenance"]
+        or route["provenance"].get("matched_replay_positions_used")
         or raw["provenance"].get("matched_replay_positions_used")
         or any(t.get("minimap_team_uid") is not None for t in (raw, route))
         or len(teams) != len(route["roster"])
@@ -70,6 +73,8 @@ def _continuous_reset(raw, timeline, boundary):
     onset = bisect_left(ticks, boundary["video_ms"])
     a = index[ticks[onset - 3]]
     b = index[boundary["confirmed_ms"][-1]]
+    if replay_overlap(raw, times[a], times[b]):
+        return False
     return all(
         valid_minimap_frame(frames[i]) and valid_minimap_frame(raw["frames"][i])
         for i in range(a, b + 1)
@@ -118,6 +123,7 @@ def _invalid_cells(raw, timeline, rows, ev, claimed, boundary, entry):
         if (
             protected_player(route_player)
             or player.get("identity_conflict")
+            or any(p.get("boundary_reason") for p in (player, route_player))
             or (i > a and player.get("break_before"))
             or player.get("life_segment_id") != route_player.get("life_segment_id")
             or player.get("rejected_observation_ids")

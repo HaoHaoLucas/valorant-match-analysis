@@ -59,6 +59,38 @@ def test_full_confirmation_is_still_required_even_for_a_partial_start():
     assert not inspect_crossings(raw, route, previous={})
 
 
+@pytest.mark.parametrize("stream", ["upstream", "route", "mismatch"])
+def test_reject_unmatched_provenance_or_replay_assistance(stream):
+    raw, route = _delayed()
+    if stream == "route":
+        route["provenance"]["matched_replay_positions_used"] = True
+    elif stream == "upstream":
+        route["provenance"]["upstream"] = dict(
+            raw["provenance"], matched_replay_positions_used=True
+        )
+    else:
+        route["provenance"]["upstream"] = dict(raw["provenance"], source="other")
+    with pytest.raises(ValueError, match="observer capture"):
+        inspect_crossings(raw, route, previous={})
+
+
+@pytest.mark.parametrize("source", ["raw", "route", "early", "reset", "tick"])
+def test_replay_or_native_boundary_blocks_withdrawal(source):
+    raw, route = _delayed()
+    if source in ("raw", "route"):
+        (raw if source == "raw" else route)["frames"][14]["players"][0][
+            "boundary_reason"
+        ] = "jump"
+    elif source == "tick":
+        raw["observations"][14].update(
+            broadcast_replay=True, validity=dict(broadcast_replay=False)
+        )
+    else:
+        start = 1410 if source == "early" else 3110
+        raw["broadcast_replay_intervals_ms"] = [[start, start + 10]]
+    assert not inspect_crossings(raw, route, previous={})
+
+
 def test_long_bracket_is_only_eligible_for_invalidation():
     raw, route = fixture()
     # Preserve the native grid while extending a gap beyond the repair limit.
