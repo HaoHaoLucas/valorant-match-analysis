@@ -13,6 +13,8 @@ from src.vod_enrichment.trajectory_team_paths import valid_point
 
 from . import (
     anchor_outlier,
+    carrier_marker,
+    carrier_path,
     companion_prior,
     coverage_contact,
     crowd_edge,
@@ -246,7 +248,7 @@ def extend_review(route, previous, additions):
     )
 
 
-def export(run, config, output):
+def export(run, config, output, *, carrier_video=None):
     """Publish a separate review file. Only use complete, immutable V2 captures."""
     pins = {}
 
@@ -268,6 +270,13 @@ def export(run, config, output):
         raise ValueError("Unverified V2 artifacts")
     source = orjson.loads(data)["sources"][route["map_uid"]]
     result = review(raw, route, source, receipt["round_uid"])
+    if carrier_video is not None:
+        carrier = carrier_marker.capture(carrier_video, raw, source)
+        proposals = carrier_path.proposals(
+            raw, route, source, previous=result, carrier=carrier
+        )
+        result = extend_review(route, result, proposals)
+        result["carrier_evidence"] = carrier
     record = dict(
         round_uid=receipt["round_uid"],
         capture=pins,
@@ -289,4 +298,9 @@ if __name__ == "__main__":
     parser.add_argument("run", type=Path)
     parser.add_argument("config", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--carrier-video",
+        type=Path,
+        help="Original 720p name-over-HP recording for independent Spike evidence",
+    )
     print(orjson.dumps(export(**vars(parser.parse_args()))).decode())

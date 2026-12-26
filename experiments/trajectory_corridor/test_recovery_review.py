@@ -233,6 +233,29 @@ def test_export_checks_receipt_and_never_replaces_an_existing_review(
     (tmp_path / "receipt.json").write_bytes(orjson.dumps(receipt))
     assert review.export(tmp_path, config, output)["accepted"] == 1
     assert (tmp_path / "routes.json").read_bytes() == data
+    assert "carrier_evidence" not in orjson.loads(output.read_bytes())
+    carrier = review.carrier_marker.CarrierEvidence(
+        "m-r001", "media", (0, 0, 200, 200), ((80, "u", [20, 40]),)
+    )
+    video = tmp_path / "recording.mp4"
+
+    def capture(path, original, recording):
+        assert path == video and original == raw and recording == source
+        return carrier
+
+    def proposals(*args, previous, carrier):
+        assert len(previous["accepted"]) == 1 and carrier.media_sha256 == "media"
+        return [dict(window(point(0)), rule="carrier_path")]
+
+    monkeypatch.setattr(review.carrier_marker, "capture", capture)
+    monkeypatch.setattr(review.carrier_path, "proposals", proposals)
+    refined = tmp_path / "refined.json"
+    assert (
+        review.export(tmp_path, config, refined, carrier_video=video)["accepted"] == 2
+    )
+    record = orjson.loads(refined.read_bytes())
+    assert record["carrier_evidence"]["readings"] == [[80, "u", [20, 40]]]
+    assert record["accepted"][-1]["rule"] == "carrier_path"
     with pytest.raises(FileExistsError):
         review.export(tmp_path, config, output)
     config.write_bytes(config.read_bytes() + b" ")
