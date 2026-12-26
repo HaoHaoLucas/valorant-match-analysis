@@ -1,0 +1,52 @@
+# Optional spatial calibration for V2 review
+
+Use this offline pass when the minimap has a stable, north-up broadcast layout. It produces an additional set of position estimates at existing native frame times. The default recovery review, observation ownership, life states, availability and clock stay unchanged.
+
+## Why use native coordinates
+
+Outline matching finds integer crop coordinates and a square size. At a width of 277 pixels, changing the crop origin by one pixel moves every projected icon by about 0.36 map percentage points. A size error grows with distance from the crop origin. The registered image and the reference projection can also have slightly different horizontal and vertical scales.
+
+For either axis, let `q` be the V2 percentage, `o` the crop origin in pixels, `w` the square crop width and `H` the native video height. Recover the full-frame coordinate `u = (o + w * q / 100) / H`. The effective projection is `50 + 100 * (u - center) / span`. This cancels the integer crop transformation for an unchanged native detection. Detector jitter and clock error remain possible. The two axes have separate fitted centers and spans. The same layout can be compared at 720p and 1080p.
+
+## Fit on development series
+
+Use the same raw capture, route and source configuration as the [recovery review](RECOVERY_REVIEW.md). Supply only original action-phase RIB snapshots. Pair each snapshot to the nearest eligible decoded native frame using an independently established clock. Record its exact native PTS and RIB event time. Project the original position with `rib_to_broadcast_plot`. Do not interpolate reference coordinates, search nearby frames by positional error, or tune a round's clock using its test positions.
+
+```python
+from experiments.trajectory_corridor.spatial_calibration_fit import (
+    fit_profile, training_pairs,
+)
+
+pairs = []
+for raw, route, source, review, snapshots in development:
+    # Each row contains (player_uid, video_ms, rib_ms, reference_xy).
+    pairs.extend(training_pairs(raw, route, source, snapshots, previous=review))
+
+profile = fit_profile(pairs, exclude_series=held_out_series_ids)
+```
+
+The fitter uses isolated, visually assigned centers at the supplied native times. It fits each artwork separately with equal starting weight per series, then reduces the influence of large two-dimensional residuals. It skips maps with fewer than 100 pairs and rejects insufficient coordinate variation. Use a separate profile for a different detector, incompatible artwork or a different minimap layout.
+
+Keep all rounds, maps and encodes from the same series in the same fold. Freeze the profile before testing on different series. Store the JSON profile, its digest, the capture hashes and the split manifest in local experiment storage.
+
+## Apply the frozen profile
+
+Include `web/public/minimaps` in sparse checkouts. The artwork must match the registration digest. Use a complete observer capture and the original V2 recording configuration.
+
+```python
+from experiments.trajectory_corridor.spatial_calibration import calibrate
+
+edits = calibrate(raw, route, source, profile, previous=review)
+```
+
+Apply the returned `(player_uid, video_ms) -> [x, y]` mapping only to a copy of the reviewed stream. Pass the complete review in `previous` to reserve accepted slots and keep them as fixed path boundaries. Omitting `previous` selects the original V2 stream with no reserved estimates. Keep the same review and profile when comparing different clock offsets. The calibration pass reads no reference positions and adds no frames.
+
+The pass checks the capture, native size, outline homography, detector digest, overview digest and projection version. It skips unknown artwork and layouts outside the trained dimensions or location. It requires 1280 × 720 or 1920 × 1080 input. A template score alone cannot establish layout compatibility.
+
+Eligible observations need a unique visual assignment, a matching native detection and at least three quarters of an icon diameter of separation. An interpolated slot also needs two such observations of the same player in the same segment, no interruption, a gap of at most 200 ms and agreement with the bracket at the actual native time. Priors, group positions, ambiguous assignments, dead players and accepted review slots receive no edits.
+
+Corrections fade near unsupported frames. A path check can reduce or discard an offset. On continuous live edges up to 120 ms apart, the corrected segment must clear the registered artwork and its length cannot exceed the larger of the original step and the existing 8 percentage points per second limit. This preserves short movement boundaries without assigning a new coordinate to a missing player. Pre-existing motion artifacts and unsupported intervals can remain.
+
+## Evaluate
+
+Compare paired native positions before and after calibration on exactly the same snapshots. Include all skipped inputs in overall coverage. Report per-series medians, upper quantiles, changes in threshold hits, severe deviations and checks for newly introduced speed and wall violations. Separate early and post-anchor samples. Stress both streams with identical timing offsets and report any losses. A smaller median error does not establish improved identity recovery or timing accuracy.
