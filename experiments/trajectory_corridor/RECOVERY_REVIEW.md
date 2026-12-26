@@ -77,6 +77,12 @@ Use `--stabilize-motion` with a spatial profile to test local motion
 fits and time-dependent registration. Compare the resulting speed,
 turns and instantaneous errors on matched snapshots as well as hit rates.
 
+Add `--visual-calibration` to that combination when the frozen profile
+also contains [visual calibration weights](VISUAL_CALIBRATION.md).
+This optional refinement uses isolated detections and local motion to
+correct small center offsets. The output records `visual_stabilized_v1`
+as the method and contains the final points to apply once.
+
 For snapshot comparisons, build the clock on the original frames. Use
 [phase alignment](PHASE_ALIGNMENT.md) for optional timing adjustments
 inside the accepted interval. Report any [additional tail coverage](TAIL_CLOCK.md)

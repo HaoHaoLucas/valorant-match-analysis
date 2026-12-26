@@ -310,6 +310,44 @@ def test_export_checks_receipt_and_never_replaces_an_existing_review(
         tmp_path, config, checked, carrier_video=video, guard_round_crossings=True
     )
     assert orjson.loads(checked.read_bytes())["invalidated_positions"] == invalid
+    from . import visual_calibration
+
+    visual_output = tmp_path / "visual.json"
+    with pytest.raises(ValueError, match="requires motion stabilization"):
+        review.export(
+            tmp_path,
+            config,
+            visual_output,
+            spatial_profile=profile,
+            visual_calibration=True,
+        )
+    flags = dict(
+        carrier_video=video,
+        spatial_profile=profile,
+        stabilize_motion=True,
+        visual_calibration=True,
+        guard_round_crossings=True,
+    )
+    with pytest.raises(ValueError, match="visual calibration profile"):
+        review.export(tmp_path, config, visual_output, **flags)
+    assert not visual_output.exists()
+
+    def refine(original, solved, media, frozen, *, previous):
+        assert original == raw and solved == route and frozen == {"schema": "test"}
+        assert previous["invalidated_positions"] == invalid
+        assert previous["accepted"][-1]["rule"] == "carrier_path"
+        return {("v", 160): [34.05, 48]}
+
+    monkeypatch.setattr(visual_calibration, "calibrate", refine)
+    review.export(tmp_path, config, visual_output, **flags)
+    visual = orjson.loads(visual_output.read_bytes())
+    assert visual["spatial_calibration"] == dict(
+        profile_sha256=sha256(profile.read_bytes()).hexdigest(),
+        method="visual_stabilized_v1",
+        points=[dict(player_uid="v", video_ms=160, position=[34.05, 48])],
+    )
+    assert visual["invalidated_positions"] == invalid
+    assert options == [False, True]
     with pytest.raises(FileExistsError):
         review.export(tmp_path, config, output)
     config.write_bytes(config.read_bytes() + b" ")

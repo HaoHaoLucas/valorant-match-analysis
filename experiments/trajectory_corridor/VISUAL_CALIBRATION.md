@@ -29,6 +29,14 @@ The visual model needs at least one agent represented by 100 direct pairs across
 
 ## Apply the frozen profile
 
+Use the [review command](RECOVERY_REVIEW.md) with
+`--spatial-profile profile.json --stabilize-motion --visual-calibration`.
+The last option requires the visual weights from the fitting procedure
+above. The two calibration passes share the same reviewed recording.
+Omit the visual option for the corresponding motion-only comparison.
+
+The Python API also returns the combined mapping.
+
 ```python
 from experiments.trajectory_corridor.visual_calibration import calibrate
 
