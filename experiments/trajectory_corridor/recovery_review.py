@@ -249,8 +249,18 @@ def extend_review(route, previous, additions):
     )
 
 
-def export(run, config, output, *, carrier_video=None, spatial_profile=None):
+def export(
+    run,
+    config,
+    output,
+    *,
+    carrier_video=None,
+    spatial_profile=None,
+    stabilize_motion=False,
+):
     """Publish a separate review file. Only use complete, immutable V2 captures."""
+    if stabilize_motion and spatial_profile is None:
+        raise ValueError("Motion stabilization requires a spatial profile")
     pins = {}
 
     def read(path):
@@ -282,7 +292,10 @@ def export(run, config, output, *, carrier_video=None, spatial_profile=None):
         from .spatial_calibration import calibrate
 
         profile = spatial_profile.read_bytes()
-        points = calibrate(raw, route, source, orjson.loads(profile), previous=result)
+        options = {"stabilize": True} if stabilize_motion else {}
+        points = calibrate(
+            raw, route, source, orjson.loads(profile), previous=result, **options
+        )
         result["spatial_calibration"] = dict(
             profile_sha256=sha256(profile).hexdigest(),
             points=[
@@ -290,6 +303,8 @@ def export(run, config, output, *, carrier_video=None, spatial_profile=None):
                 for (uid, t), xy in sorted(points.items())
             ],
         )
+        if stabilize_motion:
+            result["spatial_calibration"]["method"] = "motion_stabilized_v1"
     record = dict(
         round_uid=receipt["round_uid"],
         capture=pins,
@@ -320,5 +335,10 @@ if __name__ == "__main__":
         "--carrier-video",
         type=Path,
         help="Original 720p name-over-HP recording for independent Spike evidence",
+    )
+    parser.add_argument(
+        "--stabilize-motion",
+        action="store_true",
+        help="Use temporal stabilization with --spatial-profile",
     )
     print(orjson.dumps(export(**vars(parser.parse_args()))).decode())

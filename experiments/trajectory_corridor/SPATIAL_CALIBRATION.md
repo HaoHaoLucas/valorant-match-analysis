@@ -43,11 +43,34 @@ Apply the returned `(player_uid, video_ms) -> [x, y]` mapping only to a copy of 
 
 The pass checks the capture, native size, outline homography, detector digest, overview digest and projection version. It skips unknown artwork and layouts outside the trained dimensions or location. It requires 1280 × 720 or 1920 × 1080 input. A template score alone cannot establish layout compatibility.
 
-Eligible observations need a unique visual assignment, a matching native detection and at least three quarters of an icon diameter of separation. An interpolated slot also needs two such observations of the same player in the same segment, no interruption, a gap of at most 200 ms and agreement with the bracket at the actual native time. Priors, group positions, ambiguous assignments, dead players and accepted review slots receive no edits.
+The default pass requires a unique visual assignment, a matching native detection and at least three quarters of an icon diameter of separation. An interpolated slot also needs two such observations of the same player in the same segment, no interruption, a gap of at most 200 ms and agreement with the bracket at the actual native time. The default pass leaves priors, group positions, ambiguous assignments, dead players and accepted review slots unchanged.
 
 Human confirmations, verified displacements and verified returns to life in either the capture or the solution are fixed positions. Conflicting or explicitly rejected observations cannot support a correction. The same exclusions apply to training pairs.
 
 Corrections fade near unsupported frames. A path check can reduce or discard an offset. On continuous live edges up to 120 ms apart, the corrected segment must clear the registered artwork and its length cannot exceed the larger of the original step and the existing 8 percentage points per second limit. This preserves short movement boundaries without assigning a new coordinate to a missing player. Pre-existing motion artifacts and unsupported intervals can remain.
+
+## Optional motion stabilization
+
+Add `--stabilize-motion` alongside `--spatial-profile` or pass
+`stabilize=True` to `calibrate`. The review records
+`spatial_calibration.method = "motion_stabilized_v1"`. The profile format
+and its training criteria stay the same.
+
+Changing a coordinate correction abruptly when two icons approach can
+distort speed and turns. This mode estimates registration confidence from
+the nearest uniquely owned center and the nearest isolated center of the
+same player. Each contributes up to 40% of the profile correction. The
+contribution decays to zero over 1,200 ms within one continuous span.
+An existing ambiguous estimate may receive this coordinate adjustment.
+It retains its original identity uncertainty and supplies no measurements.
+
+For assigned positions, a local linear fit estimates the residual motion
+at the actual native time. It uses detector centers on both sides, at
+least two measurements within 160 ms, Gaussian weights with a 120 ms
+standard deviation and a 300 ms horizon. The residual is capped at 0.30
+plot units before the scale conversion. Missing slots, interruptions and
+protected positions split the fit. The same artwork, step length and
+review exclusions apply to the combined change.
 
 ## Evaluate
 
