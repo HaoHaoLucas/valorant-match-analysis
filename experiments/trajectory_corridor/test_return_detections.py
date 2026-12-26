@@ -211,6 +211,20 @@ def test_cut_in_route_only(scene):
     assert not plans(scene)
 
 
+def test_arrival_evidence_is_already_claimed(scene):
+    assert not plans(
+        scene,
+        [
+            dict(
+                player_uid="v",
+                rule="relocation_destination",
+                points=[],
+                evidence=dict(arrival_ids=["free2", "free3", "free4"]),
+            )
+        ],
+    )
+
+
 def test_invalid_frame_timing(scene):
     scene[1]["frames"][1]["video_ms"] = 71
     with pytest.raises(ValueError, match="Inconsistent route grid"):

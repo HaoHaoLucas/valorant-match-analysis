@@ -51,6 +51,10 @@ with an accepted player and time withholds the new window.
   Respect `break_before` on that point even if the original route held
   the old location. The interval in `discontinuity` bounds the jump.
   It does not establish the exact time of an ability cast.
+- `return_detections` checks a quick excursion toward a teammate and
+  back to the same place. It requires unused detections along the original
+  location throughout the excursion. Both observed endpoints stay fixed.
+  Only ambiguous interior points can change.
 
 Add `--guard-round-crossings` to check for an
 [interpolation into the next round](CROSS_ROUND_GUARD.md). The review

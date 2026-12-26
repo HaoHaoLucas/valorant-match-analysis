@@ -43,6 +43,7 @@ from . import (
     prior_reentry,
     relocation_destination,
     repeated_portrait,
+    return_detections,
     split_interpolation,
     static_marker,
     surface_companion,
@@ -61,6 +62,7 @@ CORROBORATION_RULES = (
     mid_match_marker,
     group_motion,
     relocation_destination,
+    return_detections,
 )
 FOLLOWUP_RULES = (*PRE_CARRIER_RULES, *CORROBORATION_RULES)
 EXTENDED_RULES = (
