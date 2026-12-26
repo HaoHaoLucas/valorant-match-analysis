@@ -26,6 +26,8 @@ from src.vod_enrichment.trajectory_precision_clock import (
     snapshot_boundaries,
 )
 
+_MAX_TIMER_OFFSET_ERROR_MS = 300
+
 
 @dataclass(frozen=True)
 class Anchor:
@@ -305,10 +307,13 @@ def fit_tail(rnd, index, feed, sync, evidence):
     last_feed = [p for t, p in fit.inliers if t == sync["last"]]
     parts = []
     origins = []
+    # Buying can show both the post-round digits and an apparent action
+    # countdown. Keep every PTS consistent with the verified round and any
+    # admissible HUD offset, including the full settlement period.
+    earliest = action + sync["offset"] - _MAX_TIMER_OFFSET_ERROR_MS
+    latest = rnd["durationMs"] + sync["offset"] + _MAX_TIMER_OFFSET_ERROR_MS
     for rows in _segments(index, evidence.readings):
-        # The white 0:06 -> 0:05 transition also occurs at the end of buying.
-        # A preroll digit cannot witness the end of the action phase.
-        rows = [row for row in rows if row[0] >= action + sync["offset"] - 300]
+        rows = [row for row in rows if earliest <= row[0] <= latest]
         if not rows:
             continue
         anchors = list(_anchors(rows, action, plant, end))
@@ -319,7 +324,7 @@ def fit_tail(rnd, index, feed, sync, evidence):
     offsets = [a.offset for a in origins]
     origin = median(offsets)
     if (
-        abs(origin - sync["offset"]) > 300
+        abs(origin - sync["offset"]) > _MAX_TIMER_OFFSET_ERROR_MS
         or any(abs(x - origin) > 125 for x in offsets)
         or any(a.rib_ms >= b.rib_ms for a, b in pairwise(origins))
     ):
