@@ -117,6 +117,28 @@ def _reserved(player):
     )
 
 
+def _check_round(frames, round_number=None):
+    """A clock may use an unlabelled grid or a single identified round."""
+    if not frames:
+        return
+    uid = frames[0].get("round_uid")
+    if any(frame.get("round_uid") != uid for frame in frames):
+        raise ValueError("Multiple rounds in phase grid")
+    if uid is None:
+        return
+    if not isinstance(uid, str) or not uid.strip():
+        raise ValueError("Invalid round identifier in phase grid")
+    _, marker, number = uid.rpartition("-r")
+    if (
+        round_number is not None
+        and marker
+        and number.isascii()
+        and number.isdecimal()
+        and int(number) != round_number
+    ):
+        raise ValueError("Mismatched round number in phase grid")
+
+
 def protected_times(raw, route, *, previous=None):
     """Protect the entire frame when any player's time is already committed."""
     if (
@@ -124,9 +146,14 @@ def protected_times(raw, route, *, previous=None):
         or raw["provenance"].get("matched_replay_positions_used") is not False
     ):
         raise ValueError("Unmatched phase capture")
+    _check_round(raw["frames"])
     result = set()
     for a, b in zip(raw["frames"], route["frames"], strict=True):
-        if a["video_ms"] != b["video_ms"] or a["round_uid"] != b["round_uid"]:
+        if (
+            a["video_ms"] != b["video_ms"]
+            or a.get("round_uid") is None
+            or a["round_uid"] != b.get("round_uid")
+        ):
             raise ValueError("Mismatched phase grid")
         if any(_reserved(p) for f in (a, b) for p in f["players"]):
             result.add(b["video_ms"])
@@ -203,6 +230,7 @@ def align_phase(
         raise ValueError("Expected a positive round number")
     if not isinstance(baseline, SnapshotClock):
         raise ValueError("Expected an accepted snapshot clock")
+    _check_round(index.frames, round_number)
     if baseline.boundaries != snapshot_boundaries(index):
         raise ValueError("Snapshot boundaries must match the original frame index")
     protected = frozenset(_finite(t) for t in protected_pts)

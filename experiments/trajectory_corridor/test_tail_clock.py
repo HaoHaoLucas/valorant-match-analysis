@@ -269,6 +269,27 @@ def test_invalid_terminal_evidence_is_not_invented_from_duration():
     assert fit_tail(rnd, index, feed, sync, ev).reason == "unknown_terminal"
 
 
+@pytest.mark.parametrize("expired", [False, True])
+@pytest.mark.parametrize("outcome", ["explode", "defuse"])
+def test_non_spike_win_rejects_a_contradictory_spike_outcome(expired, outcome):
+    rnd, index, feed, sync, ev = _scene(expired=expired)
+    rnd["events"].append(dict(type=outcome, t=rnd["durationMs"] - 6500))
+    result = fit_tail(rnd, index, feed, sync, ev)
+    assert result.reason == "unknown_terminal" and not result.spans
+
+
+def test_foreign_map_with_the_same_player_suffix_cannot_be_scored():
+    rnd, index, feed, sync, ev = _scene()
+    for frame in index.frames:
+        frame["players"] = [dict(player_uid="12-m1-9")]
+    assert fit_tail(rnd, index, feed, sync, ev).spans
+    index.frames[320]["players"][0]["player_uid"] = "17-m3-9"
+    with pytest.raises(ValueError, match="Mismatched"):
+        fit_tail(rnd, index, feed, sync, ev)
+    with pytest.raises(ValueError, match="Mismatched"):
+        audit_tail({}, rnd, index.frames, feed, sync, 0, evidence=ev)
+
+
 def test_preroll_digits_do_not_count_as_post_round_evidence():
     rnd, index, feed, sync, ev = _scene(planted=True)
     before = fit_tail(rnd, index, feed, sync, ev)

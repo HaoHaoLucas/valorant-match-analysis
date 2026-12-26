@@ -85,6 +85,9 @@ def _terminal(rnd):
     """Separate action from the post-round timer. RIB duration includes both."""
     events = rnd["events"]
     win = rnd.get("winType")
+    outcomes = [e for e in events if e["type"] in ("defuse", "explode")]
+    if outcomes and win not in ("bombExploded", "bombDefused"):
+        return None
     if win == "timeExpired":
         end = rnd["freezetimeEndT"] + 100_000
     elif win == "opponentEliminated":
@@ -93,10 +96,9 @@ def _terminal(rnd):
         )
     elif win in ("bombExploded", "bombDefused"):
         wanted = "explode" if win == "bombExploded" else "defuse"
-        events = [e for e in events if e["type"] in ("defuse", "explode")]
         end = (
-            _finite(events[0]["t"])
-            if len(events) == 1 and events[0]["type"] == wanted
+            _finite(outcomes[0]["t"])
+            if len(outcomes) == 1 and outcomes[0]["type"] == wanted
             else None
         )
     else:
@@ -266,16 +268,24 @@ def fit_tail(rnd, index, feed, sync, evidence):
     if not sync or not feed or evidence is None or not index.times:
         return Tail("missing_evidence")
     uid = evidence.round_uid
+    map_uid = uid.rpartition("-r")[0]
+
+    def same_map(player):
+        player_uid = player.get("player_uid")
+        if not isinstance(player_uid, str):
+            return False
+        prefix, _, pid = player_uid.rpartition("-")
+        return prefix == map_uid and bool(pid)
+
     if (
-        len(evidence.media_sha256) != 64
+        not map_uid
+        or len(evidence.media_sha256) != 64
         or feed["asset_id"] != evidence.media_sha256[:24]
         or feed["round_uid"] != uid
         or not uid.endswith(f"-r{rnd['roundNum']:03d}")
         or any(f["round_uid"] != uid for f in index.frames)
-        or any(
-            item["player_uid"].rpartition("-")[0] != uid.rpartition("-r")[0]
-            for item in feed["events"]
-        )
+        or any(not same_map(item) for item in feed["events"])
+        or any(not same_map(p) for f in index.frames for p in f.get("players", ()))
     ):
         raise ValueError("Mismatched round or media in tail evidence")
     fit = fit_clock(rnd["events"], feed["events"], ClockPolicy(latency_ms=300))
