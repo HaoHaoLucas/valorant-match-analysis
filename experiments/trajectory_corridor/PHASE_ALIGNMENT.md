@@ -7,7 +7,7 @@ The existing clock reduces its correction close to life transitions, cuts and ro
 ## Use
 
 ```python
-from experiments.trajectory_corridor.phase_alignment import align_phase
+from experiments.trajectory_corridor.phase_alignment import align_phase, protected_times
 from src.vod_enrichment.trajectory_clock import FrameIndex
 from src.vod_enrichment.trajectory_precision_clock import SnapshotClock, snapshot_boundaries
 
@@ -20,16 +20,12 @@ phase = align_phase(
     round_number=rnd["roundNum"],
     action_ms=rnd.get("freezetimeEndT"),
     countdown=timer_fit,
-    protected_pts={
-        p["video_ms"]
-        for window in review["accepted"]
-        for p in window["points"]
-    },
+    protected_pts=protected_times(raw, route, previous=review),
 )
 frame = index.nearest(phase.video_ms(t)) if phase.contains(t) else None
 ```
 
-Use the original native frame index including cuts. Supply all reviewed or otherwise reserved native timestamps as `protected_pts`. Its default is empty. The replay event fields used here are `type`, `t`, `actorId` and `targetId`. No coordinates are needed from either stream. The caller must verify that the timer, replay round, accepted clock and index belong to the same capture.
+Use the original native frame index including cuts. The helper reserves reviewed points, verified movements and life returns, human confirmations and disputed assignments on either timeline. Pass these times as `protected_pts` together with any additional reserved timestamps. Its default is empty. The replay event fields used here are `type`, `t`, `actorId` and `targetId`. No coordinates are needed from either stream. The caller must verify that the timer, replay round, accepted clock and index belong to the same capture.
 
 ## Evidence
 

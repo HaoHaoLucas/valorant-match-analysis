@@ -6,6 +6,7 @@ from itertools import pairwise
 from statistics import median
 
 from src.vod_enrichment.alignment import valid_minimap_frame
+from src.vod_enrichment.trajectory_alternative_guards import protected_player
 from src.vod_enrichment.trajectory_clock import (
     MAX_ANCHOR_RESIDUAL_MS,
     MAX_FRAME_ERROR_MS,
@@ -108,11 +109,39 @@ def _phase(number, times, first_count, bounds):
     return None
 
 
+def _reserved(player):
+    return (
+        protected_player(player)
+        or player.get("identity_conflict")
+        or player.get("rejected_observation_ids")
+    )
+
+
+def protected_times(raw, route, *, previous=None):
+    """Protect the entire frame when any player's time is already committed."""
+    if (
+        raw["provenance"] != route["provenance"]["upstream"]
+        or raw["provenance"].get("matched_replay_positions_used") is not False
+    ):
+        raise ValueError("Unmatched phase capture")
+    result = set()
+    for a, b in zip(raw["frames"], route["frames"], strict=True):
+        if a["video_ms"] != b["video_ms"] or a["round_uid"] != b["round_uid"]:
+            raise ValueError("Mismatched phase grid")
+        if any(_reserved(p) for f in (a, b) for p in f["players"]):
+            result.add(b["video_ms"])
+    if previous is not None:
+        result.update(p["video_ms"] for w in previous["accepted"] for p in w["points"])
+    return frozenset(result)
+
+
 def _trusted(frame, protected):
     if not valid_minimap_frame(frame) or frame["video_ms"] in protected:
         return False
     present = False
     for p in frame["players"]:
+        if _reserved(p):
+            return False
         if p["life_state"] == "dead" or p.get("position_source") is None:
             continue
         present = True

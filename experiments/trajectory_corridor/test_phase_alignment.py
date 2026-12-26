@@ -11,7 +11,7 @@ from src.vod_enrichment.trajectory_precision_clock import (
     SnapshotClock,
     snapshot_boundaries,
 )
-from .phase_alignment import align_phase
+from .phase_alignment import align_phase, protected_times
 
 
 def frames():
@@ -251,3 +251,36 @@ def test_empty_input_neither_invents_positions_nor_extends_the_interval():
     result = align(ix, base, readings=timer())
     assert result.ticks == () and result.native_ms == ()
     assert result.video_ms(2000) == base.video_ms(2000)
+
+
+@pytest.mark.parametrize("native", [False, True])
+@pytest.mark.parametrize(
+    "flag",
+    [
+        {"provenance": {"human_confirmed": True}},
+        {"verified_life_return": True},
+        {"verified_displacement": True},
+        {"identity_conflict": True},
+        {"rejected_observation_ids": ["id"]},
+    ],
+)
+def test_verified_and_disputed_slots_are_phase_barriers(native, flag):
+    rows = frames()
+    for frame in rows:
+        frame["round_uid"] = "round"
+    prov = dict(matched_replay_positions_used=False)
+    raw = dict(frames=deepcopy(rows), provenance=prov)
+    route = dict(frames=rows, provenance=dict(upstream=prov))
+    (raw if native else route)["frames"][101]["players"][2].update(flag)
+    review = dict(accepted=[dict(points=[dict(video_ms=3000)])])
+    protected = protected_times(raw, route, previous=review)
+    assert protected == {2020, 3000}
+    ix, base = clock(rows)
+    result = align(ix, base, readings=timer(), protected_pts=protected)
+    assert result.video_ms(2000) == 2000 and result.video_ms(3000) == 3000
+    assert result.video_ms(4000) == 4060
+    if not native:
+        assert align(ix, base, readings=timer()).video_ms(2000) == 2000
+    raw["frames"][50]["round_uid"] = "other"
+    with pytest.raises(ValueError, match="grid"):
+        protected_times(raw, route)
