@@ -110,6 +110,13 @@ anchor and all previously accepted positions. The output records the guide,
 anchor time and confirming observation time. These estimates do not grant
 identity or observation ownership.
 
+The subsequent `coverage_contact` pass considers only missing rows at
+the edge of a continuous shot. It checks a short retained prior against
+a confirmed portrait and a uniquely supported teammate. The estimate
+can extend toward the shot boundary while that teammate remains visible.
+It keeps both the prior and earlier review windows fixed. A camera cut,
+relocation, conflicting identity or unsafe route prevents the extension.
+
 Check the original minimap alongside these estimates. Neither a stationary group nor a nearby teammate gives a unique position for a hidden player. Treat each break as a new segment.
 
 Use a fresh output path. Freeze the review before opening replay coordinates. Score the same eligible player snapshots before and after applying it. Report losses, missing points and severe errors alongside gains. Use independent series for evaluation, and keep the separate countdown check in the paired scorer when timer evidence is available.

@@ -464,3 +464,28 @@ def test_followup_uses_the_complete_review_even_if_rules_are_reordered(monkeypat
     assert seen == [expected]
     assert result["accepted"] == [*expected, dict(extra, rule="companion_prior")]
     assert result["conflicts"] == [dict(conflicting, rule="companion_prior")]
+
+
+def test_coverage_sees_accepted_companion_slots_regardless_of_input_order(monkeypatch):
+    raw, route, source = scene()
+    first, extra = window(point(80)), window(point(160))
+    collision = window(point(80, 40))
+    expected = dict(first, rule="companion_prior")
+    seen = []
+
+    def proposals(*args, previous):
+        seen.append(previous["accepted"])
+        return [collision, extra]
+
+    assert review.coverage_contact in review.RULES
+    monkeypatch.setattr(
+        review, "RULES", (review.coverage_contact, review.companion_prior)
+    )
+    monkeypatch.setattr(
+        review.companion_prior, "proposals", lambda *_, previous: [first]
+    )
+    monkeypatch.setattr(review.coverage_contact, "proposals", proposals)
+    result = review.review(raw, route, source, "m-r001")
+    assert seen == [[expected]]
+    assert result["accepted"] == [expected, dict(extra, rule="coverage_contact")]
+    assert result["conflicts"] == [dict(collision, rule="coverage_contact")]

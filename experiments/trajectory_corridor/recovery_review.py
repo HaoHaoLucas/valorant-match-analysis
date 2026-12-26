@@ -14,6 +14,7 @@ from src.vod_enrichment.trajectory_team_paths import valid_point
 from . import (
     anchor_outlier,
     companion_prior,
+    coverage_contact,
     crowd_edge,
     crowd_pair,
     drift_prior,
@@ -46,7 +47,7 @@ from . import (
 )
 from .evidence_io import publish
 
-FOLLOWUP_RULES = (companion_prior,)
+FOLLOWUP_RULES = (companion_prior, coverage_contact)
 EXTENDED_RULES = (
     triple_stack,
     anchor_outlier,
@@ -213,12 +214,14 @@ def review(raw, route, source, round_uid):
         for proposal in rule.proposals(raw, route, source, previous=previous):
             extended.append(dict(proposal, rule=rule.__name__.split(".")[-1]))
     previous = extend_review(route, previous, extended)
-    refinements = [
-        dict(proposal, rule=rule.__name__.split(".")[-1])
-        for rule in followup
-        for proposal in rule.proposals(raw, route, source, previous=previous)
-    ]
-    return extend_review(route, previous, refinements)
+    for rule in FOLLOWUP_RULES:
+        if rule in followup:
+            refinements = [
+                dict(proposal, rule=rule.__name__.split(".")[-1])
+                for proposal in rule.proposals(raw, route, source, previous=previous)
+            ]
+            previous = extend_review(route, previous, refinements)
+    return previous
 
 
 def extend_review(route, previous, additions):
