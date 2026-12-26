@@ -62,7 +62,9 @@ for missing positions. Empty lists indicate no supported observations.
   post-round transition from 0:06 to 0:05 marks one second after the outcome.
   Pre-action digits are excluded to avoid confusing buying with the outcome.
 * On each side of a gap the fit requires independent timing evidence.
-  Adjacent anchors must agree on their offset within 100 ms. Longer intervals
+  Adjacent offsets must agree within the native frame matching tolerance
+  (75 ms, inclusive). A larger disagreement excludes the entire bracket
+  even when both edges are individually plausible. Longer intervals
   require sustained red digits or a sustained spike graphic and a later
   witness. A unique feed anchor can start a bracket. A split banner can
   supply a later edge only when the same graphic was traced across all

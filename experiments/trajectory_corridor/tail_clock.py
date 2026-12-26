@@ -14,6 +14,7 @@ from experiments.trajectory_attribution.validation import (
 )
 from src.vod_enrichment.alignment import nonlive_frame, valid_minimap_frame
 from src.vod_enrichment.trajectory_clock import (
+    MAX_FRAME_ERROR_MS,
     ClockPolicy,
     FrameIndex,
     RoundClock,
@@ -179,7 +180,7 @@ def _anchors(rows, action, plant, end):
 def _continuous(rows, left, right, origin, action, plant, end):
     """Reject pauses, timer jumps and unsupported static markers."""
     a, b = left.rib_ms, right.rib_ms
-    if a >= b or abs(left.offset - right.offset) > 100:
+    if a >= b or abs(left.offset - right.offset) > MAX_FRAME_ERROR_MS:
         return False
     if b - a > 4000:
         spike = (

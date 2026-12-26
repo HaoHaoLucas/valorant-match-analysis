@@ -12,6 +12,7 @@ from experiments.trajectory_attribution.validation import (
     score_samples,
 )
 from src.vod_enrichment.trajectory_clock import (
+    MAX_FRAME_ERROR_MS,
     ClockPolicy,
     FrameIndex,
     RoundClock,
@@ -158,6 +159,25 @@ def test_static_spike_needs_an_uninterrupted_independent_bracket(failure):
     tail = fit_tail(rnd, index, feed, sync, replace(ev, readings=tuple(readings)))
     assert not _in(tail, 35_000)
     assert _in(tail, 10_000)
+
+
+@pytest.mark.parametrize("sign", [-1, 1])
+@pytest.mark.parametrize("extra", [0, 25])
+def test_bracket_disagreement_is_bounded_by_one_frame_matching_tolerance(sign, extra):
+    rnd, index, feed, sync, ev = _scene(planted=True)
+    end_pts = OFFSET + 58_000
+    shift = sign * (MAX_FRAME_ERROR_MS + extra)
+    # Move all post-round transitions together. Their mutual agreement
+    # remains intact. Only the span from the plant to the first edge changes.
+    readings = tuple(
+        (t, kind, 6 - max(0, (t - end_pts - shift) // 1000))
+        if t >= end_pts
+        else (t, kind, value)
+        for t, kind, value in ev.readings
+    )
+    tail = fit_tail(rnd, index, feed, sync, replace(ev, readings=readings))
+    assert _in(tail, 35_000) == (extra == 0)
+    assert _in(tail, 60_500)
 
 
 def test_omitted_single_cut_frame_cannot_be_skipped():
