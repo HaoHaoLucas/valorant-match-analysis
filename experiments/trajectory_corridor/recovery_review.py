@@ -24,6 +24,7 @@ from . import (
     fast_contact,
     fifth_portrait,
     global_assignment,
+    group_motion,
     long_interpolation,
     mirror_path_evidence,
     moving_opening,
@@ -31,6 +32,7 @@ from . import (
     occlusion_evidence,
     opening_bootstrap,
     opening_contacts,
+    opening_marker,
     opening_overlap,
     overlap_ownership,
     portal_return,
@@ -50,7 +52,9 @@ from . import (
 )
 from .evidence_io import publish
 
-FOLLOWUP_RULES = (companion_prior, coverage_contact, portrait_bridge)
+PRE_CARRIER_RULES = (companion_prior, coverage_contact, portrait_bridge)
+CORROBORATION_RULES = (opening_marker, group_motion)
+FOLLOWUP_RULES = (*PRE_CARRIER_RULES, *CORROBORATION_RULES)
 EXTENDED_RULES = (
     triple_stack,
     anchor_outlier,
@@ -179,13 +183,12 @@ def resolve(route, windows):
     )
 
 
-def review(raw, route, source, round_uid):
+def review(raw, route, source, round_uid, *, carrier=None):
     _check_capture(raw, route, source, round_uid)
     windows, additions, surface, contact, mobility = [], [], [], [], []
-    overlap, extended, dependent, followup = [], [], [], []
+    overlap, extended, dependent = [], [], []
     for rule in RULES:
         if rule in FOLLOWUP_RULES:
-            followup.append(rule)
             continue
         if rule in (fifth_portrait, moving_opening):
             dependent.append(rule)
@@ -217,13 +220,23 @@ def review(raw, route, source, round_uid):
         for proposal in rule.proposals(raw, route, source, previous=previous):
             extended.append(dict(proposal, rule=rule.__name__.split(".")[-1]))
     previous = extend_review(route, previous, extended)
-    for rule in FOLLOWUP_RULES:
-        if rule in followup:
+    # Reserve the established review, including optional named Spike positions,
+    # before considering off-map artifacts or ambiguous group estimates.
+    for rule in (*PRE_CARRIER_RULES, carrier_path, *CORROBORATION_RULES):
+        if rule is carrier_path:
+            if carrier is None:
+                continue
+            refinements = carrier_path.proposals(
+                raw, route, source, previous=previous, carrier=carrier
+            )
+        elif rule in RULES:
             refinements = [
                 dict(proposal, rule=rule.__name__.split(".")[-1])
                 for proposal in rule.proposals(raw, route, source, previous=previous)
             ]
-            previous = extend_review(route, previous, refinements)
+        else:
+            continue
+        previous = extend_review(route, previous, refinements)
     return previous
 
 
@@ -280,13 +293,12 @@ def export(
     ):
         raise ValueError("Unverified V2 artifacts")
     source = orjson.loads(data)["sources"][route["map_uid"]]
-    result = review(raw, route, source, receipt["round_uid"])
+    carrier = None
     if carrier_video is not None:
+        _check_capture(raw, route, source, receipt["round_uid"])
         carrier = carrier_marker.capture(carrier_video, raw, source)
-        proposals = carrier_path.proposals(
-            raw, route, source, previous=result, carrier=carrier
-        )
-        result = extend_review(route, result, proposals)
+    result = review(raw, route, source, receipt["round_uid"], carrier=carrier)
+    if carrier is not None:
         result["carrier_evidence"] = carrier
     if spatial_profile is not None:
         from .spatial_calibration import calibrate

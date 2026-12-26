@@ -555,13 +555,13 @@ def test_coverage_sees_accepted_companion_slots_regardless_of_input_order(monkey
 def test_interior_bridge_receives_both_earlier_adjustments(monkeypatch):
     raw, route, source = scene()
     first, second, third = (window(point(t)) for t in [80, 160, 240])
-    assert review.FOLLOWUP_RULES == (
+    assert review.PRE_CARRIER_RULES == (
         review.companion_prior,
         review.coverage_contact,
         review.portrait_bridge,
     )
-    monkeypatch.setattr(review, "RULES", tuple(reversed(review.FOLLOWUP_RULES)))
-    for rule, proposal in zip(review.FOLLOWUP_RULES, [first, second]):
+    monkeypatch.setattr(review, "RULES", tuple(reversed(review.PRE_CARRIER_RULES)))
+    for rule, proposal in zip(review.PRE_CARRIER_RULES, [first, second]):
         monkeypatch.setattr(rule, "proposals", lambda *_, previous, w=proposal: [w])
 
     def bridge(*_, previous):
@@ -574,3 +574,47 @@ def test_interior_bridge_receives_both_earlier_adjustments(monkeypatch):
     monkeypatch.setattr(review.portrait_bridge, "proposals", bridge)
     result = review.review(raw, route, source, "m-r001")
     assert result["accepted"][-1] == dict(third, rule="portrait_bridge")
+
+
+def test_named_carrier_slots_are_preserved_before_new_evidence(monkeypatch):
+    raw, route, source = scene()
+    assert review.FOLLOWUP_RULES == (
+        *review.PRE_CARRIER_RULES,
+        *review.CORROBORATION_RULES,
+    )
+    rules = (review.portrait_bridge, review.opening_marker, review.group_motion)
+    assert all(rule in review.RULES for rule in rules)
+    monkeypatch.setattr(review, "RULES", tuple(reversed(rules)))
+    marker = object()
+    seen = []
+
+    def before(*_, previous):
+        assert not previous["accepted"]
+        return [window(point(0))]
+
+    def named(*_, previous, carrier):
+        assert carrier is marker
+        assert previous["accepted"][-1]["rule"] == "portrait_bridge"
+        return [dict(window(point(80)), rule="carrier_path")]
+
+    def later(*_, previous):
+        seen.append([w["rule"] for w in previous["accepted"]])
+        return [window(point(80, 40)), window(point(80 + 80 * len(seen)))]
+
+    monkeypatch.setattr(review.portrait_bridge, "proposals", before)
+    monkeypatch.setattr(review.carrier_path, "proposals", named)
+    monkeypatch.setattr(review.opening_marker, "proposals", later)
+    monkeypatch.setattr(review.group_motion, "proposals", later)
+    record = review.review(raw, route, source, "m-r001", carrier=marker)
+    assert seen == [
+        ["portrait_bridge", "carrier_path"],
+        ["portrait_bridge", "carrier_path", "opening_marker"],
+    ]
+    assert [w["rule"] for w in record["accepted"]] == [
+        "portrait_bridge",
+        "carrier_path",
+        "opening_marker",
+        "group_motion",
+    ]
+    assert len(record["conflicts"]) == 2
+    assert record["accepted"][1]["points"] == [point(80)]
