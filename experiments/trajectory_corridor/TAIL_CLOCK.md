@@ -6,6 +6,13 @@ earlier snapshots. This optional audit starts **strictly after** the last kill
 used in the frozen fit. It reports action and post-round samples separately.
 Keep all four denominators and their missing counts separate.
 
+Timing support cannot certify a trajectory. Check both anchors of long
+interpolations near the end of a round. A capture can contain the next
+buy phase, including positions at spawn. The timer excludes that phase
+when fitting the clock. A previously solved route can still contain an
+interpolation using one of those positions. Keep these rows visible in
+the post-round error counts.
+
 ## Usage
 
 Use a previously validated capture, named feed and frozen route for one round.

@@ -51,4 +51,11 @@ Corrections fade near unsupported frames. A path check can reduce or discard an 
 
 ## Evaluate
 
+Measure speed, acceleration and turns on consecutive original snapshots
+in addition to the position error. A correction that fades near a crowd
+may move one endpoint more than the other. This can increase the error
+of a movement estimate even when absolute position error decreases.
+Keep the original trajectory available for comparisons and report
+motion differences separately for the calibrated and uncalibrated paths.
+
 Compare paired native positions before and after calibration on exactly the same snapshots. Include all skipped inputs in overall coverage. Report per-series medians, upper quantiles, changes in threshold hits, severe deviations and checks for newly introduced speed and wall violations. Separate early and post-anchor samples. Stress both streams with identical timing offsets and report any losses. A smaller median error does not establish improved identity recovery or timing accuracy.
