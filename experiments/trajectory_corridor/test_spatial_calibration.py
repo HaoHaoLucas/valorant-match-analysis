@@ -38,7 +38,10 @@ def scene(scale=1):
         status="candidate",
         template_score=0.5,
     )
-    roster = [dict(player_uid="u", team_uid="A", agent="sage")]
+    roster = [
+        dict(player_uid="u", team_uid="A", agent="sage"),
+        dict(player_uid="v", team_uid="A", agent="viper"),
+    ]
     provenance = dict(
         media_sha256="media",
         matched_replay_positions_used=False,
@@ -74,7 +77,10 @@ def scene(scale=1):
             ticks.append(
                 dict(**frame, segment_id=1, roi_px=rect.copy(), detections=[d])
             )
-        frames.append(dict(**frame, players=[player]))
+        peer = dict(
+            player_uid="v", life_state="alive", position=None, observation_ids=[]
+        )
+        frames.append(dict(**frame, players=[player, peer]))
     base = dict(
         map_uid="1-m1",
         roster=roster,
@@ -289,17 +295,102 @@ def test_missing_native_size_abstains_instead_of_guessing_from_rect():
 
 def test_recovered_peer_blocks_overlapping_interpolated_center():
     raw, route, source, profile = scene()
-    route["roster"].append(dict(player_uid="v", team_uid="B", agent="viper"))
-    for f in route["frames"]:
-        f["players"].append(
-            dict(player_uid="v", life_state="alive", position=None, observation_ids=[])
-        )
     previous = dict(
         accepted=[dict(player_uid="v", points=[dict(video_ms=50, position=[31, 50])])]
     )
     edits = calibrate(raw, route, source, profile, previous=previous)
     assert ("u", 50) not in edits
     assert ("u", 0) in edits and ("u", 100) in edits
+
+
+@pytest.mark.parametrize(
+    "case", ["reviewed_peer", "raw_dead", "raw_claim", "raw_conflict"]
+)
+def test_unreliable_native_anchor_is_excluded_from_training_and_both_brackets(case):
+    raw, route, source, profile = scene()
+    previous = None
+    target, peer = raw["frames"][2]["players"]
+    if case == "reviewed_peer":
+        previous = dict(
+            accepted=[
+                dict(player_uid="v", points=[dict(video_ms=100, position=[30.4, 50])])
+            ]
+        )
+    elif case == "raw_dead":
+        target["life_state"] = "dead"
+    elif case == "raw_claim":
+        peer["observation_ids"] = ["2"]
+    elif case == "raw_conflict":
+        target["observation_ids"] = ["other"]
+    edits = calibrate(raw, route, source, profile, previous=previous)
+    assert {t for _, t in edits} == {0, 200, 250, 300}
+    samples = [("u", t, t, [30, 50]) for t in (0, 100, 200)]
+    pairs = training_pairs(raw, route, source, samples, previous=previous)
+    assert len(pairs) == 2
+
+
+def test_training_uses_larger_clearance_than_inference_for_a_reviewed_peer():
+    raw, route, source, profile = scene()
+    previous = dict(
+        accepted=[dict(player_uid="v", points=[dict(video_ms=100, position=[35, 50])])]
+    )
+    assert ("u", 100) in calibrate(raw, route, source, profile, previous=previous)
+    samples = [("u", 100, 100, [30, 50])]
+    assert not training_pairs(raw, route, source, samples, previous=previous)
+
+
+@pytest.mark.parametrize("tracked", [True, False])
+def test_raw_owner_is_optional_and_checked_by_uid_instead_of_row_order(tracked):
+    args = scene()
+    players = args[0]["frames"][2]["players"]
+    if not tracked:
+        players[0].update(
+            position=None, observation_ids=[], identity_status="unassigned"
+        )
+    players.reverse()
+    assert len(calibrate(*args)) == 7
+    assert len(training_pairs(*args[:3], [("u", 100, 100, [30, 50])])) == 1
+
+
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_malformed_raw_roster_cannot_hide_a_competing_owner(duplicate):
+    args = scene()
+    players = args[0]["frames"][2]["players"]
+    if duplicate:
+        players[1]["player_uid"] = "u"
+    else:
+        players.pop()
+    with pytest.raises(ValueError, match="native roster"):
+        calibrate(*args)
+    with pytest.raises(ValueError, match="native roster"):
+        training_pairs(*args[:3], [("u", 100, 100, [30, 50])])
+
+
+@pytest.mark.parametrize("side", [0, 1])
+@pytest.mark.parametrize(
+    "flag",
+    [
+        {"life_state": "dead"},
+        {"life_segment_id": 2},
+        {"boundary_reason": "relocation"},
+        {"break_before": True},
+    ],
+)
+def test_interpolation_checks_both_life_timelines_and_boundaries(side, flag):
+    args = scene()
+    args[side]["frames"][1]["players"][0].update(flag)
+    edits = calibrate(*args)
+    assert ("u", 50) not in edits
+    assert ("u", 0) in edits and ("u", 100) in edits
+
+
+@pytest.mark.parametrize("side", [0, 1])
+def test_break_at_right_anchor_only_blocks_incoming_interpolation(side):
+    args = scene()
+    args[side]["frames"][2]["players"][0]["boundary_reason"] = "cut"
+    edits = calibrate(*args)
+    assert ("u", 50) not in edits
+    assert ("u", 100) in edits and ("u", 150) in edits
 
 
 def test_training_uses_exact_native_centers_and_original_snapshots():
