@@ -119,13 +119,68 @@ def test_do_not_use_replaced_points(uid, ms):
     assert not _plans(*_scene(), reserved=[claim])
 
 
+@pytest.mark.parametrize("group", ["accepted", "conflicts"])
+def test_reviewed_teammate_invalidates_contact_but_rival_does_not(group):
+    claim = dict(player_uid="a", points=[dict(video_ms=400, position=[20.1, 30])])
+    previous = {"accepted": [], group: [claim]}
+    assert not rule.proposals(*_scene(), previous=previous)
+    claim["player_uid"] = "b"
+    assert rule.proposals(*_scene(), previous=previous)
+
+
+@pytest.mark.parametrize("backwards", [False, True])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"position_source": "observed", "position": [20, 31]},
+        {"position_source": "tracked", "position": [20, 31]},
+        {"observation_ids": ["extra"]},
+        {"identity_status": "assigned"},
+    ],
+)
+def test_prior_cannot_hide_native_measurement(backwards, change):
+    scene = _scene(backwards)
+    scene[0]["frames"][10]["players"][0].update(change)
+    assert not _plans(*scene)
+
+
+@pytest.mark.parametrize("actor", [0, 1])
+def test_disagreeing_native_life_segment(actor):
+    scene = _scene()
+    for frame in scene[0]["frames"]:
+        frame["players"][actor]["life_segment_id"] = 2
+    assert not _plans(*scene)
+
+
+def test_unknown_segment_at_anchor_cannot_join_two_lives():
+    raw, route, source = _scene()
+    for grid in (raw, route):
+        grid["frames"][4]["players"][0]["life_segment_id"] = None
+        for frame in grid["frames"][5:]:
+            frame["players"][0]["life_segment_id"] = 2
+    assert not _plans(raw, route, source)
+
+
+def test_two_detections_of_same_guide_are_safe_until_another_player_claims_one():
+    raw, route, source = _scene()
+    tick = raw["observations"][10]
+    tick["detections"].append(dict(tick["detections"][0], detection_id="alternate"))
+    raw["frames"][10]["players"][1]["observation_ids"] = ["alternate"]
+    assert _plans(raw, route, source)
+    route["frames"][10]["players"][2]["observation_ids"] = ["alternate"]
+    assert not _plans(raw, route, source)
+
+
 @pytest.mark.parametrize("index", [0, 1])
+@pytest.mark.parametrize("actor", [0, 1])
 @pytest.mark.parametrize(
     "event",
     [
         "cut",
         "replay",
         "layout",
+        "break",
+        "boundary",
         "death",
         "return",
         "reviewed",
@@ -134,16 +189,20 @@ def test_do_not_use_replaced_points(uid, ms):
         "rejected",
     ],
 )
-def test_vetoes_in_capture_or_solution(index, event):
+def test_vetoes_in_capture_or_solution(index, actor, event):
     scene = _scene()
     f = scene[index]["frames"][10]
-    p = f["players"][1]
+    p = f["players"][actor]
     if event == "cut":
         f["cut"] = True
     elif event == "replay":
         f["validity"] = dict(broadcast_replay=True)
     elif event == "layout":
         f["view_valid"] = False
+    elif event == "break":
+        p["break_before"] = True
+    elif event == "boundary":
+        p["boundary_reason"] = "cut"
     elif event == "death":
         p["life_state"] = "dead"
     elif event == "return":

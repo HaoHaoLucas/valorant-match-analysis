@@ -68,6 +68,7 @@ def _gaps(rows, times, live, uid):
 def _empty(p):
     return (
         p.get("position") is None
+        and p.get("position_source") is None
         and p.get("identity_status") == "unassigned"
         and not p.get("observation_ids")
         and not p.get("identity_conflict")
@@ -96,6 +97,8 @@ def _safe(raw, fs, rows, times, uid, guide, ev, reserved, gap, witness):
         if (
             (uid, times[i]) in reserved
             or not _empty(native)
+            or native.get("life_segment_id") != rows[i][uid].get("life_segment_id")
+            or (i > a and native.get("break_before"))
             or (lo <= i <= hi and not _empty(rows[i][uid]))
         ):
             return False
@@ -140,12 +143,7 @@ def proposals(raw, route, source, *, previous):
     frames = route["frames"]
     live = list(map(valid_minimap_frame, frames))
     ticks = {t["video_ms"]: t for t in observations}
-    reserved = {
-        (w["player_uid"], p["video_ms"])
-        for group in ("accepted", "conflicts")
-        for w in previous.get(group, ())
-        for p in w["points"]
-    }
+    reserved = contact._reserved(previous)
     out = []
     ev = surface = None
     for uid, player in roster.items():
@@ -155,17 +153,10 @@ def proposals(raw, route, source, *, previous):
             lo, hi, edge, tip, anchor, step = gap
             if ev is None:
                 ev = portrait_evidence(raw)
-            # Other estimates can invalidate which teammate was closest.
-            if any(
-                (q, times[anchor]) in reserved
-                for q in roster
-                if ev.teams[q] == ev.teams[uid]
-            ):
-                continue
             det = _owned(rows[anchor], times[anchor], uid, ev)
             if not det or _identity_vote(det, uid) < 0.5:
                 continue
-            guide = contact._guide(rows[anchor], uid, ev.teams)
+            guide = contact._guide(rows[anchor], uid, ev.teams, reserved, times[anchor])
             if guide is None or not roster[guide].get("agent"):
                 continue
             witness = contact._confirmation(rows, times, uid, anchor, step, ev)

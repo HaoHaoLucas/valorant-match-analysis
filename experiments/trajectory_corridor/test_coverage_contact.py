@@ -82,6 +82,7 @@ def test_do_not_depend_on_competing_or_replaced_evidence(group, uid, ms):
         ("life_segment_id", 2),
         ("observation_ids", ["g-10"]),
         ("position", [23, 30]),
+        ("position_source", "observed"),
         ("identity_status", "assigned"),
         ("identity_conflict", True),
         ("rejected_observation_ids", ["denied"]),
@@ -94,6 +95,14 @@ def test_do_not_depend_on_competing_or_replaced_evidence(group, uid, ms):
 def test_respect_both_player_timelines(grid, field, value):
     scene = _capture()
     scene[grid]["frames"][10]["players"][0][field] = value
+    assert not _plans(*scene)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("actor", [0, 1])
+def test_native_break_is_not_the_withheld_marker(reverse, actor):
+    scene = _capture(reverse)
+    scene[0]["frames"][10]["players"][actor]["break_before"] = True
     assert not _plans(*scene)
 
 
