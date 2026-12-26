@@ -375,7 +375,7 @@ def test_stack_and_portrait_review_respects_previous_windows_and_ties(monkeypatc
     second = window(point(240, 25))
     arrival = window(dict(point(320), break_before=True))
     assert (
-        review.RULES[-8:]
+        review.RULES[-len(review.FOLLOWUP_RULES) - 8 : -len(review.FOLLOWUP_RULES)]
         == review.EXTENDED_RULES
         == (
             review.triple_stack,
@@ -432,3 +432,35 @@ def test_dependent_rules_see_only_the_completed_earlier_pass(monkeypatch):
     assert observed == [
         dict(accepted=[dict(old, rule="sustained_overlap")], conflicts=[])
     ]
+
+
+def test_followup_uses_the_complete_review_even_if_rules_are_reordered(monkeypatch):
+    raw, route, source = scene()
+    first, second = window(point(80)), window(point(160))
+    conflicting, extra = window(point(160, 30)), window(point(240))
+    seen = []
+
+    def proposals(*args, previous):
+        seen.append(previous["accepted"])
+        return [conflicting, extra]
+
+    assert review.companion_prior in review.FOLLOWUP_RULES
+    assert review.RULES[-len(review.FOLLOWUP_RULES) :] == review.FOLLOWUP_RULES
+    monkeypatch.setattr(
+        review,
+        "RULES",
+        (review.companion_prior, review.moving_opening, review.sustained_overlap),
+    )
+    monkeypatch.setattr(review.sustained_overlap, "proposals", lambda *_: [first])
+    monkeypatch.setattr(
+        review.moving_opening, "proposals", lambda *_, previous: [second]
+    )
+    monkeypatch.setattr(review.companion_prior, "proposals", proposals)
+    result = review.review(raw, route, source, "m-r001")
+    expected = [
+        dict(first, rule="sustained_overlap"),
+        dict(second, rule="moving_opening"),
+    ]
+    assert seen == [expected]
+    assert result["accepted"] == [*expected, dict(extra, rule="companion_prior")]
+    assert result["conflicts"] == [dict(conflicting, rule="companion_prior")]

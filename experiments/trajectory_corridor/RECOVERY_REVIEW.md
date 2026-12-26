@@ -92,6 +92,24 @@ The final pass keeps all earlier accepted windows. If a new hypothesis would rep
 | `fifth_portrait` | When an earlier position has expired, require four other players to have separate observations, a single spare team portrait nearby and repeated identity votes. Estimate the stationary centre only between supported readings. A matching weak portrait track can confirm a single adjoining extension. Require agreement across the overlap and a traversable join before proposing only the unoccupied flank. |
 | `moving_opening` | At the start of a shot, compare the moving group with separate middle and late portrait readings. Require an exact match to a previously accepted weak track and retain it unchanged. |
 
+## Estimating motion from a single observation
+
+The `companion_prior` rule sees the complete review above. It considers
+constant positions copied forward or backward from one observation. A
+second portrait reading must confirm the player on the observed side.
+During the gap, only one teammate can be close enough at the point of
+contact. The teammate needs frequent measurements and repeated independent
+portrait readings. Another likely portrait of the player far from the
+teammate disqualifies the estimate.
+
+Two paths remain plausible while the player is obscured. The player could
+stay at the last visible location or move with the teammate. The estimate
+approaches the midpoint between these paths over half a second, with limits
+on speed and a check against registered map artwork. It keeps the original
+anchor and all previously accepted positions. The output records the guide,
+anchor time and confirming observation time. These estimates do not grant
+identity or observation ownership.
+
 Check the original minimap alongside these estimates. Neither a stationary group nor a nearby teammate gives a unique position for a hidden player. Treat each break as a new segment.
 
 Use a fresh output path. Freeze the review before opening replay coordinates. Score the same eligible player snapshots before and after applying it. Report losses, missing points and severe errors alongside gains. Use independent series for evaluation, and keep the separate countdown check in the paired scorer when timer evidence is available.

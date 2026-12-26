@@ -13,6 +13,7 @@ from src.vod_enrichment.trajectory_team_paths import valid_point
 
 from . import (
     anchor_outlier,
+    companion_prior,
     crowd_edge,
     crowd_pair,
     drift_prior,
@@ -45,6 +46,7 @@ from . import (
 )
 from .evidence_io import publish
 
+FOLLOWUP_RULES = (companion_prior,)
 EXTENDED_RULES = (
     triple_stack,
     anchor_outlier,
@@ -79,6 +81,7 @@ RULES = (
     *MOBILITY_RULES,
     *OVERLAP_RULES,
     *EXTENDED_RULES,
+    *FOLLOWUP_RULES,
 )
 
 
@@ -175,8 +178,11 @@ def resolve(route, windows):
 def review(raw, route, source, round_uid):
     _check_capture(raw, route, source, round_uid)
     windows, additions, surface, contact, mobility = [], [], [], [], []
-    overlap, extended, dependent = [], [], []
+    overlap, extended, dependent, followup = [], [], [], []
     for rule in RULES:
+        if rule in FOLLOWUP_RULES:
+            followup.append(rule)
+            continue
         if rule in (fifth_portrait, moving_opening):
             dependent.append(rule)
             continue
@@ -206,7 +212,13 @@ def review(raw, route, source, round_uid):
     for rule in dependent:
         for proposal in rule.proposals(raw, route, source, previous=previous):
             extended.append(dict(proposal, rule=rule.__name__.split(".")[-1]))
-    return extend_review(route, previous, extended)
+    previous = extend_review(route, previous, extended)
+    refinements = [
+        dict(proposal, rule=rule.__name__.split(".")[-1])
+        for rule in followup
+        for proposal in rule.proposals(raw, route, source, previous=previous)
+    ]
+    return extend_review(route, previous, refinements)
 
 
 def extend_review(route, previous, additions):
