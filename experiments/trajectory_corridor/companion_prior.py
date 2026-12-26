@@ -75,7 +75,19 @@ def _runs(frames, rows, times, uid):
             yield lo, hi, anchor
 
 
-def _guide(row, uid, teams):
+def _reserved(previous):
+    return {
+        (w["player_uid"], p["video_ms"])
+        for group in ("accepted", "conflicts")
+        for w in previous.get(group, ())
+        for p in w["points"]
+    }
+
+
+def _guide(row, uid, teams, reserved, stamp):
+    # An edited teammate can change which portrait is closest at contact.
+    if any((u, stamp) in reserved for u in row if teams[u] == teams[uid]):
+        return
     # Require a clear nearest neighbor at contact. A crowded tie is unsafe
     # even if only one of the neighbors passes the later tracking checks.
     close = sorted(
@@ -125,13 +137,33 @@ def _safe(raw, frames, rows, times, actors, a, b, ev, reserved, uid, lo, hi):
     ):
         return False
     for i in range(a, b + 1):
+        native = {p["player_uid"]: p for p in raw["frames"][i]["players"]}
         for u in actors:
-            p = rows[i][u]
+            p, original = rows[i][u], native[u]
             if (
                 (u, times[i]) in reserved
                 or protected_player(p)
                 or not exclusive_guide(raw, rows[i], i, u, ev)
-                or (i > a and (p.get("break_before") or p.get("boundary_reason")))
+                or p.get("life_segment_id") != original.get("life_segment_id")
+                or (
+                    i > a
+                    and any(
+                        q.get("break_before") or q.get("boundary_reason")
+                        for q in (p, original)
+                    )
+                )
+            ):
+                return False
+            # A V2 prior or bracket can hide a native measurement. The guide
+            # and witnesses are read-only and can have multiple valid detections.
+            if (
+                u == uid
+                and lo <= i <= hi
+                and (
+                    original.get("observation_ids")
+                    or original.get("position_source") in ("observed", "tracked")
+                    or original.get("identity_status") == "assigned"
+                )
             ):
                 return False
     return True
@@ -221,11 +253,7 @@ def proposals(raw, route, source, *, previous):
     frames = route["frames"]
     ev = portrait_evidence(raw)
     ticks = {tick["video_ms"]: tick for tick in observations}
-    reserved = {
-        (w["player_uid"], p["video_ms"])
-        for w in previous["accepted"]
-        for p in w["points"]
-    }
+    reserved = _reserved(previous)
     out = []
     surface = None
     for uid, r in roster.items():
@@ -237,7 +265,7 @@ def proposals(raw, route, source, *, previous):
                 for i in (lo - 1, hi + 1)
             ):
                 continue
-            guide = _guide(rows[anchor], uid, ev.teams)
+            guide = _guide(rows[anchor], uid, ev.teams, reserved, times[anchor])
             if guide is None or not roster[guide].get("agent"):
                 continue
             step = -1 if anchor < lo else 1
@@ -246,15 +274,15 @@ def proposals(raw, route, source, *, previous):
                 continue
             a, b = min(lo, anchor), max(hi, anchor)
             if not _safe(
-                raw, frames, rows, times, {uid, guide}, a, b, ev, reserved, uid, lo, hi
+                raw, frames, rows, times, {guide}, a, b, ev, reserved, uid, lo, hi
             ) or not _safe(
                 raw,
                 frames,
                 rows,
                 times,
                 {uid},
-                min(anchor, witness),
-                max(anchor, witness),
+                min(a, witness),
+                max(b, witness),
                 ev,
                 reserved,
                 uid,
