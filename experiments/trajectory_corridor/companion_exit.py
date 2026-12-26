@@ -17,7 +17,7 @@ from src.vod_enrichment.trajectory_v2 import MAX_OBSERVER_PRIOR_MS, MAX_SAMPLE_G
 from .mirrored_brackets import _observed
 from .physical_paths import _SPEED
 from .portal_return import _owned
-from .recovery_guards import exclusive_guide, relocated_players
+from .recovery_guards import exclusive_guide, relocated_players, replay_overlap
 from .surface_companion import _identity_vote
 
 
@@ -146,7 +146,9 @@ class ExitEvidence:
         left, right = sorted((anchor, last))
         actors = {target, new}
         lo, hi = self.times[left], self.times[right]
-        if actors.intersection(relocated_players(self.raw, lo, hi)):
+        if replay_overlap(self.raw, lo, hi) or actors.intersection(
+            relocated_players(self.raw, lo, hi)
+        ):
             return False
         if any(
             lo <= tick["video_ms"] <= hi and nonlive_frame(tick)

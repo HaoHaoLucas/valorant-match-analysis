@@ -146,6 +146,7 @@ def protected_times(raw, route, *, previous=None):
     if (
         raw["provenance"] != route["provenance"]["upstream"]
         or raw["provenance"].get("matched_replay_positions_used") is not False
+        or route["provenance"].get("matched_replay_positions_used")
     ):
         raise ValueError("Unmatched phase capture")
     _check_round(raw["frames"])

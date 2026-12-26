@@ -121,6 +121,35 @@ def _plans(scene, accepted=(), conflicts=()):
     return rule.proposals(*scene, previous=dict(accepted=accepted, conflicts=conflicts))
 
 
+def test_isolated_group_guide_cannot_also_receive_a_transition():
+    raw, route, _ = scene = _scene(isolated=True)
+    for i in range(20, 25):
+        raw_guide = raw["frames"][i]["players"][2]
+        assert raw_guide["player_uid"] == "g"
+        raw_guide.update(
+            position=None,
+            position_source=None,
+            identity_status="unassigned",
+            observation_ids=[],
+        )
+        tick = raw["observations"][i]
+        tick["detections"] = [
+            d for d in tick["detections"] if d["detection_id"] != f"g{i}"
+        ]
+        route["frames"][i]["players"][2].update(
+            position=[33, 42],
+            position_source="group_shared",
+            identity_status="ambiguous",
+            method="v2_visible_team_group",
+            identity_candidates=["g", "h"],
+            observation_ids=[f"h{i}"],
+            support_ids=["g19", "g25"],
+        )
+    plans = _plans(scene)
+    assert sorted(p["player_uid"] for p in plans) == ["u", "v"]
+    assert all(p["guide_uids"] == ["g", "h"] for p in plans)
+
+
 @pytest.mark.parametrize("tips", [(0, 10), (10,), (0,)])
 def test_native_time_and_both_endpoints_remain_fixed(tips):
     scene = _scene(tips=tips)

@@ -88,6 +88,43 @@ def test_shared_owned_witness_with_no_identity_promotion():
 
 
 @pytest.mark.parametrize(
+    "case",
+    [
+        "wrong_center",
+        "shared",
+        "raw_owner",
+        "raw_position",
+        "multi",
+        "wrong_round",
+        "declared_replay",
+    ],
+)
+def test_untrusted_detection_cannot_certify_an_uncertain_move(case):
+    raw, route = scene(uncertain=True)
+    native = raw["frames"][100]["players"][0]
+    tick = raw["observations"][0]
+    d = tick["detections"][0]
+    if case == "wrong_center":
+        d["center_plot"] = [90, 90]
+    elif case == "shared":
+        d["shared_uids"] = ["p-0", "p-1"]
+    elif case == "raw_owner":
+        native["observation_ids"] = ["different"]
+    elif case == "raw_position":
+        native["position"] = [20, 20]
+    elif case == "multi":
+        route["frames"][100]["players"][0]["observation_ids"].append("other")
+    elif case == "wrong_round":
+        tick["round_uid"] = "clip-r001"
+        with pytest.raises(ValueError, match="observation round"):
+            run(raw, route)
+        return
+    else:
+        raw["broadcast_replay_intervals_ms"] = [[2007, 2012]]
+    assert run(raw, route).video_ms(2000) == 2000
+
+
+@pytest.mark.parametrize(
     "missing",
     [
         "absent",
@@ -242,6 +279,13 @@ def test_reject_different_index_even_on_identical_clock():
     support = motion_support(original, raw, route)
     with pytest.raises(ValueError, match="original frame"):
         align(ix, base, readings=timer(), motion=support)
+
+
+def test_reject_explicit_replay_assistance_on_solved_route():
+    raw, route = scene()
+    route["provenance"]["matched_replay_positions_used"] = True
+    with pytest.raises(ValueError, match="Unmatched phase capture"):
+        run(raw, route)
 
 
 @pytest.mark.parametrize("change", ["roster", "duplicate", "actor", "missing"])

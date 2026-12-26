@@ -65,7 +65,9 @@ class _Scene:
         self.diameter = 100 * source["avatar_diameter_px"] / self.rect[2]
         self.ticks = {q["video_ms"]: q for q in ticks}
         self.ev = portrait_evidence(raw)
-        self.reserved = _reserved(previous)
+        # Only (player, native PTS) membership matters. Keep the same keys
+        # when reserving an entire guide team later in this pass.
+        self.reserved = set(_reserved(previous))
         self.review_ids = {
             oid
             for key in ("accepted", "conflicts")

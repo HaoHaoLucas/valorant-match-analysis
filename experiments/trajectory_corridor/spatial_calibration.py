@@ -10,7 +10,7 @@ from src.vod_enrichment.trajectory_alternative_guards import protected_player
 from src.vod_enrichment.trajectory_route_surface import registered_artwork
 from src.vod_enrichment.trajectory_team_paths import valid_point
 
-from .recovery_guards import portrait_evidence
+from .recovery_guards import portrait_evidence, replay_overlap
 from .recovery_review import _check_capture
 from .spatial_calibration_paths import constrain
 
@@ -184,7 +184,12 @@ def _anchors(raw, route, layout, reserved, *, include_crowded=False):
         t = tick["video_ms"]
         i = indices[t]
         f = route["frames"][i]
-        if not valid_minimap_frame(f) or not valid_minimap_frame(tick):
+        if (
+            not valid_minimap_frame(f)
+            or not valid_minimap_frame(tick)
+            or not valid_minimap_frame(raw["frames"][i])
+            or replay_overlap(raw, t, t)
+        ):
             continue
         if tick.get("roi_px") != layout.rect or tick.get("segment_id") is None:
             continue
@@ -472,7 +477,13 @@ def calibrate(raw, route, source, profile, *, previous=None, stabilize=False):
         or (stabilize and tick.get("segment_id") is None)
     }
     route_live = [valid_minimap_frame(f) for f in frames]
-    live = [ok and t not in invalid for ok, t in zip(route_live, times)]
+    live = [
+        ok
+        and t not in invalid
+        and valid_minimap_frame(raw["frames"][i])
+        and not replay_overlap(raw, times[max(0, i - 1)], t)
+        for i, (ok, t) in enumerate(zip(route_live, times))
+    ]
     rows = [{p["player_uid"]: p for p in f["players"]} for f in frames]
     originals = [{p["player_uid"]: p for p in f["players"]} for f in raw["frames"]]
     # A teammate can cross between the two detector ticks or be present
