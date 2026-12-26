@@ -120,6 +120,36 @@ def test_native_conversion_and_short_brackets_do_not_mutate_capture(scale):
     assert args == before
 
 
+@pytest.mark.parametrize("index", [0, 1])
+@pytest.mark.parametrize("slot", [2, 3])
+@pytest.mark.parametrize(
+    "flags",
+    [
+        {"verified_life_return": True},
+        {"verified_displacement": True},
+        {"provenance": {"human_confirmed": True}},
+        {"identity_conflict": True},
+        {"rejected_observation_ids": ["rejected"]},
+    ],
+)
+def test_protected_positions_and_their_interpolations_stay_fixed(index, slot, flags):
+    inputs = scene()
+    inputs[index]["frames"][slot]["players"][0].update(flags)
+    result = calibrate(*inputs)
+    assert ("u", slot * 50) not in result
+    if slot == 2:
+        assert {t for _, t in result} == {0, 200, 250, 300}
+        assert training_pairs(*inputs[:3], [("u", 100, 1000, [30, 50])]) == []
+    else:
+        assert ("u", 200) in result
+
+
+def test_suppressed_detection_cannot_anchor_calibration():
+    inputs = scene()
+    inputs[0]["observations"][1]["detections"][0]["suppressed_uids"] = ["u"]
+    assert {t for _, t in calibrate(*inputs)} == {0, 200, 250, 300}
+
+
 def test_preserve_reviewed_slots_and_fade_without_reusing_their_evidence():
     args = scene()
     previous = dict(

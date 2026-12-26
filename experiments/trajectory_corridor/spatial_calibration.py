@@ -6,9 +6,11 @@ from math import dist, isfinite
 
 from src.team_analysis.minimap import broadcast_projection_version
 from src.vod_enrichment.alignment import valid_minimap_frame
+from src.vod_enrichment.trajectory_alternative_guards import protected_player
 from src.vod_enrichment.trajectory_route_surface import registered_artwork
 from src.vod_enrichment.trajectory_team_paths import valid_point
 
+from .recovery_guards import portrait_evidence
 from .recovery_review import _check_capture
 from .spatial_calibration_paths import constrain
 
@@ -144,6 +146,9 @@ def _target(raw, source, profile, layout):
 def _clear(p, t, reserved):
     return (
         p.get("identity_status") == "assigned"
+        and not protected_player(p)
+        and not p.get("identity_conflict")
+        and not p.get("rejected_observation_ids")
         and p.get("life_state") in ("alive", "unknown")
         and _xy(p.get("position"))
         and (p["player_uid"], t) not in reserved
@@ -162,6 +167,7 @@ def _anchors(raw, route, layout, reserved):
     """Bind evidence by detection ID, ownership, native time and native pixel."""
     indices = {f["video_ms"]: i for i, f in enumerate(route["frames"])}
     teams = {p["player_uid"]: p["team_uid"] for p in route["roster"]}
+    evidence = portrait_evidence(raw)
     seen = set()
     result = {}
     for tick in raw["observations"]:
@@ -203,7 +209,7 @@ def _anchors(raw, route, layout, reserved):
                 continue
             uid, pos = p["player_uid"], p["position"]
             d = detections.get(ids[0])
-            if not d:
+            if not d or not evidence.allows(t, ids[0], uid):
                 continue
             score, px = d.get("detector_score"), d.get("center_px")
             if (
@@ -295,6 +301,26 @@ def _reserved(previous):
     }
 
 
+def _fixed(raw, route, previous):
+    """Keep raw and reviewed commitments as immovable route boundaries."""
+    fixed = _reserved(previous)
+    for native, frame in zip(raw["frames"], route["frames"], strict=True):
+        protected = {
+            p["player_uid"]
+            for p in native["players"]
+            if protected_player(p)
+            or p.get("identity_conflict")
+            or p.get("rejected_observation_ids")
+        }
+        if protected:
+            for p in frame["players"]:
+                if p["player_uid"] in protected:
+                    fixed.setdefault(
+                        (p["player_uid"], frame["video_ms"]), p.get("position")
+                    )
+    return fixed
+
+
 def calibrate(raw, route, source, profile, *, previous=None):
     """Return calibrated (player_uid, video_ms) positions without mutating V2.
 
@@ -308,7 +334,7 @@ def calibrate(raw, route, source, profile, *, previous=None):
     if surface is None:
         return {}
     center, span = target
-    reserved = _reserved(previous)
+    reserved = _fixed(raw, route, previous)
     anchors = _anchors(raw, route, layout, reserved)
     frames = route["frames"]
     times = [f["video_ms"] for f in frames]

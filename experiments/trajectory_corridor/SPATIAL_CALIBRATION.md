@@ -45,6 +45,8 @@ The pass checks the capture, native size, outline homography, detector digest, o
 
 Eligible observations need a unique visual assignment, a matching native detection and at least three quarters of an icon diameter of separation. An interpolated slot also needs two such observations of the same player in the same segment, no interruption, a gap of at most 200 ms and agreement with the bracket at the actual native time. Priors, group positions, ambiguous assignments, dead players and accepted review slots receive no edits.
 
+Human confirmations, verified displacements and verified returns to life in either the capture or the solution are fixed positions. Conflicting or explicitly rejected observations cannot support a correction. The same exclusions apply to training pairs.
+
 Corrections fade near unsupported frames. A path check can reduce or discard an offset. On continuous live edges up to 120 ms apart, the corrected segment must clear the registered artwork and its length cannot exceed the larger of the original step and the existing 8 percentage points per second limit. This preserves short movement boundaries without assigning a new coordinate to a missing player. Pre-existing motion artifacts and unsupported intervals can remain.
 
 ## Evaluate

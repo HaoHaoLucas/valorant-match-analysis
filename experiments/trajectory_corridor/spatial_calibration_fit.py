@@ -7,7 +7,7 @@ import numpy as np
 from src.team_analysis.minimap import broadcast_projection_version
 from src.vod_enrichment.trajectory_clock import _finite
 
-from .spatial_calibration import SCHEMA, _anchors, _compatible, _layout, _reserved, _xy
+from .spatial_calibration import SCHEMA, _anchors, _compatible, _layout, _fixed, _xy
 
 
 def training_pairs(raw, route, source, snapshots, *, previous=None):
@@ -20,7 +20,7 @@ def training_pairs(raw, route, source, snapshots, *, previous=None):
     layout = _layout(raw, route, source)
     if not layout:
         return []
-    anchors = _anchors(raw, route, layout, _reserved(previous))
+    anchors = _anchors(raw, route, layout, _fixed(raw, route, previous))
     frames = route["frames"]
     times = {f["video_ms"] for f in frames}
     ids = {p["player_uid"] for p in route["roster"]}
