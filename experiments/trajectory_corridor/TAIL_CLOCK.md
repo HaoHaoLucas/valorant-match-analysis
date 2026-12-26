@@ -60,7 +60,12 @@ for missing positions. Empty lists indicate no supported observations.
   after the action start. The red display begins at 85 seconds. A plant needs
   the loss of the digits followed by the triangular spike graphic. The white
   post-round transition from 0:06 to 0:05 marks one second after the outcome.
-  Pre-action digits are excluded to avoid confusing buying with the outcome.
+  A buy phase can resemble either the action countdown or the outcome.
+  The fit checks the entire reading sequence against native PTS, then uses
+  only readings from the action start through the verified round duration.
+  Both limits use the frozen feed offset and allow the same 300 ms of HUD
+  disagreement on either side. A later buy cannot veto a supported tail
+  or supply missing witnesses. Conflicts inside these limits still count.
 * On each side of a gap the fit requires independent timing evidence.
   Adjacent offsets must agree within the native frame matching tolerance
   (75 ms, inclusive). A larger disagreement excludes the entire bracket

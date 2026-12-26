@@ -284,6 +284,48 @@ def test_preroll_digits_do_not_count_as_post_round_evidence():
     ]
 
 
+def _append_buy(index, ev, transition):
+    start = index.times[-1] + 25
+    times = range(start, transition + 6000, 25)
+    frames = [dict(video_ms=t, view_valid=True, round_uid=KEY) for t in times]
+    suffix = tuple((t, "white", 28 - (t - transition) // 1000) for t in times)
+    return FrameIndex(index.frames + frames), replace(ev, readings=ev.readings + suffix)
+
+
+@pytest.mark.parametrize("scene", [{}, {"planted": True}, {"expired": True}])
+def test_subsequent_buy_does_not_veto_supported_tail_or_add_evidence(scene):
+    rnd, index, feed, sync, ev = _scene(**scene)
+    before = fit_tail(rnd, index, feed, sync, ev)
+    last = OFFSET + rnd["durationMs"] + 300
+    index, ev = _append_buy(index, ev, last + 25)
+    after = fit_tail(rnd, index, feed, sync, ev)
+    assert after.reason == before.reason == "supported"
+    assert after.countdown_edges == before.countdown_edges
+    assert [(s.first, s.last) for s in after.spans] == [
+        (s.first, s.last) for s in before.spans
+    ]
+    assert all(s.last_pts == last for s in after.spans)
+    # A partial capture showing settlement and the next buy cannot supply
+    # the five independent action-phase edges needed to open the gate.
+    suffix = replace(ev, readings=tuple(r for r in ev.readings if r[0] > last - 2000))
+    assert fit_tail(rnd, index, feed, sync, suffix).reason == "insufficient_timer"
+
+
+def test_contradictory_clock_inside_the_latest_admissible_round_is_rejected():
+    rnd, index, feed, sync, ev = _scene()
+    # The final admissible frame is just enough to sustain the second digit.
+    index, ev = _append_buy(index, ev, OFFSET + rnd["durationMs"] + 200)
+    assert fit_tail(rnd, index, feed, sync, ev).reason == "timer_conflict"
+
+
+def test_postroll_still_requires_valid_native_readings():
+    rnd, index, feed, sync, ev = _scene()
+    index, ev = _append_buy(index, ev, OFFSET + rnd["durationMs"] + 500)
+    malformed = replace(ev, readings=ev.readings + (ev.readings[-1],))
+    with pytest.raises(ValueError, match="ordered timer readings"):
+        fit_tail(rnd, index, feed, sync, malformed)
+
+
 def test_non_native_feed_and_wrong_round_must_not_extend_the_clock():
     rnd, index, feed, sync, ev = _scene()
     feed["events"][0]["video_ms"] += 1
