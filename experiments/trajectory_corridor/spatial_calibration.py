@@ -173,7 +173,7 @@ def _positions(players, t, reserved):
     }
 
 
-def _anchors(raw, route, layout, reserved):
+def _anchors(raw, route, layout, reserved, *, include_crowded=False):
     """Bind evidence by detection ID, ownership, native time and native pixel."""
     indices = {f["video_ms"]: i for i, f in enumerate(route["frames"])}
     teams = {p["player_uid"]: p["team_uid"] for p in route["roster"]}
@@ -245,7 +245,7 @@ def _anchors(raw, route, layout, reserved):
             clearance = (
                 min((dist(pos, q) for q in peers), default=100) / layout.diameter
             )
-            if clearance >= 0.75:
+            if include_crowded or clearance >= 0.75:
                 result[ids[0]] = _Anchor(i, uid, tick["segment_id"], clearance)
     return result
 
@@ -325,6 +325,11 @@ def _reserved(previous):
 def _fixed(raw, route, previous):
     """Keep raw and reviewed commitments as immovable route boundaries."""
     fixed = _reserved(previous)
+    for cell in (previous or {}).get("invalidated_positions", ()):
+        key = cell["player_uid"], cell["video_ms"]
+        if key in fixed:
+            raise ValueError("Cannot invalidate a reviewed position")
+        fixed[key] = None
     roster = {p["player_uid"] for p in route["roster"]}
     for native, frame in zip(raw["frames"], route["frames"], strict=True):
         if (
@@ -348,11 +353,105 @@ def _fixed(raw, route, previous):
     return fixed
 
 
-def calibrate(raw, route, source, profile, *, previous=None):
+def _detector_boundaries(raw):
+    """Don't carry filter support across a change in detector segment."""
+    blocked, previous = set(), None
+    for tick in raw["observations"]:
+        segment = tick.get("segment_id")
+        if segment is None or (previous is not None and previous != segment):
+            blocked.add(tick["video_ms"])
+        previous = segment
+    return blocked
+
+
+def _stabilized(
+    times, live, track, native, anchors, reserved, boundaries, layout, target
+):
+    from .motion_calibration import stabilize_track
+
+    xy, available, assigned, measured, isolated, breaks = [], [], [], [], [], []
+    for i, (t, p, q) in enumerate(zip(times, track, native)):
+        u = p["player_uid"]
+        pos = p.get("position")
+        ids = p.get("observation_ids", ())
+        anchor = anchors.get(ids[0]) if len(ids) == 1 else None
+        owned = bool(anchor and anchor.index == i and anchor.uid == u)
+        ok = (
+            live[i]
+            and (u, t) not in reserved
+            and _xy(pos)
+            and not protected_player(p)
+            and not p.get("identity_conflict")
+            and not p.get("rejected_observation_ids")
+            and p.get("life_state") in ("alive", "unknown")
+            and q.get("life_state") in ("alive", "unknown")
+            and p.get("identity_status") in ("assigned", "ambiguous")
+            and (
+                owned
+                or (
+                    not ids
+                    and not q.get("observation_ids")
+                    and p.get("method") != "v2_track_assignment"
+                )
+            )
+        )
+        xy.append(pos if ok else [0, 0])
+        available.append(ok)
+        assigned.append(ok and p["identity_status"] == "assigned")
+        measured.append(ok and owned)
+        isolated.append(ok and owned and anchor.clearance >= 0.75)
+        breaks.append(
+            t in boundaries
+            or any(
+                row.get("break_before")
+                or row.get("boundary_reason")
+                or (
+                    i
+                    and row.get("life_segment_id")
+                    != stream[i - 1].get("life_segment_id")
+                )
+                for row, stream in ((p, track), (q, native))
+            )
+        )
+    center, span = target
+    scale = [layout.rect[2] / layout.height / s for s in span]
+    offset = [
+        50 + 100 * (x - c) / s for x, c, s in zip(layout.native((0, 0)), center, span)
+    ]
+    return stabilize_track(
+        times, xy, available, assigned, measured, isolated, breaks, scale, offset
+    )
+
+
+def _isolated(times, live, track, native, anchors, reserved, layout, target, positions):
+    center, span = target
+    for i, valid in enumerate(live):
+        if not valid or not _supported(
+            times, live, track, native, anchors, reserved, i, layout.diameter
+        ):
+            continue
+        pos = track[i]["position"]
+        if any(
+            dist(pos, other) < 0.75 * layout.diameter
+            for u, other in positions[i].items()
+            if u != track[i]["player_uid"]
+        ):
+            continue
+        yield (
+            i,
+            [
+                50 + 100 * (x - c) / s
+                for x, c, s in zip(layout.native(pos), center, span)
+            ],
+        )
+
+
+def calibrate(raw, route, source, profile, *, previous=None, stabilize=False):
     """Return calibrated (player_uid, video_ms) positions without mutating V2.
 
     Pass the existing recovery review as previous to reserve all accepted
     positions. Omitting it means the caller is evaluating the original V2 route.
+    Set stabilize to use time-decayed registration and bounded local motion fits.
     """
     layout = _layout(raw, route, source)
     if not layout or not (target := _target(raw, source, profile, layout)):
@@ -360,15 +459,17 @@ def calibrate(raw, route, source, profile, *, previous=None):
     surface = registered_artwork(source)
     if surface is None:
         return {}
-    center, span = target
     reserved = _fixed(raw, route, previous)
-    anchors = _anchors(raw, route, layout, reserved)
+    anchors = _anchors(raw, route, layout, reserved, include_crowded=stabilize)
+    boundaries = _detector_boundaries(raw) if stabilize else set()
     frames = route["frames"]
     times = [f["video_ms"] for f in frames]
     invalid = {
         tick["video_ms"]
         for tick in raw["observations"]
-        if not valid_minimap_frame(tick) or tick.get("roi_px") != layout.rect
+        if not valid_minimap_frame(tick)
+        or tick.get("roi_px") != layout.rect
+        or (stabilize and tick.get("segment_id") is None)
     }
     route_live = [valid_minimap_frame(f) for f in frames]
     live = [ok and t not in invalid for ok, t in zip(route_live, times)]
@@ -383,22 +484,24 @@ def calibrate(raw, route, source, profile, *, previous=None):
         native = [row[uid] for row in originals]
         corrections = {}
         weights = [0.0] * len(frames)
-        for i, valid in enumerate(live):
-            if not valid or not _supported(
-                times, live, track, native, anchors, reserved, i, layout.diameter
-            ):
-                continue
+        if stabilize:
+            candidates = _stabilized(
+                times,
+                live,
+                track,
+                native,
+                anchors,
+                reserved,
+                boundaries,
+                layout,
+                target,
+            ).items()
+        else:
+            candidates = _isolated(
+                times, live, track, native, anchors, reserved, layout, target, positions
+            )
+        for i, xy in candidates:
             pos = track[i]["position"]
-            if any(
-                dist(pos, other) < 0.75 * layout.diameter
-                for u, other in positions[i].items()
-                if u != uid
-            ):
-                continue
-            xy = [
-                50 + 100 * (x - c) / s
-                for x, c, s in zip(layout.native(pos), center, span)
-            ]
             if (
                 _xy(xy)
                 and dist(xy, pos) <= 0.4 * layout.diameter

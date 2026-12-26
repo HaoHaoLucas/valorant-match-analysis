@@ -154,6 +154,10 @@ def proposals(raw, route, source, *, previous):
     claimed.update(
         oid for w in previous["accepted"] for oid in w.get("evidence_ids", ())
     )
+    for window in previous["accepted"]:
+        if window.get("rule") == "relocation_destination":
+            for ids in window["evidence"].values():
+                claimed.update(ids)
     surface = None
     out = []
     uses = Counter()

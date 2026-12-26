@@ -18,7 +18,7 @@ def surface(monkeypatch):
     monkeypatch.setattr(rule, "load", lambda *_: floor)
 
 
-def _scene(backwards=False):
+def _scene(backwards=False, *, exit_shot=False, mirror=False):
     roster = [
         dict(player_uid=uid, team_uid=team, agent=agent)
         for uid, team, agent in (
@@ -28,19 +28,44 @@ def _scene(backwards=False):
             ("b", "B", "sage"),
         )
     ]
+    times = [i * 100 for i in range(23)]
+    if exit_shot:
+        times.extend([2250, 2300, 2400, 2500])
+        roster.append(dict(player_uid="c", team_uid="B", agent="raze"))
     frames, native, ticks = [], [], []
-    for i in range(23):
-        stamp = dict(video_ms=100 * i, round_uid="round", view_valid=True)
-        j = 22 - i if backwards else i
+    for i in range(len(times)):
+        j = len(times) - 1 - i if backwards else i
+        stamp = dict(
+            video_ms=times[-1] - times[j] if backwards else times[j],
+            round_uid="round",
+            view_valid=True,
+        )
+        positions = [[20, 30], [21 + 0.4 * (j - 4), 30], [38, 32], [21, 30]]
+        if exit_shot:
+            # A second teammate passes the stationary anchor and departs
+            # in the opposite direction. Two other portraits stay visible.
+            positions.append([47, 70])
+            positions[2] = [18 - 0.4 * max(0, j - 13), 30 + 0.4 * max(0, 13 - j)]
+            if j == 23:
+                stamp["cut"] = True
+            if j >= 24:
+                positions[0] = [16, 30]
         players, detections = [], []
-        for actor, xy in zip(
-            roster, ([20, 30], [21 + 0.4 * (j - 4), 30], [38, 32], [21, 30])
-        ):
+        for actor, xy in zip(roster, positions, strict=True):
+            if mirror:
+                xy = [100 - xy[0], xy[1]]
             uid = actor["player_uid"]
             p = dict(player_uid=uid, life_state="alive", life_segment_id=1)
-            if uid == "p" and j > 4:
+            if j == 23:
                 p.update(
-                    position=[20, 30],
+                    position=None,
+                    life_state="unknown",
+                    identity_status="unassigned",
+                    observation_ids=[],
+                )
+            elif uid == "p" and j > 4 and j < 23:
+                p.update(
+                    position=list(xy),
                     position_source="prior_only",
                     identity_status="ambiguous",
                     method="v2_last_or_next_location",
@@ -333,6 +358,226 @@ def test_abstains_when_assumptions_fail(kind):
     elif kind == "witness":
         raw["frames"][3]["players"][0]["verified_displacement"] = True
     assert not _plans(raw, route, source)
+
+
+@pytest.mark.parametrize("formerly_close", [False, True])
+def test_unrelated_reviewed_peer_must_be_distant_before_and_after(formerly_close):
+    scene = _scene()
+    if formerly_close:
+        scene[1]["frames"][4]["players"][2]["position"] = [20.5, 30]
+    claim = dict(player_uid="a", points=[dict(video_ms=400, position=[42, 40])])
+    plans = _plans(*scene, reserved=[claim])
+    assert bool(plans) is (not formerly_close)
+    assert not rule.proposals(
+        *scene, previous=dict(accepted=[claim], conflicts=[claim])
+    )
+
+
+@pytest.mark.parametrize("backwards", [False, True])
+@pytest.mark.parametrize("diameter,limit", [(None, 3.25), (15, 3.75)])
+def test_distant_review_preserves_the_guides_clearance(backwards, diameter, limit):
+    raw, route, source = _scene(backwards)
+    if diameter:
+        source.update(
+            registration=dict(rect=[0, 0, 300, 300]), avatar_diameter_px=diameter
+        )
+    t = 1800 if backwards else 400
+    claim = dict(player_uid="a", points=[dict(video_ms=t, position=[45, 30])])
+    (plan,) = _plans(raw, route, source, reserved=[claim])
+    assert plan["guide_uid"] == "g"
+    points = {p["video_ms"]: p["position"] for p in plan["points"]}
+    assert any(x != [20, 30] for x in points.values())
+    for f in route["frames"]:
+        if f["video_ms"] not in points:
+            continue
+        original, guide = (p["position"] for p in f["players"][:2])
+        new = points[f["video_ms"]]
+        assert dist(new, guide) >= min(limit, dist(original, guide)) - 1e-8
+
+
+def test_distant_review_with_no_room_to_move_abstains():
+    raw, route, source = _scene()
+    for i, (old, new, tick) in enumerate(
+        zip(raw["frames"], route["frames"], raw["observations"], strict=True)
+    ):
+        xy = [21 + 0.1 * (i - 4), 30]
+        for frame in (old, new):
+            frame["players"][1]["position"] = xy
+        next(d for d in tick["detections"] if d["detection_id"] == f"g-{i}")[
+            "center_plot"
+        ] = xy
+    assert _plans(raw, route, source)
+    claim = dict(player_uid="a", points=[dict(video_ms=400, position=[45, 30])])
+    assert not _plans(raw, route, source, reserved=[claim])
+
+
+@pytest.mark.parametrize(
+    "edited", [None, [20.1, 30], [23.3, 30], [True, 40], [float("nan"), 40]]
+)
+def test_ambiguous_or_missing_peer_evidence_cannot_validate_contact(edited):
+    raw, route, src = _scene()
+    route["frames"][4]["players"][1]["position"] = [23, 30]
+    assert _plans(raw, route, src)
+    claim = dict(player_uid="a", points=[dict(video_ms=400, position=edited)])
+    assert not _plans(raw, route, src, reserved=[claim])
+
+
+@pytest.mark.parametrize("backwards", [False, True])
+@pytest.mark.parametrize("mirror", [False, True])
+def test_confirmed_companion_change_is_local_and_symmetric(backwards, mirror):
+    scene = _scene(backwards, exit_shot=True, mirror=mirror)
+    before = deepcopy(scene)
+    (plan,) = _plans(*scene)
+    assert scene == before
+    assert (plan["guide_uid"], plan["exit_guide_uid"]) == ("g", "a")
+    assert plan["handoff_ms"] == (1200 if backwards else 1300)
+    assert plan["return_ms"] == (200 if backwards else 2300)
+    # The original identity and timestamps are the only output slots.
+    raw, route, _ = scene
+    expected = [
+        f["video_ms"]
+        for f in route["frames"]
+        if f["players"][0].get("position_source") == "prior_only"
+    ]
+    assert plan["player_uid"] == "p"
+    assert [pt["video_ms"] for pt in plan["points"]] == expected
+    assert all(set(pt) == {"video_ms", "position"} for pt in plan["points"])
+    points = plan["points"][::-1] if backwards else plan["points"]
+    path = [[100 - x if mirror else x, y] for x, y in (pt["position"] for pt in points)]
+    assert path[:8] == [[20, 30]] * 8
+    assert path[-1][0] < 17
+    assert all(dist(a, b) <= 0.8 + 1e-8 for a, b in pairwise(path))
+
+    # Change both return positions without changing the association.
+    # The original shot's estimates must be exactly identical.
+    def at(j):
+        return len(raw["frames"]) - 1 - j if backwards else j
+
+    for j in (24, 25, 26):
+        for actor in (0, 2):
+            for grid in (raw, route):
+                grid["frames"][at(j)]["players"][actor]["position"][1] += 0.4
+            raw["observations"][at(j)]["detections"][actor]["center_plot"][1] += 0.4
+    assert _plans(*scene) == [plan]
+
+
+def test_reappearance_uses_the_first_observation_not_its_leading_prior():
+    raw, route, src = _scene(exit_shot=True)
+    raw["observations"][24]["detections"].pop(0)
+    raw["frames"][24]["players"][0].update(
+        position=None,
+        position_source=None,
+        identity_status="unassigned",
+        observation_ids=[],
+    )
+    prior = route["frames"][24]["players"][0]
+    prior.update(
+        method="v2_last_or_next_location",
+        position_source="prior_only",
+        identity_status="ambiguous",
+        observation_ids=[],
+        support_ids=["p-25"],
+    )
+    (plan,) = _plans(raw, route, src)
+    assert plan["return_ms"] == 2400
+    assert plan["end_ms"] == 2200
+    prior["support_ids"] = ["other"]
+    assert _plans(raw, route, src) == _plans(*_scene())
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "same_guide",
+        "rival",
+        "reviewed",
+        "unconfirmed",
+        "lost_pivot",
+        "reviewed_pivot",
+        "missing_second_vote",
+        "unverified_agent",
+        "reset",
+        "replay",
+        "native_cut",
+        "detector_replay",
+        "identity_conflict",
+        "dead",
+        "life_change",
+        "protected",
+        "relocation",
+        "missing_member",
+        "kill",
+        "long_gap",
+    ],
+)
+def test_disputed_return_keeps_the_original_single_shot_estimate(reason):
+    raw, route, src = _scene(exit_shot=True)
+    reserved = []
+    if reason == "same_guide":
+        for grid in (raw, route):
+            grid["frames"][24]["players"][0]["position"] = [28, 30]
+        raw["observations"][24]["detections"][0]["center_plot"] = [28, 30]
+    elif reason == "rival":
+        for grid in (raw, route):
+            grid["frames"][24]["players"][1]["position"] = [15, 30]
+    elif reason == "reviewed":
+        reserved = [
+            dict(player_uid="a", points=[dict(video_ms=2300, position=[14, 30])])
+        ]
+    elif reason == "unconfirmed":
+        for tick in raw["observations"][24:]:
+            tick["detections"][0]["visual_identity_scores"] = {}
+    elif reason == "reviewed_pivot":
+        reserved = [
+            dict(player_uid="a", points=[dict(video_ms=1300, position=[18, 30])])
+        ]
+    elif reason == "missing_second_vote":
+        for tick in raw["observations"][25:]:
+            tick["detections"][0]["visual_identity_scores"] = {}
+    elif reason == "unverified_agent":
+        raw["roster"][2]["agent"] = None
+        route["roster"][2]["agent"] = None
+    elif reason == "lost_pivot":
+        pivot = next(
+            d
+            for d in raw["observations"][13]["detections"]
+            if d["detection_id"] == "a-13"
+        )
+        pivot["visual_identity_scores"] = {}
+    elif reason == "reset":
+        for j in range(24, 27):
+            for grid in (raw, route):
+                grid["frames"][j]["players"][4]["position"] = [80, 20]
+            raw["observations"][j]["detections"][4]["center_plot"] = [80, 20]
+    elif reason == "replay":
+        raw["frames"][23]["validity"] = dict(broadcast_replay=True)
+    elif reason == "detector_replay":
+        raw["observations"][23]["broadcast_replay"] = True
+    elif reason == "identity_conflict":
+        raw["frames"][23]["players"][2]["identity_conflict"] = True
+    elif reason == "native_cut":
+        raw["frames"][23]["cut"] = False
+    elif reason == "dead":
+        raw["frames"][23]["players"][0]["life_state"] = "dead"
+    elif reason == "life_change":
+        for grid in (raw, route):
+            for f in grid["frames"][24:]:
+                f["players"][0]["life_segment_id"] = 2
+    elif reason == "protected":
+        route["frames"][24]["players"][2]["verified_displacement"] = True
+    elif reason == "relocation":
+        raw["possible_visual_relocations"] = [
+            dict(player_uid="a", video_ms=2400, previous_video_ms=2100)
+        ]
+    elif reason == "missing_member":
+        raw["frames"][23]["players"].pop(2)
+    elif reason == "kill":
+        raw["killfeed_evidence"] = dict(events=[dict(player_uid="p", video_ms=2250)])
+    elif reason == "long_gap":
+        for stream in (raw["frames"], route["frames"], raw["observations"]):
+            for f in stream[24:]:
+                f["video_ms"] += 1000
+    assert _plans(raw, route, src, reserved=reserved) == _plans(*_scene())
 
 
 def test_registered_map_required(monkeypatch):

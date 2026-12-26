@@ -68,7 +68,27 @@ def _formation(o, teams):
     return centers
 
 
-def reset_boundary(observations, teams):
+def _partial_formation(row, teams, centers):
+    """A delayed portrait can leave one team a center short at the reset."""
+    if not _visible(row):
+        return False
+    count = 0
+    for team, center in zip(teams, centers):
+        points = [
+            d["center_plot"]
+            for d in row["detections"]
+            if _usable(d) and d["visual_team_uid"] == team
+        ]
+        if len(points) < 2 or any(dist(p, center) > 7 for p in points):
+            return False
+        distinct = {tuple(round(v) for v in p) for p in points}
+        if len(distinct) < 2 or max(dist(x, y) for x in points for y in points) < 2:
+            return False
+        count += len(distinct)
+    return count >= 5
+
+
+def reset_boundary(observations, teams, *, include_partial=False):
     """Find both teams reappearing out of reach of the pre-reset participants."""
     teams = sorted(set(teams))
     if len(teams) != 2 or not observations:
@@ -80,11 +100,24 @@ def reset_boundary(observations, teams):
         if not centers or i < 3:
             continue
         t = rows[i]["video_ms"]
-        previous = rows[i - 3 : i]
+        start = i
+        # Only backdate an independently confirmed full formation. Keep the
+        # original detector's confirmation times and pre-reset novelty test.
+        if include_partial:
+            while (
+                start > 3
+                and not formations[start - 1]
+                and t - rows[start - 1]["video_ms"] <= 400
+                and rows[start]["video_ms"] - rows[start - 1]["video_ms"] <= 120
+                and _partial_formation(rows[start - 1], teams, centers)
+            ):
+                start -= 1
+        onset = rows[start]["video_ms"]
+        previous = rows[start - 3 : start]
         if (
-            t - previous[0]["video_ms"] > 400
+            onset - previous[0]["video_ms"] > 400
             or any(not _visible(o) for o in previous)
-            or any(formations[i - 3 : i])
+            or any(formations[start - 3 : start])
         ):
             continue
 
@@ -107,9 +140,12 @@ def reset_boundary(observations, teams):
             and 120 <= confirmed[-1] - t
             and all(q - p <= 225 for p, q in pairwise(confirmed))
         ):
-            return dict(
-                video_ms=t, confirmed_ms=confirmed, teams=teams, centers=centers
+            result = dict(
+                video_ms=onset, confirmed_ms=confirmed, teams=teams, centers=centers
             )
+            if start < i:
+                result["partial_ms"] = [row["video_ms"] for row in rows[start:i]]
+            return result
     return None
 
 
@@ -269,12 +305,16 @@ def _overlap(timeline, entry, a, b, slot):
     return dict(peer=peer, anchors=anchors, coverage=coverage)
 
 
-def _supported_span(raw, timeline, entry, reset):
+def _supported_span(raw, timeline, entry, reset, *, withdrawal_only=False):
     frames, times, index, teams, obs, ticks, barriers = timeline
     uid = entry["uid"]
     a, b = index[entry["start"]], index[entry["end"]]
+    # An observation obtained after the reset invalidates an old bracket
+    # even when the first portrait was obscured. Only the original, shorter
+    # spans ending exactly at the reset can supply a replacement position.
+    lag = entry["end"] - reset["video_ms"]
     if (
-        entry["end"] != reset["video_ms"]
+        not 0 <= lag <= (2000 if withdrawal_only else 0)
         or b - a < 2
         or any(v == uid and times[a] < t <= times[b] for v, t in barriers)
     ):
@@ -294,7 +334,7 @@ def _supported_span(raw, timeline, entry, reset):
     if (
         dist(destination, right["position"]) > 10
         or dist(left["position"], right["position"]) < 10
-        or times[b] - times[a] > 10000
+        or (not withdrawal_only and times[b] - times[a] > 10000)
     ):
         return None
     for i, name, p in ((a, "left", left), (b, "right", right)):

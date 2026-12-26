@@ -17,6 +17,7 @@ from . import (
     carrier_path,
     companion_prior,
     coverage_contact,
+    cross_round_guard,
     crowd_edge,
     crowd_pair,
     drift_prior,
@@ -24,20 +25,25 @@ from . import (
     fast_contact,
     fifth_portrait,
     global_assignment,
+    group_motion,
     long_interpolation,
+    mid_match_marker,
     mirror_path_evidence,
     moving_opening,
     occluded_return,
     occlusion_evidence,
     opening_bootstrap,
     opening_contacts,
+    opening_marker,
     opening_overlap,
     overlap_ownership,
     portal_return,
     portrait_bridge,
     portrait_prior,
     prior_reentry,
+    relocation_destination,
     repeated_portrait,
+    return_detections,
     split_interpolation,
     static_marker,
     surface_companion,
@@ -50,7 +56,15 @@ from . import (
 )
 from .evidence_io import publish
 
-FOLLOWUP_RULES = (companion_prior, coverage_contact, portrait_bridge)
+PRE_CARRIER_RULES = (companion_prior, coverage_contact, portrait_bridge)
+CORROBORATION_RULES = (
+    opening_marker,
+    mid_match_marker,
+    group_motion,
+    relocation_destination,
+    return_detections,
+)
+FOLLOWUP_RULES = (*PRE_CARRIER_RULES, *CORROBORATION_RULES)
 EXTENDED_RULES = (
     triple_stack,
     anchor_outlier,
@@ -179,13 +193,12 @@ def resolve(route, windows):
     )
 
 
-def review(raw, route, source, round_uid):
+def review(raw, route, source, round_uid, *, carrier=None, guard_round_crossings=False):
     _check_capture(raw, route, source, round_uid)
     windows, additions, surface, contact, mobility = [], [], [], [], []
-    overlap, extended, dependent, followup = [], [], [], []
+    overlap, extended, dependent = [], [], []
     for rule in RULES:
         if rule in FOLLOWUP_RULES:
-            followup.append(rule)
             continue
         if rule in (fifth_portrait, moving_opening):
             dependent.append(rule)
@@ -217,13 +230,27 @@ def review(raw, route, source, round_uid):
         for proposal in rule.proposals(raw, route, source, previous=previous):
             extended.append(dict(proposal, rule=rule.__name__.split(".")[-1]))
     previous = extend_review(route, previous, extended)
-    for rule in FOLLOWUP_RULES:
-        if rule in followup:
+    # Reserve the established review, including optional named Spike positions,
+    # before considering off-map artifacts or ambiguous group estimates.
+    for rule in (*PRE_CARRIER_RULES, carrier_path, *CORROBORATION_RULES):
+        if rule is carrier_path:
+            if carrier is None:
+                continue
+            refinements = carrier_path.proposals(
+                raw, route, source, previous=previous, carrier=carrier
+            )
+        elif rule in RULES:
             refinements = [
                 dict(proposal, rule=rule.__name__.split(".")[-1])
                 for proposal in rule.proposals(raw, route, source, previous=previous)
             ]
-            previous = extend_review(route, previous, refinements)
+        else:
+            continue
+        previous = extend_review(route, previous, refinements)
+    if guard_round_crossings:
+        previous["invalidated_positions"] = cross_round_guard.inspect_crossings(
+            raw, route, previous=previous
+        )
     return previous
 
 
@@ -249,8 +276,19 @@ def extend_review(route, previous, additions):
     )
 
 
-def export(run, config, output, *, carrier_video=None, spatial_profile=None):
+def export(
+    run,
+    config,
+    output,
+    *,
+    carrier_video=None,
+    spatial_profile=None,
+    stabilize_motion=False,
+    guard_round_crossings=False,
+):
     """Publish a separate review file. Only use complete, immutable V2 captures."""
+    if stabilize_motion and spatial_profile is None:
+        raise ValueError("Motion stabilization requires a spatial profile")
     pins = {}
 
     def read(path):
@@ -270,19 +308,28 @@ def export(run, config, output, *, carrier_video=None, spatial_profile=None):
     ):
         raise ValueError("Unverified V2 artifacts")
     source = orjson.loads(data)["sources"][route["map_uid"]]
-    result = review(raw, route, source, receipt["round_uid"])
+    carrier = None
     if carrier_video is not None:
+        _check_capture(raw, route, source, receipt["round_uid"])
         carrier = carrier_marker.capture(carrier_video, raw, source)
-        proposals = carrier_path.proposals(
-            raw, route, source, previous=result, carrier=carrier
-        )
-        result = extend_review(route, result, proposals)
+    result = review(
+        raw,
+        route,
+        source,
+        receipt["round_uid"],
+        carrier=carrier,
+        guard_round_crossings=guard_round_crossings,
+    )
+    if carrier is not None:
         result["carrier_evidence"] = carrier
     if spatial_profile is not None:
         from .spatial_calibration import calibrate
 
         profile = spatial_profile.read_bytes()
-        points = calibrate(raw, route, source, orjson.loads(profile), previous=result)
+        options = {"stabilize": True} if stabilize_motion else {}
+        points = calibrate(
+            raw, route, source, orjson.loads(profile), previous=result, **options
+        )
         result["spatial_calibration"] = dict(
             profile_sha256=sha256(profile).hexdigest(),
             points=[
@@ -290,6 +337,8 @@ def export(run, config, output, *, carrier_video=None, spatial_profile=None):
                 for (uid, t), xy in sorted(points.items())
             ],
         )
+        if stabilize_motion:
+            result["spatial_calibration"]["method"] = "motion_stabilized_v1"
     record = dict(
         round_uid=receipt["round_uid"],
         capture=pins,
@@ -320,5 +369,15 @@ if __name__ == "__main__":
         "--carrier-video",
         type=Path,
         help="Original 720p name-over-HP recording for independent Spike evidence",
+    )
+    parser.add_argument(
+        "--stabilize-motion",
+        action="store_true",
+        help="Use temporal stabilization with --spatial-profile",
+    )
+    parser.add_argument(
+        "--guard-round-crossings",
+        action="store_true",
+        help="Withhold interpolations that cross into the next round",
     )
     print(orjson.dumps(export(**vars(parser.parse_args()))).decode())
