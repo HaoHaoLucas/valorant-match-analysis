@@ -185,7 +185,16 @@ def test_bad_points(points):
 
 @pytest.mark.parametrize(
     "cause",
-    ["unsynced", "leak", "wrong_media", "wrong_round", "duplicate_tick", "dead", "cut"],
+    [
+        "unsynced",
+        "leak",
+        "route_leak",
+        "wrong_media",
+        "wrong_round",
+        "duplicate_tick",
+        "dead",
+        "cut",
+    ],
 )
 def test_fail_closed(cause, monkeypatch):
     raw, route, src = scene()
@@ -194,6 +203,8 @@ def test_fail_closed(cause, monkeypatch):
         raw["frames"][10]["video_ms"] += 1
     if cause == "leak":
         raw["provenance"]["matched_replay_positions_used"] = True
+    if cause == "route_leak":
+        route["provenance"]["matched_replay_positions_used"] = True
     if cause == "wrong_media":
         src["media_sha256"] = "other"
     if cause == "wrong_round":

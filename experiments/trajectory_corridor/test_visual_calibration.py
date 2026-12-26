@@ -53,6 +53,15 @@ def test_visual_adjustment_preserves_slots_and_inputs(floor, scale):
     )
 
 
+def test_visual_replay_flag_vetoes_clean_upstream(floor):
+    args = inputs()
+    args[1]["provenance"]["matched_replay_positions_used"] = True
+    with pytest.raises(ValueError, match="do not match"):
+        calibrate(*args)
+    with pytest.raises(ValueError, match="do not match"):
+        training_pairs(*args[:3], [("u", 100, 200, [30.4, 50])])
+
+
 def test_training_uses_the_matched_id_and_pts_in_snapshot_order():
     raw, route, source, _ = inputs()
     raw["observations"][2]["detections"][0]["detector_score"] = 0.7

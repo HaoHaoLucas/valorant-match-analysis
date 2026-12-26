@@ -117,6 +117,7 @@ def _check_capture(raw, route, source, uid):
         or raw["roster"] != roster
         or raw["provenance"]["media_sha256"] != source["media_sha256"]
         or raw["provenance"].get("matched_replay_positions_used") is not False
+        or route["provenance"].get("matched_replay_positions_used")
         or raw["provenance"] != route["provenance"]["upstream"]
         or len(raw["frames"]) != len(frames)
     ):
