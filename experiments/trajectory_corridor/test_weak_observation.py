@@ -221,6 +221,13 @@ def test_no_single_endpoint_escort():
     assert not proposals(raw, route, source)
 
 
+def test_route_replay_flag_vetoes_clean_capture():
+    raw, route, source = capture()
+    route["provenance"]["matched_replay_positions_used"] = True
+    with pytest.raises(ValueError, match="Mismatched capture"):
+        proposals(raw, route, source)
+
+
 def test_unsupported_map():
     raw, route, source = capture()
     assert not proposals(raw, route, dict(source, map_name="Bind"))

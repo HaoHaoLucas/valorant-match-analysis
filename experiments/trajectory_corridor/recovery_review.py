@@ -117,6 +117,7 @@ def _check_capture(raw, route, source, uid):
         or raw["roster"] != roster
         or raw["provenance"]["media_sha256"] != source["media_sha256"]
         or raw["provenance"].get("matched_replay_positions_used") is not False
+        or route["provenance"].get("matched_replay_positions_used")
         or raw["provenance"] != route["provenance"]["upstream"]
         or len(raw["frames"]) != len(frames)
     ):
@@ -284,11 +285,14 @@ def export(
     carrier_video=None,
     spatial_profile=None,
     stabilize_motion=False,
+    visual_calibration=False,
     guard_round_crossings=False,
 ):
     """Publish a separate review file. Only use complete, immutable V2 captures."""
     if stabilize_motion and spatial_profile is None:
         raise ValueError("Motion stabilization requires a spatial profile")
+    if visual_calibration and not stabilize_motion:
+        raise ValueError("Visual calibration requires motion stabilization")
     pins = {}
 
     def read(path):
@@ -323,13 +327,20 @@ def export(
     if carrier is not None:
         result["carrier_evidence"] = carrier
     if spatial_profile is not None:
-        from .spatial_calibration import calibrate
-
         profile = spatial_profile.read_bytes()
-        options = {"stabilize": True} if stabilize_motion else {}
-        points = calibrate(
-            raw, route, source, orjson.loads(profile), previous=result, **options
-        )
+        if visual_calibration:
+            from .visual_calibration import calibrate as refine_visual
+
+            points = refine_visual(
+                raw, route, source, orjson.loads(profile), previous=result
+            )
+        else:
+            from .spatial_calibration import calibrate
+
+            options = {"stabilize": True} if stabilize_motion else {}
+            points = calibrate(
+                raw, route, source, orjson.loads(profile), previous=result, **options
+            )
         result["spatial_calibration"] = dict(
             profile_sha256=sha256(profile).hexdigest(),
             points=[
@@ -337,7 +348,9 @@ def export(
                 for (uid, t), xy in sorted(points.items())
             ],
         )
-        if stabilize_motion:
+        if visual_calibration:
+            result["spatial_calibration"]["method"] = "visual_stabilized_v1"
+        elif stabilize_motion:
             result["spatial_calibration"]["method"] = "motion_stabilized_v1"
     record = dict(
         round_uid=receipt["round_uid"],
@@ -374,6 +387,11 @@ if __name__ == "__main__":
         "--stabilize-motion",
         action="store_true",
         help="Use temporal stabilization with --spatial-profile",
+    )
+    parser.add_argument(
+        "--visual-calibration",
+        action="store_true",
+        help="Refine --stabilize-motion with visual weights from --spatial-profile",
     )
     parser.add_argument(
         "--guard-round-crossings",

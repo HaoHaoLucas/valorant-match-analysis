@@ -135,6 +135,7 @@ def _grid(raw, route, source):
         or raw["roster"] != route["roster"]
         or raw["provenance"] != route["provenance"]["upstream"]
         or raw["provenance"].get("matched_replay_positions_used") is not False
+        or route["provenance"].get("matched_replay_positions_used")
         or not source.get("media_sha256")
         or source.get("media_sha256") != raw["provenance"].get("media_sha256")
     ):

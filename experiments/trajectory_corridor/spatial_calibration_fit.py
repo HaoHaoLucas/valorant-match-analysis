@@ -17,22 +17,26 @@ def training_pairs(raw, route, source, snapshots, *, previous=None):
     Supply actual times and original RIB snapshot positions in broadcast
     coordinates using the independently established clock.
     """
+    return [row for row, _ in _observations(raw, route, source, snapshots, previous)]
+
+
+def _observations(raw, route, source, snapshots, previous):
+    """Keep coordinates and detector metadata bound to the same live anchor."""
     layout = _layout(raw, route, source)
     if not layout:
-        return []
+        return
     anchors = _anchors(raw, route, layout, _fixed(raw, route, previous))
     frames = route["frames"]
     times = {f["video_ms"] for f in frames}
     ids = {p["player_uid"] for p in route["roster"]}
     isolated = {
-        (a.uid, frames[a.index]["video_ms"]): a.index
+        (a.uid, frames[a.index]["video_ms"]): a
         for a in anchors.values()
         if a.clearance >= 1.5
     }
     series, sep, number = source["map_id"].rpartition("-m")
     if not sep or not series or not number.isdigit():
         raise ValueError("Expected a series-qualified map ID")
-    rows = []
     seen = set()
     for uid, pts, rib_ms, xy in snapshots:
         if uid not in ids or _finite(pts) not in times or not _xy(xy):
@@ -43,9 +47,10 @@ def training_pairs(raw, route, source, snapshots, *, previous=None):
         seen.add(key)
         if (uid, pts) not in isolated:
             continue
-        f = frames[isolated[uid, pts]]
+        anchor = isolated[uid, pts]
+        f = frames[anchor.index]
         p = next(p for p in f["players"] if p["player_uid"] == uid)
-        rows.append(
+        yield (
             dict(
                 series=series,
                 map_name=source["map_name"],
@@ -54,9 +59,9 @@ def training_pairs(raw, route, source, snapshots, *, previous=None):
                 geometry=layout.geometry(),
                 native=layout.native(p["position"]),
                 target=xy,
-            )
+            ),
+            anchor,
         )
-    return rows
 
 
 def _fit(rows):
@@ -88,13 +93,25 @@ def _shared(rows, key):
     return values.pop()
 
 
-def fit_profile(pairs, *, exclude_series=()):
-    """Fit only training series. All encodes and rounds of an excluded series stay out."""
+def _training_rows(pairs, exclude_series):
+    """Use the same series key for exclusions, weighting and support counts."""
     if isinstance(exclude_series, (int, str)):
         exclude_series = (exclude_series,)
     excluded = set(map(str, exclude_series))
+    return [
+        dict(pair, series=str(pair["series"]))
+        for pair in pairs
+        if str(pair["series"]) not in excluded
+    ]
+
+
+def fit_profile(pairs, *, exclude_series=()):
+    """Fit only training series. All encodes and rounds of an excluded series stay out."""
+    return _profile(_training_rows(pairs, exclude_series))
+
+
+def _profile(train):
     groups = defaultdict(list)
-    train = [p for p in pairs if str(p["series"]) not in excluded]
     for row in train:
         groups[row["map_name"]].append(row)
     profile = dict(
