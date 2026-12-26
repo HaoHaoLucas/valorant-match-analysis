@@ -34,6 +34,7 @@ from . import (
     opening_overlap,
     overlap_ownership,
     portal_return,
+    portrait_bridge,
     portrait_prior,
     prior_reentry,
     repeated_portrait,
@@ -49,7 +50,7 @@ from . import (
 )
 from .evidence_io import publish
 
-FOLLOWUP_RULES = (companion_prior, coverage_contact)
+FOLLOWUP_RULES = (companion_prior, coverage_contact, portrait_bridge)
 EXTENDED_RULES = (
     triple_stack,
     anchor_outlier,

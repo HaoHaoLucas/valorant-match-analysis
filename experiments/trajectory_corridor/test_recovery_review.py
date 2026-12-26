@@ -512,3 +512,27 @@ def test_coverage_sees_accepted_companion_slots_regardless_of_input_order(monkey
     assert seen == [[expected]]
     assert result["accepted"] == [expected, dict(extra, rule="coverage_contact")]
     assert result["conflicts"] == [dict(collision, rule="coverage_contact")]
+
+
+def test_interior_bridge_receives_both_earlier_adjustments(monkeypatch):
+    raw, route, source = scene()
+    first, second, third = (window(point(t)) for t in [80, 160, 240])
+    assert review.FOLLOWUP_RULES == (
+        review.companion_prior,
+        review.coverage_contact,
+        review.portrait_bridge,
+    )
+    monkeypatch.setattr(review, "RULES", tuple(reversed(review.FOLLOWUP_RULES)))
+    for rule, proposal in zip(review.FOLLOWUP_RULES, [first, second]):
+        monkeypatch.setattr(rule, "proposals", lambda *_, previous, w=proposal: [w])
+
+    def bridge(*_, previous):
+        assert [p["rule"] for p in previous["accepted"]] == [
+            "companion_prior",
+            "coverage_contact",
+        ]
+        return [third]
+
+    monkeypatch.setattr(review.portrait_bridge, "proposals", bridge)
+    result = review.review(raw, route, source, "m-r001")
+    assert result["accepted"][-1] == dict(third, rule="portrait_bridge")

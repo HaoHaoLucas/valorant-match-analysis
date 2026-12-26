@@ -137,6 +137,16 @@ can extend toward the shot boundary while that teammate remains visible.
 It keeps both the prior and earlier review windows fixed. A camera cut,
 relocation, conflicting identity or unsafe route prevents the extension.
 
+### Checking the path between observed positions
+
+The `portrait_bridge` pass looks for repeated detections between two
+fixed observations. It excludes centers claimed as direct or indirect
+support and rejects chains sharing evidence with another player. A
+candidate needs repeated identity votes, a feasible route to both
+endpoints and no collision with earlier review windows. Its estimate
+blends the supported path with the original interpolation. The output
+includes `anchor_ms`, `witness_ms` and `evidence_ids` for inspection.
+
 Check the original minimap alongside these estimates. Neither a stationary group nor a nearby teammate gives a unique position for a hidden player. Treat each break as a new segment.
 
 Use a fresh output path. Freeze the review before opening replay coordinates. Score the same eligible player snapshots before and after applying it. Report losses, missing points and severe errors alongside gains. Use independent series for evaluation, and keep the separate countdown check in the paired scorer when timer evidence is available.
