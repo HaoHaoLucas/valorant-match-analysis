@@ -152,6 +152,62 @@ def test_anchor_must_survive_in_the_same_player_life_and_round(issue):
     assert slots(result["conflicts"]) == slots([addition])
 
 
+def _anchored_scene():
+    raw, route, previous = scene()
+    route["frames"][0]["players"][0].update(
+        position_source="tracked", observation_ids=["a", "b"], identity_status="assigned"
+    )
+    raw["observations"] = [
+        dict(video_ms=0, view_valid=True, detections=[dict(detection_id=k) for k in ("a", "b")])
+    ]
+    estimate = track((80, 21), (120, 21))
+    estimate["points"][0]["anchor_ms"] = [0]
+    return raw, route, previous, [estimate]
+
+
+@pytest.mark.parametrize("restriction", [
+    dict(visual_team_uid="B"),
+    dict(native_arc_evidence=dict(team_uid="B")),
+    dict(named_pov_evidence=dict(player_uid="v")),
+    dict(suppressed_uids=["u"]),
+    dict(shared_uids=["v"]),
+    dict(pov_uids=["v"]),
+])
+def test_one_denied_detection_vetoes_only_dependent_points(restriction):
+    raw, route, previous, tracks = _anchored_scene()
+    raw["observations"][0]["detections"][1].update(restriction)
+    saved = deepcopy((raw, route, previous, tracks))
+    result = extend_tracks(raw, route, previous, tracks)
+    assert (raw, route, previous, tracks) == saved
+    assert result["pointwise"] == {"unavailable_anchor": 1, "accepted": 1}
+    assert slots(result["accepted"]) == slots([track((120, 21))])
+
+
+@pytest.mark.parametrize("owner", ["raw", "route"])
+@pytest.mark.parametrize("source", ["observed", "tracked", "group_shared"])
+def test_only_another_direct_owner_blocks_the_original_anchor(owner, source):
+    raw, route, previous, tracks = _anchored_scene()
+    other = (raw if owner == "raw" else route)["frames"][0]["players"][1]
+    other.update(position_source=source, observation_ids=["a"], identity_status="assigned")
+    result = extend_tracks(raw, route, previous, tracks)
+    if source == "group_shared":
+        assert result["pointwise"] == {"accepted": 2}
+    else:
+        assert result["pointwise"] == {"unavailable_anchor": 1, "accepted": 1}
+    other["observation_ids"] = ["unrelated"]
+    assert extend_tracks(raw, route, previous, tracks)["pointwise"] == {"accepted": 2}
+
+
+def test_reused_or_wrong_time_detection_cannot_be_treated_as_absent():
+    raw, route, previous, tracks = _anchored_scene()
+    tick = raw["observations"][0]
+    raw["observations"].append(dict(tick, video_ms=40))
+    for _ in range(2):
+        assert extend_tracks(raw, route, previous, tracks)["pointwise"]["unavailable_anchor"] == 1
+        raw["observations"].pop(0)
+    assert extend_tracks(raw, route, previous, tracks)["pointwise"] == {"accepted": 2}
+
+
 @pytest.mark.parametrize(
     "points",
     [

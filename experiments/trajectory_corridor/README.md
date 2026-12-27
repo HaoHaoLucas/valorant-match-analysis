@@ -267,7 +267,16 @@ clock returns an audit reason and no windows. Each accepted tick retains
 original event indices, target time, actual decoded PTS and the surrounding
 timestamps. `dt` measures frame selection error. Absolute synchronization
 uncertainty can remain unknown. Position labels always come from the original
-RIB snapshot. Hidden views and uncertain life states stay masked.
+RIB snapshot. The banner reader and crop extractor apply the capture's
+round-specific layout before using its registration or HUD geometry.
+Identity supervision requires a full observer minimap. An explicit replay
+or cut veto also applies to a casualty record without a detector center.
+
+The snapshot phase adjustment selects the native frame. The event clock
+then dates that frame for the life check. The player must be alive at both
+ends and throughout the interval, in either time direction. A death,
+return or unknown state blocks both weak identity labels and crop votes
+for that player. The original snapshot coordinates remain available.
 
 Each slot records geometry independently of visible identity. Only use
 `identity_target` when `identity_weight` is nonzero. Isolated color-supported
@@ -339,6 +348,14 @@ List actual native timestamps in increasing order per track. Include all
 supporting observations of that player in `anchor_ms`. Omit this field for
 an independent estimate without such dependencies. Supply only video-based
 proposals. The digests verify the capture binding. Verify model provenance separately.
+
+Each supporting anchor must retain its original position and a direct
+observation for this player. The original detection can veto that binding,
+including through team, named POV or player exclusions. A second direct
+owner of the same detection in the raw capture or the solved route also
+blocks dependent points. A group may reference a center for context
+without claiming it directly. A missing detector record in a partial
+archive provides no extra evidence and cannot cancel an explicit veto.
 
 The reviewer runs the cross-round check first and reserves accepted and
 invalidated slots. It keeps earlier observations and explicit vetoes intact.

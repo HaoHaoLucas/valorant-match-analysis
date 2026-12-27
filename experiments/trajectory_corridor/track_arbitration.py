@@ -15,7 +15,7 @@ from src.vod_enrichment.trajectory_clock import FrameIndex, _finite
 from src.vod_enrichment.trajectory_team_paths import valid_point
 from src.vod_enrichment.trajectory_v2 import MAX_SAMPLE_GAP, SPEED
 
-from .recovery_guards import relocated_players, replay_overlap
+from .recovery_guards import portrait_evidence, relocated_players, replay_overlap
 
 
 def _xy(value):
@@ -41,7 +41,24 @@ def _direct(p):
     return p.get("position_source") in ("observed", "tracked")
 
 
-def _timeline(raw, route, times, uid, locked, observations):
+def _direct_support(evidence, f, original, player):
+    """A shared group may cite a center. Two direct owners cannot claim it."""
+    uid = player["player_uid"]
+    ids = player.get("observation_ids")
+    if not ids or not all(
+        evidence.allows(f["video_ms"], oid, uid, allow_missing=True) for oid in ids
+    ):
+        return False
+    return not any(
+        other["player_uid"] != uid
+        and _direct(other)
+        and any(oid in ids for oid in other.get("observation_ids", ()))
+        for frame in (f, original)
+        for other in frame["players"]
+    )
+
+
+def _timeline(raw, route, times, uid, locked, observations, evidence=None):
     """Build the fallback path including earlier changes and actual discontinuities."""
     base, epochs, protected, anchors = [], [], set(), set()
     last = None
@@ -73,11 +90,12 @@ def _timeline(raw, route, times, uid, locked, observations):
             for x in (p, original)
         )
         if (
-            _direct(p)
-            and p.get("observation_ids")
+            evidence is not None
+            and _direct(p)
             and xy is not None
             and base[-1] == xy
             and not disputed
+            and _direct_support(evidence, f, r, p)
         ):
             anchors.add(i)
         if (
@@ -271,10 +289,10 @@ def reconcile_priors(raw, route, review):
     )
 
 
-def _decide(raw, route, uid, entries, by_time, locked, observations):
+def _decide(raw, route, uid, entries, by_time, locked, observations, evidence):
     times = tuple(by_time)
     base, epochs, protected, anchors = _timeline(
-        raw, route, times, uid, locked, observations
+        raw, route, times, uid, locked, observations, evidence
     )
     claims = defaultdict(list)
     decisions = {}
@@ -342,6 +360,7 @@ def extend_tracks(raw, route, previous, tracks):
         return previous
     by_time = {t: i for i, t in enumerate(FrameIndex(route["frames"]).times)}
     observations = {o["video_ms"]: o for o in raw["observations"]}
+    evidence = portrait_evidence(raw)
     locked = _reservations(previous)
     players = defaultdict(list)
     for source, track in enumerate(tracks):
@@ -361,7 +380,7 @@ def extend_tracks(raw, route, previous, tracks):
     counts = Counter()
     for uid, entries in players.items():
         decisions, epochs = _decide(
-            raw, route, uid, entries, by_time, locked, observations
+            raw, route, uid, entries, by_time, locked, observations, evidence
         )
         counts.update(decisions.values())
         for source, track in entries:
