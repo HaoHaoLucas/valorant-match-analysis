@@ -220,6 +220,64 @@ round-relative bounds in `calibrated_timing.event_window`. This estimate
 does not change the rejection, add trajectory samples or enter source
 delay calibration as an accepted clock.
 
+## Freezing native frames for identity supervision
+
+This optional path reuses a video-only V2 capture. It keeps the time of the
+banner entrance, first readable name, game event and sampled player position
+separate. A repeated OCR read can support the same banner. A replay, gap or
+unconfirmed transition can leave a banner unresolved. The original life
+timeline and default scoring remain unchanged.
+
+Verify the capture, receipt, source config, countdown and original replay
+against a previously saved manifest. Obtain `map_id` from the catalog entry
+for that replay. Supply the parsed `raw.json`, `routes.json`, `receipt.json`,
+the `replayData` object, and the output of `countdown_capture`. Calibrate
+the event latency and snapshot phase budget on separate training series.
+
+```python
+import json
+
+from src.vod_enrichment.killfeed_onset import banner_episodes
+from src.vod_enrichment.trajectory_clock import ClockPolicy
+from experiments.trajectory_corridor.banner_snapshots import align_banner_snapshots
+from experiments.trajectory_corridor.native_supervision import native_supervision_frames
+
+source = json.loads(config_path.read_bytes())["sources"][map_id]
+rid = receipt["round_uid"]
+timer = dict(countdown["rounds"][rid], round_uid=rid,
+             media_sha256=countdown["media_sha256"])
+alignment = align_banner_snapshots(
+    raw, route, replay, banner_episodes(raw, source), timer,
+    baseline_receipt=receipt, reference_map_id=map_id,
+    policy=ClockPolicy(latency_ms=event_latency_ms),
+    phase_latency_ms=phase_budget_ms,
+)
+if alignment["sync"] is not None:
+    for result in native_supervision_frames(
+        raw, route, replay, alignment,
+        reference_map_id=map_id, config_path=config_path,
+    ):
+        consume(result)
+```
+
+Keep the alignment receipt for every candidate. The frozen route supplies
+the discontinuities used for snapshot phase. Changing its breakpoints can
+move the chosen frame even when the event offset stays fixed. A rejected
+clock returns an audit reason and no windows. Each accepted tick retains
+original event indices, target time, actual decoded PTS and the surrounding
+timestamps. `dt` measures frame selection error. Absolute synchronization
+uncertainty can remain unknown. Position labels always come from the original
+RIB snapshot. Hidden views and uncertain life states stay masked.
+
+Each slot records geometry independently of visible identity. Only use
+`identity_target` when `identity_weight` is nonzero. Isolated color-supported
+slots on the measured layout are weak labels. Crowded slots require independent
+reads of the exact native crop and an unambiguous team and roster binding.
+Pass all votes, including abstentions, through `reviews`. Each vote names its
+reader, detection ID, PTS, native BGR crop SHA-256, status, agent and team color.
+Keep unresolved slots out of both the identity loss and background negatives.
+For one tick, pass its original `window["t"]` without rounding.
+
 ## Reviewing a contested interpolation endpoint
 
 ```sh

@@ -98,7 +98,8 @@ def _native_images(media, reg, windows):
             left, right = window["bracket_ms"]
             while current is None or current[0] < right:
                 image = next(frames, None)
-                if image is None or image.pts is None or (image.width, image.height) != (w, h):
+                if (image is None or image.pts is None or image.is_corrupt
+                        or image.time_base != track.time_base or (image.width, image.height) != (w, h)):
                     raise ValueError("Missing or incompatible native video frame")
                 pts = float(image.pts * track.time_base) * 1000
                 if current and current[0] >= pts:

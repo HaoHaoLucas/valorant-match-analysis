@@ -103,8 +103,9 @@ def _quality(frame):
             any(v is None or not math.isfinite(v) for v in (*bracket, target, pts))):
         return "missing_native_bracket"
     left, right = bracket
-    if (left >= right or not left <= target <= right or pts not in bracket
-            or abs(pts - target) > min(target - left, right - target) + 1e-6):
+    # FrameIndex resolves an exact tie to the later decoded time.
+    if (left >= right or not left <= target <= right
+            or pts != (left if target - left < right - target else right)):
         return "invalid_nearest_pts"
     if abs(pts - target) > MAX_FRAME_ERROR_MS or right - left > 2 * MAX_FRAME_ERROR_MS:
         return "native_frame_gap"
@@ -189,6 +190,11 @@ def frame_supervision(frame, events, image_bgr, *, roster, avatar_diameter_px, m
         colors = {}
     blocked = _quality(frame) or (None if complete_events else "snapshot_set_conflict")
     target, pts = frame.get("target_ms"), frame.get("pts")
+    if not blocked and (
+        image_bgr is None or frame.get("roi_sha256") is not None
+        and frame["roi_sha256"] != hashlib.sha256(image_bgr.tobytes()).hexdigest()
+    ):
+        raise ValueError("Missing or mismatched native ROI")
 
     def native(xy):
         height, width = image_bgr.shape[:2]

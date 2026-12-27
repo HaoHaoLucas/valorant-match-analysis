@@ -86,6 +86,7 @@ def test_visible_owner_can_be_farther_away_and_review_cannot_change_coordinates(
     ({"bracket_ms": None}, "missing_native_bracket"),
     ({"pts": None}, "missing_native_bracket"),
     ({"pts": 33}, "invalid_nearest_pts"),
+    ({"target_ms": 16.5, "pts": 0}, "invalid_nearest_pts"),
     ({"pts": 4.5}, "invalid_nearest_pts"),
     ({"target_ms": -3}, "invalid_nearest_pts"),
     ({"bracket_ms": [0, 1000], "target_ms": 350}, "native_frame_gap"),
@@ -107,6 +108,15 @@ def test_unusable_frame_retains_slots_and_disables_every_identity_target(change,
     assert len(result["slots"]) == 3
     assert all(s["ignore_reason"] == reason and s["identity_target"] is None for s in result["slots"])
     assert result["reviews"][0]["visual_uid"] is None
+
+
+def test_tie_resolves_to_the_later_frame_and_uses_its_original_pixels():
+    frame, events = scene()
+    frame.update(target_ms=16.5, pts=33, roi_sha256=hashlib.sha256(IMAGE.tobytes()).hexdigest())
+    assert build(frame, events)["slots"][-1]["identity_weight"] == 1
+    frame["roi_sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="mismatched native ROI"):
+        build(frame, events)
 
 
 @pytest.mark.parametrize("changed", [
