@@ -376,6 +376,66 @@ def test_prior_review_cannot_be_overwritten_by_a_missing_position_fill():
     assert review.resolve(route, [old, rival, new])["accepted"] == []
 
 
+def test_position_estimates_are_bound_to_the_capture_and_run_after_retractions(
+    tmp_path, monkeypatch
+):
+    raw, route, source = scene(prior=True)
+    config = tmp_path / "source.json"
+    config.write_bytes(orjson.dumps({"sources": {"m": source}}))
+    pins = {}
+
+    def store(name, data):
+        content = orjson.dumps(data)
+        (tmp_path / name).write_bytes(content)
+        pins[name] = sha256(content).hexdigest()
+
+    store("raw.json", raw)
+    store("routes.json", route)
+    store(
+        "receipt.json",
+        dict(
+            pipeline="v2",
+            round_uid="m-r001",
+            config_sha256=sha256(config.read_bytes()).hexdigest(),
+            media_sha256="media",
+            routes_sha256=pins["routes.json"],
+        ),
+    )
+    estimates = [dict(video_ms=t, position=[81, 80]) for t in (0, 80, 160)]
+    bundle = dict(
+        round_uid="m-r001",
+        capture=pins,
+        matched_replay_positions_used=False,
+        tracks=[dict(window(*estimates), rule="estimate")],
+    )
+    proposals = tmp_path / "estimates.json"
+    output = tmp_path / "review.json"
+    for bad in (
+        dict(round_uid="m-r002"),
+        dict(capture=dict(pins, **{"raw.json": "other"})),
+        dict(matched_replay_positions_used=True),
+    ):
+        proposals.write_bytes(orjson.dumps({**bundle, **bad}))
+        with pytest.raises(ValueError, match="capture"):
+            review.export(tmp_path, config, output, position_tracks=proposals)
+        assert not output.exists()
+
+    monkeypatch.setattr(review, "RULES", ())
+    invalid = [dict(player_uid="u", video_ms=80, reason="cross_round_interpolation")]
+    monkeypatch.setattr(
+        review.cross_round_guard, "inspect_crossings", lambda *a, **kw: invalid
+    )
+    proposals.write_bytes(orjson.dumps(bundle))
+    review.export(tmp_path, config, output, position_tracks=proposals)
+    record = orjson.loads(output.read_bytes())
+    assert record["capture"] == pins
+    assert record["position_tracks_sha256"] == sha256(proposals.read_bytes()).hexdigest()
+    assert record["invalidated_positions"] == invalid
+    assert record["pointwise"] == {"accepted": 2, "reserved": 1}
+    assert [w["points"][0]["video_ms"] for w in record["accepted"]] == [0, 160]
+    assert record["conflicts"][0]["conflict_reason"] == "reserved"
+
+
 def test_reject_team_only_minimap():
     raw, route, source = scene()
     raw["minimap_team_uid"] = "A"

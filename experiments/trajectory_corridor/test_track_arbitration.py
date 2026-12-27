@@ -167,6 +167,43 @@ def test_malformed_native_track_is_rejected(points):
         extend_tracks(*scene(), [track(*points)])
 
 
+@pytest.mark.parametrize("field", ["life_state", "observation_ids", "identity_status"])
+def test_position_estimates_cannot_reassign_detection_or_life(field):
+    proposal = track((40, 21))
+    proposal["points"][0][field] = "override"
+    with pytest.raises(ValueError):
+        extend_tracks(*scene(), [proposal])
+
+
+@pytest.mark.parametrize(
+    "problem",
+    ["shared", "relocated", "disputed", "vetoed", "detector_cut", "raw_life"],
+)
+def test_direct_support_cannot_cross_a_veto_or_inherit_shared_evidence(problem):
+    raw, route, previous = scene()
+    anchor = route["frames"][0]["players"][0]
+    anchor.update(position_source="tracked", observation_ids=["a"])
+    proposal = track((80, 21))
+    proposal["points"][0]["anchor_ms"] = [0]
+    assert slots(extend_tracks(raw, route, previous, [proposal])["accepted"])
+    middle = raw["frames"][1]["players"][0]
+    if problem == "shared":
+        anchor["position_source"] = "group_shared"
+    elif problem == "relocated":
+        middle["verified_displacement"] = True
+    elif problem == "disputed":
+        anchor["identity_conflict"] = True
+    elif problem == "vetoed":
+        raw["frames"][0]["players"][0]["rejected_observation_ids"] = ["a"]
+    elif problem == "detector_cut":
+        raw["observations"] = [dict(video_ms=40, view_valid=True, cut=True)]
+    else:
+        middle["life_segment_id"] = 2
+    result = extend_tracks(raw, route, previous, [proposal])
+    assert not result["accepted"]
+    assert result["pointwise"] == {"unavailable_anchor": 1}
+
+
 def test_short_paths_match_exhaustive_feasible_subsets():
     times = (0, 30, 100, 125, 185)
     for base in ((20, 20, 22, 24, 24), (20, 24, 24, 24, 24)):

@@ -303,6 +303,54 @@ These hypotheses are for visual review. Players can split from a group,
 and the estimated path has no wall collision check. Keep the original
 timing boundaries when comparing the two paths on raw replay snapshots.
 
+## Reviewing independent position estimates
+
+```sh
+python -m experiments.trajectory_corridor.recovery_review RUN CONFIG.json REVIEW.json --position-tracks TRACKS.json
+```
+
+Use this option only when every candidate already belongs to a player and
+the underlying estimator allows individual samples to be dropped. Keep
+identity assignment, detection ownership and whole-path hypotheses in
+their original solvers. Omitting the option preserves the existing review.
+
+The proposal file must use the same round and SHA-256 digests as the
+original capture. For example, a point supported by two direct samples
+has the following form.
+
+```json
+{
+  "round_uid": "123-m1-r001",
+  "capture": {
+    "receipt.json": "<receipt digest>",
+    "raw.json": "<raw digest>",
+    "routes.json": "<routes digest>"
+  },
+  "matched_replay_positions_used": false,
+  "tracks": [{
+    "rule": "temporal_estimate",
+    "player_uid": "123-m1-42",
+    "points": [{"video_ms": 1040, "position": [33.2, 62.1], "anchor_ms": [1000, 1080]}]
+  }]
+}
+```
+
+List actual native timestamps in increasing order per track. Include all
+supporting observations of that player in `anchor_ms`. Omit this field for
+an independent estimate without such dependencies. Supply only video-based
+proposals. The hashes verify the capture binding, not how a model was trained.
+
+The reviewer runs the cross-round check first and reserves accepted and
+invalidated slots. It keeps earlier observations and explicit vetoes intact.
+Conflicting estimates at one player-time abstain. Equal votes count once.
+For each player, dynamic programming keeps the largest feasible subset,
+checking the resulting path on both sides of every change, including
+short gaps up to the V2 motion horizon. It generates no intermediate points.
+Ties prefer earlier timestamps. The review retains the proposal file digest,
+source track indices, split accepted and rejected spans, and per-point
+disposition counts. Coverage alone does not measure identity or position
+accuracy. Compare both with the same frozen evaluation times.
+
 ## Abrupt motion experiment
 
 ```sh
