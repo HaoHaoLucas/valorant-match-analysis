@@ -6,6 +6,7 @@ times. It cannot transfer a detection, identity or life state.
 """
 
 from collections import Counter, defaultdict
+from itertools import pairwise
 from math import dist
 
 from src.vod_enrichment.alignment import valid_minimap_frame
@@ -71,7 +72,13 @@ def _timeline(raw, route, times, uid, locked, observations):
             x.get("identity_conflict") or x.get("rejected_observation_ids")
             for x in (p, original)
         )
-        if _direct(p) and xy is not None and base[-1] == xy and not disputed:
+        if (
+            _direct(p)
+            and p.get("observation_ids")
+            and xy is not None
+            and base[-1] == xy
+            and not disputed
+        ):
             anchors.add(i)
         if (
             disputed
@@ -111,13 +118,15 @@ def _timeline(raw, route, times, uid, locked, observations):
     return base, epochs, protected, anchors
 
 
-def _best_path(times, base, epochs, proposed):
+def _best_path(times, base, epochs, proposed, *, required_links=None):
     """Keep the largest feasible subset, preferring earlier points on exact ties.
 
     Each state ends at the most recent non-missing position. Missing samples
     carry that state until the normal V2 motion horizon or a real boundary.
     Retaining only the best prefix for each endpoint is sufficient because
     future feasibility depends only on the last observed time and position.
+    When reconsidering priors on an already connected span, keep both ends
+    connected and allow only the original exceptions in required_links.
     """
 
     def rank(path):
@@ -133,12 +142,16 @@ def _best_path(times, base, epochs, proposed):
         current = {}
         for end, kept in states.items():
             if end is not None and times[i] - times[end[0]] > MAX_SAMPLE_GAP:
+                if required_links is not None:
+                    continue
                 end = None
             for xy, take in choices:
                 if xy is not None and end is not None:
                     j, before = end
                     limit = 2.0 + SPEED * (times[i] - times[j])
-                    if fallback is not None and base[j] is not None:
+                    if required_links is not None:
+                        limit = max(limit, required_links.get((j, i), 0))
+                    elif fallback is not None and base[j] is not None:
                         limit = max(limit, dist(base[j], fallback))
                     if dist(before, xy) > limit + 1e-8:
                         continue
@@ -146,8 +159,116 @@ def _best_path(times, base, epochs, proposed):
                 path = kept + (i,) if take else kept
                 if key not in current or rank(path) < rank(current[key]):
                     current[key] = path
+        if not current:
+            return None
         states = current
     return set(min(states.values(), key=rank))
+
+
+def _spans(times, points, epochs, *, optional=None):
+    """Join consecutive positions across short holes, never across real cuts."""
+    span = []
+    for i, xy in enumerate(points):
+        if xy is None or epochs[i] is None:
+            continue
+        if span and (
+            epochs[span[-1]] != epochs[i] or times[i] - times[span[-1]] > MAX_SAMPLE_GAP
+        ):
+            yield span
+            span = []
+        span.append(i)
+        if optional is not None and i not in optional and len(span) > 1:
+            # A fixed endpoint separates independent problems. An impossible
+            # edge on its left must not block a feasible repair on its right.
+            yield span
+            span = [i]
+    if len(span) > 1:
+        yield span
+
+
+def _jumps(times, path, span):
+    for a, b in pairwise(span):
+        step = dist(path[a], path[b])
+        if step > 2.0 + SPEED * (times[b] - times[a]) + 1e-8:
+            yield (a, b), step
+
+
+def reconcile_priors(raw, route, review):
+    """Keep reviewed evidence fixed when it conflicts with a held position.
+
+    Only an unprotected prior can be withdrawn. Retain the longest possible
+    subsequence and require a checkable join across every new hole. If this
+    is impossible, retain the original values and report the unresolved edge.
+    """
+    times = FrameIndex(route["frames"]).times
+    ticks = {o["video_ms"]: o for o in raw["observations"]}
+    locked = _reservations(review)
+    removed, joins = [], []
+    for uid in sorted({u for u, _ in locked}):
+        path, epochs, protected, _ = _timeline(raw, route, times, uid, locked, ticks)
+        players = [
+            next(p for p in f["players"] if p["player_uid"] == uid)
+            for f in route["frames"]
+        ]
+        original = [p.get("position") for p in players]
+        exceptions = dict(
+            edge
+            for span in _spans(times, original, epochs)
+            for edge in _jumps(times, original, span)
+        )
+        flexible = {
+            i
+            for i, player in enumerate(players)
+            if i not in protected
+            and (uid, times[i]) not in locked
+            and player.get("position_source") == "prior_only"
+            and player.get("identity_status") != "assigned"
+        }
+        # The two outer positions are always retained, even for a run of priors.
+        for span in _spans(times, path, epochs, optional=flexible):
+            issues = [
+                edge
+                for edge, step in _jumps(times, path, span)
+                if step > exceptions.get(edge, 0) + 1e-8
+            ]
+            if not issues:
+                continue
+            indices = {i: j for j, i in enumerate(span)}
+            optional = {indices[i]: path[i] for i in span[1:-1]}
+            kept = _best_path(
+                [times[i] for i in span],
+                [None if j in optional else path[i] for j, i in enumerate(span)],
+                [0] * len(span),
+                optional,
+                required_links={
+                    (indices[a], indices[b]): d
+                    for (a, b), d in exceptions.items()
+                    if a in indices and b in indices
+                },
+            )
+            joins.extend(
+                dict(
+                    player_uid=uid,
+                    left_ms=times[a],
+                    right_ms=times[b],
+                    disposition="unresolved" if kept is None else "withheld_prior",
+                )
+                for a, b in issues
+            )
+            if kept is None:
+                continue
+            removed.extend(
+                dict(
+                    player_uid=uid, video_ms=times[span[j]], reason="incompatible_prior"
+                )
+                for j in optional
+                if j not in kept
+            )
+    return dict(
+        review,
+        invalidated_positions=[*review.get("invalidated_positions", ()), *removed],
+        review_joins=joins,
+    )
 
 
 def _decide(raw, route, uid, entries, by_time, locked, observations):

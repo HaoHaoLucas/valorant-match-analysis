@@ -55,7 +55,7 @@ from . import (
     weak_observation,
 )
 from .evidence_io import publish
-from .track_arbitration import extend_tracks
+from .track_arbitration import extend_tracks, reconcile_priors
 
 PRE_CARRIER_RULES = (companion_prior, coverage_contact, portrait_bridge)
 CORROBORATION_RULES = (
@@ -256,7 +256,10 @@ def review(
         previous["invalidated_positions"] = cross_round_guard.inspect_crossings(
             raw, route, previous=previous
         )
-    return extend_tracks(raw, route, previous, position_tracks)
+    if position_tracks:
+        extended = extend_tracks(raw, route, previous, position_tracks)
+        return reconcile_priors(raw, route, extended)
+    return previous
 
 
 def extend_review(route, previous, additions):

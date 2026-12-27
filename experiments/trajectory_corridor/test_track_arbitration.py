@@ -5,7 +5,7 @@ from itertools import pairwise, product
 
 import pytest
 
-from .track_arbitration import extend_tracks
+from .track_arbitration import extend_tracks, reconcile_priors
 
 
 def scene(xs=(20,) * 6, times=range(0, 240, 40)):
@@ -177,7 +177,15 @@ def test_position_estimates_cannot_reassign_detection_or_life(field):
 
 @pytest.mark.parametrize(
     "problem",
-    ["shared", "relocated", "disputed", "vetoed", "detector_cut", "raw_life"],
+    [
+        "shared",
+        "unlinked",
+        "relocated",
+        "disputed",
+        "vetoed",
+        "detector_cut",
+        "raw_life",
+    ],
 )
 def test_direct_support_cannot_cross_a_veto_or_inherit_shared_evidence(problem):
     raw, route, previous = scene()
@@ -189,6 +197,8 @@ def test_direct_support_cannot_cross_a_veto_or_inherit_shared_evidence(problem):
     middle = raw["frames"][1]["players"][0]
     if problem == "shared":
         anchor["position_source"] = "group_shared"
+    elif problem == "unlinked":
+        anchor["observation_ids"] = []
     elif problem == "relocated":
         middle["verified_displacement"] = True
     elif problem == "disputed":
@@ -238,3 +248,69 @@ def test_short_paths_match_exhaustive_feasible_subsets():
                 base,
                 options,
             )
+
+
+def test_only_sufficiently_bracketed_unbound_priors_can_be_withheld():
+    raw, route, previous = scene((20, None, 23.5, 23.5, 23.5, 23.5))
+    previous["accepted"] = [track((40, 20))]
+    saved = deepcopy(previous)
+    result = reconcile_priors(raw, route, previous)
+    assert result["invalidated_positions"] == [
+        dict(player_uid="u", video_ms=t, reason="incompatible_prior") for t in (80, 120)
+    ]
+    assert result["review_joins"] == [
+        dict(player_uid="u", left_ms=40, right_ms=80, disposition="withheld_prior")
+    ]
+    assert result["accepted"] == previous["accepted"] and previous == saved
+    assert result["conflicts"] == []
+
+
+@pytest.mark.parametrize(
+    "reason", ["observed", "human", "assigned", "reserved", "no_right", "too_far"]
+)
+def test_joint_review_preserves_unverifiable_edges_and_records_the_issue(reason):
+    raw, route, previous = scene((20, None, 23, 23, 23, 23))
+    previous["accepted"] = [track((40, 20))]
+    player = route["frames"][2]["players"][0]
+    if reason == "observed":
+        raw["frames"][2]["players"][0]["position_source"] = "observed"
+    elif reason == "human":
+        player["provenance"] = dict(human_confirmed=True)
+    elif reason == "assigned":
+        player["identity_status"] = "assigned"
+    elif reason == "reserved":
+        previous["accepted"].append(track((80, 23)))
+    elif reason == "no_right":
+        for f in route["frames"][3:]:
+            f["players"][0]["position"] = None
+    else:
+        for capture in (raw, route):
+            for i, f in enumerate(capture["frames"][2:]):
+                f["video_ms"] = 80 + i * 140
+        for f in route["frames"][2:]:
+            f["players"][0]["position"] = [75, 40]
+    result = reconcile_priors(raw, route, previous)
+    assert result["invalidated_positions"] == []
+    assert result["review_joins"] == [
+        dict(player_uid="u", left_ms=40, right_ms=80, disposition="unresolved")
+    ]
+
+
+def test_review_does_not_change_preexisting_jumps_or_cross_a_life_event():
+    raw, route, previous = scene((20, 20, 30, 30, 30, 30))
+    previous["accepted"] = [track((40, 20))]
+    assert not reconcile_priors(raw, route, previous)["review_joins"]
+    previous["accepted"] = [track((40, 19))]
+    raw["frames"][2]["players"][0]["verified_life_return"] = True
+    assert not reconcile_priors(raw, route, previous)["review_joins"]
+
+
+def test_one_unresolved_join_does_not_hide_a_separate_bounded_prior():
+    raw, route, previous = scene((20, None, None, 43, 43, 43))
+    previous["accepted"] = [track((40, 20), (80, 40))]
+    result = reconcile_priors(raw, route, previous)
+    assert [j["disposition"] for j in result["review_joins"]] == [
+        "unresolved",
+        "withheld_prior",
+    ]
+    assert [p["video_ms"] for p in result["invalidated_positions"]] == [120]

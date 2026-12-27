@@ -338,7 +338,7 @@ has the following form.
 List actual native timestamps in increasing order per track. Include all
 supporting observations of that player in `anchor_ms`. Omit this field for
 an independent estimate without such dependencies. Supply only video-based
-proposals. The hashes verify the capture binding, not how a model was trained.
+proposals. The digests verify the capture binding. Verify model provenance separately.
 
 The reviewer runs the cross-round check first and reserves accepted and
 invalidated slots. It keeps earlier observations and explicit vetoes intact.
@@ -350,6 +350,15 @@ Ties prefer earlier timestamps. The review retains the proposal file digest,
 source track indices, split accepted and rejected spans, and per-point
 disposition counts. Coverage alone does not measure identity or position
 accuracy. Compare both with the same frozen evaluation times.
+
+For a nonempty batch the final check also records any new over-limit
+joins against the original route in `review_joins`. A `withheld_prior`
+entry masks the minimum number of unprotected `prior_only` samples in
+`invalidated_positions` while keeping the two ends within the motion
+horizon. The original capture stays available as evidence for the earlier
+review. Masking a prior creates a gap and provides no new identity evidence.
+An `unresolved` entry retains both values for inspection. Always examine
+these original joins and the ages of their supporting detections.
 
 ## Abrupt motion experiment
 
