@@ -1,5 +1,8 @@
 # Reconstructing a candidate path from visible teammates
 
+For the upstream capture, no-decode replay and separate evaluation of
+perception, association and recovery, see [Visual observations and evaluation](PERCEPTION.md).
+
 This offline experiment reads the direct detector evidence and the frozen V2 route. It does not take replay coordinates or names from the scoring reference. It is for full-observer recordings with a fixed roster. Run the following command from the checkout with the experiment.
 
 ```sh

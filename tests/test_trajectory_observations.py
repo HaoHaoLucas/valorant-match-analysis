@@ -1,10 +1,12 @@
 import copy
 import gzip
 import hashlib
+import json
 
 import pytest
 
 from src.vod_enrichment import trajectory_observations as observations
+from src.vod_enrichment.trajectory_evidence_replay import _observation_input
 from src.vod_enrichment.trajectory_pipeline import encode
 
 
@@ -76,7 +78,15 @@ def test_legacy_capture_does_not_invent_probabilities_or_read_recovery(tmp_path,
     (evidence / "context.json").write_bytes(encode(context))
     (tmp_path / "raw.json").write_bytes(b"intentionally not a valid detector archive")
     path = tmp_path / "out"
-    pin = observations.seal_capture(tmp_path, path, hashlib.sha256(encode(context)).hexdigest())
+    digest = hashlib.sha256(encode(context)).hexdigest()
+    pin = observations.seal_capture(tmp_path, path, digest)
+    original = json.loads(initial)
+    assert _observation_input(path, pin, digest, context, original) == raw
+    assert original == json.loads(initial)
+    with pytest.raises(ValueError, match="capture disagree"):
+        _observation_input(path, pin, "another capture", context, original)
+    with pytest.raises(ValueError, match="original measurements"):
+        _observation_input(path, pin, digest, context, dict(original, observations=[]))
     d, = next(observations.frames(path, pin))["detections"]
     assert d["agent_probabilities"] is d["team_probabilities"] is d["readability"] is None
     assert d["identity_candidates"] == {"u": .56}

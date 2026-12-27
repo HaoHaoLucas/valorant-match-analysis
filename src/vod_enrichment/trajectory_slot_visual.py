@@ -10,12 +10,12 @@ from math import dist
 import cv2
 import numpy as np
 from .trajectory_visual_trials import transform
+from .trajectory_replay_pixels import active as replay_pixels
 
 
 # Measurements are on patches resampled to an 18 px avatar diameter.
 def crop_reader(media, stamps, rect, scale):
     """Read target presentation times from a local video with a single decoder."""
-    import av
     from pathlib import Path
 
     if not media or not stamps or not Path(media).is_file():
@@ -25,6 +25,16 @@ def crop_reader(media, stamps, rect, scale):
     if min(x, y) < 0 or min(w, h) <= 0 or scale <= 0:
         return {}
     output = {}
+    if (pixels := replay_pixels(media)) is not None:
+        for stamp in wanted:
+            if (match := pixels.nearest(rect, stamp)) is not None:
+                t, patch = match
+                if scale != 1:
+                    patch = cv2.resize(patch, None, fx=scale, fy=scale)
+                output[stamp] = (t, patch)
+        return output
+    import av
+
     with av.open(str(media)) as c:
         st = c.streams.video[0]
         st.thread_count = 2

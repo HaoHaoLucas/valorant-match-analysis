@@ -116,6 +116,21 @@ def test_original_control_and_continuity_capture_share_the_same_frozen_input(tmp
     replay(original, tmp_path / "upgrade", experiments=["observer-continuity"])
     assert (default / "routes.json").read_bytes() == (tmp_path / "upgrade/routes.json").read_bytes()
     assert replay(default, tmp_path / "explicit", experiments=["observer-continuity"])["identical"]
+    assert replay(default, tmp_path / "bare", bare=True)["experiments"] == []
+    assert (original / "routes.json").read_bytes() == (tmp_path / "bare/routes.json").read_bytes()
+
+
+@pytest.mark.parametrize("options", [
+    dict(bare=True, experiments=["observer-continuity"]),
+    dict(observations="archive"),
+    dict(observations_sha256="unbound"),
+    dict(capture_observations="new", observations="old", observations_sha256="pin"),
+    dict(capture_observations="same", capture_pixels="same"),
+])
+def test_optional_replay_inputs_require_distinct_targets_and_pins(tmp_path, options):
+    with pytest.raises(ValueError):
+        replay(tmp_path / "missing", tmp_path / "output", **options)
+    assert not (tmp_path / "output").exists()
 
 
 def test_default_never_uses_a_refined_route_as_its_own_reference(tmp_path, monkeypatch):

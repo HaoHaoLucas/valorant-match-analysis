@@ -205,7 +205,7 @@ def _isolated_flare(scene, t, uid, members, selected, rival):
     return True
 
 
-def _read_tick(scene, t, groups, image, card):
+def _read_tick(scene, t, groups, image, card, *, roi=None):
     if not card or card["player_uid"] not in groups:
         return None
     uid = card["player_uid"]
@@ -215,7 +215,8 @@ def _read_tick(scene, t, groups, image, card):
         return None
     reg = scene.src["registration"]
     x, y, w, h = reg["rect"]
-    roi = image[y : y + h, x : x + w]
+    if roi is None:
+        roi = image[y : y + h, x : x + w]
     candidates = []
     for d in scene.obs[t]["detections"]:
         scores = d.get("visual_identity_scores", {})
@@ -284,13 +285,26 @@ def _read_tick(scene, t, groups, image, card):
 
 
 def _read(scene, planned, masks):
-    import av
+    from .trajectory_replay_pixels import active as replay_pixels
 
     path = scene.src["media_path"]
     if media_sha256(path) != scene.src["media_sha256"]:
         raise ValueError("Focus evidence requires the pinned observer video")
     times = list(planned)
     readings = []
+    if (pixels := replay_pixels(path)) is not None:
+        if pixels.binding["native_size"] != [1920, 1080]:
+            return []
+        section = 0
+        for t, roi in pixels.crops(scene.src["registration"]["rect"], times):
+            hit = _read_tick(scene, t, planned[t], None, pixels.focus_card(t), roi=roi)
+            if hit:
+                readings.append(dict(hit, section=section))
+            else:
+                section += 1
+        return readings
+    import av
+
     with av.open(str(path)) as video:
         stream = video.streams.video[0]
         stream.thread_count = 1
