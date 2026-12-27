@@ -20,6 +20,7 @@ from .trajectory_route_appearance import valid
 # Coordinates refer to a 1920 x 1080 reference frame; the canonical strip is
 # resampled so that all recognition stages use the same banner geometry.
 _DEFAULT_STRIP = (1470, 90, 450, 240)
+_ROW_CENTERS = tuple(round(23 + row * 39.1) for row in range(6))
 
 
 def _strip_rect(layout):
@@ -167,10 +168,9 @@ def _ability_badge(strip, y, boundary):
     return False
 
 
-def _banner_parts(image, strip_rect=_DEFAULT_STRIP):
-    # The observer client uses an anchored six-row feed at 16:9.
+def _canonical_strip(image, strip_rect):
+    """Return the same six-row image for OCR and native onset tracking."""
     import cv2
-    import numpy as np
     h, w = image.shape[:2]
     if abs(w / h - 16 / 9) > .025:
         return
@@ -180,9 +180,16 @@ def _banner_parts(image, strip_rect=_DEFAULT_STRIP):
     if not strip.size:
         return
     if strip.shape[:2] != (240, 450):
-        strip = cv2.resize(strip, (450, 240))
-    for row in range(6):
-        y = round(23 + row * 39.1)
+        return cv2.resize(strip, (450, 240))
+    return strip
+
+
+def _banner_parts(image, strip_rect=_DEFAULT_STRIP):
+    import numpy as np
+    strip = _canonical_strip(image, strip_rect)
+    if strip is None:
+        return
+    for row, y in enumerate(_ROW_CENTERS):
         band = strip[y-12:y+13].astype(np.int16)
         # Red and teal on the two sides distinguish kills from same-team banners.
         contrast = np.median(band[:, :, 2] - band[:, :, 1], axis=0)

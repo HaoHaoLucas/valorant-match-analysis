@@ -13,33 +13,28 @@ from pathlib import Path
 from .alignment import nonlive_frame
 from .media import frames
 from .trajectory_reconstruction import sha
-from .trajectory_route_killfeed import _DEFAULT_STRIP, _strip_rect
+from .trajectory_route_killfeed import _DEFAULT_STRIP, _ROW_CENTERS, _canonical_strip, _strip_rect
 
 
 # A displayed banner lasts about five seconds. Allow a second of margin,
 # but do not read an entire long round into memory to retrace a late OCR hit.
 _LOOKBACK_MS = 6000
 _MAX_STEP_MS = 55
-_ROWS = tuple(round(23 + row * 39.1) for row in range(6))
 
 
 def _strips(path, start, stop, rect, size, decode_threads):
     """Use the same 16:9 HUD layout and native PTS as the name reader."""
-    import cv2
-
-    x, y, w, h = rect
     previous = float('-inf')
     for t, image in frames(path, start, stop, fps=None, decode_threads=decode_threads):
         height, width = image.shape[:2]
-        if (width, height) != size or abs(width / height - 16 / 9) > .025:
+        crop = _canonical_strip(image, rect)
+        if (width, height) != size or crop is None:
             raise ValueError('Unexpected killfeed video dimensions')
         if not isfinite(t) or t <= previous:
             raise ValueError('Invalid decoded killfeed timeline')
         previous = t
-        crop = image[round(height * y / 1080):round(height * (y + h) / 1080),
-                     round(width * x / 1920):round(width * (x + w) / 1920)]
-        if crop.size:
-            yield t, cv2.resize(crop, (450, 240))
+        # Do not keep an entire native frame alive through a 1080p slice.
+        yield t, crop.copy() if crop.base is not None else crop
 
 
 def _appearance(strip):
@@ -49,10 +44,10 @@ def _appearance(strip):
 
     gray = cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY).astype(np.float32)
     ink = gray - cv2.GaussianBlur(gray, (9, 9), 2)
-    rows = np.stack([ink[y - 10:y + 11, 70:428] for y in _ROWS])
+    rows = np.stack([ink[y - 10:y + 11, 70:428] for y in _ROW_CENTERS])
 
     def normalize(patch):
-        values = patch.reshape(len(_ROWS), -1)
+        values = patch.reshape(len(_ROW_CENTERS), -1)
         return values / np.maximum(1, np.linalg.norm(values, axis=1, keepdims=True))
 
     # The weapon and attacker on the left, victim name and portrait on the
@@ -64,7 +59,7 @@ def _entry(strip, row, color):
     """Before text is revealed a flat plate spans *both* sides in attacker color."""
     import cv2
 
-    y = _ROWS[row]
+    y = _ROW_CENTERS[row]
     mean, std = cv2.meanStdDev(strip[y - 9:y + 10, 65:420])
     red_minus_green = mean[2, 0] - mean[1, 0]
     # A full-screen ability or POV transition can be equally uniformly
@@ -100,7 +95,7 @@ def _trace(event, index, native, times, images, barriers):
         return dict(result, reason=reason)
 
     if (event.get('source') != 'named_opponent_killfeed' or event.get('victim_status_badge')
-            or color not in ('red', 'teal') or not 0 <= confirmation['row'] <= row < len(_ROWS)
+            or color not in ('red', 'teal') or not 0 <= confirmation['row'] <= row < len(_ROW_CENTERS)
             or u <= t or event['video_ms'] > t
             or any(r['player_uid'] != event['player_uid'] or r['color'] != color
                    or r.get('victim_status_badge') or r.get('replay_label_score') is not None

@@ -46,7 +46,7 @@ class KillfeedOnsetTests(unittest.TestCase):
                 yield i * 33, self.images.get(i, self.blank)
 
     def banner(self, uid, start, stop, row, *, entry=True):
-        y = feed._ROWS[row]
+        y = feed._ROW_CENTERS[row]
         for i in range(start, stop):
             image = self.images.setdefault(i, self.blank.copy())
             if entry and i < start + 2:
@@ -68,6 +68,19 @@ class KillfeedOnsetTests(unittest.TestCase):
     def standard(self):
         self.banner("A", 30, 50, 0)
         self.named("A", 36, 0)
+
+    def test_ocr_and_onset_share_the_strip_without_retaining_video_frames(self):
+        for h, w in ((720, 1280), (1080, 1920), (1440, 2560)):
+            with self.subTest(height=h):
+                image = np.random.default_rng(1).integers(0, 256, (h, w, 3), dtype=np.uint8)
+                rect = (1467, 99, 450, 240)
+                ref = image[round(99*h/1080):round(339*h/1080),
+                            round(1467*w/1920):round(1917*w/1920)]
+                with patch.object(feed, "frames", return_value=[(11, image)]):
+                    (t, got), = feed._strips(None, 0, 20, rect, (w, h), 1)
+                self.assertEqual(t, 11)
+                self.assertFalse(np.shares_memory(got, image))
+                np.testing.assert_array_equal(got, cv2.resize(ref, (450, 240)))
 
     def test_preserves_original_and_named_read_and_dates_native_entry(self):
         self.standard()
