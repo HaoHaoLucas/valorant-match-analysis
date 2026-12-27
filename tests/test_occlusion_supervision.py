@@ -183,8 +183,12 @@ def test_reference_to_wrong_pixels_time_or_duplicate_reader_is_rejected():
 
 def test_agreement_is_separate_from_geometry_and_team_constraints():
     frame, events = scene()
-    r = build(frame, events, reviews=votes(frame, hero="omen", color="red"))["reviews"][0]
+    before = build(frame, events)
+    after = build(frame, events, reviews=votes(frame, hero="omen", color="red"))
+    r = after["reviews"][0]
     assert r["visual_uid"] == "c" and r["ignore_reason"] == "outside_avatar_radius"
+    assert after["slots"][2] == before["slots"][2]
+    assert after["slots"][2]["identity_source"] == "rib_isolated_weak"
     frame["team_colors"] = {"A": "red", "B": "red"}
     r = build(frame, events, reviews=votes(frame, hero="omen", color="red"))["reviews"][0]
     assert r["visual_uid"] is None and r["ignore_reason"] == "no_unique_team_agent"

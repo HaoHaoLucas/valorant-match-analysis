@@ -242,8 +242,9 @@ def frame_supervision(frame, events, image_bgr, *, roster, avatar_diameter_px, m
         elif not reason:
             if geometry != "isolated":
                 reason = "needs_visual_review"
-            elif any(r["visual_uid"] == uid or math.dist(xy, centers[r["detection_id"]]) <= diameter/2
-                     for r in reads):
+            # A rejected read can mask the crop that was inspected. It has
+            # no authority over an unrelated crop of that hero elsewhere.
+            elif any(math.dist(xy, centers[r["detection_id"]]) <= diameter / 2 for r in reads):
                 reason = "unresolved_review"
             elif (not color or p.get("expected_color", color) != color
                     or p.get("pixels", {}).get("color_support") is not True):
