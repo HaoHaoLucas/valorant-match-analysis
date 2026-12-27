@@ -25,22 +25,13 @@ from src.vod_enrichment.trajectory_latency import portrait_gaps
 from .sensitivity import by_snapshot, matched_counts
 
 
-def compare_snapshot_timing(
-    replay,
-    rnd,
-    frames,
-    feed,
-    policy,
-    *,
-    gaps=None,
-    witness_capture=None,
-    calibrate=False,
+def _snapshot_corrections(
+    replay, rnd, frames, feed, fit, *, phase_latency_ms, gaps, witness_capture, calibrate
 ):
-    """Freeze timing before loading coordinates, then compare native frames."""
-    fit = fit_clock(rnd["events"], feed, policy)
+    """Share the same phase estimator across original and native-onset clocks."""
     sync = fit.sync()
     timing = snapshot_timing(
-        rnd["roundNum"], rnd["events"], sync, latency_ms=policy.latency_ms
+        rnd["roundNum"], rnd["events"], sync, latency_ms=phase_latency_ms
     )
     result = dict(timing=asdict(timing))
     before, after = 0, timing.shift_ms
@@ -70,6 +61,34 @@ def compare_snapshot_timing(
                 )
                 result["calibrated_timing"] = asdict(calibrated)
                 before, after = witness.shift_ms, calibrated.shift_ms
+    return result, before, after
+
+
+def compare_snapshot_timing(
+    replay,
+    rnd,
+    frames,
+    feed,
+    policy,
+    *,
+    gaps=None,
+    witness_capture=None,
+    calibrate=False,
+):
+    """Freeze timing before loading coordinates, then compare native frames."""
+    fit = fit_clock(rnd["events"], feed, policy)
+    sync = fit.sync()
+    result, before, after = _snapshot_corrections(
+        replay,
+        rnd,
+        frames,
+        feed,
+        fit,
+        phase_latency_ms=policy.latency_ms,
+        gaps=gaps,
+        witness_capture=witness_capture,
+        calibrate=calibrate,
+    )
     if not sync:
         return result
     index = FrameIndex(frames)
