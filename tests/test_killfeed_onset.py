@@ -207,6 +207,20 @@ class KillfeedOnsetTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "media"):
             self.run_feed()
 
+    def test_strip_and_dimensions_use_the_current_round_layout(self):
+        self.standard()
+        layout = dict(registration={"native_size": [1920, 1080]},
+                      killfeed_layout=deepcopy(self.raw["killfeed_evidence"]["killfeed_layout"]))
+        self.source.update(killfeed_layout=None, round_layouts={"3": layout, "4": {"killfeed_layout": None}})
+        original = deepcopy(self.source)
+        with patch.object(feed, "_strips", wraps=self.strips) as strips:
+            self.assertEqual(feed.banner_episodes(self.raw, self.source)[0]["onset_ms"], 990)
+            self.assertEqual(strips.call_args.args[4], (1920, 1080))
+        self.assertEqual(self.source, original)
+        layout["killfeed_layout"] = None
+        with self.assertRaisesRegex(ValueError, "layout"):
+            self.run_feed()
+
     def test_rejects_wrong_geometry_provenance_and_impossible_timestamps(self):
         self.standard()
         for obj, change in ((self.frames[2], {"round_uid": "wrong"}),

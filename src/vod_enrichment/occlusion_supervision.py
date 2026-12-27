@@ -180,6 +180,7 @@ def frame_supervision(frame, events, image_bgr, *, roster, avatar_diameter_px, m
         raise ValueError("Invalid timing uncertainty")
     roster = _unique(roster, "player_uid")
     people, complete_events = _check_snapshots(frame, events, roster)
+    life_veto = {uid for uid, person in people.items() if person.get("same_life", True) is not True}
     detections = _unique(frame["detections"], "id")
     if detections and frame.get("has_observation") is False:
         raise ValueError("Detections without a native observation")
@@ -221,6 +222,8 @@ def frame_supervision(frame, events, image_bgr, *, roster, avatar_diameter_px, m
         if not reason:
             if uid not in people:
                 reason = "no_live_snapshot"
+            elif uid in life_veto:
+                reason = "life_boundary"
             elif math.dist(_xy(people[uid]), centers[key]) > diameter/2:
                 reason = "outside_avatar_radius"
         reads.append(dict(detection_id=key, visual_uid=uid, crop_sha256=digest, ignore_reason=reason,
@@ -245,6 +248,8 @@ def frame_supervision(frame, events, image_bgr, *, roster, avatar_diameter_px, m
         color = colors.get(p["team"])
         candidates = [key for key, center in centers.items() if math.dist(xy, center) <= diameter*3/8]
         key, reason, source = review_by_uid.get(uid), blocked, None
+        if uid in life_veto and not reason:
+            reason = "life_boundary"
         if key is not None:
             source = "review_agreement"
         elif not reason:

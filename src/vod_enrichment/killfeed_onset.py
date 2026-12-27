@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .alignment import nonlive_frame
 from .media import frames
-from .trajectory_reconstruction import sha
+from .trajectory_reconstruction import round_source, sha
 from .trajectory_route_killfeed import _DEFAULT_STRIP, _ROW_CENTERS, _canonical_strip, _strip_rect
 
 
@@ -214,6 +214,7 @@ def banner_episodes(bundle, source, *, decode_threads=1):
             or not feed.get('round_uid') or not feed['round_uid'].startswith(source['map_id'] + '-r')
             or bundle.get('map_uid') != source['map_id']):
         raise ValueError('Expected a confirmed killfeed from the same asset and map')
+    source = round_source(source, int(feed['round_uid'].rpartition('-r')[2]))
     size = tuple(source['registration']['native_size'])
     rect = _strip_rect(feed.get('killfeed_layout'))
     if rect is None or rect != _strip_rect(source.get('killfeed_layout', {'rect': _DEFAULT_STRIP})):

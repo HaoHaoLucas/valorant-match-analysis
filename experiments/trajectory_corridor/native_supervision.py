@@ -15,6 +15,7 @@ from src.vod_enrichment.media_digest import media_sha256
 from src.vod_enrichment.occlusion_supervision import frame_supervision, independent_team_colors
 from src.vod_enrichment.trajectory_clock import MAX_ANCHOR_RESIDUAL_MS, RoundClock, _finite
 from src.vod_enrichment.trajectory_compact_identity import native_square_crop
+from src.vod_enrichment.trajectory_reconstruction import round_source
 
 from .banner_snapshots import check_frozen_route, snapshot_windows
 
@@ -27,10 +28,15 @@ def _check_capture(raw, route, replay, alignment, mid, config_path, media_path):
         raise ValueError("Config does not match the original capture")
     config = json.loads(data)["sources"].get(mid)
     rid = alignment["round_uid"]
+    if not config or not rid.startswith(mid + "-r"):
+        raise ValueError("Unmatched replay, round or config")
+    number = int(rid.rpartition("-r")[2])
+    config = round_source(config, number)
+    if any(data.get("minimap_team_uid") is not None for data in (raw, route, config)):
+        raise ValueError("Identity supervision requires a full observer minimap")
     if (
-        not config or raw["mode"] != "video_only"
+        raw["mode"] != "video_only"
         or mid != raw["map_uid"] or config["map_id"] != mid or config["map_name"] != replay["map"]
-        or not rid.startswith(mid + "-r")
         or route["provenance"]["upstream"] != origin or origin["matched_replay_positions_used"] is not False
         or any(raw[k] != route[k] for k in ("map_uid", "asset_id", "roster"))
         or config["roster"] != raw["roster"] or config["avatar_diameter_px"] != raw["avatar_diameter_px"]
@@ -40,7 +46,6 @@ def _check_capture(raw, route, replay, alignment, mid, config_path, media_path):
     media = Path(media_path or config["media_path"])
     if not (media_sha256(media) == config["media_sha256"] == alignment["media_sha256"] == origin["media_sha256"]):
         raise ValueError("Unmatched native video")
-    number = int(rid.rpartition("-r")[2])
     (rnd,) = (r for r in replay["rounds"] if r["roundNum"] == number)
     roster = {p["player_uid"].rsplit("-", 1)[-1]: p for p in raw["roster"]}
     if (len(roster) != len(raw["roster"]) or set(roster) != set(replay["roster"])
@@ -115,14 +120,23 @@ def _life_timeline(rnd, roster):
     changes = {pid: {} for pid in roster}
     for pid, states in rnd["playerStates"].items():
         for state in states:
-            if type(state.get("alive")) is bool:
-                key, value = _finite(state["t"]), state["alive"]
+            if "alive" in state:
+                key = _finite(state["t"])
+                value = state["alive"] if type(state["alive"]) is bool else None
                 old = changes[pid].get(key, value)
                 changes[pid][key] = value if old == value else None
     for event in rnd["events"]:
         if event["type"] == "kill":
             changes[str(event["targetId"])][_finite(event["t"])] = False
     return {pid: sorted(values.items()) for pid, values in changes.items()}
+
+
+def _same_life(changes, snapshot_ms, frame_ms):
+    """Both endpoints and every intervening state must belong to one life."""
+    start, end = sorted((snapshot_ms, frame_ms))
+    i = bisect_right(changes, start, key=lambda change: change[0])
+    j = bisect_right(changes, end, key=lambda change: change[0])
+    return i > 0 and all(alive is True for _, alive in changes[i - 1:j])
 
 
 def _color_support(image, xy, color, cfg):
@@ -172,24 +186,33 @@ def native_supervision_frames(raw, route, replay, alignment, *, reference_map_id
     weak = (reg["native_size"] == [1280, 720] and config["avatar_diameter_px"] == 12
             and config["crop_margin"] == 1.1 and config.get("hud_card_profile") == "name_over_hp")
     life = _life_timeline(rnd, roster)
+    event_clock = RoundClock.from_sync(alignment["sync"])
     original = {f["video_ms"]: f for f in raw["frames"]}
     observations = {}
+    invalid_views = set()
     for obs in raw["observations"]:
-        # The export also contains unregistered casualty witnesses. They
-        # carry no detector score and cannot supply a training center.
+        pts = obs["video_ms"]
+        if pts not in original:
+            raise ValueError("Non-native observation time")
+        # A casualty witness can veto a frame even without a registered
+        # detector center. Another record at the same PTS cannot undo it.
+        if not valid_minimap_frame(obs):
+            invalid_views.add(pts)
         if obs.get("roi_px") is None and not any(
             d.get("detector_score") is not None for d in obs["detections"]
         ):
             continue
-        pts = obs["video_ms"]
-        if pts not in original or pts in observations or obs.get("roi_px") != reg["rect"]:
+        if pts in observations or obs.get("roi_px") != reg["rect"]:
             raise ValueError("Ambiguous or non-native observation ROI")
         observations[pts] = obs
 
     for window, image in zip(windows, _native_images(media, reg, windows), strict=True):
         pts = window["pts"]
+        # The phase correction selects a frame for a snapshot. The actual
+        # frame's life state is governed by the unshifted event clock.
+        frame_ms = event_clock.rib_ms(pts) if pts is not None else None
         obs = observations.get(pts)
-        visible = window["view_valid"] and (obs is None or valid_minimap_frame(obs))
+        visible = window["view_valid"] and pts not in invalid_views
         colors, method = {}, None
         if visible and raw.get("hud_mapping"):
             colors, method = independent_team_colors(obs or original[pts], raw["hud_mapping"])
@@ -220,6 +243,7 @@ def native_supervision_frames(raw, route, replay, alignment, *, reference_map_id
                              and _color_support(image, (x, y), color, config))
             players.append(dict(pid=pid, player_uid=p["player_uid"], team=p["team_uid"], agent=p["agent"],
                                 event_index=index, pos=pos, x=x, y=y, alive=True, expected_color=color,
+                                same_life=frame_ms is not None and _same_life(life[pid], window["t"], frame_ms),
                                 pixels=dict(color_support=supported)))
         missing = sorted(alive - {p["pid"] for p in players})
         frame = dict(window, players=players, alive=sorted(alive), missing_alive=missing, unknown_life=unknown,

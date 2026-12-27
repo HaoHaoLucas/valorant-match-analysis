@@ -22,7 +22,7 @@ from . import trajectory_route_killfeed as killfeed
 from .trajectory_alias_review import require_resolved
 from . import trajectory_route_displacements as displacement
 from .trajectory_upstream import detect_bundle, read, run as detect
-from .trajectory_reconstruction import map_image, sha
+from .trajectory_reconstruction import map_image, round_source, sha
 from .trajectory_mirror_candidates import mirror_candidates
 from .trajectory_route_export import resolve_v2_models, write_viewer
 from .trajectory_route_appearance import nonlive_frame, valid
@@ -964,14 +964,7 @@ def run(
     output = Path(output)
     if output.exists():
         raise FileExistsError(output)
-    source = read(config)["sources"][map_id].copy()
-    override = source.get("round_layouts", {}).get(str(number), {})
-    allowed = {"registration", "name_templates", "avatar_diameter_px", "crop_margin",
-               "hud_layout", "hud_card_profile", "killfeed_layout", "minimap_team_uid",
-               "replay_wordmarks", "observer_hud"}
-    if set(override) - allowed:
-        raise ValueError("Unknown round layout field")
-    source.update(override)
+    source = round_source(read(config)["sources"][map_id], number)
     hud_only_deaths = pipeline == "v2" and deaths is None and source.get("killfeed_layout", {}) is None
     if deaths is None:
         deaths = source.get("killfeed_layout", {}) is not None

@@ -16,6 +16,19 @@ def read(path):
     return json.loads(Path(path).read_text(encoding='utf-8'))
 
 
+def round_source(source, number):
+    """Resolve the same per-round layout for capture and native evidence."""
+    if type(number) is not int or number < 1:
+        raise ValueError("Expected a one-based round number")
+    override = source.get("round_layouts", {}).get(str(number), {})
+    allowed = {"registration", "name_templates", "avatar_diameter_px", "crop_margin",
+               "hud_layout", "hud_card_profile", "killfeed_layout", "minimap_team_uid",
+               "replay_wordmarks", "observer_hud"}
+    if not isinstance(override, dict) or set(override) - allowed:
+        raise ValueError("Unknown round layout field")
+    return {**source, **override}
+
+
 def sha(path):
     h = hashlib.sha256()
     with Path(path).open('rb') as stream:

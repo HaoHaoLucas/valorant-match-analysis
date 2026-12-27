@@ -112,11 +112,15 @@ def test_raw_snapshot_centers_and_weak_targets_survive_json_roundtrip(sample):
     assert not b["has_observation"] and all(not slot["negative_supervision"] for slot in b["slots"])
 
 
-def test_bound_native_reviews_are_distinct_from_weak_evidence(sample):
+def _native_reviews(sample):
     center = sample["raw"]["observations"][0]["detections"][0]["center_px"]
     crop, _ = native_square_crop(IMAGE, center, avatar_diameter_px=12, measurement_id="native")
-    reads = [dict(detection_id="x", pts=40, agent="omen", team_color="teal", status="readable",
-                  crop_sha256=sha256(crop.tobytes()).hexdigest(), reader=name) for name in ("A", "B")]
+    return [dict(detection_id="x", pts=40, agent="omen", team_color="teal", status="readable",
+                 crop_sha256=sha256(crop.tobytes()).hexdigest(), reader=name) for name in ("A", "B")]
+
+
+def test_bound_native_reviews_are_distinct_from_weak_evidence(sample):
+    reads = _native_reviews(sample)
     assert not _run(sample, reviews=reads[:1])[0]["slots"][0]["identity_weight"]
     row = _run(sample, reviews=reads)[0]
     assert row["slots"][0]["identity_source"] == "review_agreement"
@@ -126,6 +130,64 @@ def test_bound_native_reviews_are_distinct_from_weak_evidence(sample):
     reads[1]["crop_sha256"] = "changed"
     with pytest.raises(ValueError, match="Stale review"):
         _run(sample, reviews=reads)
+
+
+@pytest.mark.parametrize("reviewed", [False, True])
+@pytest.mark.parametrize("case", ["death", "death_on_frame", "return", "second_life", "unknown"])
+def test_native_frame_must_still_show_the_same_life(sample, reviewed, case):
+    data = sample["alignment"]
+    # PTS 40 corresponds to 2015 or 1985. The original snapshot stays at 2000.
+    shift = 15 if case in ("return", "unknown") else -15
+    data["sync"]["offset"] += shift
+    data["audit"]["feed_offset_ms"] += shift
+    rnd = sample["replay"]["rounds"][0]
+    rnd["events"][-1]["targetId"] = 2
+    if case in ("return", "unknown"):
+        # The earlier video frame predates a revival or a known state.
+        rnd["playerStates"]["1"] = [dict(t=0, alive=False if case == "return" else None),
+                                    dict(t=1990, alive=True)]
+    else:
+        death = 2015 if case == "death_on_frame" else 2005
+        rnd["events"].insert(3, dict(type="kill", targetId=1, t=death))
+        if case == "second_life":
+            rnd["playerStates"]["1"].append(dict(t=2010, alive=True))
+    _reset_windows(sample)
+    row, = _run(sample, t=2000, reviews=_native_reviews(sample) if reviewed else ())
+    p, q = row["slots"]
+    assert p["pts"] == 40 and p["t"] == 2000 and p["event_index"] == 1
+    assert p["pos"] == rnd["events"][1]["pos"]
+    assert p["ignore_reason"] == "life_boundary" and p["identity_target"] is None
+    assert not p["identity_weight"] and not p["negative_supervision"]
+    assert q["identity_weight"] == 1 and q["ignore_reason"] is None
+    if reviewed:
+        assert row["reviews"][0]["ignore_reason"] == "life_boundary"
+
+
+def test_life_check_includes_intermediate_uncertainty_but_not_future_changes():
+    assert bridge._same_life([(0, True), (2001, False)], 2000, 1980)
+    assert not bridge._same_life([(0, True), (1990, None), (1995, True)], 2000, 1980)
+    assert not bridge._same_life([(1990, True)], 2000, 1980)
+
+
+def test_phase_changes_frame_selection_but_life_uses_the_event_clock(sample):
+    data = sample["alignment"]
+    data["sync"]["offset"] = -1400
+    data["audit"]["feed_offset_ms"] = -1300
+    data["shift_ms"] = -40
+    for bundle in (sample["raw"], sample["route"]):
+        bundle["frames"] = [dict(bundle["frames"][0], video_ms=t) for t in range(0, 1201, 40)]
+    sample["raw"]["observations"][0]["video_ms"] = 560
+    sample["raw"]["hud_mapping"]["intervals"][0]["end_ms"] = 1200
+    sample["replay"]["rounds"][0]["playerStates"]["1"] = [
+        dict(t=0, alive=False), dict(t=1985, alive=True),
+    ]
+    _replace_config(sample)
+    _reset_windows(sample)
+    first, second = _run(sample)
+    # Zero nearest-frame error, but the selected image predates the return.
+    assert first["window"]["pts"] == 560 and first["window"]["dt"] == 0
+    assert first["slots"][0]["ignore_reason"] == "life_boundary"
+    assert first["slots"][1]["identity_weight"] == second["slots"][0]["identity_weight"] == 1
 
 
 def test_kills_win_exact_ties_and_an_explicit_return_starts_a_new_life(sample):
@@ -171,6 +233,27 @@ def test_casualty_only_observation_never_becomes_a_detection(sample):
     assert not any(slot["identity_target"] for slot in _run(sample)[0]["slots"])
 
 
+@pytest.mark.parametrize("flags", [
+    dict(view_valid=False), dict(cut=True), dict(validity=dict(broadcast_replay=True)),
+    dict(validity=dict(layout_valid=False)), dict(clock_span_kind="replay"),
+])
+@pytest.mark.parametrize("detector", [False, True])
+def test_unregistered_casualty_witness_still_vetoes_an_invalid_frame(sample, flags, detector):
+    observations = sample["raw"]["observations"]
+    witness = dict(observations[0], roi_px=None, detections=[])
+    witness.update(flags)
+    votes = _native_reviews(sample) if detector else ()
+    observations[:] = [witness, *observations] if detector else [witness]
+    first, second = _run(sample, reviews=votes)
+    assert first["window"]["view_valid"] and not first["view_valid"]
+    assert first["has_observation"] is detector
+    assert {s["ignore_reason"] for s in first["slots"]} == {"invalid_view"}
+    assert all(not s["identity_weight"] and not s["negative_supervision"] for s in first["slots"])
+    assert second["view_valid"] and all(s["identity_weight"] for s in second["slots"])
+    if detector:
+        assert first["reviews"][0]["ignore_reason"] == "invalid_view"
+
+
 def test_invalid_detection_view_mutes_even_an_otherwise_valid_window(sample):
     sample["raw"]["observations"][0]["registration_valid"] = False
     first = _run(sample)[0]
@@ -187,6 +270,34 @@ def _replace_config(sample, **changes):
     sample["route"]["provenance"]["upstream"] = deepcopy(sample["raw"]["provenance"])
     route_bytes = json.dumps(sample["route"], separators=(",", ":")).encode()
     sample["alignment"]["routes_sha256"] = sha256(route_bytes).hexdigest()
+
+
+@pytest.mark.parametrize("restricted", ["raw", "route", "source", "round", "all"])
+def test_identity_requires_full_observer_view_in_every_artifact(sample, restricted):
+    for key in ("raw", "route"):
+        if restricted in (key, "all"):
+            sample[key]["minimap_team_uid"] = "A"
+    _replace_config(sample, minimap_team_uid="A" if restricted in ("source", "all") else None,
+                    round_layouts={"6": {"minimap_team_uid": "B"}} if restricted == "round" else {})
+    with pytest.raises(ValueError, match="full observer"):
+        _run(sample)
+
+
+def test_current_round_registration_and_crop_override_map_defaults(sample):
+    reg = json.loads(sample["config_path"].read_bytes())["sources"][MID]["registration"]
+    reg["homography"][0][2] += 2.5
+    before = _run(sample)[0]["slots"][0]
+    _replace_config(sample, minimap_team_uid="A", round_layouts={
+        "5": {"registration": None},
+        "6": {"registration": reg, "crop_margin": 1.3, "minimap_team_uid": None},
+    })
+    row = _run(sample)[0]
+    after = row["slots"][0]
+    assert after["pos"] == before["pos"] and after["x"] == pytest.approx(before["x"] - 2.5)
+    assert not row["weak_layout_supported"] and not any(s["identity_weight"] for s in row["slots"])
+    _replace_config(sample, round_layouts={"6": {"media_path": "unrelated"}})
+    with pytest.raises(ValueError, match="round layout"):
+        _run(sample)
 
 
 @pytest.mark.parametrize("reg", [
