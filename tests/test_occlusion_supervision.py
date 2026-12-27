@@ -12,9 +12,9 @@ from src.vod_enrichment.trajectory_round_team_mapping import build_round_mapping
 
 IMAGE = np.random.default_rng(11).integers(0, 256, size=(56, 80, 3), dtype=np.uint8)
 ROSTER = [
-    dict(player_uid="a", team_uid="A", agent="omen"),
-    dict(player_uid="b", team_uid="A", agent="kay/o"),
-    dict(player_uid="c", team_uid="B", agent="omen"),
+    dict(player_uid="a", pid="1", team_uid="A", agent="omen"),
+    dict(player_uid="b", pid="2", team_uid="A", agent="kay/o"),
+    dict(player_uid="c", pid="3", team_uid="B", agent="omen"),
 ]
 
 
@@ -88,7 +88,10 @@ def test_visible_owner_can_be_farther_away_and_review_cannot_change_coordinates(
     ({"pts": 33}, "invalid_nearest_pts"),
     ({"pts": 4.5}, "invalid_nearest_pts"),
     ({"target_ms": -3}, "invalid_nearest_pts"),
+    ({"bracket_ms": [0, 1000], "target_ms": 350}, "native_frame_gap"),
+    ({"bracket_ms": [0, 1000], "target_ms": 1}, "native_frame_gap"),
     ({"view_valid": False}, "invalid_view"),
+    ({"validity": {"registration_valid": False}}, "invalid_view"),
     ({"cut": True}, "invalid_view"),
     ({"validity": {"broadcast_replay": True}}, "invalid_view"),
     ({"complete": False}, "uncertain_life"),
@@ -114,6 +117,37 @@ def test_rejects_interpolation_and_wrong_source(changed):
     events[0].update(changed)
     with pytest.raises(ValueError, match="original RIB event"):
         build(frame, events)
+
+
+def test_raw_actor_must_belong_to_the_same_roster_player_as_the_supplied_uid():
+    frame, events = scene()
+    roster = [dict(person, player_uid=f"11-m1-{i+1}") for i, person in enumerate(ROSTER)]
+    for p, role in zip(frame["players"], roster, strict=True):
+        p["player_uid"] = role["player_uid"]
+        del role["pid"]
+    args = dict(roster=roster, avatar_diameter_px=12, measurement_id="native")
+    assert frame_supervision(frame, events, IMAGE, **args)["slots"][2]["identity_target"] == "11-m1-3"
+    events[2]["actorId"] = 4
+    frame["players"][2]["pid"] = "4"
+    frame["alive"][2] = "4"
+    with pytest.raises(ValueError, match="roster"):
+        frame_supervision(frame, events, IMAGE, **args)
+    roster[2]["pid"] = "4"
+    with pytest.raises(ValueError, match="conflicting roster"):
+        frame_supervision(frame, events, IMAGE, **args)
+
+
+def test_extra_and_conflicting_snapshots_never_create_new_identity_targets():
+    frame, events = scene()
+    repeated = events + [deepcopy(events[0])]
+    assert build(frame, repeated) == build(frame, events)
+    for extra in [dict(events[0], actorId=9), dict(events[0], pos={"x": 20, "y": 2})]:
+        result = build(frame, events+[extra], reviews=votes(frame))
+        assert len(result["slots"]) == 3 and not result["reviews"][0]["visual_uid"]
+        assert all(s["ignore_reason"] == "snapshot_set_conflict" for s in result["slots"])
+    frame["excluded_snapshot_pids"] = ["9"]
+    dead = dict(events[0], actorId=9)
+    assert all(s["ignore_reason"] == "uncertain_life" for s in build(frame, events+[dead])["slots"])
 
 
 def test_isolation_requires_colour_and_unique_native_detection_for_detection_label():

@@ -8,17 +8,18 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 import hashlib
 import math
+import re
 
 from .agent_names import agent_key
+from .alignment import valid_minimap_frame
+from .trajectory_clock import MAX_FRAME_ERROR_MS
 from .trajectory_compact_identity import native_square_crop
 from .trajectory_round_team_mapping import mapped_detail
 
 
 def independent_team_colors(observation, report):
     """Use the existing round-local HUD policy, excluding minimap predictions."""
-    if (report.get("reference_labels_read") is not False
-            or observation.get("validity", {}).get("cut")
-            or observation.get("registration_valid") is False):
+    if report.get("reference_labels_read") is not False or not valid_minimap_frame(observation):
         return {}, None
     pts = observation["video_ms"]
     intervals = [row for row in report["intervals"] if row["start_ms"] <= pts <= row["end_ms"]]
@@ -54,12 +55,26 @@ def _hero(value):
     return agent_key(value.casefold()) if isinstance(value, str) and value.strip() else None
 
 
+def _rib_pid(row):
+    """Accept explicit RIB identifiers or the canonical map-scoped player UID."""
+    ids = {str(row[key]) for key in ("pid", "rib_player_id") if row.get(key) is not None}
+    match = re.fullmatch(r"\d+-m\d+-(\d+)", row["player_uid"])
+    if match:
+        ids.add(match[1])
+    if len(ids) != 1 or not all(ids):
+        raise ValueError("Missing or conflicting roster RIB player ID")
+    return ids.pop()
+
+
 def _check_snapshots(frame, events, roster):
     t = frame["t"]
     if not math.isfinite(t):
         raise ValueError("Finite RIB timestamp required")
     people = _unique(frame["players"], "player_uid")
-    _unique(frame["players"], "pid")
+    bindings = {_rib_pid(row): uid for uid, row in roster.items()}
+    if len(bindings) != len(roster):
+        raise ValueError("Duplicate RIB player ID in roster")
+    supplied = set()
     for uid, player in people.items():
         index = player["event_index"]
         if type(index) is not int or not 0 <= index < len(events):
@@ -70,10 +85,15 @@ def _check_snapshots(frame, events, roster):
             raise ValueError("Snapshot must match the original RIB event exactly")
         _xy(event["pos"])
         _xy(player)
-        if (uid not in roster or player["team"] != roster[uid]["team_uid"]
+        if (bindings.get(str(player["pid"])) != uid or player["team"] != roster[uid]["team_uid"]
                 or not _hero(player["agent"]) or _hero(player["agent"]) != _hero(roster[uid]["agent"])):
             raise ValueError("Snapshot identity conflicts with the roster")
-    return people
+        supplied.add((str(player["pid"]), _xy(player["pos"])))
+    # A new actor or a conflicting second snapshot prevents an apparently
+    # isolated player from receiving a label, even if the caller marked it complete.
+    observed = {(str(e["actorId"]), _xy(e["pos"])) for e in events
+                if e["type"] == "snapshot" and e["t"] == t}
+    return people, observed == supplied
 
 
 def _quality(frame):
@@ -86,8 +106,9 @@ def _quality(frame):
     if (left >= right or not left <= target <= right or pts not in bracket
             or abs(pts - target) > min(target - left, right - target) + 1e-6):
         return "invalid_nearest_pts"
-    if (frame["view_valid"] is not True or frame.get("cut") or frame.get("broadcast_replay")
-            or frame.get("validity", {}).get("cut") or frame.get("validity", {}).get("broadcast_replay")):
+    if abs(pts - target) > MAX_FRAME_ERROR_MS or right - left > 2 * MAX_FRAME_ERROR_MS:
+        return "native_frame_gap"
+    if not valid_minimap_frame(frame):
         return "invalid_view"
     if frame["strict"] is not True:
         return "outside_anchors"
@@ -138,7 +159,9 @@ def frame_supervision(frame, events, image_bgr, *, roster, avatar_diameter_px, m
 
     Supply one round's raw RIB events, the decoded BGR ROI and its aligned
     metadata. Each player has the original event_index and pos, projected x/y,
-    pid, player_uid, team, agent and alive. Optional pixels.color_support is
+    pid, player_uid, team, agent and alive. Bind roster entries by pid,
+    rib_player_id or a canonical <series>-m<map>-<pid> player_uid.
+    Optional pixels.color_support is
     independent colour evidence for the isolated weak-label baseline only.
 
     A review has reader, detection_id, pts, crop_sha256 (native BGR bytes),
@@ -155,7 +178,7 @@ def frame_supervision(frame, events, image_bgr, *, roster, avatar_diameter_px, m
     ):
         raise ValueError("Invalid timing uncertainty")
     roster = _unique(roster, "player_uid")
-    people = _check_snapshots(frame, events, roster)
+    people, complete_events = _check_snapshots(frame, events, roster)
     detections = _unique(frame["detections"], "id")
     if detections and frame.get("has_observation") is False:
         raise ValueError("Detections without a native observation")
@@ -164,7 +187,7 @@ def frame_supervision(frame, events, image_bgr, *, roster, avatar_diameter_px, m
     if (len(colors) != 2 or set(colors) != {row["team_uid"] for row in roster.values()}
             or set(colors.values()) != {"red", "teal"}):
         colors = {}
-    blocked = _quality(frame)
+    blocked = _quality(frame) or (None if complete_events else "snapshot_set_conflict")
     target, pts = frame.get("target_ms"), frame.get("pts")
 
     def native(xy):
