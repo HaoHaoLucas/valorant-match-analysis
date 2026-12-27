@@ -55,6 +55,7 @@ from . import (
     weak_observation,
 )
 from .evidence_io import publish
+from .track_arbitration import extend_tracks, reconcile_priors
 
 PRE_CARRIER_RULES = (companion_prior, coverage_contact, portrait_bridge)
 CORROBORATION_RULES = (
@@ -194,7 +195,10 @@ def resolve(route, windows):
     )
 
 
-def review(raw, route, source, round_uid, *, carrier=None, guard_round_crossings=False):
+def review(
+    raw, route, source, round_uid, *, carrier=None, guard_round_crossings=False,
+    position_tracks=(),
+):
     _check_capture(raw, route, source, round_uid)
     windows, additions, surface, contact, mobility = [], [], [], [], []
     overlap, extended, dependent = [], [], []
@@ -248,10 +252,13 @@ def review(raw, route, source, round_uid, *, carrier=None, guard_round_crossings
         else:
             continue
         previous = extend_review(route, previous, refinements)
-    if guard_round_crossings:
+    if guard_round_crossings or position_tracks:
         previous["invalidated_positions"] = cross_round_guard.inspect_crossings(
             raw, route, previous=previous
         )
+    if position_tracks:
+        extended = extend_tracks(raw, route, previous, position_tracks)
+        return reconcile_priors(raw, route, extended)
     return previous
 
 
@@ -287,6 +294,7 @@ def export(
     stabilize_motion=False,
     visual_calibration=False,
     guard_round_crossings=False,
+    position_tracks=None,
 ):
     """Publish a separate review file. Only use complete, immutable V2 captures."""
     if stabilize_motion and spatial_profile is None:
@@ -312,6 +320,18 @@ def export(
     ):
         raise ValueError("Unverified V2 artifacts")
     source = orjson.loads(data)["sources"][route["map_uid"]]
+    tracks = ()
+    if position_tracks is not None:
+        proposal_bytes = position_tracks.read_bytes()
+        bundle = orjson.loads(proposal_bytes)
+        if (
+            bundle["round_uid"] != receipt["round_uid"]
+            or bundle["capture"] != pins
+            or bundle.get("matched_replay_positions_used") is not False
+            or not isinstance(bundle["tracks"], list)
+        ):
+            raise ValueError("Position estimates must match the exact video-only capture")
+        tracks = bundle["tracks"]
     carrier = None
     if carrier_video is not None:
         _check_capture(raw, route, source, receipt["round_uid"])
@@ -323,7 +343,10 @@ def export(
         receipt["round_uid"],
         carrier=carrier,
         guard_round_crossings=guard_round_crossings,
+        position_tracks=tracks,
     )
+    if position_tracks is not None:
+        result["position_tracks_sha256"] = sha256(proposal_bytes).hexdigest()
     if carrier is not None:
         result["carrier_evidence"] = carrier
     if spatial_profile is not None:
@@ -392,6 +415,11 @@ if __name__ == "__main__":
         "--visual-calibration",
         action="store_true",
         help="Refine --stabilize-motion with visual weights from --spatial-profile",
+    )
+    parser.add_argument(
+        "--position-tracks",
+        type=Path,
+        help="Video-only, independently splittable position estimates for this capture",
     )
     parser.add_argument(
         "--guard-round-crossings",

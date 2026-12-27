@@ -88,7 +88,7 @@ class ClockPolicy:
 @dataclass(frozen=True)
 class ClockFit:
     policy: ClockPolicy
-    # Each pair contains RIB round time and the first detected video PTS.
+    # Each pair contains RIB round time and one observed video PTS.
     pairs: tuple
     inliers: tuple
     feed_offset_ms: float | None
@@ -144,9 +144,23 @@ def fit_clock(events, feed, policy=ClockPolicy()):
         for pid, times in deaths.items()
         if len(times) == len(detections[pid]) == 1
     )
+    return _fit_pairs(pairs, policy)
+
+
+def _fit_pairs(pairs, policy, *, native_onsets=False):
+    """Keep individual victims in the receipt, even for a multi-kill."""
     if len(pairs) < 2:
         return ClockFit(policy, pairs, (), None, "insufficient_unique_victims")
-    offset = median(v - t for t, v in pairs)
+
+    def center(rows):
+        if not native_onsets:
+            return median(v - t for t, v in rows)
+        offsets = defaultdict(list)
+        for t, v in rows:
+            offsets[t].append(v - t)
+        return median(median(row) for row in offsets.values())
+
+    offset = center(pairs)
     good = tuple(
         (t, v) for t, v in pairs if abs(v - t - offset) <= MAX_ANCHOR_RESIDUAL_MS
     )
@@ -167,11 +181,13 @@ def fit_clock(events, feed, policy=ClockPolicy()):
         if 2 * size <= len(pairs) or len(best) != 1:
             return ClockFit(policy, pairs, (), None, "ambiguous_offsets")
         good = best[0]
-        offset = median(v - t for t, v in good)
+        offset = center(good)
         if len({v for _, v in good}) < 2:
             return ClockFit(policy, pairs, good, offset, "insufficient_video_span")
-        if any(t0 < t1 and v0 > v1 for t0, v0 in good for t1, v1 in good):
-            return ClockFit(policy, pairs, good, offset, "reversed_anchors")
+    if (policy.mode == "consensus" or native_onsets) and any(
+        t0 < t1 and v0 > v1 for t0, v0 in good for t1, v1 in good
+    ):
+        return ClockFit(policy, pairs, good, offset, "reversed_anchors")
     if len({t for t, _ in good}) < 2:
         return ClockFit(policy, pairs, good, offset, "insufficient_replay_span")
     return ClockFit(policy, pairs, good, offset)

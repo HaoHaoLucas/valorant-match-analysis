@@ -220,6 +220,73 @@ round-relative bounds in `calibrated_timing.event_window`. This estimate
 does not change the rejection, add trajectory samples or enter source
 delay calibration as an accepted clock.
 
+## Freezing native frames for identity supervision
+
+This optional path reuses a video-only V2 capture. It keeps the time of the
+banner entrance, first readable name, game event and sampled player position
+separate. A repeated OCR read can support the same banner. A replay, gap or
+unconfirmed transition can leave a banner unresolved. The original life
+timeline and default scoring remain unchanged.
+
+Verify the capture, receipt, source config, countdown and original replay
+against a previously saved manifest. Obtain `map_id` from the catalog entry
+for that replay. Supply the parsed `raw.json`, `routes.json`, `receipt.json`,
+the `replayData` object, and the output of `countdown_capture`. Calibrate
+the event latency and snapshot phase budget on separate training series.
+
+```python
+import json
+
+from src.vod_enrichment.killfeed_onset import banner_episodes
+from src.vod_enrichment.trajectory_clock import ClockPolicy
+from experiments.trajectory_corridor.banner_snapshots import align_banner_snapshots
+from experiments.trajectory_corridor.native_supervision import native_supervision_frames
+
+source = json.loads(config_path.read_bytes())["sources"][map_id]
+rid = receipt["round_uid"]
+timer = dict(countdown["rounds"][rid], round_uid=rid,
+             media_sha256=countdown["media_sha256"])
+alignment = align_banner_snapshots(
+    raw, route, replay, banner_episodes(raw, source), timer,
+    baseline_receipt=receipt, reference_map_id=map_id,
+    policy=ClockPolicy(latency_ms=event_latency_ms),
+    phase_latency_ms=phase_budget_ms,
+)
+if alignment["sync"] is not None:
+    for result in native_supervision_frames(
+        raw, route, replay, alignment,
+        reference_map_id=map_id, config_path=config_path,
+    ):
+        consume(result)
+```
+
+Keep the alignment receipt for every candidate. The frozen route supplies
+the discontinuities used for snapshot phase. Changing its breakpoints can
+move the chosen frame even when the event offset stays fixed. A rejected
+clock returns an audit reason and no windows. Each accepted tick retains
+original event indices, target time, actual decoded PTS and the surrounding
+timestamps. `dt` measures frame selection error. Absolute synchronization
+uncertainty can remain unknown. Position labels always come from the original
+RIB snapshot. The banner reader and crop extractor apply the capture's
+round-specific layout before using its registration or HUD geometry.
+Identity supervision requires a full observer minimap. An explicit replay
+or cut veto also applies to a casualty record without a detector center.
+
+The snapshot phase adjustment selects the native frame. The event clock
+then dates that frame for the life check. The player must be alive at both
+ends and throughout the interval, in either time direction. A death,
+return or unknown state blocks both weak identity labels and crop votes
+for that player. The original snapshot coordinates remain available.
+
+Each slot records geometry independently of visible identity. Only use
+`identity_target` when `identity_weight` is nonzero. Isolated color-supported
+slots on the measured layout are weak labels. Crowded slots require independent
+reads of the exact native crop and an unambiguous team and roster binding.
+Pass all votes, including abstentions, through `reviews`. Each vote names its
+reader, detection ID, PTS, native BGR crop SHA-256, status, agent and team color.
+Keep unresolved slots out of both the identity loss and background negatives.
+For one tick, pass its original `window["t"]` without rounding.
+
 ## Reviewing a contested interpolation endpoint
 
 ```sh
@@ -244,6 +311,71 @@ frames receive no point. Cuts, replays and extended gaps veto the proposal.
 These hypotheses are for visual review. Players can split from a group,
 and the estimated path has no wall collision check. Keep the original
 timing boundaries when comparing the two paths on raw replay snapshots.
+
+## Reviewing independent position estimates
+
+```sh
+python -m experiments.trajectory_corridor.recovery_review RUN CONFIG.json REVIEW.json --position-tracks TRACKS.json
+```
+
+Use this option only when every candidate already belongs to a player and
+the underlying estimator allows individual samples to be dropped. Keep
+identity assignment, detection ownership and whole-path hypotheses in
+their original solvers. Omitting the option preserves the existing review.
+
+The proposal file must use the same round and SHA-256 digests as the
+original capture. For example, a point supported by two direct samples
+has the following form.
+
+```json
+{
+  "round_uid": "123-m1-r001",
+  "capture": {
+    "receipt.json": "<receipt digest>",
+    "raw.json": "<raw digest>",
+    "routes.json": "<routes digest>"
+  },
+  "matched_replay_positions_used": false,
+  "tracks": [{
+    "rule": "temporal_estimate",
+    "player_uid": "123-m1-42",
+    "points": [{"video_ms": 1040, "position": [33.2, 62.1], "anchor_ms": [1000, 1080]}]
+  }]
+}
+```
+
+List actual native timestamps in increasing order per track. Include all
+supporting observations of that player in `anchor_ms`. Omit this field for
+an independent estimate without such dependencies. Supply only video-based
+proposals. The digests verify the capture binding. Verify model provenance separately.
+
+Each supporting anchor must retain its original position and a direct
+observation for this player. The original detection can veto that binding,
+including through team, named POV or player exclusions. A second direct
+owner of the same detection in the raw capture or the solved route also
+blocks dependent points. A group may reference a center for context
+without claiming it directly. A missing detector record in a partial
+archive provides no extra evidence and cannot cancel an explicit veto.
+
+The reviewer runs the cross-round check first and reserves accepted and
+invalidated slots. It keeps earlier observations and explicit vetoes intact.
+Conflicting estimates at one player-time abstain. Equal votes count once.
+For each player, dynamic programming keeps the largest feasible subset,
+checking the resulting path on both sides of every change, including
+short gaps up to the V2 motion horizon. It generates no intermediate points.
+Ties prefer earlier timestamps. The review retains the proposal file digest,
+source track indices, split accepted and rejected spans, and per-point
+disposition counts. Coverage alone does not measure identity or position
+accuracy. Compare both with the same frozen evaluation times.
+
+For a nonempty batch the final check also records any new over-limit
+joins against the original route in `review_joins`. A `withheld_prior`
+entry masks the minimum number of unprotected `prior_only` samples in
+`invalidated_positions` while keeping the two ends within the motion
+horizon. The original capture stays available as evidence for the earlier
+review. Masking a prior creates a gap and provides no new identity evidence.
+An `unresolved` entry retains both values for inspection. Always examine
+these original joins and the ages of their supporting detections.
 
 ## Abrupt motion experiment
 
