@@ -246,7 +246,7 @@ def fit_banner_clock(events, evidence, policy):
             )
 
     pairs = tuple((m.t, m.banner.onset_ms) for m in matches)
-    fit = _fit_pairs(pairs, policy, group_simultaneous=True)
+    fit = _fit_pairs(pairs, policy, native_onsets=True)
     if not fit.reason:
         victims = {
             m.banner.player_uid

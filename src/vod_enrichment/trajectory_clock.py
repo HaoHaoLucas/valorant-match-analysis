@@ -147,13 +147,13 @@ def fit_clock(events, feed, policy=ClockPolicy()):
     return _fit_pairs(pairs, policy)
 
 
-def _fit_pairs(pairs, policy, *, group_simultaneous=False):
+def _fit_pairs(pairs, policy, *, native_onsets=False):
     """Keep individual victims in the receipt, even for a multi-kill."""
     if len(pairs) < 2:
         return ClockFit(policy, pairs, (), None, "insufficient_unique_victims")
 
     def center(rows):
-        if not group_simultaneous:
+        if not native_onsets:
             return median(v - t for t, v in rows)
         offsets = defaultdict(list)
         for t, v in rows:
@@ -184,8 +184,10 @@ def _fit_pairs(pairs, policy, *, group_simultaneous=False):
         offset = center(good)
         if len({v for _, v in good}) < 2:
             return ClockFit(policy, pairs, good, offset, "insufficient_video_span")
-        if any(t0 < t1 and v0 > v1 for t0, v0 in good for t1, v1 in good):
-            return ClockFit(policy, pairs, good, offset, "reversed_anchors")
+    if (policy.mode == "consensus" or native_onsets) and any(
+        t0 < t1 and v0 > v1 for t0, v0 in good for t1, v1 in good
+    ):
+        return ClockFit(policy, pairs, good, offset, "reversed_anchors")
     if len({t for t, _ in good}) < 2:
         return ClockFit(policy, pairs, good, offset, "insufficient_replay_span")
     return ClockFit(policy, pairs, good, offset)

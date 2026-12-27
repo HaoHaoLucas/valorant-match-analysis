@@ -178,11 +178,18 @@ def align_banner_snapshots(
         raise ValueError("Unmatched replay, video grid or countdown")
     check_frozen_route(route, baseline_receipt["routes_sha256"])
     feed = evidence.feed
+    replays = raw.get("broadcast_replay_intervals_ms", ())
+    # The countdown starts before the first minimap frame. An explicit
+    # replay veto applies to that preroll as well as to the live grid.
+    readings = (
+        (t, None if any(a <= t < b for a, b in replays) else digit)
+        for t, digit in countdown["readings"]
+    )
     observed = observe_clock(
         media_sha256=evidence.media_sha256,
         round_uid=key,
         start_ms=countdown["start_ms"],
-        readings=countdown["readings"],
+        readings=readings,
         feed=feed["events"],
         frames=raw["frames"],
         policy=policy,

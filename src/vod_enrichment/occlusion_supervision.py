@@ -226,7 +226,9 @@ def frame_supervision(frame, events, image_bgr, *, roster, avatar_diameter_px, m
         reads.append(dict(detection_id=key, visual_uid=uid, crop_sha256=digest, ignore_reason=reason,
                           readers=sorted(v["reader"] for v in votes)))
     claims = Counter(r["visual_uid"] for r in reads if not r["ignore_reason"])
-    crop_claims = Counter(r["crop_sha256"] for r in reads if not r["ignore_reason"])
+    # An unresolved read of identical pixels cannot be bypassed by giving
+    # a duplicate proposal a different detection ID.
+    crop_claims = Counter(r["crop_sha256"] for r in reads if r["crop_sha256"])
     review_by_uid = {}
     for r in reads:
         if not r["ignore_reason"] and (

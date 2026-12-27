@@ -215,6 +215,17 @@ def test_duplicate_claims_fail_closed_without_greedy_ordering(same_pixels):
         assert all(not p["identity_weight"] for p in output["slots"][:2])
 
 
+def test_duplicate_pixels_cannot_discard_an_abstaining_reader():
+    frame, events = scene()
+    frame["detections"].append(dict(id="alias", x=15.5, y=20))
+    reads = votes(frame) + votes(frame, hero="omen", index=1)
+    reads[-1]["status"] = "unknown"
+    for order in (reads, reads[::-1]):
+        result = build(frame, events, reviews=order)
+        assert all(r["ignore_reason"] for r in result["reviews"])
+        assert all(not p["identity_weight"] for p in result["slots"][:2])
+
+
 def test_named_hud_bindings_can_use_the_same_segment_without_using_avatar_predictions():
     obs = [dict(round_uid="r", video_ms=t, view_valid=True) for t in (0, 33)]
     names = {c: dict(team_uid=uid, start_ms=33,

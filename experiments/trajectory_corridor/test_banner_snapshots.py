@@ -192,6 +192,13 @@ def test_snapshot_actor_must_be_in_the_bound_roster(capture):
         _receipt(capture)
 
 
+def test_timer_cannot_borrow_countdown_edges_from_a_replay(capture):
+    capture[0]["broadcast_replay_intervals_ms"] = [(2400, 5550)]
+    receipt = _receipt(capture)
+    assert receipt["audit"]["reason"] == "insufficient_edges"
+    assert receipt["sync"] is None and not receipt["windows"]
+
+
 def test_nearest_hidden_frame_is_not_replaced_and_gaps_are_recorded():
     frames = [
         dict(video_ms=t, view_valid=True, players=[], cut=t == 120)

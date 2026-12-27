@@ -139,6 +139,13 @@ def test_one_repeated_victim_does_not_establish_a_clock():
     )
 
 
+def test_reversed_native_entries_cannot_be_rescued_by_a_good_median():
+    raw, episodes, kills = capture(((1, 34000, 300), (2, 34100, -300)))
+    evidence = banner_evidence(raw, episodes)
+    result = fit_banner_clock(kills, evidence, POLICY)
+    assert result.guarded_fit(30000, observe(raw, evidence)).reason == "reversed_anchors"
+
+
 def test_simultaneous_kills_keep_both_victims_but_receive_one_time_vote():
     raw, episodes, kills = capture(
         ((1, 34000, 300), (2, 34000, 300), (3, 35000), (4, 36000))
