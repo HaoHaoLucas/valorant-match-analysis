@@ -92,3 +92,42 @@ within-round drift separately from each round's median offset. Agreement
 with the same map artwork cannot certify independent landmark accuracy.
 Use only real, decoded frame times and unmodified snapshot coordinates for
 any separate player-projection measurement.
+
+## Multi-resolution preflight
+
+`perception_hud_timing` accepts original 1280×720, 1920×1080 and 2560×1440
+broadcasts. Pass an unpadded 8-bit luma plane to `timer_crop`, use a
+separately trained digit atlas, and give all native readings (including
+missing values) to `countdown_candidates`. Keep failed candidates. Verify
+the round number, score and ten ordered player names independently before
+accepting a fit. Each rendition needs its own clock. A fixed PTS difference
+learned on another video is unsafe.
+
+The standard international HUD uses the existing 1080p name and card
+geometry after normalization. Only the HUD reader normalizes the image.
+Fit registration to native artwork and use `independent_outline` on other
+native frames. `independent_summary` rejects repeated or template timestamps.
+Report every attempted check and the residuals on supported frames.
+
+## Direct card and event diagnostics
+
+`perception_hud_events` targets the compact name-over-HP layout with name
+rows at y=585+100i in 1080p coordinates. Supply the frozen named-slot
+verification, positive full-bar cue and an eye template from an independent
+training frame. Short bar evidence requires an anchored run, contrast, HP
+digits and upper statistics. A grey portrait needs the lower statistics and
+credit glyphs to support death. `spectator` returns a slot only for a
+distinct observer-eye match. Check it against the lower first-person HUD
+independently because player camera captions can lag.
+
+For standard international cards, `perception_hud_stats` checks the
+replacement K/D/A line when the HP evidence is missing. Evaluate each
+layout separately. The two card readers do not modify production life
+states, identity bindings or trajectory rules.
+
+Run `life_changes` separately for each player and round with strictly
+increasing native timestamps. Mark non-live or unverified frames invalid.
+The detector reports the first of two consistent observations and the
+later confirmation. Its return candidate is a change in visual evidence,
+not proof of a particular ability use. Preserve abstentions and compare
+predictions to independently projected events only after freezing them.
