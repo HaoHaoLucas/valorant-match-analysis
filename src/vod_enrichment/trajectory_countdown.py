@@ -213,7 +213,10 @@ class ObservedClock:
         This deliberately has no peer fallback. Call match and decide_clock
         instead for the separate multi-round calibration and outage checks.
         """
-        fit = self._fit(events)
+        return self._guard(action_ms, self._fit(events))
+
+    def _guard(self, action_ms, fit):
+        """Apply the same countdown veto after matching the observed feed."""
         if fit.reason:
             return fit
         if action_ms is None or _finite(action_ms) < 0:
