@@ -5,6 +5,47 @@ from .perception_metrics import (
 )
 
 
+def test_native_sample_flags_and_candidate_names_are_not_legacy_defaults():
+    ref = {"p": (1, 1)}
+    teams = {"p": "A"}
+    row = dict(view_valid=True, sampled=False, detections=[])
+    assert first_gap(evidence("p", ref, teams, row)) == "unsampled"
+    assert sample_state(row, False) == "invalid"
+    row["sampled"] = True
+    assert first_gap(evidence("p", ref, teams, row)) == "empty"
+    det = dict(detection_id="x", center_plot=[1, 1], visual_team_uid="A",
+               identity_candidates={"p": .7}, agent_probabilities={"omen": .98})
+    row["detections"].append(det)
+    native = evidence("p", ref, teams, row)
+    assert first_gap(native) == "local_vote_available"
+    assert native["target_score"] == .7
+    det["visual_identity_scores"] = {"p": .8}
+    with pytest.raises(ValueError, match="Conflicting"):
+        evidence("p", ref, teams, row)
+    det.pop("visual_identity_scores")
+    det.pop("identity_candidates")
+    assert first_gap(evidence("p", ref, teams, row)) == "no_unique_top_vote"
+    for value in (False, None, 1):
+        with pytest.raises(ValueError, match="sampling"):
+            sample_state(dict(row, sampled=value), True)
+
+
+def test_distinct_support_reassigns_a_shared_box_and_excludes_duplicate_owners():
+    from .perception_metrics import distinct_support
+
+    items = {
+        "p": dict(any_ids=["a", "b"], team_ids=["a"]),
+        "q": dict(any_ids=["a"], team_ids=["a"]),
+        "r": dict(any_ids=["b"], team_ids=[]),
+    }
+    assert distinct_support({"p": items["p"], "q": items["q"]}, "any_ids") == 2
+    assert distinct_support(items, "any_ids") == 2
+    assert distinct_support(items, "team_ids") == 1
+    assert distinct_support({}, "any_ids") == 0
+    with pytest.raises(ValueError, match="criterion"):
+        distinct_support(items, "position")
+
+
 def test_point_metrics_abstain_on_ties_and_empty_positions():
     reference = {"a": [0, 0], "b": [2, 0], "c": [6, 0]}
     assert outcome(None, "a", reference)["missing"]

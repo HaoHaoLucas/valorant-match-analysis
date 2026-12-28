@@ -132,13 +132,15 @@ def _rows(initial, feed, native):
         original = [None] * len(measured)
         if iterator is not None and obs and valid:
             row = next(iterator, None)
-            if (row is None or any(row.get(k) != obs.get(k) for k in (
+            if (not isinstance(row, dict) or any(row.get(k) != obs.get(k) for k in (
                     "video_ms", "round_uid", "roi_px", "segment_id", "view_valid", "cut"))):
                 raise ValueError("Native detector sample does not match frame")
             original = row["detections"]
         detections = []
         by_id = {}
         for det, before in zip(measured, original, strict=True):
+            if iterator is not None and not isinstance(before, dict):
+                raise ValueError("Missing native detection in pre-binding measurements")
             did = det["detection_id"]
             if (not isinstance(did, str) or not did or did in seen or
                     did.startswith("last-portrait:")):
@@ -163,7 +165,8 @@ def _rows(initial, feed, native):
             segment_id=obs.get("segment_id") if obs else None,
             detections=detections, hud_states=hud.get(pts, []), killfeed_events=events.get(pts, []),
         )
-    if iterator is not None and next(iterator, None) is not None:
+    end = object()
+    if iterator is not None and next(iterator, end) is not end:
         raise ValueError("Unexpected extra native sample")
 
 

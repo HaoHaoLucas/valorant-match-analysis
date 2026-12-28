@@ -5,6 +5,7 @@ import json
 
 import pytest
 
+from experiments.trajectory_corridor import visibility_observations as visibility
 from src.vod_enrichment import trajectory_observations as observations
 from src.vod_enrichment.trajectory_evidence_replay import _observation_input
 from src.vod_enrichment.trajectory_pipeline import encode
@@ -103,7 +104,7 @@ def test_legacy_capture_does_not_invent_probabilities_or_read_recovery(tmp_path,
     "clock", "duplicate_frame", "duplicate_id", "extra", "missing", "moved", "wrong_round",
     "bad_pts", "bad_score", "bad_probabilities", "derived", "raw", "tracked", "mixed_feed",
     "wrong_roster", "bad_view", "misordered", "unknown_candidate", "nonfinite", "not_video",
-    "wrong_checkpoint", "bad_candidate",
+    "wrong_checkpoint", "bad_candidate", "null_native", "trailing_null",
 ])
 def test_refuse_bad_evidence_before_publication(tmp_path, sample, corruption):
     raw, feed, native = sample
@@ -117,6 +118,10 @@ def test_refuse_bad_evidence_before_publication(tmp_path, sample, corruption):
         native[1]["detections"].append(native[0]["detections"][0])
     elif corruption == "extra":
         native.append(native[0])
+    elif corruption == "null_native":
+        native[0]["detections"][0] = None
+    elif corruption == "trailing_null":
+        native.append(None)
     elif corruption == "missing":
         native.pop()
     elif corruption == "moved":
@@ -158,3 +163,67 @@ def test_refuse_bad_evidence_before_publication(tmp_path, sample, corruption):
     with pytest.raises(ValueError):
         observations.seal(path, raw, feed, native=native)
     assert not path.exists() and not list(tmp_path.iterdir())
+
+
+def test_pinned_visibility_joins_without_replacing_measurements(tmp_path, sample):
+    raw, feed, native = sample
+    source, side = tmp_path / "observations", tmp_path / "side"
+    pin = observations.seal(source, raw, feed, native=native)
+    row = dict(detection_id="a", video_pts_ms=1,
+               visibility=dict(clear=.1, partial=.6, severe=.2, no_portrait=.1),
+               readability=dict(readable=.25, unreadable=.75))
+    head = "f" * 64
+    receipt = visibility.seal(side, source, pin, (row,), model_sha256=head)
+    assert receipt == visibility.seal(tmp_path / "copy", source, pin, iter([row]), model_sha256=head)
+    with pytest.raises(FileExistsError):
+        visibility.seal(side, source, pin, [row], model_sha256=head)
+    frames = list(visibility.frames(source, pin, side, receipt))
+    before = list(observations.frames(source, pin))
+    assert len(frames) == 4 and frames[1:] == before[1:]
+    det = frames[0]["detections"][0]
+    assert before[0]["detections"][0]["visibility"] is None
+    assert det["visibility"] == "partial"
+    assert det["visibility_probabilities"] == row["visibility"]
+    assert det["auxiliary_readability_probabilities"] == row["readability"]
+    assert det["visibility_model_sha256"] == head
+    assert det["readability"] == .62
+    assert det["center_px"] == [8, 7] and det["center_plot"] == [5, 4]
+    det["visibility_probabilities"].clear()
+    assert next(visibility.frames(source, pin, side, receipt))["detections"][0]["visibility"] == "partial"
+    assert list(observations.frames(source, pin)) == before
+    raw["frames"][1]["players"][0]["life_state"] = "unknown"
+    other = observations.seal(tmp_path / "other", raw, feed, native=native)
+    with pytest.raises(ValueError, match="another observation"):
+        list(visibility.frames(tmp_path / "other", other, side, receipt))
+    side.write_bytes(side.read_bytes() + b"bad")
+    with pytest.raises(ValueError, match="digest mismatch"):
+        list(visibility.frames(source, pin, side, receipt))
+
+
+def test_visibility_accepts_explicit_unknown_but_rejects_shifted_or_invalid_heads(tmp_path, sample):
+    source = tmp_path / "observations"
+    raw, feed, native = sample
+    pin = observations.seal(source, raw, feed, native=native)
+    row = dict(detection_id="a", video_pts_ms=1, visibility=None, readability=None)
+    tie = dict(clear=.5, partial=.5, severe=0, no_portrait=0)
+    for index, values in enumerate([row, dict(row, visibility=tie)]):
+        path = tmp_path / f"measurement-{index}"
+        receipt = visibility.seal(path, source, pin, [values], model_sha256="b" * 64)
+        data = next(visibility.frames(source, pin, path, receipt))["detections"][0]
+        assert data["visibility"] is None and data["visibility_probabilities"] == values["visibility"]
+    bad = [
+        [], [row, row], [row, None], [dict(row, detection_id="b")],
+        [dict(row, video_pts_ms=True)], [dict(row, video_pts_ms=2)],
+        [dict(row, visibility=dict(tie, severe=float("nan")))],
+        [dict(row, visibility=dict(tie, partial=1))],
+        [dict(row, readability={"yes": 1})],
+        [dict(row, readability={"readable": 2, "unreadable": -1})],
+        [dict(row, center_px=[9, 10])],
+    ]
+    failed = tmp_path / "failed"
+    for rows in bad:
+        with pytest.raises(ValueError):
+            visibility.seal(failed, source, pin, rows, model_sha256="0" * 64)
+        assert not failed.exists()
+    with pytest.raises(ValueError, match="digest"):
+        visibility.seal(failed, source, pin, [row], model_sha256="not-a-model-pin")

@@ -754,3 +754,120 @@ def test_named_carrier_slots_are_preserved_before_new_evidence(monkeypatch):
     assert [w["rule"] for w in record["accepted"]] == expected
     assert len(record["conflicts"]) == len(expected) - 2
     assert record["accepted"][1]["points"] == [point(80)]
+
+
+def test_omitting_a_conflicting_rule_reopens_slots_for_dependent_rules(monkeypatch):
+    rules = (review.opening_overlap, review.sustained_overlap, review.fifth_portrait)
+    monkeypatch.setattr(review, "RULES", rules)
+    monkeypatch.setattr(rules[0], "proposals", lambda *_: [window(point(80, 20))])
+    monkeypatch.setattr(rules[1], "proposals", lambda *_: [window(point(80, 30))])
+
+    def dependent(*_, previous):
+        return [] if previous["accepted"] else [window(point(160))]
+
+    monkeypatch.setattr(review.fifth_portrait, "proposals", dependent)
+    args = scene()
+    full = review.review(*args, "m-r001")
+    omitted = review.review(*args, "m-r001", omit=["sustained_overlap"])
+    assert [w["rule"] for w in full["accepted"]] == ["fifth_portrait"]
+    assert len(full["conflicts"]) == 2
+    assert [w["rule"] for w in omitted["accepted"]] == ["opening_overlap"]
+    assert omitted["conflicts"] == []
+    assert review.review(*args, "m-r001") == full
+
+
+def test_omit_dependent_followup_and_carrier_but_keep_crossing_guard(monkeypatch):
+    rules = (review.fifth_portrait, review.coverage_contact)
+    monkeypatch.setattr(review, "RULES", rules)
+    for rule in (*rules, review.carrier_path):
+        monkeypatch.setattr(rule, "proposals", lambda *a, **k: pytest.fail("omitted"))
+    monkeypatch.setattr(
+        review.cross_round_guard, "inspect_crossings", lambda *a, **k: ["checked"]
+    )
+    assert set(review.rule_names()) == {
+        "fifth_portrait", "coverage_contact", "carrier_path",
+    }
+    result = review.review(
+        *scene(), "m-r001", carrier={"known": True}, guard_round_crossings=True,
+        omit=iter(review.rule_names()),
+    )
+    assert result == dict(accepted=[], conflicts=[], invalidated_positions=["checked"])
+    with pytest.raises(ValueError, match="Unknown review rules"):
+        review.review(*scene(), "m-r001", omit=["missing"])
+
+
+def test_export_omissions_are_recorded_before_optional_video_io(tmp_path, monkeypatch):
+    monkeypatch.setattr(review, "RULES", (opening_contacts,))
+    raw, route, source = scene()
+    config = tmp_path / "config.json"
+    config.write_bytes(orjson.dumps({"sources": {"m": source}}))
+    (tmp_path / "raw.json").write_bytes(orjson.dumps(raw))
+    route_bytes = orjson.dumps(route)
+    (tmp_path / "routes.json").write_bytes(route_bytes)
+    receipt = dict(
+        pipeline="v2",
+        round_uid="m-r001",
+        config_sha256=sha256(config.read_bytes()).hexdigest(),
+        media_sha256="media",
+        routes_sha256=sha256(route_bytes).hexdigest(),
+    )
+    (tmp_path / "receipt.json").write_bytes(orjson.dumps(receipt))
+    path = tmp_path / "reduced.json"
+    review.export(
+        tmp_path, config, path, carrier_video=tmp_path / "absent.mp4",
+        omit=["opening_contacts", "carrier_path", "opening_contacts"],
+    )
+    data = orjson.loads(path.read_bytes())
+    assert data["omitted_review_rules"] == ["carrier_path", "opening_contacts"]
+    assert not data["accepted"] and "carrier_evidence" not in data
+
+
+def test_reuse_only_pinned_carrier_measurements_from_the_same_capture(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(review, "RULES", ())
+    raw, route, source = scene()
+    config = tmp_path / "config.json"
+    config.write_bytes(orjson.dumps({"sources": {"m": source}}))
+    (tmp_path / "raw.json").write_bytes(orjson.dumps(raw))
+    routes = orjson.dumps(route)
+    (tmp_path / "routes.json").write_bytes(routes)
+    receipt = dict(
+        pipeline="v2",
+        round_uid="m-r001",
+        config_sha256=sha256(config.read_bytes()).hexdigest(),
+        media_sha256="media",
+        routes_sha256=sha256(routes).hexdigest(),
+    )
+    (tmp_path / "receipt.json").write_bytes(orjson.dumps(receipt))
+    first, second = tmp_path / "first.json", tmp_path / "second.json"
+    evidence = review.carrier_marker.CarrierEvidence(
+        "m-r001", "media", (0, 0, 30, 30), ((80, "u", [20, 40]),)
+    )
+    monkeypatch.setattr(review.carrier_marker, "capture", lambda *_: evidence)
+
+    def proposals(*_, carrier, previous):
+        assert carrier == evidence and not previous["accepted"]
+        return [window(point(80))]
+
+    monkeypatch.setattr(review.carrier_path, "proposals", proposals)
+    pin = review.export(tmp_path, config, first, carrier_video=tmp_path / "clip")["sha256"]
+    monkeypatch.setattr(review.carrier_marker, "capture", lambda *_: pytest.fail("decoded"))
+    args = dict(carrier_review=first, carrier_review_sha256=pin)
+    review.export(tmp_path, config, second, **args)
+    assert orjson.loads(second.read_bytes()) == dict(
+        orjson.loads(first.read_bytes()), carrier_review_sha256=pin
+    )
+    new = tmp_path / "mismatch.json"
+    with pytest.raises(ValueError, match="together"):
+        review.export(tmp_path, config, new, carrier_review=first)
+    with pytest.raises(ValueError, match="one source"):
+        review.export(tmp_path, config, new, carrier_video=tmp_path / "clip", **args)
+    with pytest.raises(ValueError, match="digest mismatch"):
+        review.export(
+            tmp_path, config, new, carrier_review=first, carrier_review_sha256="0" * 64
+        )
+    (tmp_path / "raw.json").write_bytes(orjson.dumps(dict(raw, different=True)))
+    with pytest.raises(ValueError, match="same V2 capture"):
+        review.export(tmp_path, config, new, **args)
+    assert not new.exists()

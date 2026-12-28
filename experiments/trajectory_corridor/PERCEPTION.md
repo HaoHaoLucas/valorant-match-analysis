@@ -78,6 +78,33 @@ read. Write estimates, assignments, temporal fills and subsequent decisions
 to a different output. A changed weight, sampling schedule or inference
 result requires a new archive and pin.
 
+## Inspect a separate visibility model
+
+Keep each experimental head in a separate file. Use one record for each
+detection in the original archive order. Match both `detection_id` and
+`video_pts_ms`. Supply class probabilities under `visibility` (clear, partial,
+severe, no_portrait) and `readability` (readable, unreadable). Use a JSON
+null for a head without a reading, including when both are unavailable.
+Retain the crop hashes, model checkpoint digest and inference receipt with
+the experiment so the input pixels can be checked independently.
+
+```python
+from experiments.trajectory_corridor import visibility_observations as auxiliary
+
+# predictions is the ordered output of the frozen classifier on these crops.
+extra = Path("runs/visibility.jsonl.gz")
+extra_pin = auxiliary.seal(extra, archive, pin, predictions, model_sha256=checkpoint_digest)
+for frame in auxiliary.frames(archive, pin, extra, extra_pin):
+    for det in frame["detections"]:
+        print(det["detection_id"], det["visibility"], det["visibility_probabilities"])
+```
+
+The displayed class is the unique top prediction. A tie or missing
+distribution leaves it null. A high score for `no_portrait` describes
+the crop and cannot prove a player's absence. The auxiliary readability
+distribution is separate from the original scalar `readability`.
+Neither the archive nor the solver input changes.
+
 ## Evaluate each stage
 
 1. Split by series before collecting training windows. Keep reused series for
@@ -113,6 +140,25 @@ result requires a new archive and pin.
    `perception_metrics` uses geometric ownership proxies. Keep those separate
    from independently readable identities. Use series as the resampling unit
    and flag small or previously exposed sets.
+
+For one valid PTS, map player IDs to original same-time reference points in
+map units and to the observer's team IDs. The witness audit accepts measured
+rows from either the sealed stream or the original initial export.
+
+```python
+from experiments.trajectory_corridor import perception_metrics as metrics
+
+items = {uid: metrics.evidence(uid, references, teams, row) for uid in references}
+gaps = {uid: metrics.first_gap(item) for uid, item in items.items()}
+capacity = metrics.distinct_support(items, "team_ids")
+```
+
+Keep the raw gap counts and the maximum number of references that can be
+matched to distinct detections. A single center can be near two teammates
+but support at most one exclusive assignment. Neither count establishes the
+identity of a visible subject. Independent readings can also agree on an
+incorrect hero. Preserve the ballots and report consistency with available
+same-time roster evidence separately.
 
 ## Rule comparisons
 

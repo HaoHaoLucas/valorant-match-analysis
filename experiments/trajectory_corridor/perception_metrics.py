@@ -69,13 +69,20 @@ def sample_state(observation, valid):
         return "invalid"
     if observation is None:
         return "unsampled"
+    # Native observation streams contain every frame. Legacy initial exports
+    # store only samples, so a present legacy row is a sampling decision.
+    sampled = observation.get("sampled", True)
+    if type(sampled) is not bool or (not sampled and observation["detections"]):
+        raise ValueError("Inconsistent sampling decision")
+    if not sampled:
+        return "unsampled"
     if any(d["detection_id"].startswith("last-portrait:") for d in observation["detections"]):
         raise ValueError("Expected initial observations before casualty recovery")
     return "measured" if observation["detections"] else "empty"
 
 
 def evidence(uid, references, teams, observation, *, valid=True, radius=3.0):
-    """Return distinct same-time witnesses in the initial, post-binding export.
+    """Read an initial sample or a native row from trajectory_observations.frames.
 
     These scores may be restricted to the living roster. They are neither raw
     class probabilities nor evidence that a particular portrait was readable.
@@ -100,7 +107,11 @@ def evidence(uid, references, teams, observation, *, valid=True, radius=3.0):
         data["team_ids"].append(did)
         if all(distance < dist(point, q) for key, q in references.items() if key != uid):
             data["closest_ids"].append(did)
-        scores = det.get("visual_identity_scores", {})
+        scores = det.get("identity_candidates", det.get("visual_identity_scores", {}))
+        if "visual_identity_scores" in det and det["visual_identity_scores"] != scores:
+            raise ValueError("Conflicting identity candidates")
+        if not isinstance(scores, dict):
+            raise ValueError("Expected roster-conditioned scores")
         if uid not in scores:
             continue
         if any(type(v) not in (int, float) or not isfinite(v) or v < 0 for v in scores.values()):
@@ -114,6 +125,29 @@ def evidence(uid, references, teams, observation, *, valid=True, radius=3.0):
         if rank == 1 and score > 0:
             data["top_ids"].append(did)
     return data
+
+
+def distinct_support(items, field):
+    """Maximum number of references supported by different detection IDs.
+
+    Supply one evidence result per reference at a single instant. This is a
+    capacity diagnostic. It does not resolve ties or assign training targets.
+    """
+    if field not in ("any_ids", "team_ids", "closest_ids", "top_ids"):
+        raise ValueError("Unknown support criterion")
+    owners = {}
+
+    def reserve(uid, visited):
+        for did in items[uid][field]:
+            if did in visited:
+                continue
+            visited.add(did)
+            if did not in owners or reserve(owners[did], visited):
+                owners[did] = uid
+                return True
+        return False
+
+    return sum(reserve(uid, set()) for uid in items)
 
 
 def first_gap(item):
