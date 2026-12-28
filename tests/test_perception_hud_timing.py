@@ -41,6 +41,7 @@ def test_candidate_clock_retains_short_rejected_window_and_full_fit():
     clock = [(t, 99 - int(t // 1000)) for t in pts]
     clock += [(t + 25000, v) for t, v in clock[:90]]
     first, second = countdown_candidates(clock)
+    assert countdown_candidates(iter(clock)) == [first, second]
     assert first["fit"]["origin_ms"] == pytest.approx(-1000 / 60)
     assert len(first["fit"]["transitions"]) == 11
     assert second["fit"]["reason"] == "insufficient_edges"

@@ -32,6 +32,7 @@ def timer_crop(luma):
 
 def countdown_candidates(readings):
     """Keep rejected fits. A score/round check is still required for enrollment."""
+    readings = tuple(readings)
     guesses = []
     last = None
     for pts, value in readings:

@@ -123,6 +123,7 @@ def label_frame(frame, events, image_bgr, *, replay, source, time_base, reviews=
         owner = uid if slot and slot["identity_source"] == "review_agreement" else None
         labels.append(dict(
             detection_id=key, center_px=xy, crop_sha256=digest, geometry_eligible=info["geometry_eligible"],
+            native_size_px=info["native_size_px"],
             visibility=visibility, readability="readable" if owner else readability,
             position_candidates=support, visual_owner=owner,
             identity_source=slot["identity_source"] if slot else None, identity_target=uid,

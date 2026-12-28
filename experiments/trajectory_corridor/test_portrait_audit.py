@@ -105,6 +105,9 @@ def test_incomplete_or_invalid_mass_is_rejected(bad):
     dict(identity_weight=0), dict(identity_weight=True), dict(negative_supervision=True),
     dict(player_uid="other"), dict(agent="unknown"), dict(agent="non_player"),
     dict(ignore_reason="life_boundary"), dict(identity_target=1),
+    dict(readability="unreadable"), dict(visibility="no_portrait"),
+    dict(readability="unreadable", visibility="no_portrait"),
+    dict(identity_source="rib_isolated_weak", geometry="isolated", readability="unreadable"),
     dict(identity_source="rib_isolated_weak", geometry="isolated", nearest_mismatch=True),
 ])
 def test_unverified_sources_or_conflicting_identity_never_score(updates):
@@ -112,6 +115,15 @@ def test_unverified_sources_or_conflicting_identity_never_score(updates):
     ref.update(updates)
     with pytest.raises(ValueError):
         evaluate((ref, pred))
+
+
+def test_occlusion_and_readability_are_separate_from_supervision():
+    ref, pred = record()
+    ref.update(visibility="severe", readability="readable")
+    assert evaluate((ref, pred))[0]["top1"]
+    ref, pred = masked()
+    ref.update(visibility="no_portrait", readability="unreadable")
+    assert evaluate((ref, pred))[0]["top1"] is None
 
 
 def test_complete_one_to_one_panel_required():

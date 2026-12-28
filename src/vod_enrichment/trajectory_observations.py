@@ -153,12 +153,17 @@ def _rows(initial, feed, native):
             if any(not _number(v) or v < 0 for v in scores.values()):
                 raise ValueError("Invalid roster score")
             detections.append(_measurement(det, before, pts, provenance))
+        claimed = set()
         for player in frame["players"]:
             if player.get("position") is not None:
                 ids = player.get("observation_ids") or []
-                if (player.get("position_source") != "observed" or len(ids) != 1 or
+                if (player.get("position_source") != "observed" or
+                        not isinstance(ids, (list, tuple)) or len(ids) != 1 or not isinstance(ids[0], str) or
                         ids[0] not in by_id or player["position"] != by_id[ids[0]]["center_plot"]):
                     raise ValueError("Inferred position in initial evidence")
+                if ids[0] in claimed:
+                    raise ValueError("Multiple players claim the same detection")
+                claimed.add(ids[0])
         yield dict(
             round_uid=rid, video_pts_ms=pts, view_valid=valid, sampled=obs is not None,
             roi_px=obs.get("roi_px") if obs else None,

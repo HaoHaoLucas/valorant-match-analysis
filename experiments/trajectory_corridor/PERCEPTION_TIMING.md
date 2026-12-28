@@ -73,6 +73,11 @@ for reading, image in native_hud_samples(raw, config_path):
     samples.append((reading, outline_displacements(roi, mask)))
 ```
 
+Use the exact bytes of `config.json` from the capture's
+`native-evidence/measurements.zip` for `config_path`. The digest is specific
+to this capture. Reformatting JSON or supplying the parent multi-map
+configuration changes the digest.
+
 Supply the repository root containing the registered minimap PNG as a
 `Path`. Consume the entire iterator to verify every native presentation
 timestamp. `media_path` can point to a relocated byte-identical video.

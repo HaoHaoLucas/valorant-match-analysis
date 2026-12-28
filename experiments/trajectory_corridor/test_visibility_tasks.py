@@ -1,6 +1,9 @@
 from copy import deepcopy
 
+import numpy as np
 import pytest
+
+from src.vod_enrichment.trajectory_compact_identity import native_square_crop
 
 from .visibility_tasks import TASKS, augmented_offset, isolated_offset_proxy, supervision
 
@@ -9,6 +12,7 @@ def sample():
     common = dict(k="round", i=3, t=1120, pts=1130.125, roi_sha256="b" * 64)
     row = dict(common, cohort="fit", common_eligible=True, negative_supervision=False,
                detection_id="r:1130.125:0", pixel_hash="a" * 64, detection_xy=[10.5, 20.4],
+               native_size_px=[14, 14],
                identity_source="rib_isolated_weak", identity_target="p", identity_weight=1,
                geometry="isolated", geometry_eligible=True,
                position_candidates=[dict(player_uid="p", event_index=37, same_life=True)])
@@ -31,6 +35,32 @@ def test_offset_uses_original_snapshot_and_actual_integer_crop_center():
     assert out["targets"] == dict(team_color=None, visibility=None, readability=None, offset_proxy=(.25, -1.))
     assert out["fit_mask"] == dict(team_color=False, visibility=False, readability=False, offset_proxy=True)
     assert (row, frame) == before
+
+
+@pytest.mark.parametrize("side", [13, 14, 21])
+def test_offset_uses_actual_native_crop_geometry_for_both_parities(side):
+    row, frame = sample()
+    _, geometry = native_square_crop(np.zeros((48, 48, 3), dtype=np.uint8), row["detection_xy"],
+                                     avatar_diameter_px=side, margin=1, measurement_id="rim")
+    row["native_size_px"] = geometry["native_size_px"]
+    x, y = geometry["actual_center_px"]
+    assert isolated_offset_proxy(row, frame) == pytest.approx((11.25 - x, 19 - y))
+
+
+def test_missing_native_geometry_masks_only_offset():
+    row, frame = sample()
+    del row["native_size_px"]
+    out = supervision(row, frame, votes(row, "CYt", "CYt"))
+    assert out["targets"]["offset_proxy"] is None and not out["fit_mask"]["offset_proxy"]
+    assert out["fit_mask"]["team_color"]
+
+
+@pytest.mark.parametrize("bad", [0, [], [13, 14], [True, True], [0, 0], [14., 14.]])
+def test_invalid_native_geometry_does_not_teach_offsets(bad):
+    row, frame = sample()
+    row["native_size_px"] = bad
+    with pytest.raises(ValueError, match="square native crop"):
+        isolated_offset_proxy(row, frame)
 
 
 @pytest.mark.parametrize("key", ["k", "t", "i", "pts", "roi_sha256"])

@@ -59,7 +59,9 @@ def _target(label, classes):
         return None  # A raw RIB agent may still be present as position metadata.
     if (source not in ("review_agreement", "rib_isolated_weak")
             or not isinstance(uid, str) or not uid.strip() or label.get("ignore_reason")
-            or label.get("player_uid", uid) != uid or label.get("negative_supervision")):
+            or label.get("player_uid", uid) != uid or label.get("negative_supervision")
+            or label.get("readability") not in (None, "readable")
+            or label.get("visibility") not in (None, "clear", "partial", "severe")):
         raise ValueError("Expected a verified, unmasked identity target")
     if source == "rib_isolated_weak" and (label["geometry"] != "isolated" or label.get("nearest_mismatch")):
         raise ValueError("Weak RIB supervision is restricted to isolated portraits")

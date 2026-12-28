@@ -47,6 +47,7 @@ def test_position_support_includes_both_people_and_nearest_never_overrides_visua
     assert scene["frame"] == before
     assert len(result["positions"]) == 3
     d, = result["detections"]
+    assert d["native_size_px"] == [14, 14]
     assert [p["player_uid"] for p in d["position_candidates"]] == ["45-m1-1", "45-m1-2"]
     assert d["visual_owner"] == d["identity_target"] == "45-m1-2"
     assert (d["visibility"], d["readability"], d["agent"]) == ("partial", "readable", "cypher")

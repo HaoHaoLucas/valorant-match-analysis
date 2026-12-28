@@ -89,6 +89,12 @@ native pixel digests and weights for the unscaled control. Verify accuracy,
 rejection and coverage by source resolution. Keep offset predictions out
 of this comparison unless their coordinates are mapped to native pixels.
 
+For an isolated offset target, pass the original crop's `native_size_px`
+from `native_square_crop` or `perception_labels.label_frame` in the detection
+row. The native square can have a half-pixel center when its width is odd.
+Without its size, `visibility_tasks.supervision` masks the offset and keeps
+the other tasks eligible.
+
 Keep each experimental head in a separate file. Use one record for each
 detection in the original archive order. Match both `detection_id` and
 `video_pts_ms`. Supply class probabilities under `visibility` (clear, partial,

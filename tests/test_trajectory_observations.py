@@ -36,6 +36,20 @@ def sample():
     return raw, feed, native
 
 
+def test_one_center_can_have_two_candidates_but_only_one_observed_owner(tmp_path, sample):
+    raw, feed, native = sample
+    raw["roster"].append({"player_uid": "v"})
+    for frame in raw["frames"]:
+        frame["players"].append(dict(player_uid="v", life_state="alive", position=None))
+    raw["observations"][0]["detections"][0]["visual_identity_scores"]["v"] = .44
+    observations.seal(tmp_path / "candidates", raw, feed, native=native)
+    first, second = raw["frames"][0]["players"]
+    second.update(first, player_uid="v")
+    with pytest.raises(ValueError, match="same detection"):
+        observations.seal(tmp_path / "conflict", raw, feed, native=native)
+    assert not (tmp_path / "conflict").exists()
+
+
 def test_frozen_round_is_reusable_and_separates_scores_and_measurements(tmp_path, sample):
     raw, feed, native = sample
     path = tmp_path / "archive"
@@ -104,7 +118,7 @@ def test_legacy_capture_does_not_invent_probabilities_or_read_recovery(tmp_path,
     "clock", "duplicate_frame", "duplicate_id", "extra", "missing", "moved", "wrong_round",
     "bad_pts", "bad_score", "bad_probabilities", "derived", "raw", "tracked", "mixed_feed",
     "wrong_roster", "bad_view", "misordered", "unknown_candidate", "nonfinite", "not_video",
-    "wrong_checkpoint", "bad_candidate", "null_native", "trailing_null",
+    "wrong_checkpoint", "bad_candidate", "null_native", "trailing_null", "string_ids",
 ])
 def test_refuse_bad_evidence_before_publication(tmp_path, sample, corruption):
     raw, feed, native = sample
@@ -113,6 +127,8 @@ def test_refuse_bad_evidence_before_publication(tmp_path, sample, corruption):
         native[0]["video_ms"] += .001
     elif corruption == "duplicate_frame":
         raw["frames"].append(copy.deepcopy(raw["frames"][-1]))
+    elif corruption == "string_ids":
+        raw["frames"][0]["players"][0]["observation_ids"] = "a"
     elif corruption == "duplicate_id":
         raw["observations"][1]["detections"].append(original)
         native[1]["detections"].append(native[0]["detections"][0])

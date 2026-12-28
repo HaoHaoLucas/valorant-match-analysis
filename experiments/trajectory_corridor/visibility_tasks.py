@@ -52,9 +52,16 @@ def isolated_offset_proxy(row, frame):
         return None
     if (nearby[0]["x"], nearby[0]["y"]) != tuple(center):
         raise ValueError("Detection center changed")
-    # native_square_crop rounds the center to the nearest integer for an
-    # even-sized crop. Preserve the subpixel detector position as the control.
-    return tuple(x - math.floor(c + .5) for x, c in zip(projection, center, strict=True))
+    size = row.get("native_size_px")
+    if size is None:
+        return None
+    if (not isinstance(size, (list, tuple)) or len(size) != 2 or
+            any(type(v) is not int or v < 1 for v in size) or size[0] != size[1]):
+        raise ValueError("Expected a positive square native crop size")
+    # Match native_square_crop's integer origin before any classifier resize.
+    half = size[0] / 2
+    actual = (math.floor(c - half + .5) + half for c in center)
+    return tuple(x - c for x, c in zip(projection, actual, strict=True))
 
 
 def augmented_offset(offset, scale, translation):
