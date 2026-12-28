@@ -80,6 +80,15 @@ result requires a new archive and pin.
 
 ## Inspect a separate visibility model
 
+Preserve the native BGR square before preparing classifier input. Record the
+crop side and the side used in training. An adaptive pooling layer accepts
+other input sizes without guaranteeing comparable predictions. For a fixed
+scale experiment call `visibility_heads.classifier_crops(native_batch,
+input_side=training_side)` before normalization. Use the same detections,
+native pixel digests and weights for the unscaled control. Verify accuracy,
+rejection and coverage by source resolution. Keep offset predictions out
+of this comparison unless their coordinates are mapped to native pixels.
+
 Keep each experimental head in a separate file. Use one record for each
 detection in the original archive order. Match both `detection_id` and
 `video_pts_ms`. Supply class probabilities under `visibility` (clear, partial,

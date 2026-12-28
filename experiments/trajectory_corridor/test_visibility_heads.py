@@ -1,10 +1,39 @@
+import numpy as np
 import pytest
 
-from .visibility_heads import loss_terms, make_heads, objectives
+from .visibility_heads import classifier_crops, loss_terms, make_heads, objectives
 from .visibility_tasks import augmented_offset
 
 
 torch = pytest.importorskip("torch")
+
+
+@pytest.mark.parametrize("side", [13, 14, 24])
+def test_classifier_preserves_native_pixels_and_uses_explicit_input_scale(side):
+    cv2 = pytest.importorskip("cv2")
+    batch = np.arange(2 * side * side * 3, dtype=np.uint8).reshape(2, side, side, 3)
+    original = batch.copy()
+    batch.flags.writeable = False
+    result = classifier_crops(batch, input_side=14)
+    assert result.shape == (2, 14, 14, 3) and result.dtype == np.uint8
+    assert not np.shares_memory(result, batch)
+    for before, after in zip(batch, result, strict=True):
+        mode = cv2.INTER_AREA if side > 14 else cv2.INTER_LINEAR
+        assert np.array_equal(after, cv2.resize(before, (14, 14), interpolation=mode))
+    result.fill(0)
+    assert np.array_equal(batch, original)
+    assert classifier_crops(batch[:0], input_side=14).shape == (0, 14, 14, 3)
+
+
+def test_classifier_rejects_invalid_scale_and_wrong_pixel_contract():
+    pytest.importorskip("cv2")
+    batch = np.zeros((2, 16, 16, 3), dtype=np.uint8)
+    for side in (0, -1, None, True, 14.0):
+        with pytest.raises(ValueError, match="positive"):
+            classifier_crops(batch, input_side=side)
+    for bad in (batch[0], batch[..., 0], batch[:, :8], batch.astype(float), batch[:, :0, :0]):
+        with pytest.raises(ValueError, match="square"):
+            classifier_crops(bad, input_side=14)
 
 
 def batch():

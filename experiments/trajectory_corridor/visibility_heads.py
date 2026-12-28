@@ -13,6 +13,33 @@ HEAD_SIZES = {**{name: len(order) for name, order in TASKS.items()}, "offset_pro
 WEIGHTS = {"identity": 1., "team_color": .15, "readability": .25, "visibility": .15, "offset_proxy": .05}
 
 
+def classifier_crops(native_bgr, *, input_side):
+    """Make a detached classifier batch at an explicitly chosen training scale.
+
+    Keep the measured native square and its digest separately. Changing the
+    input side affects the backbone even with adaptive pooling. This operation
+    neither moves a measured center nor converts predicted offsets back to
+    native pixels.
+    """
+    import cv2
+    import numpy as np
+
+    if type(input_side) is not int or input_side < 1:
+        raise ValueError("Expected an explicit positive classifier input side")
+    batch = np.asarray(native_bgr)
+    if (batch.ndim != 4 or batch.dtype != np.uint8 or batch.shape[-1] != 3
+            or batch.shape[1] != batch.shape[2] or not batch.shape[1]):
+        raise ValueError("Expected a batch of square uint8 BGR crops")
+    side = batch.shape[1]
+    if side == input_side:
+        return batch.copy()
+    mode = cv2.INTER_AREA if side > input_side else cv2.INTER_LINEAR
+    result = np.empty((len(batch), input_side, input_side, 3), dtype=np.uint8)
+    for crop, dest in zip(batch, result, strict=True):
+        cv2.resize(crop, (input_side, input_side), dst=dest, interpolation=mode)
+    return result
+
+
 def objectives(mode):
     if mode in ("plain", "matched"):
         return {"identity": 1.}
