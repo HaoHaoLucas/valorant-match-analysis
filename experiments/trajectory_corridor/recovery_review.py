@@ -104,6 +104,21 @@ RULES = (
 )
 
 
+def rule_names():
+    """Names used for leave-one-out replays. Carrier evidence is optional."""
+    return tuple(rule.__name__.rsplit(".", 1)[-1] for rule in (*RULES, carrier_path))
+
+
+def _selection(rules, omit):
+    omitted = frozenset(omit)
+    unknown = omitted.difference(rule_names())
+    if unknown:
+        raise ValueError(f"Unknown review rules: {sorted(unknown)}")
+    return tuple(
+        rule for rule in rules if rule.__name__.rsplit(".", 1)[-1] not in omitted
+    )
+
+
 def _check_capture(raw, route, source, uid):
     if raw.get("minimap_team_uid") is not None:
         raise ValueError("Recovery requires a full observer minimap")
@@ -197,12 +212,15 @@ def resolve(route, windows):
 
 def review(
     raw, route, source, round_uid, *, carrier=None, guard_round_crossings=False,
-    position_tracks=(),
+    position_tracks=(), omit=(),
 ):
+    """Reconsider dependent proposals and conflicts on every omission."""
+    omitted = frozenset(omit)
+    selected = _selection(RULES, omitted)
     _check_capture(raw, route, source, round_uid)
     windows, additions, surface, contact, mobility = [], [], [], [], []
     overlap, extended, dependent = [], [], []
-    for rule in RULES:
+    for rule in selected:
         if rule in FOLLOWUP_RULES:
             continue
         if rule in (fifth_portrait, moving_opening):
@@ -239,12 +257,12 @@ def review(
     # before considering off-map artifacts or ambiguous group estimates.
     for rule in (*PRE_CARRIER_RULES, carrier_path, *CORROBORATION_RULES):
         if rule is carrier_path:
-            if carrier is None:
+            if carrier is None or "carrier_path" in omitted:
                 continue
             refinements = carrier_path.proposals(
                 raw, route, source, previous=previous, carrier=carrier
             )
-        elif rule in RULES:
+        elif rule in selected:
             refinements = [
                 dict(proposal, rule=rule.__name__.split(".")[-1])
                 for proposal in rule.proposals(raw, route, source, previous=previous)
@@ -284,19 +302,52 @@ def extend_review(route, previous, additions):
     )
 
 
+def _from_review(path, expected, pins, receipt):
+    """Reuse named Spike measurements only from a pinned review of this capture."""
+    data = path.read_bytes()
+    if sha256(data).hexdigest() != expected:
+        raise ValueError("Carrier review digest mismatch")
+    previous = orjson.loads(data)
+    if (
+        previous.get("capture") != pins
+        or previous.get("round_uid") != receipt["round_uid"]
+        or previous.get("config_sha256") != receipt["config_sha256"]
+        or previous.get("media_sha256") != receipt["media_sha256"]
+        or previous.get("matched_replay_positions_used")
+        or not isinstance(previous.get("carrier_evidence"), dict)
+    ):
+        raise ValueError("Expected carrier evidence from the same V2 capture")
+    evidence = previous["carrier_evidence"]
+    return carrier_marker.CarrierEvidence(
+        round_uid=evidence["round_uid"],
+        media_sha256=evidence["media_sha256"],
+        rect=tuple(evidence["rect"]),
+        readings=tuple(tuple(row) for row in evidence["readings"]),
+    )
+
+
 def export(
     run,
     config,
     output,
     *,
     carrier_video=None,
+    carrier_review=None,
+    carrier_review_sha256=None,
     spatial_profile=None,
     stabilize_motion=False,
     visual_calibration=False,
     guard_round_crossings=False,
     position_tracks=None,
+    omit=(),
 ):
     """Publish a separate review file. Only use complete, immutable V2 captures."""
+    omit = frozenset(omit)
+    _selection(RULES, omit)
+    if (carrier_review is None) != (carrier_review_sha256 is None):
+        raise ValueError("Carrier review and SHA-256 must be supplied together")
+    if carrier_review is not None and carrier_video is not None:
+        raise ValueError("Choose one source of carrier measurements")
     if stabilize_motion and spatial_profile is None:
         raise ValueError("Motion stabilization requires a spatial profile")
     if visual_calibration and not stabilize_motion:
@@ -333,9 +384,11 @@ def export(
             raise ValueError("Position estimates must match the exact video-only capture")
         tracks = bundle["tracks"]
     carrier = None
-    if carrier_video is not None:
+    if carrier_video is not None and "carrier_path" not in omit:
         _check_capture(raw, route, source, receipt["round_uid"])
         carrier = carrier_marker.capture(carrier_video, raw, source)
+    if carrier_review is not None and "carrier_path" not in omit:
+        carrier = _from_review(carrier_review, carrier_review_sha256, pins, receipt)
     result = review(
         raw,
         route,
@@ -344,11 +397,16 @@ def export(
         carrier=carrier,
         guard_round_crossings=guard_round_crossings,
         position_tracks=tracks,
+        omit=omit,
     )
+    if omit:
+        result["omitted_review_rules"] = sorted(omit)
     if position_tracks is not None:
         result["position_tracks_sha256"] = sha256(proposal_bytes).hexdigest()
     if carrier is not None:
         result["carrier_evidence"] = carrier
+        if carrier_review is not None:
+            result["carrier_review_sha256"] = carrier_review_sha256
     if spatial_profile is not None:
         profile = spatial_profile.read_bytes()
         if visual_calibration:
@@ -397,6 +455,10 @@ if __name__ == "__main__":
     parser.add_argument("config", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument(
+        "--omit", action="append", choices=rule_names(), default=[],
+        help="Omit one offline proposal module. Repeat for combined ablations.",
+    )
+    parser.add_argument(
         "--spatial-profile",
         type=Path,
         help="Frozen spatial calibration JSON from separate development series",
@@ -406,6 +468,12 @@ if __name__ == "__main__":
         type=Path,
         help="Original 720p name-over-HP recording for independent Spike evidence",
     )
+    parser.add_argument(
+        "--carrier-review",
+        type=Path,
+        help="Reuse the Spike evidence in a pinned review of the same capture",
+    )
+    parser.add_argument("--carrier-review-sha256")
     parser.add_argument(
         "--stabilize-motion",
         action="store_true",

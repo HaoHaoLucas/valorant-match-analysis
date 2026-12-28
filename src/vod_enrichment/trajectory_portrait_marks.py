@@ -390,7 +390,7 @@ def probe_marks(raw, routes, *, source, crops, wanted=None):
 
 def read_mark_crops(media, plan, *, verified_media_sha256, native_size=None, threads=1):
     """Inspect only requested decoded frames. Never substitute an adjacent frame."""
-    import av
+    from .trajectory_replay_pixels import active as replay_pixels
 
     requests = plan["requests"]
     if not requests:
@@ -401,6 +401,10 @@ def read_mark_crops(media, plan, *, verified_media_sha256, native_size=None, thr
         raise ValueError("Expected one or two video decoder threads")
     x, y, w, h = plan["rect"]
     radius = max(20, ceil(plan["diameter"] * 12 / 18))
+    if (pixels := replay_pixels(media)) is not None:
+        return pixels.marks(plan, native_size, radius)
+    import av
+
     out = {}
     with av.open(str(media)) as container:
         stream = container.streams.video[0]

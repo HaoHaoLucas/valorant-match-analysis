@@ -11,6 +11,7 @@ import numpy as np
 
 from .alignment import nonlive_frame as nonlive_frame, valid_minimap_frame as valid
 from .trajectory_reconstruction_review import _inverse
+from .trajectory_replay_pixels import active as replay_pixels
 
 
 def named_root(state):
@@ -29,10 +30,13 @@ def project(matrix, point):
 
 def _crops_at(path, rect, timestamps):
     """Decode only requested PTS to BGR. Match to within one microsecond."""
-    import av
-
     if not timestamps:
         return
+    if (pixels := replay_pixels(path)) is not None:
+        yield from pixels.crops(rect, timestamps)
+        return
+    import av
+
     start, end = min(timestamps), max(timestamps)
     wanted = {round(t, 3): t for t in timestamps}
     with av.open(str(path)) as container:

@@ -8,6 +8,32 @@ python -m experiments.trajectory_corridor.recovery_review runs/round-01 recordin
 
 Use a full observer minimap. Team-restricted captures are rejected. Portrait votes respect the original V2 per-player and observer exclusions. A possible relocation overlapping the proposed path disqualifies the corresponding support even if the landing occurs later.
 
+### Replay a subset of the proposal rules
+
+Use a fresh output file for every comparison. Repeat `--omit` for a combined
+test. Each run recomputes the dependent proposals and resolves conflicts
+against the surviving windows. Keep the same crossing guard, evidence and
+other options across a pair. The production V2 switches belong to the
+[observation replay](PERCEPTION.md) and are held fixed here.
+
+```sh
+python -m experiments.trajectory_corridor.recovery_review runs/round-01 recordings.json review/full.json --guard-round-crossings --carrier-video recording.mp4
+python -m experiments.trajectory_corridor.recovery_review runs/round-01 recordings.json review/reduced.json --guard-round-crossings --carrier-review review/full.json --carrier-review-sha256 REVIEW_DIGEST --omit portrait_bridge --omit group_motion
+```
+
+In the second command replace `REVIEW_DIGEST` with the first command's
+`sha256`. The reviewer verifies the exact capture, configuration and media
+identifiers, reuses only the carrier measurements and skips video decoding.
+Use either `--carrier-video` or the pinned pair of review arguments. On an
+unsupported layout omit both sources and report carrier coverage as
+unavailable. Omitting `carrier_path` bypasses that measurement entirely.
+
+Use `--help` or `recovery_review.rule_names()` for all proposal names.
+Omitting all names still runs the requested guard. External position tracks
+and spatial calibration are separate options. Leave both off when comparing
+only built-in proposals. Save the returned review digest, omitted names,
+accepted windows and conflicts, including runs with no coordinate changes.
+
 ### Optional carried Spike evidence
 
 For a native 1280 × 720 recording with the `name_over_hp` layout, pass
