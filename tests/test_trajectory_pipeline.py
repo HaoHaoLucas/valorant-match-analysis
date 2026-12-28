@@ -11,10 +11,13 @@ from src.vod_enrichment.trajectory_explain import explain, _before_nms
 from src.vod_enrichment.trajectory_reconstruction import read, sha
 
 
-def _round(tmp_path, monkeypatch, **options):
+def _round(tmp_path, monkeypatch, *, overview=None, **options):
     media, config, models = [tmp_path / key for key in ("stream", "config", "models")]
     media.write_bytes(b"broadcast")
-    config.write_bytes(encode({"sources": {"m": dict(map_id="m", registration=dict(rect=[0, 0, 200, 200], homography=[[.5, 0, 0], [0, .5, 0], [0, 0, 1]]), avatar_diameter_px=15)}}))
+    registration = dict(rect=[0, 0, 200, 200], homography=[[.5, 0, 0], [0, .5, 0], [0, 0, 1]])
+    if overview is not None:
+        registration["overview_sha256"] = sha(overview)
+    config.write_bytes(encode({"sources": {"m": dict(map_id="m", registration=registration, avatar_diameter_px=15)}}))
     models.write_bytes(b"{}")
     rid = "m-r001"
 
@@ -78,6 +81,32 @@ def test_freeze_reproduces_default_without_detection(tmp_path, monkeypatch):
         explain(new, "p", 101, capture=run)
     with pytest.raises(FileExistsError):
         replay(run, new)
+
+
+@pytest.mark.parametrize("case", ["absent", "changed", "renamed"])
+def test_replay_checks_the_registered_overview_before_writing(tmp_path, monkeypatch, case):
+    import cv2
+    from src.vod_enrichment import trajectory_reconstruction
+
+    monkeypatch.setattr(trajectory_reconstruction, "__file__", str(tmp_path / "src/pkg/reconstruction.py"))
+    overview = tmp_path / "web/public/minimaps/m.png"
+    overview.parent.mkdir(parents=True)
+    ok, png = cv2.imencode(".png", np.full((32, 32, 4), 255, np.uint8))
+    assert ok
+    overview.write_bytes(png.tobytes())
+    run = _round(tmp_path, monkeypatch, overview=overview)
+    out, archive = tmp_path / "replay", tmp_path / "observations.zip"
+    if case == "renamed":
+        overview.rename(overview.with_name("renamed.png"))
+        assert replay(run, out)["identical"]
+        return
+    if case == "absent":
+        overview.rename(overview.with_suffix(".unavailable"))
+    else:
+        overview.write_bytes(b"different overview")
+    with pytest.raises(ValueError, match="Registered minimap artwork"):
+        replay(run, out, capture_observations=archive)
+    assert not out.exists() and not archive.exists()
 
 
 @pytest.mark.parametrize("item", ["context", "observations", "video", "routes"])

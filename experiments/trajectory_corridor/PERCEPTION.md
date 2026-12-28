@@ -6,6 +6,14 @@ and any pre-binding detector evidence together. Work on one round at a time.
 Keep captured data, pixel archives, predictions and candidate weights outside
 version control.
 
+Keep the registered map overview in `web/public/minimaps/` when copying a
+capture or using a sparse checkout. Replay checks the PNG against the
+registration's `overview_sha256` before writing archives or solving. A
+matching file may have a different name. The overview supplies the map
+surface used by continuity checks. It is separate from captured video
+pixels. Legacy sources without an overview digest retain their previous
+behavior.
+
 ## Seal and replay
 
 From the repository root, use new sibling paths for each output.

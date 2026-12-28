@@ -8,7 +8,7 @@ import tempfile
 from .media_digest import media_sha256
 from .trajectory_observer_paths import BASELINE_REQUIRED, BOUNDARY_STAGES, CROWD_STAGES, EXPERIMENTS, OPENING_STAGES, PRESETS, REACQUIRE_STAGES, RELINK_STAGES, expand_experiments
 from .trajectory_pipeline import Options, audit_log, thaw
-from .trajectory_reconstruction import read, sha
+from .trajectory_reconstruction import map_image, read, sha
 from .trajectory_v2 import minimap_players
 from .trajectory_video_recovery import recover_with_reference, _write_round
 
@@ -68,6 +68,9 @@ def replay(run, output, *, video=None, audit=True, verify_native=False, experime
         if replay_native_evidence(run / "native-evidence") != raw:
             raise ValueError("Native measurements disagree with frozen observations")
     source, pins = meta["source"], meta["pins"]
+    # A missing overview silently disables surface-dependent comparisons.
+    if (source.get("registration") or {}).get("overview_sha256") and map_image(source) is None:
+        raise ValueError("Registered minimap artwork missing or changed in web/public/minimaps")
     path = Path(video or source["media_path"]).resolve()
     if media_sha256(path) != pins["media_sha256"]:
         raise ValueError("Original broadcast required for pixel-level repairs")
